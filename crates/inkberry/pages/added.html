@@ -1,0 +1,11 @@
+{#- A plugin that was just added stands on the shelf. -#}
+{%- extends "layout.html" -%}
+{%- import "parts.html" as p -%}
+{%- set css = ["form", "parts", "shelf", "plugin"] -%}
+{%- block title %}{{ title }}{% endblock -%}
+{%- block content -%}
+<div class="duo">{{ p.head(title, lead) }}
+<div class="stick placed"><ul class="shelf"><li><span class="stand">{{ p.print(src, t("picture"), "print") }}</span></li></ul></div>
+<div>{% if never %}{% with its = never %}{% include "never.html" %}{% endwith %}{% endif %}
+<form class="dos gap" method="post" action="/input"><button class="do main" name="show" value="{{ id }}">{{ show }}</button><a class="do" href="/schedule">{{ t("plugins.to_schedule") }}</a><a class="do" href="/plugins">{{ t("plugins.to_plugins") }}</a></form></div></div>
+{%- endblock -%}

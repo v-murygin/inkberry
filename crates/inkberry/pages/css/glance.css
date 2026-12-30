@@ -1,0 +1,31 @@
+/* the page "Settings": what is set now, as a picture and in words */
+.glance { max-width: 62rem; } .glance li { border-top: 1px solid var(--line); } .glance li:last-child { border-bottom: 1px solid var(--line); }
+.glance a { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: .5rem 1rem; align-items: center; padding: .7rem 0; color: var(--ink); text-decoration: none; }
+.say { display: grid; } .say > b { font: 700 1.25rem/1.25 var(--sign); color: var(--berry); text-decoration: underline; text-decoration-thickness: 1px; } .say > i { display: none; font-style: normal; color: var(--berry); }
+/* All pictures stand in a niche of one size. What is larger is cut by its edge. */
+.niche { --rim: .4rem; position: relative; display: grid; place-items: center; height: 4.5rem; overflow: hidden; background: rgb(var(--shade) / .1); box-shadow: inset 0 0 0 1px rgb(var(--shade) / .16); font: 700 1rem/1.1 var(--sign); }
+.niche::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 5px 8px -4px rgb(var(--shade) / .55); pointer-events: none; }
+.niche .frame, .niche .glass { display: block; padding: var(--rim); view-transition-name: none; } .niche .glass { padding: .2rem; } .niche .print { width: 100%; padding: 3px; }
+.sign { display: grid; justify-items: center; padding: .35rem .8rem .45rem; border-radius: .2rem; background: var(--plate, #34507a); color: #fff; box-shadow: inset 0 0 0 2px rgb(255 255 255 / .85), 0 0 0 2px var(--plate, #34507a), calc(var(--cx) * .2) 5px 8px rgb(var(--shade) / .5); filter: brightness(var(--dim)); text-align: center; }
+.sign b { font-weight: 750; } .sign time, .sign span { font-weight: 650; font-variant-numeric: tabular-nums; }
+/* The window behind the place has the sky of its hour. */
+.view { background: linear-gradient(#a9c9dd, #dfeaec); } .view.dawn { background: linear-gradient(#9fb4cc, #f0c9a4 75%, #f6e2b0); } .view.dusk { background: linear-gradient(#26314b, #8a5b75 55%, #eda355); } .view.night { background: linear-gradient(#111a2c, #26365a); }
+.well { --plate: #1f5a3c; } .well .sign { grid-auto-flow: column; align-items: center; gap: .5rem; } .well svg { width: 1.1rem; height: 1.1rem; }
+.maker { --plate: #6d5729; }
+/* The devices stand on a board. */
+.who-in { grid-auto-flow: column; justify-content: center; align-items: end; gap: .7rem; padding-bottom: .5rem; background: linear-gradient(#e9efee, #9fb0b5) 0 100% / 100% .5rem no-repeat rgb(var(--shade) / .1); } .who-in svg { height: 2.9rem; } .who-in .wider { height: 3.1rem; }
+.edge > .frame { position: absolute; inset: auto .5rem 1.7rem; } .edge > .keys { position: absolute; inset: auto .5rem 0; height: 1.7rem; } .niche .key { min-height: 0; padding: .65rem 0 0; font: 650 .8125rem/1 var(--sign); white-space: nowrap; } .niche .key::before { width: 1.6rem; height: .3rem; }
+.piece { place-items: start center; padding: .6rem .7rem 0; }
+.hangs .turning { --rim: .4rem; width: auto; height: 116%; margin: 0; } .hangs .panel::before { display: none; } .hangs .frame { left: 7%; } .hangs .glass img { width: calc(100% - .4rem); } .hangs .glass :is(.t90, .t270) { width: calc(60% - .24rem); } .hangs .stubs { bottom: -.25rem; } .hangs .stubs i { width: .8rem; height: .25rem; }
+[data-turn="0"] .t0, [data-turn="90"] .t90, [data-turn="180"] .t180, [data-turn="270"] .t270 { opacity: 1 !important; } [data-turn="90"] .frame { rotate: 90deg; scale: .72; } [data-turn="180"] .frame { rotate: 180deg; } [data-turn="270"] .frame { rotate: -90deg; scale: .72; }
+.ill { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 1.1rem; padding: 0 1.1rem 0 .6rem; } .one { position: relative; display: block; width: 100%; } .one .bang { top: -1.2rem; right: -1.3rem; } .one .bang i { width: 1.15rem; height: 1.15rem; font-size: 1rem; } .ill.n1 .one { width: 5.2rem; } .one .print { transform: rotate(-3deg); } .one .frame { --rim: .2rem; } .one .bare b { overflow: hidden; font-size: .75rem; }
+.ill:not(.n1) { justify-items: start; padding-right: 2.4rem; } .ill:not(.n1) .one { width: 140%; }
+/* With letters of double size there is no room beside the picture. */
+@media (max-width: 17em) { .glance a { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 39.99em) { .wide a { grid-template-columns: minmax(0, 1fr); } .wide .niche { height: 5.5rem; } .wide .key { font-size: .9375rem; } .ill:not(.n1) { gap: .2rem; padding: 0 1.6rem 0 .3rem; } .ill:not(.n1) .one { width: 160%; } }
+@media (min-width: 40em) {
+  .glance a { grid-template-columns: 19rem minmax(0, 1fr); gap: 1.75rem; padding: .9rem 0; } .niche { height: 6.75rem; font-size: 1.375rem; } .who-in svg { height: 4.4rem; } .who-in .wider { height: 4.7rem; } .who-in { gap: 1.1rem; }
+  /* Name and action share a line, the value stands below the name. */
+  .say { grid-template-columns: minmax(0, 1fr) 9rem; column-gap: 1.5rem; align-items: baseline; } .say > b { color: inherit; text-decoration: none; } .say > span { grid-column: 1; } .say > i { display: inline; grid-area: 1 / 2; text-decoration: underline; text-decoration-thickness: 1px; } a:hover .say > i { text-decoration-thickness: 2px; }
+  .ill.n1 .one { width: 8.5rem; } .one .bare b { font-size: 1.125rem; } .one .bang i { width: 1.5rem; height: 1.5rem; font-size: 1.25rem; }
+}

@@ -1,0 +1,23 @@
+{
+  "name": "Today",
+  "about": "The date, the weather until the evening and what comes next.",
+  "another": "Work day",
+  "label": {
+    "calendar": "Calendar",
+    "evening": "Show tomorrow after 18:00"
+  },
+  "views": {
+    "today": "Today",
+    "tomorrow": "Tomorrow"
+  },
+  "credit": "Weather data by {{name}}",
+  "high": "High",
+  "low": "Low",
+  "rain": "Rain",
+  "snow": "Snow",
+  "sunrise": "Sunrise",
+  "sunset": "Sunset",
+  "busy": "Busy",
+  "nothing": "Nothing planned",
+  "missing": "No current data: {{names}}"
+}

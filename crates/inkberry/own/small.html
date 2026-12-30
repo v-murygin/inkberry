@@ -1,0 +1,46 @@
+{#- Home and the notices on a panel that is less than 400 px wide: one plain look for all themes, in pixels, because
+a rem is smaller than a letter here. The code comes first, the rest gets what is left. -#}
+{%- from "own.html" import key, qr -%}
+{%- set door, rows = data.door, (panel.height - 22) // 13 -%}
+{%- set count = tiles|length if tiles|length <= [rows, 8]|min else [rows - 1, 8]|min -%}
+<!doctype html>
+<html>
+<head>
+<style>
+body { box-sizing: border-box; display: flex; width: 100vw; height: 100vh; background: #fff; color: #000; font-size: 11px; font-weight: 500; line-height: 13px; }
+.texts { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 3px 0 3px 5px; }
+.qr { flex: none; margin: auto 0; }
+.row { display: flex; column-gap: 4px; white-space: nowrap; }
+.row span, .row em { overflow: hidden; text-overflow: ellipsis; }
+.row b { flex: none; min-width: 10px; }
+.row span { flex: 1 1 auto; min-width: 30px; }
+.row em { flex: 0 1 auto; max-width: 40%; font-style: normal; font-weight: 700; }
+.title { font-size: 12px; font-weight: 700; overflow-wrap: anywhere; line-clamp: 3; }
+.text { margin-bottom: 4px; }
+.code { margin-top: auto; font-size: 15px; font-weight: 700; line-height: 16px; white-space: nowrap; }
+</style>
+</head>
+<body>
+<section class="texts">
+  {%- for tile in tiles[:count] %}
+  {%- set name = key(tile, data.first_button) %}
+  <div class="row">{% if name %}<b>{{ name }}</b>{% endif %}<span>{{ tile.title }}</span>{% if tile.fact %}<em>{{ tile.fact }}</em>{% endif %}</div>
+  {%- endfor %}
+  {%- if tiles|length > count %}
+  <div class="row">{{ t("more", count=tiles|length - count) }}</div>
+  {%- endif %}
+  {%- for says in says %}
+  <div class="title">{{ says.title }}</div>
+  <div class="text">{{ says.text }}</div>
+  {%- endfor %}
+  {%- if door.address %}
+  <div class="code">{{ door.code }}</div>
+  {%- elif tiles %}
+  <div class="text">{{ t("offline") }}</div>
+  {%- endif %}
+</section>
+{%- if door.address %}
+{{ qr(door, 3) }}
+{%- endif %}
+</body>
+</html>

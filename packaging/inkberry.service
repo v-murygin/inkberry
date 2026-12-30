@@ -1,0 +1,58 @@
+[Unit]
+Description=Inkberry, a dashboard for e-ink panels
+# Inkberry waits by itself until the clock is set, and sees it by a folder that timesyncd makes.
+After=systemd-timesyncd.service time-set.target
+
+[Service]
+# The installer writes PANEL there for a panel that does not say which one it is.
+Environment=PANEL=
+EnvironmentFile=-/etc/default/inkberry
+ExecStart=/usr/local/lib/inkberry/inkberry run /var/lib/inkberry $PANEL
+User=_inkberry
+SupplementaryGroups=spi i2c gpio
+StateDirectory=inkberry
+StateDirectoryMode=0700
+UMask=0077
+Restart=on-failure
+RestartSec=60
+
+# A stop waits for the end of a refresh, up to a minute: the panel must not stay under high voltage.
+# Only the program itself gets the signal; it needs its picture process until the end.
+TimeoutStopSec=120
+KillMode=mixed
+
+# A last resort at three times the usual peak: each picture process has a limit of its own.
+# It counts only where the kernel was started with cgroup_enable=memory.
+MemoryMax=128M
+OOMPolicy=continue
+
+# It can write only to its folder, and reach no devices but those of the panel.
+DevicePolicy=closed
+DeviceAllow=/dev/gpiochip0 rw
+DeviceAllow=/dev/spidev0.0 rw
+DeviceAllow=/dev/i2c-1 rw
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+PrivateTmp=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHome=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectProc=invisible
+ProtectSystem=strict
+RemoveIPC=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+
+[Install]
+WantedBy=multi-user.target

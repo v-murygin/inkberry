@@ -1,0 +1,749 @@
+//! The pages of the plugins: the list, one of them, and what can be added. The page of one is made
+//! from its manifest and knows no plugin by its id.
+
+use inkberry_core::app::{Feed, Meaning, Page, Setup, feeds, lacks_data};
+use inkberry_core::buttons::{Press, meaning};
+use inkberry_core::change::{Change, offered};
+use inkberry_core::data::Shared;
+use inkberry_core::i18n::zone;
+use inkberry_core::manifest::{Manifest, Ready, Setting, SettingKind};
+use inkberry_core::schedule::{hidden_by, stretches};
+use inkberry_core::settings::{Screen, Settings, look};
+use jiff::ToSpan;
+use minijinja::context;
+use minijinja::value::{Serde, Value};
+use serde_json::json;
+
+use super::Visit;
+use super::form::{self, Form};
+use crate::fetch::escape_all;
+use crate::plugins::{LONGEST_ABOUT, LONGEST_NAME, Plugin, cut, written};
+use crate::problems::Kind;
+use crate::run::screen_title;
+use crate::themes;
+
+pub(super) const TEMPLATES: &[(&str, &str)] = &[
+    ("plugins.html", include_str!("../../../pages/plugins.html")),
+    ("plugin.html", include_str!("../../../pages/plugin.html")),
+    ("added.html", include_str!("../../../pages/added.html")),
+    ("never.html", include_str!("../../../pages/never.html")),
+    ("town.html", include_str!("../../../pages/town.html")),
+];
+
+/// The page at `visit.path`, if it is one of these.
+pub(super) fn page(visit: &Visit) -> Option<String> {
+    let parts: Vec<_> = visit.path.split('/').collect();
+    match parts[..] {
+        ["plugins"] => Some(visit.plugins()),
+        ["plugins", "add", plugin] => visit.one(&visit.unlisted(plugin)?),
+        ["plugins", "add", plugin, "place"] => visit.town(&visit.unlisted(plugin)?),
+        ["plugins", id, "added"] => visit.added(id),
+        ["plugins", id, "place"] => visit.town(&visit.listed(id)?),
+        ["plugins", id] => match visit.listed(id) {
+            Some(its) => visit.one(&its),
+            None => visit.without_plugin(id),
+        },
+        _ => None,
+    }
+}
+
+/// A plugin whose page is open.
+struct Its<'a> {
+    plugin: &'a Plugin,
+    /// As it is saved, or as it begins.
+    screen: Screen,
+    is_new: bool,
+    /// How many of the list have the same plugin.
+    count: usize,
+    address: String,
+}
+
+impl Its<'_> {
+    fn manifest(&self) -> &Manifest {
+        &self.plugin.manifest
+    }
+
+    fn has_place(&self) -> bool {
+        let uses = &self.manifest().uses;
+        uses.contains(&Shared::Weather) || uses.contains(&Shared::Place)
+    }
+}
+
+/// The fields that change a picture. A button can have the name of a plugin.
+fn is_drawn(name: &str) -> bool {
+    let known = [
+        "change", "id", "plugin", "name", "theme", "view", "place", "town",
+    ];
+    known.contains(&name) || name.starts_with("settings.")
+}
+
+fn preview(form: &Form) -> String {
+    let fields = form.0.iter().filter(|(name, _)| is_drawn(name));
+    let mut query = form_urlencoded::Serializer::new(String::new());
+    format!("/preview?{}", query.extend_pairs(fields).finish())
+}
+
+/// Like `preview`, with another value in one field.
+fn preview_with(form: &Form, field: &str, value: &str) -> String {
+    let mut form = form.clone();
+    form.0.retain(|(name, _)| name != field);
+    form.0.push((field.to_owned(), value.to_owned()));
+    preview(&form)
+}
+
+/// The id of the plugin that is being added, where the setup already has it. No screen can have it.
+const NEW: &str = "add";
+
+impl Visit {
+    fn listed(&self, id: &str) -> Option<Its<'_>> {
+        let (screen, _) = self.state.setup.screen(id)?;
+        Some(Its {
+            plugin: self.state.plugins.get(&screen.plugin)?,
+            screen: screen.clone(),
+            is_new: false,
+            count: self.count(&screen.plugin),
+            address: address(id),
+        })
+    }
+
+    fn unlisted(&self, plugin: &str) -> Option<Its<'_>> {
+        let its = self.state.plugins.get(plugin)?;
+        Some(Its {
+            plugin: its,
+            screen: Screen {
+                id: NEW.to_owned(),
+                plugin: plugin.to_owned(),
+                ..Screen::default()
+            },
+            is_new: true,
+            count: self.count(plugin),
+            address: format!("/plugins/add/{}", escape_all(plugin)),
+        })
+    }
+
+    fn count(&self, plugin: &str) -> usize {
+        let screens = self.state.setup.settings.screens.iter();
+        screens.filter(|screen| screen.plugin == plugin).count()
+    }
+
+    fn plugins(&self) -> String {
+        let state = &self.state;
+        let here = self.page.as_ref().and_then(Page::screen);
+        let own = state.setup.settings.screens.iter().map(|screen| {
+            let runs = state.setup.screen(&screen.id).is_some();
+            context! {
+                id => &screen.id,
+                address => address(&screen.id),
+                title => self.title(&screen.id),
+                src => state.draws(&screen.id).then(|| tile(&screen.id)),
+                is_here => here == Some(&screen.id),
+                when => if runs { self.when(screen) } else { self.text("plugins.not_here") },
+            }
+        });
+        let runs = state.plugins.iter().map(|(id, plugin)| {
+            let (title, count) = (plugin.name(&self.lang), self.count(id));
+            let offer = context! {
+                id,
+                title => &title,
+                about => plugin.about(&self.lang),
+                count,
+                address => format!("/plugins/add/{}", escape_all(id)),
+                src => sample(plugin),
+            };
+            ((count > 0, false, title.to_lowercase()), offer)
+        });
+        let refused = state.refused.iter().map(|refused| {
+            let title = refused.title(&self.lang);
+            let about = refused.sentence(&self.lang);
+            let offer = context! { id => &refused.id, title => &title, about, is_refused => true };
+            ((false, true, title.to_lowercase()), offer)
+        });
+        let mut offers: Vec<_> = runs.chain(refused).collect();
+        offers.sort_by(|(one, _), (other, _)| one.cmp(other));
+        let offers = offers.into_iter().map(|(_, offer)| offer);
+
+        let said = if self.query.get("saved").is_some() {
+            Some(self.text("plugins.gone.done"))
+        } else if self.query.get("again").is_some() {
+            Some(self.checked())
+        } else {
+            None
+        };
+        self.render(
+            "plugins.html",
+            context! {
+                own => own.collect::<Vec<_>>(),
+                offers => offers.collect::<Vec<_>>(),
+                said,
+                saved => (),
+            },
+        )
+    }
+
+    /// What has come of "Check again".
+    fn checked(&self) -> String {
+        let refused = self.state.refused.iter();
+        let wrong = refused.filter(|refused| refused.cause.kind == Kind::Refused);
+        let names: Vec<_> = wrong
+            .map(|refused| self.quoted(&refused.title(&self.lang)))
+            .collect();
+        match names.is_empty() {
+            true => self.text("plugins.checked.right"),
+            false => self.text_with(
+                "plugins.checked.wrong",
+                json!({ "names": names.join(", ") }),
+            ),
+        }
+    }
+
+    /// The form as it is saved, or as it begins.
+    fn saved_form(&self, its: &Its) -> Form {
+        let (screen, manifest) = (&its.screen, its.manifest());
+        let mut fields = self.hidden(&Change::Screen {
+            id: (!its.is_new).then(|| screen.id.clone()),
+            plugin: screen.plugin.clone(),
+            name: None,
+            view: None,
+            out: None,
+            when: None,
+            theme: None,
+            place: None,
+            settings: Default::default(),
+        });
+        let mut add = |name: &str, value: &str| fields.push((name.to_owned(), value.to_owned()));
+        let values = manifest.settings_with(&screen.settings);
+        for setting in offered(manifest, &self.state.setup.panel) {
+            let name = format!("settings.{}", setting.key);
+            match &values[&setting.key] {
+                serde_json::Value::Bool(true) => add(&name, "on"),
+                serde_json::Value::String(value) => add(&name, value),
+                serde_json::Value::Array(names) if names.is_empty() => {
+                    add(&name, "");
+                    let calendars = self.state.setup.settings.calendars.iter();
+                    calendars.for_each(|calendar| add(&name, &calendar.name));
+                }
+                serde_json::Value::Array(names) => {
+                    let names = names.iter().filter_map(|name| name.as_str());
+                    names.for_each(|calendar| add(&name, calendar));
+                }
+                _ => {}
+            }
+        }
+        if its.plugin.looks().len() > 1 {
+            add("theme", look(screen, manifest, &themes::names()));
+        }
+        if let [first, _, ..] = &manifest.views[..] {
+            let view = screen.view.as_ref();
+            add(
+                "view",
+                view.filter(|view| manifest.views.contains(view))
+                    .unwrap_or(first),
+            );
+        }
+        if its.has_place() {
+            let place = screen.place.as_ref();
+            add("place", if place.is_some() { "own" } else { "panel" });
+            if let Some(place) = place {
+                add("town", &json!([place, null]).to_string());
+            }
+        }
+        if !its.is_new {
+            add("name", screen.name.as_deref().unwrap_or_default());
+        }
+        let now = self.fields(Some(screen));
+        let read = |value: &Value, key: &str| value.get_attr(key).unwrap_or_default();
+        for (name, key) in [("when", "kind"), ("from", "from"), ("to", "to")] {
+            add(name, &read(&now, key).to_string());
+        }
+        for day in read(&now, "days").try_iter().into_iter().flatten() {
+            if read(&day, "on").is_true() {
+                add("day", &read(&day, "id").to_string());
+            }
+        }
+        let mut form = Form(fields);
+        self.propose_name(its, &mut form);
+        form
+    }
+
+    /// A further copy gets a name, unless somebody has typed or erased it.
+    fn propose_name(&self, its: &Its, form: &mut Form) {
+        if its.is_new && its.count > 0 && form.get("name").is_none() {
+            let name = self.another_name(its, town(form).as_deref());
+            form.0.push(("name".to_owned(), name));
+        }
+    }
+
+    /// The name that is proposed for a further copy: with its own place, or that of the plugin, or a
+    /// number. No other one has it.
+    fn another_name(&self, its: &Its, town: Option<&str>) -> String {
+        let name = its.plugin.name(&self.lang);
+        let town = town.and_then(|town| town.split(',').next());
+        let own = town.map(|town| format!("{name}, {}", town.trim()));
+        let own = own.or_else(|| its.plugin.another(&self.lang));
+        let first = own.iter().map(|own| cut(own, LONGEST_NAME));
+        let base = own.as_ref().unwrap_or(&name);
+        let later = (2..).map(|number| {
+            let number = format!(" {number}");
+            cut(base, LONGEST_NAME - number.len()) + &number
+        });
+        let screens = &self.state.setup.settings.screens;
+        let titles: Vec<_> = screens.iter().map(|its| self.title(&its.id)).collect();
+        let mut names = first.chain(later);
+        let free = names.find(|name| !titles.contains(name));
+        free.expect("the list has an end")
+    }
+
+    /// The form that the page shows, and whether it has something that is not saved.
+    fn form(&self, its: &Its) -> (Form, bool) {
+        let refused = self.refused.as_ref().map(|(form, _)| form);
+        let open = refused.or(self.carried.as_ref());
+        match open.filter(|form| form.get("change") == Some("screen")) {
+            None => (self.saved_form(its), false),
+            Some(form) => {
+                let mut form = Form(form.carried());
+                self.propose_name(its, &mut form);
+                (form, true)
+            }
+        }
+    }
+
+    /// The page of a plugin, also of one that is being added.
+    fn one(&self, its: &Its) -> Option<String> {
+        if self.is_removal() {
+            return None;
+        }
+        let (form, is_open) = self.form(its);
+        let (plugin, manifest, screen) = (its.plugin, its.manifest(), &its.screen);
+        let setup = &self.state.setup;
+
+        // Without any place there is no weather to draw.
+        let has_place = setup.settings.place.is_some() || town(&form).is_some();
+        let feeds = feeds(&setup.settings, screen, manifest).into_iter();
+        let feeds: Vec<_> = feeds.map(|(feed, _)| feed).collect();
+        let has_data = !lacks_data(&feeds, |feed| {
+            !has_place && matches!(feed, Feed::Weather(_))
+        });
+        let lacks_calendars = self.state.lacks_calendars(screen, manifest);
+        let is_stopped = !its.is_new && !is_open && self.state.is_stopped(&screen.id);
+        let src = match has_data && !lacks_calendars {
+            true if is_stopped => None,
+            true if is_open || its.is_new => Some(preview(&form)),
+            true => Some(tile(&screen.id)),
+            false => sample(plugin),
+        };
+        let has_data = has_data && !lacks_calendars && !is_stopped;
+        let option = |field: &str, value: &str, name: String| {
+            let src = has_data.then(|| preview_with(&form, field, value));
+            context! { value, name, src }
+        };
+
+        let (mut pictures, mut fields, mut boxes) = (Vec::new(), Vec::new(), Vec::new());
+        let mut calendars = Vec::new();
+        for setting in offered(manifest, &setup.panel) {
+            let field = format!("settings.{}", setting.key);
+            let label = self.label(plugin, setting);
+            let options = setting.options.iter().map(|value| {
+                let name = self.word(plugin, &[&format!("{}.{value}", setting.key)], value);
+                option(&field, value, name)
+            });
+            match setting.kind {
+                SettingKind::Choice => {
+                    let options: Vec<_> = options.collect();
+                    let list = if setting.pictures {
+                        &mut pictures
+                    } else {
+                        &mut fields
+                    };
+                    list.push(context! { field, label, options });
+                }
+                SettingKind::Text => fields.push(context! { field, label }),
+                SettingKind::Bool => boxes.push(context! { field, label }),
+                SettingKind::Calendar => {
+                    let from = (!its.is_new).then_some(&*screen.id);
+                    let part = self.calendar_boxes(from, &field, &form);
+                    calendars.push(context! { label, ..part });
+                }
+            }
+        }
+        let looks = plugin.looks().into_iter();
+        let looks = looks.map(|theme| option("theme", theme, self.theme(theme)));
+        let views = manifest.views.iter().map(|view| {
+            let keys = [format!("first.{view}"), format!("views.{view}")];
+            let name = self.word(plugin, &[&keys[0], &keys[1]], view);
+            context! { value => view, name }
+        });
+
+        let title = match (its.is_new, its.count) {
+            (false, _) => self.title(&screen.id),
+            (true, count) => {
+                let key = if count > 0 {
+                    "plugins.adds_another"
+                } else {
+                    "plugins.adds"
+                };
+                let name = self.quoted(&plugin.name(&self.lang));
+                self.text_with(key, json!({ "name": name }))
+            }
+        };
+        let is_taken = !its.is_new && !screen.out && !lacks_calendars && screen.when.is_none();
+        let is_taken = is_taken && hidden_by(setup, &screen.id).is_some();
+        let lead = match (its.is_new, its.count) {
+            (false, _) if lacks_calendars => Some(self.text("calendars.sample")),
+            (false, _) => Some(format!("{}.", self.when(screen))),
+            (true, 0) => plugin.about(&self.lang),
+            (true, _) => Some(self.text("plugins.copy")),
+        };
+        let page = context! {
+            src,
+            is_open,
+            is_copy => its.is_new && its.count > 0,
+            hidden => hidden(&form),
+            pictures,
+            looks => looks.collect::<Vec<_>>(),
+            views => views.collect::<Vec<_>>(),
+            switch => self.switch(manifest),
+            fields,
+            boxes,
+            calendars,
+            place => its.has_place().then(|| self.place(its, &form)),
+            usual_name => self.usual_name(its),
+            hours => self.fields((!its.is_new).then_some(screen)),
+            never => self.never(its),
+            is_taken,
+            credits => credits(plugin, &self.text("plugins.weather"), &self.text("plugins.data")),
+        };
+        let removal = (!its.is_new).then(|| self.removal(&screen.id));
+        Some(self.render(
+            "plugin.html",
+            context! {
+                id => (!its.is_new).then_some(&screen.id),
+                title,
+                lead,
+                address => &its.address,
+                show => self.show_it(),
+                keys => !setup.panel.buttons.is_empty(),
+                form => page,
+                gone => removal,
+                typed => Serde(form.by_name()),
+                data => self.data(&[], json!({ "wrong": self.text("plugins.wrong") })),
+            },
+        ))
+    }
+
+    /// Whether a refused form is not that of the page but the question before a plugin goes.
+    fn is_removal(&self) -> bool {
+        let refused = self.refused.as_ref();
+        refused.is_some_and(|(form, _)| form.get("change") == Some("remove"))
+    }
+
+    /// One of the list whose plugin is not there. All that is left is to delete it.
+    fn without_plugin(&self, id: &str) -> Option<String> {
+        let mut screens = self.state.setup.settings.screens.iter();
+        screens.find(|screen| screen.id == id)?;
+        if self.is_removal() {
+            return None;
+        }
+        let page = context! {
+            id,
+            title => self.title(id),
+            lead => format!("{}.", self.text("plugins.not_here")),
+            gone => self.removal(id),
+        };
+        Some(self.render("plugin.html", page))
+    }
+
+    /// After a new one was saved.
+    fn added(&self, id: &str) -> Option<String> {
+        let its = self.listed(id)?;
+        let name = self.quoted(&self.title(id));
+        let page = context! {
+            id,
+            title => self.text_with("plugins.added", json!({ "name": name })),
+            lead => format!("{}.", self.when(&its.screen)),
+            src => tile(id),
+            show => self.show_it(),
+            never => self.never(&its).filter(|_| hidden_by(&self.state.setup, id).is_some() && !its.screen.out),
+        };
+        Some(self.render("added.html", page))
+    }
+
+    /// The search for a place of its own, with everything that was typed on the page before.
+    fn town(&self, its: &Its) -> Option<String> {
+        if !its.has_place() {
+            return self.one(its);
+        }
+        let (form, _) = self.form(its);
+        let mut taken = form.clone();
+        taken
+            .0
+            .retain(|(name, _)| !["place", "town"].contains(&&**name));
+        taken.0.push(("place".to_owned(), "own".to_owned()));
+        // A name that was only proposed goes with the place.
+        let proposed = its.is_new && its.count > 0;
+        let proposed = proposed.then(|| self.another_name(its, town(&form).as_deref()));
+        taken
+            .0
+            .retain(|(name, value)| name != "name" || proposed.as_ref() != Some(value));
+
+        let name = match its.is_new {
+            true => its.plugin.name(&self.lang),
+            false => self.title(&its.screen.id),
+        };
+        let quoted = self.quoted(&name);
+        let panel = self.state.setup.settings.place.as_ref();
+        let lead = match panel {
+            Some(panel) => {
+                let vars = json!({ "name": quoted, "place": panel.name });
+                self.text_with("plugins.place.lead", vars)
+            }
+            None => self.text_with("plugins.place.lead_none", json!({ "name": quoted })),
+        };
+        let page = context! {
+            back => &its.address,
+            name,
+            quoted,
+            lead,
+            kept => form.0,
+            taken => taken.0,
+        };
+        Some(self.render("town.html", page))
+    }
+
+    /// The part of the page about the place.
+    fn place(&self, its: &Its, form: &Form) -> Value {
+        let settings = &self.state.setup.settings;
+        let own = form
+            .get("town")
+            .and_then(form::found)
+            .map(|(place, _)| place);
+        // With calendars, their times are what one sees.
+        let is_elsewhere = own.as_ref().is_some_and(|own| {
+            let own = zone(&own.time_zone).ok();
+            own.is_some_and(|own| own != self.state.setup.zone())
+                && !its.manifest().uses.contains(&Shared::Calendars)
+        });
+        context! {
+            panel => settings.place.as_ref().map(|place| &place.name),
+            own => own.map(|own| own.name),
+            is_elsewhere,
+        }
+    }
+
+    /// What it is called without a name of its own.
+    fn usual_name(&self, its: &Its) -> String {
+        if its.is_new {
+            return its.plugin.name(&self.lang);
+        }
+        let mut setup = self.state.setup.clone();
+        let mut screens = setup.settings.screens.iter_mut();
+        if let Some(screen) = screens.find(|screen| screen.id == its.screen.id) {
+            screen.name = None;
+        }
+        let screen = setup.screen(&its.screen.id).map(|(screen, _)| screen);
+        let title = screen.map(|screen| screen_title(&setup, screen, its.plugin));
+        title.unwrap_or_default()
+    }
+
+    /// Why it would never come if it were always on: another one that always is stands above it.
+    fn never(&self, its: &Its) -> Option<Value> {
+        let mut setup = self.state.setup.clone();
+        let screens = &mut setup.settings.screens;
+        if its.is_new {
+            screens.push(its.screen.clone());
+        }
+        let screen = screens
+            .iter_mut()
+            .find(|screen| screen.id == its.screen.id)?;
+        (screen.when, screen.out) = (None, false);
+        let by = &hidden_by(&setup, &its.screen.id)?.id;
+        let address = match its.is_new {
+            true => "/schedule".to_owned(),
+            false => format!("/schedule?id={}", escape_all(&its.screen.id)),
+        };
+        Some(context! {
+            by => self.quoted(&self.title(by)),
+            button => setup.panel.buttons.first(),
+            address,
+        })
+    }
+
+    /// The button that brings the other view of a plugin, if there is one.
+    fn switch(&self, manifest: &Manifest) -> Option<&str> {
+        let mut actions = manifest.actions.iter();
+        let place = actions.position(|action| action.does == Some(Ready::SwitchView))?;
+        let is_it = |its: &Meaning| *its == Meaning::Action(place + 1);
+        self.buttons(&self.state.setup.settings, is_it)
+            .into_iter()
+            .next()
+    }
+
+    /// The names of those that have such a meaning when they are pressed.
+    fn buttons(&self, settings: &Settings, is_it: impl Fn(&Meaning) -> bool) -> Vec<&str> {
+        let panel = &self.state.setup.panel;
+        let buttons = panel.buttons.iter().enumerate();
+        let buttons =
+            buttons.filter(|(place, _)| is_it(&meaning(Press::Short(*place), settings, panel)));
+        buttons.map(|(_, name)| &**name).collect()
+    }
+
+    /// "Show it for 10 minutes".
+    fn show_it(&self) -> String {
+        let (key, count) = match self.state.setup.settings.by_hand_minutes {
+            0 => return self.text("plugins.show.until_choice"),
+            minutes if minutes.is_multiple_of(60) => ("plugins.show.hours", minutes / 60),
+            minutes => ("plugins.show.minutes", minutes),
+        };
+        self.text_with(key, json!({ "count": count }))
+    }
+
+    /// The question before a plugin goes: what is lost, what stays, and what changes on the panel.
+    fn removal(&self, id: &str) -> Value {
+        let setup = &self.state.setup;
+        let hidden = self.hidden(&Change::Remove { id: id.to_owned() });
+        let after = form::apply(&Form(hidden.clone()), &self.state, self.today());
+        let after = Setup {
+            settings: after.unwrap_or_else(|_| setup.settings.clone()),
+            ..setup.clone()
+        };
+        let mut lost = self.text("plugins.gone.lost");
+        let uses = setup.screen(id).map(|(_, manifest)| &manifest.uses[..]);
+        let uses = |shared| uses.is_some_and(|uses| uses.contains(&shared));
+        let has_place = uses(Shared::Weather) || uses(Shared::Place);
+        for (stays, key) in [
+            (has_place, "plugins.gone.place"),
+            (uses(Shared::Calendars), "plugins.gone.calendars"),
+        ] {
+            if stays {
+                lost = format!("{lost} {}", self.text(key));
+            }
+        }
+        let name = self.quoted(&self.title(id));
+        let opens = |its: &Meaning| *its == Meaning::Screen(id.to_owned());
+        let buttons = self.buttons(&setup.settings, opens).into_iter();
+        let idle = self.buttons(&after.settings, |its| *its == Meaning::Nothing);
+        let buttons = buttons.map(|button| {
+            context! {
+                opens => self.text_with("plugins.gone.opens", json!({ "button": button, "name": name })),
+                is_idle => idle.contains(&button),
+            }
+        });
+        context! {
+            title => self.text_with("plugins.gone.title", json!({ "name": name })),
+            hidden,
+            lines => [Some(lost), self.heirs(id, &after)].into_iter().flatten().collect::<Vec<_>>(),
+            buttons => buttons.collect::<Vec<_>>(),
+        }
+    }
+
+    /// Who takes the time of a plugin that goes. None: it never comes.
+    fn heirs(&self, id: &str, after: &Setup) -> Option<String> {
+        let setup = &self.state.setup;
+        let monday = jiff::civil::date(2024, 1, 1); // any week
+        let (mut names, mut comes, mut leaves_gap) = (Vec::new(), false, false);
+        for day in (0..7).map(|days| monday + days.days()) {
+            let next = stretches(after, day, |_| true);
+            let mine = stretches(setup, day, |_| true).into_iter();
+            for part in mine.filter(|part| part.screens.iter().any(|its| its == id)) {
+                comes = true;
+                for other in next
+                    .iter()
+                    .filter(|it| it.from < part.to && part.from < it.to)
+                {
+                    leaves_gap |= other.screens.is_empty();
+                    for screen in &other.screens {
+                        let name = self.quoted(&self.title(screen));
+                        if !names.contains(&name) {
+                            names.push(name);
+                        }
+                    }
+                }
+            }
+        }
+        if !comes {
+            return None;
+        }
+        let when = setup
+            .screen(id)
+            .and_then(|(screen, _)| screen.when.as_ref());
+        let begin = match when {
+            Some(hours) => format!("{}:", self.hours(Some(hours))),
+            None => self.text("plugins.gone.rest"),
+        };
+        let vars = json!({ "begin": begin, "count": names.len(), "names": names.join(", ") });
+        Some(match names.is_empty() {
+            true => self.text_with("plugins.gone.nobody", vars),
+            false if setup.settings.change_every_minutes > 0 => self.text("plugins.gone.turns"),
+            false if leaves_gap => {
+                let heirs = self.text_with("plugins.gone.heirs", vars);
+                format!("{heirs} {}", self.text("plugins.gone.gap"))
+            }
+            false => self.text_with("plugins.gone.heirs", vars),
+        })
+    }
+
+    fn label(&self, plugin: &Plugin, setting: &Setting) -> String {
+        let label = setting.label.as_ref();
+        let label = label.and_then(|label| written(&plugin.texts, label, &self.lang));
+        cut(label.as_ref().unwrap_or(&setting.key), LONGEST_ABOUT)
+    }
+
+    /// The first text that the plugin has of these keys.
+    fn word(&self, plugin: &Plugin, keys: &[&str], or: &str) -> String {
+        let mut keys = keys.iter();
+        let word = keys.find_map(|key| written(&plugin.texts, &format!("t:{key}"), &self.lang));
+        cut(word.as_deref().unwrap_or(or), LONGEST_ABOUT)
+    }
+}
+
+/// The place in the form that is chosen for this plugin alone.
+fn town(form: &Form) -> Option<String> {
+    let town = form
+        .get("town")
+        .filter(|_| form.get("place") == Some("own"));
+    Some(form::found(town?)?.0.name)
+}
+
+/// Those that nobody sees.
+fn hidden(form: &Form) -> Vec<(String, String)> {
+    let names = ["change", "seen", "id", "plugin"];
+    let fields = form.0.iter().filter(|(name, _)| names.contains(&&**name));
+    fields.cloned().collect()
+}
+
+/// Whom the licences of its data want to be named. The shared weather is that of the program.
+fn credits(plugin: &Plugin, weather: &str, data: &str) -> Vec<Value> {
+    let has_weather = plugin.manifest.uses.contains(&Shared::Weather);
+    let weather = has_weather.then(|| {
+        context! {
+            label => weather,
+            name => "Open-Meteo.com",
+            url => "https://open-meteo.com/",
+            licence => "CC BY 4.0",
+            licence_url => "https://creativecommons.org/licenses/by/4.0/",
+        }
+    });
+    let own = plugin.credit().map(|its| {
+        context! {
+            label => data,
+            name => its.name,
+            url => its.url,
+            licence => its.licence,
+            licence_url => its.licence_url,
+        }
+    });
+    weather.into_iter().chain(own).collect()
+}
+
+fn address(id: &str) -> String {
+    format!("/plugins/{}", escape_all(id))
+}
+
+fn tile(id: &str) -> String {
+    format!("/tiles/{}", escape_all(id))
+}
+
+fn sample(plugin: &Plugin) -> Option<String> {
+    let id = escape_all(&plugin.manifest.id);
+    let has_one = !plugin.samples.is_empty();
+    has_one.then(|| format!("/samples/{id}"))
+}

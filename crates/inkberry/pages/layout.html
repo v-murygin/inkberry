@@ -1,0 +1,66 @@
+{#- What all pages have. A page has the blocks `title`, `up` for the way back, `content` and, for what
+    opens above it, `popovers`. It can set:
+    `css`      the names of its styles beside site.css
+    `js`       those of its scripts beside site.js, in their order
+    `modules`  those that import others, like live.js
+    `still`    more styles for a browser without script
+    `steps`    of the setup, instead of the four pages: triples of name, address and whether it is this one
+    and in its context `data`, from `Visit::data`, which day.js reads, and `reload`, after how many
+    seconds a page without script opens which address: "19;url=/". -#}
+{%- set scripts = js|default([]) -%}
+{%- set again = ["form", "refused"] if refused else [] -%}
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{% if refused %}{{ t("refused.not_saved") }}{% else %}{% block title %}{% endblock %}{% endif %} – Inkberry</title>
+<link rel="icon" href="/img/icon.svg" type="image/svg+xml">
+<script src="/js/room.js"></script>
+{% for name in ["site"]|chain(css|default([]), again)|unique %}<link rel="stylesheet" href="/css/{{ name }}.css">
+{% endfor -%}
+<noscript>{% for name in ["still"]|chain(still|default([])) %}<link rel="stylesheet" href="/css/{{ name }}.css">{% endfor %}{% if reload %}<meta http-equiv="refresh" content="{{ reload }}">{% endif %}</noscript>
+</head>
+<body{% if is_signed_in and not clock %} data-clock{% endif %}>
+<div class="light" aria-hidden="true"><i class="sun"></i><i class="gold"></i><i class="moon"></i></div>
+<div class="top">{% if nav %}<a class="name" href="/">Inkberry</a>{% else %}<span class="name">Inkberry</span>{% endif -%}
+{%- if is_signed_in -%}
+<form method="post" action="/change">{% for name, value in other.hidden %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}<button class="lang link" name="lang" value="{{ other.lang }}" lang="{{ other.lang }}">{{ other.name }}</button></form>
+{%- else -%}
+<a class="lang" href="{{ here }}?lang={{ other.lang }}" lang="{{ other.lang }}" hreflang="{{ other.lang }}">{{ other.name }}</a>
+{%- endif -%}
+</div>
+{% if steps is defined -%}
+<nav class="nav way" aria-label="{{ t('pages.steps') }}"><ul>
+{%- for name, address, is_here in steps -%}
+<li>{% if address %}<a href="{{ address }}">{{ name }}</a>{% else %}<span{% if is_here %} aria-current="step"{% endif %}>{{ name }}</span>{% endif %}</li>
+{%- endfor -%}
+</ul></nav>
+{%- elif nav -%}
+<nav class="nav" aria-label="{{ t('pages.label') }}"><ul>
+{%- for page in nav -%}
+<li><a href="{{ page.address }}"{% if page.is_here %} aria-current="page"{% endif %}>{{ t("pages." ~ page.key) }}
+{%- if page.bad %}<span class="help"><i aria-hidden="true">!</i><span class="unseen">{{ t("pages.bad", count=page.bad) }}</span></span>{% endif %}</a></li>
+{%- endfor -%}
+</ul></nav>
+{%- endif %}
+<main>
+{% block up %}{% endblock %}
+{% include "refused.html" %}
+{%- if "form" in scripts -%}
+<section class="alarm slip" id="silent" role="alert" hidden><h2>{{ t("silent.title") }}</h2><p>{{ t("silent.text") }}</p><p>{{ t("silent.stay") }}</p><p class="dos"><button class="do main" type="button">{{ t("refused.again") }}</button></p></section>
+{% endif -%}
+{% block content %}{% endblock %}
+{% block popovers %}{% endblock -%}
+{%- if saved -%}
+<div class="save live said" data-said role="status"><div><p>{{ t("saved." ~ saved, seconds=seconds) }}</p></div></div>
+{% endif -%}
+</main>
+{% if data is defined %}<script type="application/json" id="data">{{ data }}</script>
+{% endif -%}
+{% for name in ["site"]|chain(scripts) %}<script src="/js/{{ name }}.js"></script>
+{% endfor -%}
+{% for name in modules|default([]) %}<script type="module" src="/js/{{ name }}.js"></script>
+{% endfor -%}
+</body>
+</html>

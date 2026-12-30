@@ -1,0 +1,388 @@
+//! The panel as a page sees it: its picture, its light and its buttons.
+
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::thread::sleep;
+use std::time::{Duration, Instant};
+
+use axum::Router;
+use axum::body::Bytes;
+use axum::extract::DefaultBodyLimit;
+use axum::http::StatusCode;
+use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
+use axum::response::{Html, IntoResponse, Redirect, Response};
+use axum::routing::{MethodRouter, get, post};
+use form_urlencoded::Serializer;
+use inkberry_core::app::{Blink, Command, Event, Page};
+use inkberry_core::image::{Frame, Palette};
+use inkberry_core::job::JobRequest;
+use inkberry_core::panel::Panel;
+use inkberry_core::settings::Turn;
+use serde::{Deserialize, Serialize};
+
+use super::pages::form::Form;
+use crate::display::{Display, png};
+use crate::plugins::{Plugin, action_label};
+use crate::problems::Topic;
+use crate::run::Report;
+
+/// What every page with a panel needs, a module at `/live.js`.
+pub const SCRIPT: &str = include_str!("../../pages/live.js");
+/// What a virtual panel needs beside it, a module at `/virtual.js`.
+pub const VIRTUAL: &str = include_str!("../../pages/virtual.js");
+const LARGEST_INPUT: usize = 64 * 1024;
+/// How often a virtual refresh looks whether it is still to go on.
+const LOOK: Duration = Duration::from_millis(50);
+/// The place of white in every palette.
+const WHITE: u8 = 1;
+/// The inks of a panel, in the order of `Palette::Spectra6`.
+const SOFT: [[u8; 3]; 6] = [
+    [0x1e, 0x1f, 0x21],
+    [0xe8, 0xe9, 0xe6],
+    [0xde, 0xc7, 0x48],
+    [0xb0, 0x44, 0x46],
+    [0x40, 0x3e, 0x7a],
+    [0x3e, 0x70, 0x54],
+];
+
+/// Shared by the loop, which tells it everything with `note`, the display and the server.
+pub struct Live {
+    pub panel: Panel,
+    /// What the picture is of; none before the first.
+    pub page: Option<Page>,
+    pub status: Status,
+    /// A PNG file.
+    pub picture: Vec<u8>,
+}
+
+/// What a page shows beside the picture.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Status {
+    /// Grows with every picture.
+    pub version: u64,
+    /// How many seconds the refresh takes that runs now.
+    pub drawing: Option<u32>,
+    pub light: bool,
+    /// How often it has gone on. Most refreshes are over before the page looks again.
+    pub lights: u64,
+    /// How many there have been.
+    pub blinks: u64,
+    /// The last one.
+    pub blink: Option<Blink>,
+    /// The id of the screen on the panel; none with Home or a notice.
+    pub screen: Option<String>,
+    /// Pairs of id and label, like the next.
+    pub screens: Vec<(String, String)>,
+    pub actions: Vec<(String, String)>,
+    /// Pairs of name and label, which is empty if the button does nothing.
+    pub buttons: Vec<(String, String)>,
+}
+
+/// What a page sends.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Input {
+    Button {
+        /// In the row, from 0.
+        place: usize,
+        down: bool,
+    },
+    Command(Command),
+}
+
+impl From<Input> for Event {
+    fn from(input: Input) -> Event {
+        match input {
+            Input::Button { place, down } => Event::Button { place, down },
+            Input::Command(command) => Event::Command(command),
+        }
+    }
+}
+
+/// The colours of a picture.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Inks {
+    /// For the dev page.
+    Pure,
+    /// Those of the panel's inks, for the phone.
+    Soft,
+}
+
+impl Live {
+    /// The picture is white at first. `screens` are pairs of id and label.
+    pub fn new(panel: Panel, screens: Vec<(String, String)>) -> Live {
+        Live {
+            page: None,
+            status: Status {
+                version: 0,
+                drawing: None,
+                light: false,
+                lights: 0,
+                blinks: 0,
+                blink: None,
+                screen: None,
+                screens,
+                actions: Vec::new(),
+                buttons: buttons(&panel, &[]),
+            },
+            picture: blank(&panel),
+            panel,
+        }
+    }
+
+    /// For another setup.
+    pub fn renew(&mut self, panel: Panel, screens: Vec<(String, String)>) {
+        self.status.screens = screens;
+        if self.panel.buttons != panel.buttons {
+            self.status.buttons = buttons(&panel, &[]);
+        }
+        self.panel = panel;
+    }
+
+    /// The panel shows another picture, a PNG file.
+    pub fn show(&mut self, picture: Vec<u8>) {
+        self.picture = picture;
+        self.status.version += 1;
+    }
+
+    fn time(&self, fast: bool) -> Duration {
+        let fast = self.panel.fast.filter(|_| fast);
+        fast.unwrap_or(self.panel.normal)
+    }
+
+    fn drawn(&mut self, page: &Page, plugin: &Plugin, request: &JobRequest) {
+        let (view, lang) = (request.view.as_deref(), &request.locale.lang);
+        let actions = plugin.manifest.actions.iter();
+        self.status.actions = actions
+            .map(|action| (action.id.clone(), action_label(plugin, action, view, lang)))
+            .collect();
+        self.status.screen = page.screen().map(str::to_owned);
+        self.page = Some(page.clone());
+    }
+}
+
+/// White all over, a PNG file.
+pub(super) fn blank(panel: &Panel) -> Vec<u8> {
+    png(&Frame {
+        width: panel.width,
+        height: panel.height,
+        palette: panel.palette,
+        pixels: vec![WHITE; (panel.width * panel.height) as usize],
+    })
+}
+
+/// The names of the panel's buttons with what `line` says about them, if it says something.
+fn buttons(panel: &Panel, line: &[(String, String)]) -> Vec<(String, String)> {
+    let mut texts = line.iter().map(|(_, text)| text.clone());
+    let buttons = panel.buttons.iter().cloned();
+    buttons
+        .map(|name| (name, texts.next().unwrap_or_default()))
+        .collect()
+}
+
+pub(crate) fn lock<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
+    shared.lock().expect("nobody fails while holding it")
+}
+
+/// Takes over what a page can see. The picture itself comes from the display.
+pub fn note(live: &Mutex<Live>, report: &Report) {
+    let live = &mut *lock(live);
+    match report {
+        Report::Drawn {
+            page,
+            plugin,
+            request,
+            ..
+        } => live.drawn(page, plugin, request),
+        Report::List { buttons: line, .. } => live.status.buttons = buttons(&live.panel, line),
+        Report::Showing { fast } => {
+            live.status.drawing = Some(live.time(*fast).as_secs_f64().round() as u32);
+        }
+        Report::Shown { .. }
+        | Report::Trouble {
+            topic: Topic::Panel,
+            cause: Some(_),
+            ..
+        } => live.status.drawing = None,
+        Report::Light(on) => {
+            live.status.light = *on;
+            live.status.lights += u64::from(*on);
+        }
+        Report::Blink(blink) => {
+            live.status.blinks += 1;
+            live.status.blink = Some(*blink);
+        }
+        _ => {}
+    }
+}
+
+/// Has the pages show what the display shows.
+pub struct Mirror {
+    pub display: Box<dyn Display>,
+    pub live: Arc<Mutex<Live>>,
+}
+
+impl Display for Mirror {
+    fn show(&mut self, frame: &Frame, turn: Turn, fast: bool) -> Result<(), String> {
+        self.display.show(frame, turn, fast)?;
+        lock(&self.live).show(png(frame));
+        Ok(())
+    }
+}
+
+/// Shows pictures on a page only, and takes the time of `Live::panel` for it.
+pub struct VirtualPanel {
+    pub live: Arc<Mutex<Live>>,
+}
+
+impl Display for VirtualPanel {
+    fn show(&mut self, frame: &Frame, _: Turn, fast: bool) -> Result<(), String> {
+        let picture = png(frame);
+        let start = Instant::now();
+        // The panel can become a faster one meanwhile.
+        while start.elapsed() < lock(&self.live).time(fast) {
+            sleep(LOOK);
+        }
+        lock(&self.live).show(picture);
+        Ok(())
+    }
+}
+
+/// `GET /status`, `GET /picture` and `POST /input`, which also takes the form of a page without
+/// script. `send` must not wait: the server has only one thread.
+pub fn routes(
+    live: Arc<Mutex<Live>>,
+    inks: Inks,
+    send: impl Fn(Input) + Clone + Send + Sync + 'static,
+) -> Router {
+    let (shown, pressed) = (live.clone(), live.clone());
+    let status = move || to_json(&lock(&shown).status);
+    let input = async move |body: Bytes| {
+        let filled = from_form(&Form::parse(&body), &lock(&pressed).status);
+        if let Some((inputs, next)) = filled {
+            inputs.into_iter().for_each(send);
+            return Redirect::to(&next).into_response();
+        }
+        let input = serde_json::from_slice(&body).map_err(|error| error.to_string());
+        pass_on(input, send)
+    };
+    routes_with(live, inks, status, post(input))
+}
+
+/// A page with nothing but the panel and its buttons, for `run --virtual`.
+pub fn panel_alone(
+    live: Arc<Mutex<Live>>,
+    send: impl Fn(Input) + Clone + Send + Sync + 'static,
+) -> Router {
+    routes(live, Inks::Soft, send)
+        .route(
+            "/",
+            get(async || Html(include_str!("../../pages/virtual.html"))),
+        )
+        .route("/live.js", script(SCRIPT))
+        .route("/virtual.js", script(VIRTUAL))
+}
+
+pub(super) fn script(content: &'static str) -> MethodRouter {
+    let kind = [(CONTENT_TYPE, "text/javascript; charset=utf-8")];
+    get(async move || (kind, content))
+}
+
+/// The inputs of a form and where it leads. None: it is no such form.
+fn from_form(form: &Form, status: &Status) -> Option<(Vec<Input>, String)> {
+    let start = "/".to_owned();
+    if let Some(button) = form.get("button") {
+        let place = status.buttons.iter().position(|(name, _)| name == button);
+        let Some(place) = place else {
+            return Some((Vec::new(), start));
+        };
+        let mut query = Serializer::for_suffix("/?".to_owned(), 2);
+        query.append_pair("pressed", button);
+        query.append_pair("blinks", &status.blinks.to_string());
+        let inputs = [true, false].map(|down| Input::Button { place, down });
+        return Some((inputs.into(), query.finish()));
+    }
+    let command = match (form.get("show"), form.get("do")) {
+        (Some(id), _) => {
+            let is_known = status.screens.iter().any(|(screen, _)| screen == id);
+            is_known.then(|| Command::Show(id.to_owned()))
+        }
+        (None, Some("next")) => Some(Command::Next),
+        (None, Some("refresh")) => Some(Command::Refresh),
+        (None, Some("list")) => Some(Command::List),
+        (None, Some(_)) => None,
+        (None, None) => return None,
+    };
+    let inputs = command.into_iter().map(Input::Command);
+    Some((inputs.collect(), start))
+}
+
+/// The answer to an input that came from a script.
+pub(super) fn pass_on<I>(input: Result<I, String>, send: impl Fn(I)) -> Response {
+    match input {
+        Ok(input) => {
+            send(input);
+            StatusCode::NO_CONTENT.into_response()
+        }
+        Err(reason) => (StatusCode::BAD_REQUEST, reason).into_response(),
+    }
+}
+
+/// The same for a page with a longer status and more inputs.
+pub(super) fn routes_with(
+    live: Arc<Mutex<Live>>,
+    inks: Inks,
+    status: impl Fn() -> Vec<u8> + Clone + Send + Sync + 'static,
+    input: MethodRouter,
+) -> Router {
+    let status = async move || ([(CONTENT_TYPE, "application/json")], status());
+    let picture = async move || {
+        let mut picture = lock(&live).picture.clone();
+        if inks == Inks::Soft {
+            soften(&mut picture);
+        }
+        let headers = [(CONTENT_TYPE, "image/png"), (CACHE_CONTROL, "no-store")];
+        (headers, picture)
+    };
+    Router::new()
+        .route("/status", get(status))
+        .route("/picture", get(picture))
+        .route("/input", input)
+        .layer(DefaultBodyLimit::max(LARGEST_INPUT))
+}
+
+pub(super) fn to_json(status: &impl Serialize) -> Vec<u8> {
+    serde_json::to_vec(status).expect("a status has only text as keys")
+}
+
+/// Gives a PNG file of `display::png` the colours of the panel's inks. Its pixels are places in a
+/// list of colours, which is the only thing that changes.
+pub fn soften(png: &mut [u8]) {
+    let mut chunk = 8; // the first one, after the signature
+    while let Some(&[a, b, c, d, ref kind @ ..]) = png.get(chunk..chunk + 8) {
+        let is_list = kind == b"PLTE";
+        let end = chunk + 8 + u32::from_be_bytes([a, b, c, d]) as usize;
+        if is_list {
+            let (colors, _) = png[chunk + 8..end].as_chunks_mut::<3>();
+            colors.iter_mut().for_each(soften_color);
+            let sum = checksum(&png[chunk + 4..end]).to_be_bytes();
+            png[end..end + 4].copy_from_slice(&sum);
+            return;
+        }
+        chunk = end + 4;
+    }
+}
+
+fn soften_color(color: &mut [u8; 3]) {
+    let mut pure = Palette::Spectra6.colors().iter();
+    if let Some(place) = pure.position(|pure| pure == color) {
+        *color = SOFT[place];
+    }
+}
+
+/// The CRC-32 that ends every part of a PNG file.
+fn checksum(bytes: &[u8]) -> u32 {
+    let shift = |sum: u32, _| (sum >> 1) ^ (0xedb8_8320 * (sum & 1));
+    !bytes
+        .iter()
+        .fold(!0, |sum, &byte| (0..8).fold(sum ^ u32::from(byte), shift))
+}

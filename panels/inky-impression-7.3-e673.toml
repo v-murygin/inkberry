@@ -1,0 +1,47 @@
+# Pins, commands and values: Pimoroni's inky 2.8.0, inky/inky_e673.py and inky/eeprom.py (MIT).
+id = "inky-impression-7.3-e673"
+name = "Inky Impression 7.3\", Spectra 6"
+family = "spectra6"
+tested = true
+width = 800
+height = 480
+palette = "Spectra6"
+# For photos: SATURATED_PALETTE in Pimoroni's inky_e673.py. It does not say how they were measured.
+measured = [[0, 0, 0], [161, 164, 165], [208, 190, 71], [156, 72, 75], [61, 59, 94], [58, 91, 70]]
+# Waveshare's manual for its 7.3" panel of the same kind: at least 180 s. Pimoroni names none.
+min_interval_s = 180
+eeprom = [22, 26]
+
+[pins]
+cs = 8
+dc = 22
+reset = 27
+busy = 17
+light = 13
+spi_hz = 10_000_000
+buttons = [{ name = "A", pin = 5 }, { name = "B", pin = 6 }, { name = "C", pin = 16 }, { name = "D", pin = 24 }]
+
+[refresh]
+normal_s = 19.0
+# The maker calls this mode experimental.
+fast = { seconds = 9.5, replace = [[0x30, 0x07]] }
+
+[commands]
+reset_ms = [30, 30]
+start = [
+  [0xAA, 0x49, 0x55, 0x20, 0x08, 0x09, 0x18],
+  [0x01, 0x3F],
+  [0x00, 0x5F, 0x69],
+  [0x05, 0x40, 0x1F, 0x1F, 0x2C],
+  [0x08, 0x6F, 0x1F, 0x1F, 0x22],
+  [0x06, 0x6F, 0x1F, 0x17, 0x17],
+  [0x03, 0x00, 0x54, 0x00, 0x44],
+  [0x60, 0x02, 0x00],
+  [0x30, 0x08],
+  [0x50, 0x3F],
+  [0x61, 0x03, 0x20, 0x01, 0xE0],
+  [0xE3, 0x2F],
+  [0x82, 0x01],
+]
+before_refresh = [[0x06, 0x6F, 0x1F, 0x17, 0x49]]
+after = [[0x00, 0x4F, 0x6E]]

@@ -1,0 +1,22 @@
+{%- extends "layout.html" -%}
+{%- import "parts.html" as p -%}
+{%- set css = ["form", "in"] -%}
+{%- block title %}{{ t("things.place") }}{% endblock -%}
+{%- block up %}{{ p.up("/settings", t("pages.settings")) }}{% endblock -%}
+{%- block content -%}
+{%- set keep = t("settings.place.own", names=own) if own else "" -%}
+{%- if saved and place and not refused -%}
+{{ p.head(place, t("settings.place.saved")) }}
+{%- if keep %}<p class="gap">{{ keep }}</p>{% endif -%}
+<p class="dos gap2"><a class="do" href="/settings">{{ t("settings.place.back") }}</a><a class="tap" href="/settings/place">{{ t("settings.place.another") }}</a></p>
+{%- else -%}
+{%- if refused -%}
+<form id="edit" method="post" action="/change">
+{% include "hidden.html" %}<input type="hidden" name="place" value="{{ value('place', '') }}">{{ complaint("place") }}</form>
+{%- endif -%}
+<div class="search">{{ p.head(t("settings.place.title"), (t("settings.place.now", name=place) ~ " " if place else "") ~ t("settings.place.lead")) }}
+<div>{{ p.find("place", "/change", hidden) }}
+{%- if keep %}<p class="gap2">{{ keep }}</p>{% endif -%}
+</div></div>
+{%- endif -%}
+{%- endblock -%}

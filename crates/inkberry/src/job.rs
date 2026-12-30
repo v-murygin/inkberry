@@ -1,0 +1,345 @@
+//! Makes one picture in a short process of its own, so that no plugin can hang the program or fill
+//! the memory.
+
+pub mod draw;
+pub mod limit;
+pub mod line;
+pub mod script;
+pub mod summary;
+pub mod template;
+
+use std::fs::File;
+use std::io::{self, ErrorKind, Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::{self, Child, Command, ExitCode, Stdio};
+use std::sync::{Mutex, PoisonError, mpsc};
+use std::thread;
+use std::time::Duration;
+
+use inkberry_core::Map;
+use inkberry_core::image::{Look, Palette, dither, dither_photo};
+use inkberry_core::job::{JobError, JobReply, JobRequest, Output, Surface};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+
+use crate::plugins::is_own;
+
+pub const TIME_LIMIT: Duration = Duration::from_secs(5);
+/// A stop for runaway plugins, not a target.
+pub const MEMORY_LIMIT: usize = 32 << 20;
+/// Below it Home and the notices have a page of their own, `small.html`.
+const SMALL_WIDTH: u32 = 400;
+const LARGEST_REPLY: u64 = 16 << 20;
+/// What Takumi needs for the deepest page that it accepts.
+const STACK: usize = 8 << 20;
+
+type Picture = (JobReply, Vec<u8>);
+
+/// What a page shows with `<img src="photo">`. The whole page is then reduced like a photo.
+pub struct Photo {
+    pub file: File,
+    pub look: Look,
+}
+
+/// Has `program` make the picture. The reply comes with the bytes of the picture: one palette
+/// index per pixel for `Output::Frame`, RGBA for `Output::Rgba`.
+pub fn run_job(program: &Path, request: &JobRequest) -> Result<Picture, JobError> {
+    run(program, request, None)
+}
+
+/// Like `run_job`, for a page with a photo.
+pub fn run_job_with(
+    program: &Path,
+    request: &JobRequest,
+    photo: Photo,
+) -> Result<Picture, JobError> {
+    run(program, request, Some(photo))
+}
+
+fn run(program: &Path, request: &JobRequest, photo: Option<Photo>) -> Result<Picture, JobError> {
+    let mut input = message(request);
+    let what = if photo.is_some() { "photo-job" } else { "job" };
+    let file = photo.map(|Photo { file, look }| {
+        input.extend(message(&look));
+        file
+    });
+    let mut job = start(program, what, &request.locale.time_zone)
+        .map_err(|error| JobError::Failed(format!("{}: {error}", program.display())))?;
+    let mut stdin = job.stdin.take().expect("stdin is piped");
+    let stdout = job.stdout.take().expect("stdout is piped");
+    let stderr = job.stderr.take().expect("stderr is piped");
+
+    let (sender, receiver) = mpsc::channel();
+    // An error here is no failure: the job may have ended early, and its reply says why.
+    thread::spawn(move || {
+        stdin.write_all(&input)?;
+        // From the file into the pipe, so that a photo takes no memory here.
+        file.map_or(Ok(0), |mut file| io::copy(&mut file, &mut stdin))
+    });
+    thread::spawn(move || {
+        let _ = sender.send(read_reply(stdout)); // after the time limit nobody waits for it
+    });
+    let stderr = thread::spawn(move || read(stderr));
+    let reply = receiver.recv_timeout(TIME_LIMIT);
+    let _ = job.kill(); // an error means that it has ended already
+    let _ = job.wait();
+
+    match reply.map_err(|_| JobError::TimedOut)? {
+        Ok(Ok(picture)) if fits(&picture, request) => Ok(picture),
+        Ok(Err(error)) => Err(error),
+        _ => Err(cause_of_death(&stderr.join().unwrap_or_default())),
+    }
+}
+
+fn start(program: &Path, what: &str, time_zone: &str) -> io::Result<Child> {
+    let mut command = Command::new(program);
+    command
+        .arg(what)
+        .env_clear()
+        .env("TZ", time_zone) // the local time of a script
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    spawn(&mut command)
+}
+
+pub(crate) fn spawn(command: &mut Command) -> io::Result<Child> {
+    // On macOS a program that starts at the same moment would inherit the pipes and hold them open.
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+    let _guard = ONE_AT_A_TIME.lock().unwrap_or_else(PoisonError::into_inner);
+    command.spawn()
+}
+
+/// The program that is running. On Linux this stays right when an update replaces the file.
+pub fn own_program() -> PathBuf {
+    if cfg!(target_os = "linux") {
+        PathBuf::from("/proc/self/exe")
+    } else {
+        std::env::current_exe().expect("the system knows the running program")
+    }
+}
+
+/// The hidden command `inkberry job`: reads a request from stdin and writes the reply to stdout.
+/// `with_photo` is for `inkberry photo-job`: the look and the file of a photo follow the request.
+pub fn child(with_photo: bool) -> ExitCode {
+    set_limits();
+    let work = move || {
+        let failed = |error| JobError::Failed(format!("request: {error}"));
+        let input = &mut io::stdin().lock();
+        let request = read_message(input).map_err(failed)?;
+        let photo = with_photo.then(|| read_photo(input));
+        make(request, photo.transpose().map_err(failed)?)
+    };
+    let mut result = thread::Builder::new()
+        .stack_size(STACK)
+        .spawn(work)
+        .expect("a thread starts")
+        .join()
+        .unwrap_or(Err(JobError::Crashed));
+    if result.is_err() && limit::hit() {
+        result = Err(JobError::TooMuchMemory);
+    }
+    match write_reply(io::stdout().lock(), result) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(_) => ExitCode::FAILURE,
+    }
+}
+
+/// For the short processes.
+pub(crate) fn set_limits() {
+    // The parent stops the job after TIME_LIMIT. This is for a job whose parent was killed.
+    thread::spawn(|| {
+        thread::sleep(2 * TIME_LIMIT);
+        process::exit(1);
+    });
+    limit::set(MEMORY_LIMIT);
+}
+
+/// The look and the file of a photo.
+type PhotoFile = (Look, Vec<u8>);
+
+fn read_photo(input: &mut impl Read) -> io::Result<PhotoFile> {
+    let look = read_message(input)?;
+    let mut file = Vec::new();
+    input.read_to_end(&mut file)?;
+    Ok((look, file))
+}
+
+fn make(mut request: JobRequest, photo: Option<PhotoFile>) -> Result<Picture, JobError> {
+    let (mut view, mut items) = (Value::Null, Map::new());
+    if let Some(source) = request.plugin.script.take() {
+        let result = script::run(&source, &request)?;
+        (view, request.state, items) = (result.view, result.state, result.items);
+    }
+    let filled = template::fill(&request, &view).map_err(JobError::Failed)?;
+    let mut problems = filled.problems;
+    let (mut width, mut height, mut picture) = (0, 0, Vec::new());
+    let (mut page, mut pages) = (0, 1);
+    // A page of white space means that there is nothing to show.
+    if !filled.html.trim().is_empty() {
+        let (look, file) = photo.unzip();
+        let drawn = draw_panel(&filled.html, &request, file).map_err(JobError::Failed)?;
+        problems.extend(drawn.problems);
+        (page, pages) = (filled.page, filled.pages);
+        (width, height) = (request.surface.width, request.surface.height);
+        picture = match request.output {
+            Output::Frame => {
+                let palette = request.surface.palette;
+                let frame = match look {
+                    Some(look) => dither_photo(&drawn.rgba, width, palette, &look),
+                    None => dither(&drawn.rgba, width, palette),
+                };
+                frame.pixels
+            }
+            Output::Rgba => drawn.rgba,
+        };
+    }
+    let reply = JobReply {
+        width,
+        height,
+        picture_bytes: picture.len() as u32,
+        state: request.state,
+        items,
+        page,
+        pages,
+        problems,
+    };
+    Ok((reply, picture))
+}
+
+/// Draws the page and the line below it.
+fn draw_panel(
+    html: &str,
+    request: &JobRequest,
+    photo: Option<Vec<u8>>,
+) -> Result<draw::Picture, String> {
+    let lang = &request.locale.lang;
+    let surface = page_surface(request);
+    let mut picture = draw::draw_with(html, &surface, lang, request.check, photo)?;
+    if has_line(request) {
+        let line = line::draw(request).map_err(|error| format!("labels: {error}"))?;
+        picture.rgba.reserve_exact(line.rgba.len()); // or it would double a large page
+        picture.rgba.extend(line.rgba);
+        let problems = line.problems.iter();
+        let problems = problems.map(|problem| format!("labels: {problem}"));
+        picture.problems.extend(problems);
+    }
+    Ok(picture)
+}
+
+/// With labels, with the time of old data, or with both. Home and the notices have none on a small
+/// panel, on which nobody could read it.
+fn has_line(request: &JobRequest) -> bool {
+    let is_small = request.surface.width < SMALL_WIDTH && is_own(&request.plugin.id);
+    !is_small && (!request.line.is_empty() || request.data_from.is_some())
+}
+
+/// The part of the panel that belongs to the plugin: all of it but the line.
+pub fn page_surface(request: &JobRequest) -> Surface {
+    if !has_line(request) {
+        return request.surface;
+    }
+    Surface {
+        height: request.surface.height - line::surface(request).height,
+        ..request.surface
+    }
+}
+
+/// What templates and scripts see as `panel`.
+fn panel(request: &JobRequest) -> Value {
+    let surface = page_surface(request);
+    json!({
+        "width": surface.width,
+        "height": surface.height,
+        "color": surface.palette != Palette::Mono,
+    })
+}
+
+/// The length as a little-endian u32, then the JSON.
+fn message(content: &impl Serialize) -> Vec<u8> {
+    let json = serde_json::to_vec(content).expect("plain data always becomes JSON");
+    [&(json.len() as u32).to_le_bytes(), &json[..]].concat()
+}
+
+fn read_message<T: DeserializeOwned>(input: &mut impl Read) -> io::Result<T> {
+    let mut length = [0; 4];
+    input.read_exact(&mut length)?;
+    let json = read_exactly(input, u32::from_le_bytes(length))?;
+    Ok(serde_json::from_slice(&json)?)
+}
+
+/// Takes memory for what arrives, not for what the length promises.
+fn read_exactly(input: &mut impl Read, length: u32) -> io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    input.take(length.into()).read_to_end(&mut bytes)?;
+    if bytes.len() == length as usize {
+        Ok(bytes)
+    } else {
+        Err(ErrorKind::UnexpectedEof.into())
+    }
+}
+
+fn write_reply(mut output: impl Write, result: Result<Picture, JobError>) -> io::Result<()> {
+    let (reply, picture) = result.map_or_else(
+        |error| (Err(error), Vec::new()),
+        |(reply, picture)| (Ok(reply), picture),
+    );
+    output.write_all(&message(&reply))?;
+    output.write_all(&picture)?;
+    output.flush()
+}
+
+/// Reads no further than the reply goes, because a complete one decides, whatever the job does next.
+fn read_reply(output: impl Read) -> io::Result<Result<Picture, JobError>> {
+    let mut output = output.take(LARGEST_REPLY);
+    let reply: Result<JobReply, JobError> = read_message(&mut output)?;
+    Ok(match reply {
+        Ok(reply) => {
+            let picture = read_exactly(&mut output, reply.picture_bytes)?;
+            Ok((reply, picture))
+        }
+        Err(error) => Err(error),
+    })
+}
+
+/// Whether the picture is the one asked for, or none at all, and its page is one of `pages`. A script
+/// may have taken over the job through a hole in its engine, so the reply is not trusted.
+fn fits((reply, picture): &Picture, request: &JobRequest) -> bool {
+    let Surface {
+        width,
+        height,
+        palette,
+    } = request.surface;
+    if reply.page >= reply.pages {
+        return false;
+    }
+    if (reply.width, reply.height) == (0, 0) {
+        return picture.is_empty();
+    }
+    let pixels = width as usize * height as usize;
+    let colors = palette.colors().len();
+    (reply.width, reply.height) == (width, height)
+        && match request.output {
+            Output::Frame => {
+                picture.len() == pixels && picture.iter().all(|&i| usize::from(i) < colors)
+            }
+            Output::Rgba => picture.len() == 4 * pixels,
+        }
+}
+
+/// Rust reports a refused allocation on stderr before it aborts.
+pub(crate) fn cause_of_death(stderr: &[u8]) -> JobError {
+    if String::from_utf8_lossy(stderr).contains("memory allocation of") {
+        return JobError::TooMuchMemory;
+    }
+    let _ = io::stderr().write_all(stderr);
+    JobError::Crashed
+}
+
+/// Reads up to the largest reply; what an error cuts short is judged by its content.
+pub(crate) fn read(pipe: impl Read) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    let _ = pipe.take(LARGEST_REPLY).read_to_end(&mut bytes);
+    bytes
+}

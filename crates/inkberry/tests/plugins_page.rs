@@ -1,0 +1,1310 @@
+//! The pages of the plugins: the list, the page of any plugin, and adding one.
+
+#[path = "common/site.rs"]
+mod common;
+
+use std::fs;
+use std::path::Path;
+use std::sync::Arc;
+
+use axum::http::StatusCode;
+use axum::http::header::{CONTENT_TYPE, LOCATION};
+use inkberry::fetch::places::Found;
+use inkberry::plugins::Refused;
+use inkberry::problems::{Cause, Kind, Problem, Topic};
+use inkberry::run::Subject;
+use inkberry::web::site::Saved;
+use inkberry_core::app::{Page, Setup};
+use inkberry_core::change::{Change, Refusal};
+use inkberry_core::data::Place;
+use inkberry_core::image::Palette;
+use inkberry_core::manifest::Manifest;
+use inkberry_core::settings::{Calendar, Hours, Link, Role, Screen, Settings, Weekday};
+use jiff::Timestamp;
+use jiff::civil::time;
+use serde_json::json;
+
+use common::{Call, World, setup};
+
+const PAGES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/pages");
+/// A plugin that nobody has written, with everything that a page can show.
+const TIDES: &str = r#"
+id = "tides"
+api = 0
+name = "t:name"
+about = "t:about"
+another = "t:another"
+looks = ["board", "colour"]
+update = "1h"
+uses = ["weather"]
+views = ["high", "low"]
+
+[[settings]]
+key = "style"
+label = "t:label.style"
+type = "choice"
+options = ["wave", "clock"]
+pictures = true
+default = "wave"
+
+[[settings]]
+key = "harbour"
+label = "t:label.harbour"
+type = "text"
+default = "Kiel"
+
+[[settings]]
+key = "unit"
+label = "t:label.unit"
+type = "choice"
+options = ["metre", "foot"]
+default = "metre"
+
+[[settings]]
+key = "tint"
+type = "choice"
+options = ["red", "blue"]
+default = "red"
+needs = "color"
+
+[[settings]]
+key = "night"
+label = "t:label.night"
+type = "bool"
+default = true
+
+[[settings]]
+key = "moon"
+type = "bool"
+default = false
+
+[[sources]]
+name = "tides"
+url = "https://tides.example/latest"
+format = "json"
+every = "6h"
+
+[credit]
+name = "Tide Office"
+url = "https://tides.example/"
+licence = "CC0"
+licence_url = "https://licences.example/zero"
+
+[[action]]
+id = "more"
+label = "t:name"
+does = "next-page"
+repeat = true
+
+[[action]]
+id = "switch"
+label = "t:views"
+does = "switch-view"
+repeat = true
+"#;
+const TIDES_EN: &str = r#"{
+    "name": "Tides", "about": "When the water comes.", "another": "Other tides",
+    "label": { "style": "Drawn as", "harbour": "Harbour", "unit": "Unit", "night": "Also at night" },
+    "style": { "wave": "A wave", "clock": "A clock" }, "unit": { "metre": "Metres", "foot": "Feet" },
+    "views": { "high": "High", "low": "Low" }, "first": { "high": "High water" }
+}"#;
+
+fn hours(from: (i8, i8), to: (i8, i8), days: &[Weekday]) -> Option<Hours> {
+    Some(Hours {
+        days: days.to_vec(),
+        from: time(from.0, from.1, 0, 0),
+        to: time(to.0, to.1, 0, 0),
+    })
+}
+
+fn hamburg() -> Found {
+    Found {
+        place: Place {
+            name: "Hamburg, Germany".to_owned(),
+            latitude: 53.55,
+            longitude: 9.99,
+            time_zone: "Europe/Berlin".to_owned(),
+        },
+        region: Some("DE".to_owned()),
+        detail: "Germany".to_owned(),
+    }
+}
+
+fn new_york() -> Place {
+    Place {
+        name: "New York, United States".to_owned(),
+        latitude: 40.71,
+        longitude: -74.01,
+        time_zone: "America/New_York".to_owned(),
+    }
+}
+
+/// Weather at its hours, and three cards that are always on.
+fn sample(change: impl FnOnce(&mut Setup)) -> World {
+    let mut setup = setup();
+    let week = [
+        Weekday::Mon,
+        Weekday::Tue,
+        Weekday::Wed,
+        Weekday::Thu,
+        Weekday::Fri,
+    ];
+    setup.settings.screens[0].when = hours((6, 30), (9, 0), &week);
+    change(&mut setup);
+    World::new(setup)
+}
+
+/// Gives the board one plugin more, with the texts in `langs`.
+fn install(world: &World, manifest: &str, langs: &[(&str, &str)]) {
+    let mut state = world.state.lock().unwrap();
+    let mut plugin = state.plugins["card"].clone();
+    plugin.manifest = Manifest::parse(manifest).unwrap();
+    let texts = langs.iter();
+    plugin.texts = texts
+        .map(|(lang, json)| (lang.to_string(), json.to_string()))
+        .collect();
+    let id = plugin.manifest.id.clone();
+    let manifest = plugin.manifest.clone();
+    state.setup.plugins.insert(id.clone(), manifest);
+    Arc::make_mut(&mut state.plugins).insert(id, plugin);
+}
+
+fn list(world: &World, screen: Screen) {
+    set(world, |settings| settings.screens.push(screen));
+}
+
+fn tides() -> World {
+    let world = sample(|_| {});
+    install(&world, TIDES, &[("en", TIDES_EN)]);
+    let screen = Screen {
+        id: "tides".to_owned(),
+        plugin: "tides".to_owned(),
+        when: hours((12, 0), (14, 0), &[]),
+        ..Screen::default()
+    };
+    set(&world, |settings| settings.screens.insert(0, screen));
+    world
+}
+
+fn page(world: &World, address: &str) -> String {
+    let answer = world.get(address);
+    assert_eq!(answer.status, StatusCode::OK, "{address}");
+    slashes(&answer.text())
+}
+
+/// The templates write every slash of a value as a code.
+fn slashes(html: &str) -> String {
+    html.replace("&#x2f;", "/")
+}
+
+fn plain(html: &str) -> String {
+    let pairs = [
+        ("&quot;", "\""),
+        ("&#x27;", "'"),
+        ("&#x2f;", "/"),
+        ("&lt;", "<"),
+        ("&gt;", ">"),
+        ("&amp;", "&"),
+    ];
+    let pairs = pairs.into_iter();
+    pairs.fold(html.to_owned(), |text, (code, letter)| {
+        text.replace(code, letter)
+    })
+}
+
+/// The words of a page, without its tags.
+fn words(html: &str) -> String {
+    let html = html.split("<script type=").next().unwrap();
+    let parts = html.split('<').map(|part| match part.split_once('>') {
+        Some((_, words)) => words,
+        None => "",
+    });
+    plain(&parts.collect::<Vec<_>>().join(""))
+}
+
+/// What stands between two pieces of a page.
+fn between<'a>(html: &'a str, from: &str, to: &str) -> &'a str {
+    let (_, rest) = html
+        .split_once(from)
+        .unwrap_or_else(|| panic!("no {from} in {html}"));
+    rest.split_once(to)
+        .unwrap_or_else(|| panic!("no {to} in {rest}"))
+        .0
+}
+
+fn in_order(html: &str, parts: &[&str]) {
+    let mut rest = html;
+    for part in parts {
+        let (_, after) = rest
+            .split_once(part)
+            .unwrap_or_else(|| panic!("{part} is missing or too early in {html}"));
+        rest = after;
+    }
+}
+
+fn attribute(tag: &str, name: &str) -> Option<String> {
+    let (_, rest) = tag.split_once(&format!(" {name}=\""))?;
+    Some(plain(rest.split_once('"')?.0))
+}
+
+/// What a browser would send if one pressed the first button of this form.
+fn sent(html: &str, form: &str) -> Vec<(String, String)> {
+    let start = html.split_once(form).unwrap_or_else(|| panic!("no {form}"));
+    let body = start.1.split("</form>").next().unwrap();
+    let mut fields = Vec::new();
+    let mut select = String::new();
+    for tag in body.split('<').filter_map(|tag| tag.split('>').next()) {
+        let name = attribute(tag, "name").unwrap_or_default();
+        let value = attribute(tag, "value").unwrap_or_default();
+        let is = |word: &str| tag.split(' ').any(|part| part == word);
+        match tag.split(' ').next().unwrap() {
+            "input" => {
+                let is_box = tag.contains("\"radio\"") || tag.contains("\"checkbox\"");
+                if !name.is_empty() && (!is_box || is("checked")) {
+                    fields.push((name, value));
+                }
+            }
+            "select" => select = name,
+            "option" if is("selected") => fields.push((select.clone(), value)),
+            _ => {}
+        }
+    }
+    fields
+}
+
+const EDIT: &str = "id=\"edit\"";
+
+fn encoded(fields: &[(String, String)]) -> String {
+    let mut text = form_urlencoded::Serializer::new(String::new());
+    text.extend_pairs(fields).finish()
+}
+
+fn with(fields: &[(String, String)], changes: &[(&str, &str)]) -> Vec<(String, String)> {
+    let mut fields = fields.to_vec();
+    fields.retain(|(name, _)| changes.iter().all(|(change, _)| name != change));
+    let changes = changes.iter();
+    fields.extend(changes.map(|(name, value)| (name.to_string(), value.to_string())));
+    fields
+}
+
+fn field<'a>(fields: &'a [(String, String)], name: &str) -> &'a str {
+    let field = fields.iter().find(|(field, _)| field == name);
+    &field.unwrap_or_else(|| panic!("no {name} in {fields:?}")).1
+}
+
+/// The settings that this form would make.
+fn applied(world: &World, fields: &[(String, String)]) -> Settings {
+    world.calls();
+    let answer = world.post("/preview", &encoded(fields));
+    assert_eq!(answer.status, StatusCode::OK, "{fields:?}");
+    match world.calls().remove(0) {
+        Call::Draw { settings, .. } => *settings.unwrap(),
+        call => panic!("{call:?}"),
+    }
+}
+
+fn settings(world: &World) -> Settings {
+    world.state.lock().unwrap().setup.settings.clone()
+}
+
+fn set(world: &World, change: impl FnOnce(&mut Settings)) {
+    change(&mut world.state.lock().unwrap().setup.settings);
+}
+
+fn pictures(html: &str) -> Vec<String> {
+    let images = html.split("<img ").skip(1);
+    images
+        .map(|image| attribute(&format!(" {image}"), "src").unwrap())
+        .collect()
+}
+
+#[test]
+fn a_page_for_any_plugin() {
+    let world = tides();
+    for (address, is_new) in [("/plugins/tides", false), ("/plugins/add/tides", true)] {
+        let page = page(&world, address);
+        in_order(
+            &page,
+            &[
+                "<legend>Drawn as</legend>",
+                "A wave</label>",
+                "A clock</label>",
+                "<legend>How it looks</legend>",
+                "Departure board</label>",
+                "<legend>What to show first</legend>",
+                "High water",
+                "Low",
+                "Button C on the frame switches between them.",
+                "Harbour",
+                "Unit",
+                "Metres",
+                "Feet",
+                "tint",
+                "Also at night",
+                "moon",
+                "<h2>Place</h2>",
+                "The same as the whole panel: Berlin",
+                "Another place",
+                "<legend>When it shows</legend>",
+                "Weather:",
+                "Tide Office",
+            ],
+        );
+        let (name, look) = (page.find("name=\"name\""), page.find("Drawn as"));
+        assert_eq!(name < look, is_new, "the name comes first or last");
+        assert_eq!(page.contains("Other tides"), is_new);
+    }
+    let own = page(&world, "/plugins/tides");
+    assert!(own.contains("<h1>Tides</h1>"));
+    assert!(own.contains("12:00–14:00, every day."));
+    let new = page(&world, "/plugins/add/weather");
+    assert!(new.contains("<h1>Add another: “Weather”</h1>"), "{new}");
+
+    // A button with another use does not switch.
+    set(&world, |settings| {
+        settings.buttons.insert("C".to_owned(), Role::Refresh);
+    });
+    assert!(!page(&world, "/plugins/tides").contains("switches between them"));
+
+    // Not one file knows a plugin.
+    let source = concat!(env!("CARGO_MANIFEST_DIR"), "/src/web/pages/plugins.rs");
+    let mut files = vec![Path::new(source).to_owned()];
+    for file in [
+        "plugins.html",
+        "plugin.html",
+        "added.html",
+        "town.html",
+        "css/plugin.css",
+        "css/broken.css",
+        "js/plugin.js",
+    ] {
+        files.push(Path::new(PAGES).join(file));
+    }
+    for file in files {
+        let text = fs::read_to_string(&file).unwrap();
+        for id in ["weather", "today", "calendar", "tasks", "photos", "note"] {
+            for quote in ['"', '\''] {
+                let name = format!("{quote}{id}{quote}");
+                assert!(!text.contains(&name), "{name} in {}", file.display());
+            }
+        }
+    }
+}
+
+#[test]
+fn what_a_manifest_leaves_out() {
+    let world = sample(|_| {});
+    let bare = "id = \"bare\"\napi = 0\nname = \"t:name\"\nupdate = \"1h\"\n";
+    let setting = "\n[[settings]]\nkey = \"size\"\ntype = \"choice\"\noptions = [\"big\"]\ndefault = \"big\"\n";
+    install(
+        &world,
+        &format!("{bare}{setting}"),
+        &[("ru", r#"{ "name": "Пусто" }"#)],
+    );
+    Arc::make_mut(&mut world.state.lock().unwrap().plugins)
+        .get_mut("bare")
+        .unwrap()
+        .samples
+        .clear();
+    let html = page(&world, "/plugins/add/bare");
+    assert!(
+        html.contains("<h1>Add “Пусто”</h1></header>"),
+        "no sentence"
+    );
+    for part in [
+        "How it looks",
+        "What to show first",
+        "class=\"looks",
+        "<h2>Place</h2>",
+        "class=\"small quiet credit\"",
+        "name=\"name\"",
+    ] {
+        assert!(!html.contains(part), "{part}");
+    }
+    assert!(html.contains("<label for=\"settings.size\">size</label>"));
+    assert!(html.contains(" selected>big</option>"));
+    let shelf = page(&world, "/plugins");
+    let card = shelf.split("<li>").find(|its| its.contains("Пусто"));
+    let card = card.unwrap();
+    assert!(card.contains("class=\"print bare\"") && !card.contains("<img"));
+
+    // One look is no choice, and is not sent.
+    install(
+        &world,
+        &format!("{bare}looks = [\"board\", \"glass\"]"),
+        &[("en", r#"{ "name": "One" }"#)],
+    );
+    let html = page(&world, "/plugins/add/bare");
+    assert!(!html.contains("How it looks"));
+    assert!(!sent(&html, EDIT).iter().any(|(name, _)| name == "theme"));
+
+    // A second one without a proposed name gets a number.
+    let screen = Screen {
+        id: "bare".to_owned(),
+        plugin: "bare".to_owned(),
+        ..Screen::default()
+    };
+    list(&world, screen);
+    let html = page(&world, "/plugins/add/bare");
+    assert_eq!(field(&sent(&html, EDIT), "name"), "One 2");
+
+    let long = "w<b>".repeat(1250);
+    for (about, is_there) in [(&*long, true), ("   ", false)] {
+        let another = "Tide ".repeat(12);
+        let texts = json!({ "name": long, "about": about, "another": another }).to_string();
+        let manifest = format!("{bare}about = \"t:about\"\nanother = \"t:another\"");
+        install(&world, &manifest, &[("en", &texts)]);
+        let html = page(&world, "/plugins");
+        assert!(!html.contains("w<b>"));
+        assert!(html.len() < 40_000);
+        let offers = html.split_once("You can add").unwrap().1;
+        let card = offers
+            .split("<li>")
+            .find(|its| its.contains("w&lt;b&gt;"))
+            .unwrap();
+        assert_eq!(card.contains("</h3><p>w&lt;b&gt;"), is_there, "{card}");
+        let fields = sent(&page(&world, "/plugins/add/bare"), EDIT);
+        assert!(field(&fields, "name").chars().count() <= 40);
+        let screens = applied(&world, &fields).screens;
+        assert!(
+            screens
+                .last()
+                .unwrap()
+                .name
+                .as_ref()
+                .unwrap()
+                .starts_with("Tide")
+        );
+    }
+}
+
+#[test]
+fn the_catalogue_has_every_folder() {
+    let world = tides();
+    install(
+        &world,
+        &TIDES.replace("\"tides\"", "\"moon\""),
+        &[("en", r#"{ "name": "Moon", "about": "How full it is." }"#)],
+    );
+    let refused = |id: &str, name: Option<&str>| Refused {
+        id: id.to_owned(),
+        cause: Cause::new(Kind::Refused, "in English"),
+        name: name.map(str::to_owned),
+        about: name.map(|_| "The euro today.".to_owned()),
+        texts: Vec::new(),
+    };
+    world.state.lock().unwrap().refused = vec![refused("rates", Some("Rates")), refused("x", None)];
+    world.state.lock().unwrap().problems = ["rates", "x"]
+        .map(|id| Problem {
+            topic: Topic::Plugin(id.to_owned()),
+            cause: Cause::new(Kind::Refused, "in English"),
+            since: None,
+            kept: None,
+        })
+        .into();
+    world.live.lock().unwrap().page = Some(Page::Screen("weather".to_owned()));
+    let html = page(&world, "/plugins");
+    let (own, offers) = html.split_once("You can add").unwrap();
+    in_order(own, &["Tides", "Weather", "Card 3", "Card 4", "Card 5"]);
+    in_order(
+        own,
+        &[
+            "/tiles/weather",
+            "On the panel now",
+            "06:30–09:00, on weekdays",
+        ],
+    );
+    assert_eq!(own.matches("On the panel now").count(), 1);
+    assert!(own.contains("href=\"/plugins/two\""));
+
+    // First what is not in the list, then what does not run, then what is there already.
+    in_order(
+        offers,
+        &[
+            ">Moon<",
+            "How full it is.",
+            ">Rates<",
+            ">x<",
+            ">Card<",
+            ">Tides<",
+            ">Weather<",
+        ],
+    );
+    let of = |name: &str| {
+        let mut cards = offers.split("<li>");
+        cards
+            .find(|its| its.contains(&format!("<h3>{name}</h3>")))
+            .unwrap()
+    };
+    assert!(of("Moon").contains("href=\"/plugins/add/moon\" aria-label=\"Add: Moon\">Add<"));
+    assert!(!of("Moon").contains("You have it"));
+    assert!(of("Moon").contains("/samples/moon"));
+    for (name, has) in [("Card", "You have it: 3<"), ("Weather", "You have it<")] {
+        assert!(of(name).contains(has), "{}", of(name));
+        assert!(of(name).contains(">Add another<"));
+    }
+    for name in ["Rates", "x"] {
+        let card = of(name);
+        assert!(card.contains("Does not run here") && card.contains("class=\"bang\""));
+        assert!(
+            card.contains("class=\"print bare\"") && !card.contains("href="),
+            "{card}"
+        );
+    }
+    assert!(of("Rates").contains("The euro today."));
+
+    let world = sample(|setup| setup.settings.screens.clear());
+    assert!(!page(&world, "/plugins").contains("Your plugins"));
+}
+
+#[test]
+fn only_what_the_panel_can() {
+    let world = tides();
+    {
+        let panel = &mut world.state.lock().unwrap().setup.panel;
+        panel.palette = Palette::Mono;
+        panel.buttons.clear();
+    }
+    // The one that is always on hides the others.
+    set(&world, |settings| settings.screens[0].when = None);
+    for address in [
+        "/plugins",
+        "/plugins/tides",
+        "/plugins/two",
+        "/plugins/two/added",
+        "/plugins/add/tides",
+        "/plugins/add/card",
+        "/plugins/add/tides/place",
+    ] {
+        for lang in ["en", "ru"] {
+            set(&world, |settings| settings.lang = Some(lang.to_owned()));
+            let html = page(&world, address);
+            assert!(!html.contains("settings.tint") && !html.contains("settings.color"));
+            let words = words(&html).to_lowercase();
+            for word in ["button", "press", "hold ", "кноп", "нажмите на рамке"] {
+                assert!(
+                    !words.contains(word),
+                    "{word} in {address}, {lang}: {words}"
+                );
+            }
+        }
+    }
+    assert!(page(&tides(), "/plugins/tides").contains("settings.tint"));
+}
+
+#[test]
+fn a_form_shows_what_is_set() {
+    let world = tides();
+    for address in ["/plugins/weather", "/plugins/one", "/plugins/tides"] {
+        let fields = sent(&page(&world, address), EDIT);
+        let old = settings(&world);
+        let mut new = applied(&world, &fields);
+        // What was not chosen before is now said.
+        for (new, old) in new.screens.iter_mut().zip(&old.screens) {
+            (new.theme, new.view) = (old.theme.clone(), old.view.clone());
+            if old.settings.is_empty() {
+                new.settings.clear();
+            }
+        }
+        assert_eq!(new, old, "{address}");
+    }
+
+    let values = json!({
+        "style": "clock", "harbour": "Husum & <b>", "unit": "foot", "tint": "blue",
+        "night": false, "moon": true,
+    });
+    let screen = Screen {
+        id: "tides".to_owned(),
+        plugin: "tides".to_owned(),
+        name: Some("Water \"now\"".to_owned()),
+        when: hours((22, 0), (6, 30), &[Weekday::Sat, Weekday::Sun]),
+        theme: Some("colour".to_owned()),
+        view: Some("low".to_owned()),
+        place: Some(new_york()),
+        settings: values.as_object().unwrap().clone(),
+        out: false,
+        rests_on: None,
+    };
+    set(&world, |settings| settings.screens[0] = screen);
+    let html = page(&world, "/plugins/tides");
+    assert!(html.contains("<h1>Water &quot;now&quot;</h1>"));
+    assert!(html.contains("from the chosen day until 06:30 on the next"));
+    let fields = sent(&html, EDIT);
+    assert_eq!(applied(&world, &fields), settings(&world));
+
+    // Out of the schedule: its hours stay, and a missing one is not made up.
+    set(&world, |settings| settings.screens[0].out = true);
+    let html = page(&world, "/plugins/tides");
+    assert!(html.contains("<p class=\"lead\">Not in the schedule.</p>"));
+    let fields = sent(&html, EDIT);
+    assert_eq!(field(&fields, "when"), "off");
+    assert_eq!(field(&fields, "from"), "22:00");
+    assert_eq!(applied(&world, &fields), settings(&world));
+
+    // A refused form has what was typed, not what is saved.
+    let typed = with(
+        &fields,
+        &[
+            ("name", &"n".repeat(41)),
+            ("when", "chosen"),
+            ("from", "25"),
+        ],
+    );
+    *world.saved.lock().unwrap() = Err(Refusal::Changed);
+    let answer = world.post("/change", &encoded(&typed));
+    assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let again = answer.text();
+    assert!(again.contains(" data-open"));
+    let fields = sent(&again, EDIT);
+    assert_eq!(field(&fields, "from"), "25");
+    assert_eq!(field(&fields, "name").len(), 41);
+    assert!(again.contains("There is no such time."));
+}
+
+#[test]
+fn a_preview_changes_nothing() {
+    let world = tides();
+    for address in ["/plugins/tides", "/plugins/add/tides"] {
+        let html = page(&world, address);
+        assert!(html.contains("formaction=\"/preview\""), "{address}");
+        let fields = with(
+            &sent(&html, EDIT),
+            &[("settings.harbour", "Husum"), ("theme", "colour")],
+        );
+        world.calls();
+        world.post("/preview", &encoded(&fields));
+        let [
+            Call::Draw {
+                settings: Some(new),
+                of,
+            },
+        ] = &world.calls()[..]
+        else {
+            panic!("not one picture")
+        };
+        let Subject::Screen(id) = of else {
+            panic!("a sample")
+        };
+        let screen = new.screens.iter().find(|screen| screen.id == *id).unwrap();
+        assert_eq!(screen.settings["harbour"], "Husum");
+        assert_eq!(screen.theme.as_deref(), Some("colour"));
+        assert_eq!(settings(&world).screens.len(), 5);
+    }
+}
+
+#[test]
+fn looks_are_pictures() {
+    let world = tides();
+    let screen = |change: &dyn Fn(&mut Screen)| {
+        set(&world, |settings| change(&mut settings.screens[0]));
+        let html = page(&world, "/plugins/tides");
+        let looks = between(&html, "<legend>How it looks</legend>", "</fieldset>").to_owned();
+        let styles = between(&html, "<legend>Drawn as</legend>", "</fieldset>").to_owned();
+        (html, looks, styles)
+    };
+    let drawn = |picture: &str| {
+        world.calls();
+        assert_eq!(world.get(picture).status, StatusCode::OK, "{picture}");
+        match world.calls().remove(0) {
+            Call::Draw {
+                settings: Some(settings),
+                ..
+            } => settings.screens[0].clone(),
+            call => panic!("{call:?}"),
+        }
+    };
+    // None was ever chosen: the plugin has no calendar, so its first look counts.
+    let (html, looks, _) = screen(&|its| {
+        its.settings
+            .insert("harbour".to_owned(), "Husum & Co".into());
+        its.settings.insert("moon".to_owned(), true.into());
+        its.place = Some(new_york());
+    });
+    assert_eq!(pictures(&html)[0], "/tiles/tides");
+    assert_eq!(field(&sent(&html, EDIT), "theme"), "board");
+    assert!(html.contains("class=\"looks pair\""));
+    let all: Vec<_> = pictures(&looks)
+        .iter()
+        .map(|picture| drawn(picture))
+        .collect();
+    let themes: Vec<_> = all
+        .iter()
+        .map(|its| its.theme.as_deref().unwrap())
+        .collect();
+    assert_eq!(themes, ["board", "colour"]);
+    for its in &all {
+        assert_eq!(its.settings["harbour"], "Husum & Co");
+        assert_eq!(its.settings["moon"], true);
+        assert_eq!(its.settings["night"], true);
+        assert_eq!(its.place, Some(new_york()));
+    }
+    // The options of a choice are drawn in the look that is chosen.
+    let (html, _, styles) = screen(&|its| its.theme = Some("colour".to_owned()));
+    assert_eq!(field(&sent(&html, EDIT), "theme"), "colour");
+    let all: Vec<_> = pictures(&styles)
+        .iter()
+        .map(|picture| drawn(picture))
+        .collect();
+    let styles: Vec<_> = all
+        .iter()
+        .map(|its| its.settings["style"].clone())
+        .collect();
+    assert_eq!(styles, ["wave", "clock"]);
+    assert!(all.iter().all(|its| its.theme.as_deref() == Some("colour")));
+
+    for (plugin, look) in [("card", "calendar"), ("tides", "board")] {
+        let html = page(&world, &format!("/plugins/add/{plugin}"));
+        assert_eq!(field(&sent(&html, EDIT), "theme"), look);
+        assert!(pictures(&html)[0].starts_with("/preview?change=screen&plugin="));
+    }
+
+    // Nothing can be drawn without a place: then it is a sample.
+    let world = sample(|setup| setup.settings.place = None);
+    let html = page(&world, "/plugins/add/weather");
+    assert_eq!(pictures(&html), ["/samples/weather"]);
+    assert_eq!(html.matches("class=\"print bare\"").count(), 3);
+    assert!(html.contains("The panel has no place yet."));
+}
+
+#[test]
+fn a_plugin_waits_for_a_calendar() {
+    let world = sample(|_| {});
+    let manifest = "id = \"calendar\"\napi = 0\nname = \"Calendar\"\nupdate = \"1h\"\n";
+    install(&world, &format!("{manifest}uses = [\"calendars\"]"), &[]);
+    let events = Screen {
+        id: "calendar".to_owned(),
+        plugin: "calendar".to_owned(),
+        ..Screen::default()
+    };
+    list(&world, events);
+    let sentence =
+        "No calendar is connected, so the plugin does not appear. The picture is a sample.";
+    let tile = "/tiles/calendar".to_owned();
+
+    let html = page(&world, "/plugins/calendar");
+    let all = pictures(&html);
+    assert!(all.iter().all(|src| src == "/samples/calendar"), "{all:?}");
+    assert!(html.contains(sentence));
+    let html = page(&world, "/plugins");
+    assert!(!pictures(&html).contains(&tile));
+    assert!(html.contains("<b aria-hidden=\"true\">Calendar</b>"));
+
+    set(&world, |settings| {
+        settings.calendars = vec![Calendar {
+            name: "Family".to_owned(),
+            link: Link::new("https://example.com/a.ics").unwrap(),
+        }];
+    });
+    let html = page(&world, "/plugins/calendar");
+    assert_eq!(pictures(&html)[0], tile);
+    assert!(!html.contains(sentence));
+    assert!(pictures(&page(&world, "/plugins")).contains(&tile));
+
+    // One that has never opened leaves nothing to draw, but old events are enough.
+    let problem = Problem {
+        topic: Topic::Calendar("Family".to_owned()),
+        cause: Cause::new(Kind::Gone, "404"),
+        since: None,
+        kept: None,
+    };
+    world.state.lock().unwrap().problems.push(problem);
+    for (address, prints) in [("/plugins", 1), ("/plugins/calendar", 1)] {
+        let html = page(&world, address);
+        assert!(!pictures(&html).contains(&tile), "{address}");
+        let bare = "<b aria-hidden=\"true\">Calendar</b>";
+        assert_eq!(html.matches(bare).count(), prints, "{address}");
+        assert!(html.contains("class=\"bang\""), "{address}");
+    }
+    let blank = world.get("/tiles/calendar");
+    assert_eq!(blank.header(CONTENT_TYPE), "image/png");
+    assert!(world.calls().is_empty(), "the loop is not asked");
+    let problems = page(&world, "/settings/problems");
+    assert!(problems.contains("Until it opens, its events are missing on the panel."));
+
+    let opened = [("Family".to_owned(), Timestamp::UNIX_EPOCH)];
+    world.state.lock().unwrap().opened = opened.into();
+    assert!(pictures(&page(&world, "/plugins")).contains(&tile));
+    let problems = page(&world, "/settings/problems");
+    assert!(problems.contains("The panel keeps the events that it loaded last."));
+}
+
+#[test]
+fn a_plugin_can_be_added_and_removed() {
+    let world = tides();
+    let change = |form: &str, saved: &str| {
+        *world.saved.lock().unwrap() = Ok(Saved {
+            screen: Some(saved.to_owned()),
+            draws: Some(false),
+        });
+        world.calls();
+        let answer = world.post("/change", form);
+        assert_eq!(answer.status, StatusCode::SEE_OTHER);
+        match world.calls().remove(0) {
+            Call::Change(edit) => (edit.change, answer.header(LOCATION).to_owned()),
+            call => panic!("{call:?}"),
+        }
+    };
+    let html = page(&world, "/plugins/add/tides");
+    assert!(html.contains("<a class=\"do\" href=\"/plugins\">Cancel</a>"));
+    let (added, next) = change(&encoded(&sent(&html, EDIT)), "tides");
+    let Change::Screen {
+        id: None,
+        plugin,
+        name,
+        when: Some(None),
+        out: Some(false),
+        ..
+    } = added
+    else {
+        panic!("{added:?}")
+    };
+    assert_eq!((&*plugin, name.as_deref()), ("tides", Some("Other tides")));
+    assert_eq!(next, "/plugins/tides/added?saved=still");
+    let html = page(&world, &next);
+    assert!(html.contains("<h1>Added: “Tides”</h1>"));
+    assert!(html.contains("12:00–14:00, every day."));
+    assert!(html.contains("Show it for 10 minutes"));
+    assert!(html.contains("name=\"show\" value=\"tides\""));
+
+    let ask = |id: &str| {
+        let html = page(&world, &format!("/plugins/{id}"));
+        assert!(html.contains("popovertarget=\"ask\""));
+        let (_, question) = html.split_once("id=\"ask\"").unwrap();
+        question.to_owned()
+    };
+    let question = ask("weather");
+    in_order(
+        &question,
+        &[
+            "Delete “Weather”?",
+            "Its look, settings and hours are forgotten. The place of the panel stays.",
+            "06:30–09:00, on weekdays: “Card 3” takes its place.",
+        ],
+    );
+    let form = encoded(&sent(&question, "action=\"/change\""));
+    let (removed, next) = change(&form, "weather");
+    assert_eq!(
+        removed,
+        Change::Remove {
+            id: "weather".to_owned()
+        }
+    );
+    assert_eq!(next, "/plugins?saved=still");
+    let html = page(&world, &next);
+    assert!(html.contains("The plugin is deleted. You can add it again."));
+    assert!(!html.contains("Saved."));
+
+    assert!(ask("one").contains("For the rest of the time “Card 4” takes its place."));
+    assert!(!ask("two").contains("takes its place"), "it never comes");
+    set(&world, |settings| {
+        settings
+            .screens
+            .retain(|its| ["weather", "one"].contains(&&*its.id));
+        for button in ["B", "D"] {
+            let role = Role::Screen("one".to_owned());
+            settings.buttons.insert(button.to_owned(), role);
+        }
+    });
+    let question = ask("one");
+    assert!(question.contains("For the rest of the time the last picture stays."));
+    in_order(
+        &question,
+        &[
+            "Button B on the frame opens “Card”.",
+            "After that it has its usual use again.",
+            "Button D on the frame opens “Card”.",
+            "After that it does nothing until you <a href=\"/settings/buttons\">choose something else for it</a>.",
+        ],
+    );
+    set(&world, |settings| settings.change_every_minutes = 30);
+    assert!(ask("one").contains("The others go on taking turns."));
+
+    // Someone else was faster.
+    *world.saved.lock().unwrap() = Err(Refusal::Changed);
+    set(&world, |settings| {
+        settings.screens.retain(|its| its.id != "weather")
+    });
+    let answer = world.post("/change", &form);
+    assert_eq!(answer.status, StatusCode::CONFLICT);
+    assert!(
+        answer
+            .text()
+            .contains("Someone else has removed this plugin")
+    );
+    // Someone else has set it up meanwhile: what is confirmed again is still the removal.
+    let answer = slashes(&world.post("/change", "change=remove&id=one&seen=1").text());
+    assert_eq!(field(&sent(&answer, EDIT), "change"), "remove");
+
+    for (lang, minutes, words) in [
+        ("en", 0, "Show it until you choose another<"),
+        ("en", 1, "Show it for 1 minute<"),
+        ("en", 120, "Show it for 2 hours<"),
+        ("ru", 1, "Показать на 1 минуту<"),
+        ("ru", 3, "Показать на 3 минуты<"),
+        ("ru", 60, "Показать на 1 час<"),
+    ] {
+        set(&world, |settings| {
+            settings.by_hand_minutes = minutes;
+            settings.lang = Some(lang.to_owned());
+        });
+        assert!(page(&world, "/plugins/one").contains(words), "{words}");
+    }
+}
+
+#[test]
+fn a_second_one_is_its_own() {
+    let world = sample(|_| {});
+    let html = page(&world, "/plugins/add/weather");
+    let fields = sent(&html, EDIT);
+    assert_eq!(field(&fields, "name"), "Weather 2");
+    // Otherwise the first one would have a number in the picture: a button can name it.
+    assert!(pictures(&html)[0].contains("name=Weather+2"));
+    in_order(&html, &["To tell it from the first one.", "How it looks"]);
+    assert_eq!(html.matches("name=\"name\"").count(), 1);
+    let new = applied(&world, &with(&fields, &[("theme", "board")]));
+    let old = settings(&world);
+    assert_eq!(new.screens[..4], old.screens[..]);
+    assert_eq!(new.screens[4].name.as_deref(), Some("Weather 2"));
+
+    let fields = sent(&page(&world, "/plugins/add/card"), EDIT);
+    assert_eq!(field(&fields, "name"), "Another card");
+    let changes = [
+        ("theme", "board"),
+        ("settings.text", "New"),
+        ("when", "chosen"),
+        ("name", ""),
+    ];
+    let new = applied(&world, &with(&fields, &changes));
+    let mut others = new.screens.clone();
+    let place = others
+        .iter()
+        .position(|screen| screen.id == "card")
+        .unwrap();
+    let card = others.remove(place);
+    assert_eq!(others, old.screens);
+    assert_eq!(
+        (card.name.as_ref(), &card.settings["text"]),
+        (None, &json!("New"))
+    );
+    world.state.lock().unwrap().setup.settings = new;
+    let html = page(&world, "/plugins/card");
+    assert!(html.contains("placeholder=\"Card 2\""), "{html}");
+    // The proposed name is taken: the next one has a number.
+    set(&world, |settings| {
+        settings.screens[1].name = Some("Another card".to_owned())
+    });
+    let fields = sent(&page(&world, "/plugins/add/card"), EDIT);
+    assert_eq!(field(&fields, "name"), "Another card 2");
+}
+
+#[test]
+fn a_place_of_ones_own() {
+    let world = sample(|_| {});
+    *world.places.lock().unwrap() = Ok(vec![hamburg()]);
+    for (address, name) in [
+        ("/plugins/weather", "Wind"),
+        ("/plugins/add/weather", "Wind"),
+    ] {
+        let html = page(&world, address);
+        assert!(html.contains(&format!("formaction=\"{address}/place\"")));
+        let typed = with(
+            &sent(&html, EDIT),
+            &[
+                ("name", name),
+                ("when", "chosen"),
+                ("from", "7.15"),
+                ("theme", "board"),
+            ],
+        );
+        // Nothing of it is saved on the way.
+        let search = format!("{address}/place");
+        let html = slashes(&world.post(&search, &encoded(&typed)).text());
+        assert!(html.contains("<h1>Find a place</h1>"));
+        assert!(html.contains("Only for the plugin “Weather”. The whole panel stays with Berlin."));
+        assert_eq!(sent(&html, "id=\"back\""), typed, "the way back");
+        let mut form = sent(&html, "id=\"find\"");
+        form.retain(|(name, _)| name != "q");
+        assert_eq!(form, typed);
+        form.push(("q".to_owned(), "Hamburg".to_owned()));
+        let html = slashes(&world.post(&search, &encoded(&form)).text());
+        let found = between(&html, "id=\"found\"", "</form>");
+        assert!(
+            found.contains("action=\"") && plain(found).contains(&format!("action=\"{address}\""))
+        );
+        let mut taken = sent(&html, "id=\"found\"");
+        let town = attribute(between(found, "<button", ">"), "value").unwrap();
+        taken.push(("town".to_owned(), town));
+
+        let html = slashes(&world.post(address, &encoded(&taken)).text());
+        in_order(
+            &html,
+            &[
+                "The same as the whole panel: Berlin",
+                "Hamburg, Germany",
+                "Another place",
+            ],
+        );
+        assert!(html.contains(" data-open"));
+        assert!(
+            !html.contains("The times in its picture"),
+            "the same time zone"
+        );
+        let fields = sent(&html, EDIT);
+        for (name, value) in [
+            ("place", "own"),
+            ("name", name),
+            ("from", "7.15"),
+            ("theme", "board"),
+        ] {
+            assert_eq!(field(&fields, name), value);
+        }
+        let new = applied(&world, &fields);
+        let its = new
+            .screens
+            .iter()
+            .find(|its| its.name.as_deref() == Some(name))
+            .unwrap();
+        assert_eq!(its.place, Some(hamburg().place));
+        let html = slashes(&world.post(&search, &encoded(&fields)).text());
+        assert_eq!(sent(&html, "id=\"back\""), fields);
+        let back = applied(&world, &with(&fields, &[("place", "panel")]));
+        assert!(back.screens.iter().all(|its| its.place.is_none()));
+        assert!(world.calls().is_empty());
+    }
+
+    // The proposed name follows the place.
+    let fields = sent(&page(&world, "/plugins/add/weather"), EDIT);
+    let html = slashes(
+        &world
+            .post("/plugins/add/weather/place", &encoded(&fields))
+            .text(),
+    );
+    assert_eq!(sent(&html, "id=\"back\""), fields);
+    let form = with(&sent(&html, "id=\"find\""), &[("q", "Hamburg")]);
+    let html = slashes(
+        &world
+            .post("/plugins/add/weather/place", &encoded(&form))
+            .text(),
+    );
+    let town = attribute(
+        between(between(&html, "id=\"found\"", "</form>"), "<button", ">"),
+        "value",
+    );
+    let taken = with(&sent(&html, "id=\"found\""), &[("town", &town.unwrap())]);
+    let html = slashes(&world.post("/plugins/add/weather", &encoded(&taken)).text());
+    assert_eq!(field(&sent(&html, EDIT), "name"), "Weather, Hamburg");
+
+    for (found, sentence) in [
+        (Ok(Vec::new()), "No place called “Hamburg”"),
+        (Err("no internet".to_owned()), "The search does not answer"),
+    ] {
+        *world.places.lock().unwrap() = found;
+        let html = slashes(
+            &world
+                .post("/plugins/add/weather/place", &encoded(&form))
+                .text(),
+        );
+        assert!(html.contains(sentence));
+        assert!(html.contains("form=\"back\""), "the way back");
+        assert_eq!(sent(&html, "id=\"back\""), fields);
+    }
+
+    // Other times.
+    set(&world, |settings| {
+        settings.screens[0].place = Some(new_york())
+    });
+    let html = page(&world, "/plugins/weather");
+    assert!(html.contains("The times in its picture are those of New York, United States."));
+    let calendars = TIDES.replace("[\"weather\"]", "[\"weather\", \"calendars\"]");
+    install(&world, &calendars, &[("en", TIDES_EN)]);
+    let screen = Screen {
+        id: "tides".to_owned(),
+        plugin: "tides".to_owned(),
+        place: Some(new_york()),
+        ..Screen::default()
+    };
+    list(&world, screen);
+    let html = page(&world, "/plugins/tides");
+    assert!(html.contains("New York") && !html.contains("The times in its picture"));
+
+    // One that uses no place.
+    assert!(!page(&world, "/plugins/one").contains("id=\"place\""));
+    let html = page(&world, "/plugins/one/place");
+    assert!(html.contains("<h1>Card 2</h1>") && !html.contains("id=\"find\""));
+    for address in [
+        "/plugins/gone/place",
+        "/plugins/add/gone/place",
+        "/plugins/add/gone",
+        "/plugins/gone/added",
+    ] {
+        assert_eq!(world.get(address).status, StatusCode::NOT_FOUND);
+    }
+}
+
+#[test]
+fn a_row_says_why_a_plugin_never_comes() {
+    let world = sample(|_| {});
+    let taken = "Not in the schedule for now: all the free time belongs to “Card 2”.";
+    let html = page(&world, "/plugins/two");
+    assert!(html.contains("Not in the schedule. <a href=\"#when\">Why</a>"));
+    assert!(html.contains(taken));
+    assert!(html.contains("<a href=\"/schedule?id=two\">show it instead of “Card 2”</a>"));
+    assert!(html.contains("Button A and the phone open it at any time."));
+    for address in [
+        "/plugins/two/added",
+        "/plugins/add/card",
+        "/plugins/weather",
+    ] {
+        assert_eq!(
+            page(&world, address).matches(taken).count(),
+            1 - usize::from(address == "/plugins/weather"),
+            "{address}"
+        );
+    }
+    assert!(!page(&world, "/plugins/one").contains("for now"));
+    assert!(!page(&world, "/plugins/one/added").contains("for now"));
+    set(&world, |settings| settings.change_every_minutes = 30);
+    for address in ["/plugins/two", "/plugins/two/added", "/plugins/add/card"] {
+        assert!(!page(&world, address).contains("for now"), "{address}");
+    }
+    assert!(page(&world, "/plugins/two").contains("In turn with the others."));
+    set(&world, |settings| settings.screens[2].out = true);
+    for address in ["/plugins/two", "/plugins/two/added"] {
+        let html = page(&world, address);
+        assert!(
+            html.contains("<p class=\"lead\">Not in the schedule.</p>"),
+            "{html}"
+        );
+    }
+}
+
+#[test]
+fn a_refused_folder() {
+    let world = tides();
+    let refuse = |kind| {
+        let mut state = world.state.lock().unwrap();
+        let cause = Cause::new(kind, "/x/tides2/plugin.toml, line 3: <b>unknown</b>");
+        state.refused = vec![Refused {
+            id: "tides2".to_owned(),
+            cause: cause.clone(),
+            name: Some("Better tides".to_owned()),
+            about: None,
+            texts: Vec::new(),
+        }];
+        state.problems = vec![Problem {
+            topic: Topic::Plugin("tides2".to_owned()),
+            cause,
+            since: None,
+            kept: None,
+        }];
+    };
+    refuse(Kind::Refused);
+    let html = page(&world, "/plugins");
+    in_order(
+        &html,
+        &[
+            "“Better tides”: an error in the plugin",
+            "There is a mistake in its folder.",
+            "tides2: plugin.toml, line 3: &lt;b&gt;unknown&lt;",
+            "action=\"/plugins/again\"",
+            "Check again",
+        ],
+    );
+    let answer = world.post("/plugins/again", "do=again");
+    assert_eq!(answer.header(LOCATION), "/plugins?again");
+    let html = page(&world, "/plugins?again");
+    assert!(html.contains("Checked. The mistake is still there: “Better tides”."));
+
+    refuse(Kind::NeedsScripts);
+    let html = page(&world, "/plugins?again");
+    assert!(html.contains("“Better tides”: does not run here"));
+    assert!(html.contains("too old for this plugin"));
+    assert!(!html.contains("action=\"/plugins/again\"") && !html.contains("unknown"));
+    assert!(html.contains("Checked. There is no mistake in any plugin."));
+
+    let mut state = world.state.lock().unwrap();
+    (state.refused, state.problems) = (Vec::new(), Vec::new());
+    drop(state);
+    install(
+        &world,
+        &TIDES.replace("\"tides\"\napi", "\"tides2\"\napi"),
+        &[("en", TIDES_EN)],
+    );
+    let html = page(&world, "/plugins?again");
+    assert!(html.contains("Checked. There is no mistake in any plugin."));
+    assert!(html.contains("href=\"/plugins/add/tides2\""));
+
+    // One of the list whose folder is gone can still be deleted.
+    world.state.lock().unwrap().setup.plugins.remove("tides");
+    Arc::make_mut(&mut world.state.lock().unwrap().plugins).remove("tides");
+    assert!(page(&world, "/plugins").contains("href=\"/plugins/tides\""));
+    let html = page(&world, "/plugins/tides");
+    assert!(html.contains("Does not run here") && !html.contains(EDIT));
+    assert_eq!(
+        field(
+            &sent(
+                html.split_once("id=\"ask\"").unwrap().1,
+                "action=\"/change\""
+            ),
+            "change"
+        ),
+        "remove"
+    );
+}
+
+#[test]
+fn credits_stand_at_the_foot() {
+    let world = tides();
+    let open_meteo = "Weather: <a href=\"https:&#x2f;&#x2f;open-meteo.com&#x2f;\" rel=\"noopener noreferrer\">Open-Meteo.com</a>, <a href=\"https:&#x2f;&#x2f;creativecommons.org&#x2f;licenses&#x2f;by&#x2f;4.0&#x2f;\" rel=\"noopener noreferrer\">CC BY 4.0</a>";
+    let office = "Data: <a href=\"https:&#x2f;&#x2f;tides.example&#x2f;\" rel=\"noopener noreferrer\">Tide Office</a>, <a href=\"https:&#x2f;&#x2f;licences.example&#x2f;zero\" rel=\"noopener noreferrer\">CC0</a>";
+    for (id, credits) in [
+        ("weather", vec![open_meteo]),
+        ("tides", vec![open_meteo, office]),
+        ("card", vec![]),
+    ] {
+        let own = if id == "card" { "one" } else { id };
+        for address in [format!("/plugins/{own}"), format!("/plugins/add/{id}")] {
+            let html = page(&world, &address);
+            assert_eq!(
+                html.matches("quiet credit\"").count(),
+                credits.len(),
+                "{address}"
+            );
+            let html = plain(&html);
+            for credit in &credits {
+                assert!(html.contains(&plain(credit)), "{credit} in {html}");
+            }
+        }
+    }
+    let bad = TIDES.replace(
+        "https://tides.example/\"\nlicence",
+        "javascript:alert(1)\"\nlicence",
+    );
+    assert_ne!(bad, TIDES);
+    assert!(Manifest::parse(&bad).is_err());
+}
+
+#[test]
+fn every_page_leads_back() {
+    let world = tides();
+    for (address, back) in [
+        ("/plugins", None),
+        ("/plugins/tides", Some("/plugins")),
+        ("/plugins/add/tides", Some("/plugins")),
+        ("/plugins/tides/place", Some("/plugins/tides")),
+        ("/plugins/add/tides/place", Some("/plugins/add/tides")),
+        ("/plugins/tides/added", Some("/plugins")),
+    ] {
+        for lang in ["en", "ru"] {
+            set(&world, |settings| settings.lang = Some(lang.to_owned()));
+            let html = page(&world, address);
+            assert!(plain(&html).contains("href=\"/plugins\" aria-current=\"page\""));
+            let main = html.split_once("<main>").unwrap().1;
+            if let Some(back) = back {
+                let main = plain(main);
+                let ways = [format!("href=\"{back}\""), format!("action=\"{back}\"")];
+                assert!(ways.iter().any(|way| main.contains(way)), "{address}");
+            }
+        }
+    }
+}

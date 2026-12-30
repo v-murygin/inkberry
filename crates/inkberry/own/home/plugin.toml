@@ -1,0 +1,6 @@
+# What the first button opens: every screen, and the code for a phone. The loop gives it `tiles`.
+id = "home"
+api = 0
+name = "t:name"
+looks = ["calendar", "colour", "board"]
+update = "1h"

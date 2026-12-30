@@ -1,0 +1,20 @@
+{
+  "name": "Weather",
+  "about": "The temperature now, when rain comes, and the next days.",
+  "views": {
+    "days": "Days",
+    "hours": "Hours"
+  },
+  "first": {
+    "days": "The next days",
+    "hours": "Today by the hour"
+  },
+  "credit": "Weather data by {{name}}",
+  "feels_like": "Feels like",
+  "wind": "Wind",
+  "humidity": "Humidity",
+  "sunrise": "Sunrise",
+  "sunset": "Sunset",
+  "by_day": "Up to",
+  "by_night": "Night low"
+}

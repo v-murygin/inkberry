@@ -1,0 +1,47 @@
+/* the panel in its frame, its lamp and its buttons */
+.panel { --rim: clamp(.7rem, 2.6vw, 1.25rem); position: relative; width: 100%; max-width: 41rem; margin-top: .4rem; }
+.frame { position: relative; padding: var(--rim); background: linear-gradient(150deg, #3b4248, #1d2226 45%, #14181b); border-radius: 3px; box-shadow: inset 0 1px 0 #6b757c, inset 0 -1px 0 #000, 0 1px 2px rgb(var(--shade) / .5); view-transition-name: panel; }
+.cast { position: absolute; inset: 1.2rem .4rem 4.4rem; background: rgb(var(--shade) / var(--deep)); filter: blur(13px); transform: translate(var(--cx), calc(var(--cy) + 1.2rem)); will-change: transform; }
+.glass { --draw: 10s; position: relative; padding: clamp(.3rem, 1.2vw, .55rem); background: #d5d8d3; box-shadow: inset 0 2px 5px rgb(0 0 0 / .45); overflow: hidden; }
+/* A panel that hangs upright has pictures of another shape. */
+.glass img { width: 100%; height: auto; aspect-ratio: 5 / 3; object-fit: contain; background: #e8e9e6; filter: brightness(calc(var(--dim) + .15 * var(--lamp))); }
+/* A picture lamp: on in the evening, off for the night. */
+.lamp { position: absolute; left: 50%; bottom: calc(100% + .5rem); width: 32%; height: .55rem; margin-left: -16%; background: linear-gradient(#c9a45c, #7a5f2b); border-radius: .3rem; opacity: calc(.25 + .75 * var(--lamp)); }
+.lamp::after { content: ""; position: absolute; top: 100%; left: 50%; width: .4rem; height: .55rem; margin-left: -.2rem; background: #6d5729; }
+/* Its light on the wall. */
+.panel::before { content: ""; position: absolute; z-index: -1; left: -45%; right: -45%; top: -45%; aspect-ratio: 1.9 / 1.35; background: radial-gradient(50% 50% at 50% 42%, rgb(255 205 130 / .5), rgb(255 190 105 / .24) 42%, rgb(255 180 95 / .07) 75%, transparent); opacity: var(--lamp); pointer-events: none; }
+.sheen { position: absolute; inset: 0; opacity: calc(var(--lamp) * .5); background: linear-gradient(rgb(255 211 145 / .5), transparent 65%); mix-blend-mode: soft-light; pointer-events: none; }
+
+/* Columns of equal width. Letter and word are one line, centred under the middle of their button. */
+.keys { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); } .n1 { --n: 1; } .n2 { --n: 2; } .n5 { --n: 5; } .keys li { display: grid; }
+.key { position: relative; display: block; width: 100%; min-height: 3.25rem; padding: 1.05rem .1rem .4rem; border: 0; background: none; color: inherit; text-align: center; text-decoration: none; font: 650 1.0625rem/1.2 var(--sign); overflow-wrap: anywhere; hyphens: auto; touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.key::before { content: ""; position: absolute; left: 50%; top: 0; width: min(2.6rem, 60%); height: .5rem; background: linear-gradient(#0f1214, #454d53); border-radius: 0 0 .25rem .25rem; transform: translateX(-50%); transition: transform .08s; }
+.key b { font-weight: 800; }
+/* What can be pressed has the colour and the line of a link. */
+:is(button, a).key { color: var(--berry); } :is(button, a).key span { text-decoration: underline; text-decoration-thickness: 1px; } :is(button, a).key:hover span { text-decoration-thickness: 2px; }
+button.key:active, .key.down { color: var(--ink); } button.key:active::before, .key.down::before { transform: translate(-50%, -.28rem); }
+.keys .no { color: var(--quiet); } .keys .no span { text-decoration: none; }
+/* Two blinks: "that does nothing". */
+.key.twice::before { animation: twice .7s steps(1); }
+@keyframes twice { 0%, 50% { background: var(--flag); } 25%, 75%, to { background: linear-gradient(#0f1214, #454d53); } }
+
+/* E-ink blinks while it draws. Script sets the time of any panel; without it these are known. */
+.glass[data-draw="4"] { --draw: 4s; } .glass[data-draw="19"] { --draw: 19s; } .glass[data-draw="25"] { --draw: 25s; }
+.drawing img { animation: draw var(--draw) steps(1) both; }
+@keyframes draw {
+  0% { filter: grayscale(1) invert(1) contrast(.75); } 9% { filter: grayscale(1) brightness(1.7) contrast(.5); }
+  18% { filter: grayscale(1) invert(1) contrast(.9); } 28% { filter: grayscale(1) contrast(1.6) brightness(1.1); }
+  40% { filter: sepia(.9) saturate(2) contrast(.7) brightness(1.15); } 54% { filter: hue-rotate(150deg) saturate(.5) brightness(1.1); }
+  68% { filter: saturate(.35) contrast(.85); } 84% { filter: saturate(.75) contrast(.95); } to { filter: none; }
+}
+.glass .ink { display: none; position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; height: .55rem; background: #14181b; }
+.glass .ink::before { content: ""; display: block; height: 100%; background: var(--flag); transform-origin: 0; }
+.drawing .ink { display: block; }
+.drawing .ink::before { animation: bar var(--draw) linear both; }
+@keyframes bar { from { transform: scaleX(0); } }
+
+.under { position: relative; margin-top: 1rem; } .under .do { background: var(--paper); }
+@media (min-width: 56em) {
+  .key { font-size: 1.1875rem; } .key::before { width: 3.4rem; }
+}
+@media (prefers-reduced-motion: reduce) { .drawing img { animation: none; } }

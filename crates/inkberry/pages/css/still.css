@@ -1,0 +1,10 @@
+/* Only without script. */
+.scripted { display: none; }
+/* room.js does not set the light: the device decides whether the room is dark. */
+@media (prefers-color-scheme: dark) { :root:not(.js) {
+  color-scheme: dark;
+  --wall: #232e38; --paper: #303c47; --ink: #eef1ee; --quiet: #b6c2c9; --line: #43525e; --edge: #8495a0;
+  --berry: #c9c7fa; --on-berry: #1d1b40; --bad: #ffb3ae; --on-bad: #3a0d0f; --good: #9bdcb8;
+  --rail: linear-gradient(rgb(255 255 255 / .2) 0 12%, rgb(255 255 255 / .09) 0 46%, rgb(var(--shade) / .55) 0 56%, rgb(255 255 255 / .06) 0 86%, rgb(var(--shade) / .7) 0);
+  --ledge: #46555f; --ledge-front: #394752; --ledge-under: #161e25; --shade: 5 9 13; --deep: .6; --bright: .13; --dim: .84; --floor: #1b242c;
+} }

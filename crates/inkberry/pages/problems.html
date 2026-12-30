@@ -1,0 +1,30 @@
+{%- extends "layout.html" -%}
+{%- import "parts.html" as p -%}
+{%- set css = ["parts", "panel", "settings", "broken", "why"] -%}
+{#- The picture stands for what is concerned: a plugin as a print, the panel in its frame. -#}
+{%- macro group(title, all, is_panel) -%}
+{%- if all -%}
+<section class="part"><h2>{{ title }}</h2>
+{%- for its in all -%}
+<section class="trouble"><div class="askew">
+{%- if is_panel -%}
+<div class="frame"><div class="glass">{{ p.image("/picture") }}</div></div>
+{%- else -%}
+{%- set print = prints[its.screens[0]] -%}
+<i class="nail"></i>{% if print.src %}{{ p.print(print.src) }}{% else %}{{ p.bare(print.name) }}{% endif %}
+{%- endif -%}
+<span class="bang"><i aria-hidden="true">!</i></span></div><div class="text">{{ p.trouble(its, "h3") }}</div></section>
+{% endfor -%}
+</section>
+{%- endif -%}
+{%- endmacro -%}
+{%- block title %}{{ t("settings.names.problems") if count else t("settings.problems.fine") }}{% endblock -%}
+{%- block up %}{{ p.up("/settings", t("pages.settings")) }}{% endblock -%}
+{%- block content -%}
+{%- if count -%}
+{{ p.head(t("settings.names.problems"), t("settings.problems.one" if count == 1 else "settings.problems.more", count=count)) }}
+{{ group(t("pages.plugins"), plugins, false) }}{{ group(t("pages.panel"), panel, true) }}
+{%- else -%}
+<div class="duo"><div class="stick">{{ p.hung("/picture") }}</div><div>{{ p.head(t("settings.problems.fine"), t("settings.problems.all")) }}<p class="gap">{{ t("settings.problems.where") }}</p></div></div>
+{%- endif -%}
+{%- endblock -%}

@@ -1,0 +1,1088 @@
+//! Changes of the settings: two phones at once, and forms that do not show everything.
+
+use std::collections::BTreeMap;
+
+use inkberry_core::Map;
+use inkberry_core::app::Setup;
+use inkberry_core::change::{Change, Edit, Refusal};
+use inkberry_core::data::Place;
+use inkberry_core::image::Palette;
+use inkberry_core::manifest::Manifest;
+use inkberry_core::panel::known;
+use inkberry_core::settings::{Calendar, Hours, Link, Role, Screen, Settings, Turn, Weekday};
+use jiff::civil::time;
+use serde_json::json;
+
+const LANGS: [&str; 2] = ["en", "ru"];
+const THEMES: [&str; 2] = ["plain", "loud"];
+
+/// `card` has looks, views and the weather, `weather` and `today` have the weather.
+fn manifest(id: &str) -> Manifest {
+    let more = match id {
+        "card" => {
+            "uses = [\"weather\"]\nviews = [\"days\", \"hours\"]\n\
+             looks = [\"plain\", \"loud\", \"glass\"]\n"
+        }
+        "weather" | "today" => "uses = [\"weather\"]\n",
+        _ => "",
+    };
+    let text = format!(
+        "id = \"{id}\"\napi = 0\nname = \"x\"\nupdate = \"1h\"\n{more}\
+        [[settings]]\nkey = \"text\"\ntype = \"text\"\ndefault = \"\"\n\
+        [[settings]]\nkey = \"size\"\ntype = \"choice\"\noptions = [\"s\", \"l\"]\ndefault = \"s\"\n\
+        [[settings]]\nkey = \"color\"\ntype = \"bool\"\ndefault = false\nneeds = \"color\"\n"
+    );
+    Manifest::parse(&text).unwrap()
+}
+
+fn map(value: serde_json::Value) -> Map {
+    serde_json::from_value(value).unwrap()
+}
+
+fn screen(id: &str) -> Screen {
+    Screen {
+        id: id.to_owned(),
+        plugin: "card".to_owned(),
+        settings: map(json!({ "text": "old", "color": true, "later": [1] })),
+        ..Screen::default()
+    }
+}
+
+/// The screens a, b and c on a panel with the buttons A to D.
+fn setup() -> Setup {
+    let plugins = ["card", "weather", "tasks", "calendar"].map(|id| (id.to_owned(), manifest(id)));
+    Setup {
+        settings: Settings {
+            screens: ["a", "b", "c"].map(screen).into(),
+            ..Settings::default()
+        },
+        plugins: plugins.into(),
+        panel: known()[0].panel(Turn::None),
+    }
+}
+
+fn berlin() -> Place {
+    Place {
+        name: "Berlin".to_owned(),
+        latitude: 52.52,
+        longitude: 13.41,
+        time_zone: "Europe/Berlin".to_owned(),
+    }
+}
+
+fn place(place: Place, region: &str) -> Change {
+    let region = Some(region.to_owned());
+    Change::Place { place, region }
+}
+
+fn text(id: &str, text: &str) -> Change {
+    edit_of(id, json!({ "text": text }))
+}
+
+fn edit_of(id: &str, settings: serde_json::Value) -> Change {
+    Change::Screen {
+        id: Some(id.to_owned()),
+        plugin: "card".to_owned(),
+        name: None,
+        view: None,
+        out: None,
+        when: None,
+        theme: None,
+        place: None,
+        settings: map(settings),
+    }
+}
+
+fn add(plugin: &str) -> Change {
+    Change::Screen {
+        id: None,
+        plugin: plugin.to_owned(),
+        name: None,
+        view: None,
+        out: None,
+        when: None,
+        theme: None,
+        place: None,
+        settings: Map::new(),
+    }
+}
+
+/// Changes the look and the hours alone.
+fn timed(theme: Option<&str>, when: Option<Option<Hours>>) -> Change {
+    let mut change = edit_of("a", json!({}));
+    if let Change::Screen {
+        theme: its,
+        when: hours,
+        ..
+    } = &mut change
+    {
+        (*its, *hours) = (theme.map(str::to_owned), when);
+    }
+    change
+}
+
+fn mondays() -> Hours {
+    Hours {
+        days: vec![Weekday::Mon],
+        ..Hours::default()
+    }
+}
+
+/// A new screen of this plugin.
+fn new_with(
+    plugin: &str,
+    name: Option<&str>,
+    view: Option<&str>,
+    theme: Option<&str>,
+    place: Option<Place>,
+) -> Change {
+    Change::Screen {
+        id: None,
+        plugin: plugin.to_owned(),
+        name: name.map(str::to_owned),
+        view: view.map(str::to_owned),
+        out: None,
+        when: None,
+        theme: theme.map(str::to_owned),
+        place: place.map(Some),
+        settings: Map::new(),
+    }
+}
+
+fn remove(id: &str) -> Change {
+    Change::Remove { id: id.to_owned() }
+}
+
+fn order(ids: &[&str]) -> Change {
+    schedule(ids, BTreeMap::new())
+}
+
+fn schedule(ids: &[&str], when: BTreeMap<String, Option<Hours>>) -> Change {
+    Change::Schedule {
+        order: ids.iter().map(|&id| id.to_owned()).collect(),
+        when,
+        change_every_minutes: 0,
+        by_hand_minutes: 10,
+    }
+}
+
+fn buttons(roles: &[(&str, Role)]) -> Change {
+    let roles = roles.iter().cloned();
+    Change::Buttons {
+        roles: roles.map(|(name, role)| (name.to_owned(), role)).collect(),
+        labels: true,
+    }
+}
+
+fn opens(id: &str) -> Role {
+    Role::Screen(id.to_owned())
+}
+
+/// A form that was made from the settings of `made`.
+fn form(made: &Setup, change: Change) -> Edit {
+    let seen = change.seen(&made.settings);
+    Edit { change, seen }
+}
+
+fn apply(setup: &Setup, edit: Edit) -> Result<Settings, Refusal> {
+    edit.apply(setup, &LANGS, &THEMES)
+}
+
+/// The setup after a form that was made just before.
+fn after(setup: &Setup, change: Change) -> Setup {
+    let settings = apply(setup, form(setup, change)).unwrap();
+    let setup = setup.clone();
+    Setup { settings, ..setup }
+}
+
+fn ids(settings: &Settings) -> Vec<&str> {
+    let screens = settings.screens.iter();
+    screens.map(|screen| screen.id.as_str()).collect()
+}
+
+#[test]
+fn different_things_do_not_meet() {
+    let start = setup();
+    let lang = Change::Language {
+        lang: "ru".to_owned(),
+        imperial: None,
+    };
+    for (first, second) in [
+        (timed(Some("loud"), None), place(berlin(), "DE")),
+        (text("a", "new"), text("b", "new")),
+        (text("b", "new"), order(&["c", "b", "a"])),
+        (order(&["c", "b", "a"]), text("b", "new")),
+        (add("card"), add("card")),
+        (add("card"), text("a", "new")),
+        (lang, place(berlin(), "US")), // which brings the units
+    ] {
+        let one = after(&start, first.clone());
+        let both = apply(&one, form(&start, second.clone())).unwrap();
+        assert_ne!(both, one.settings, "{second:?}");
+        let other = after(&start, second);
+        assert_eq!(
+            both,
+            after(&other, first.clone()).settings,
+            "{first:?} is lost"
+        );
+    }
+}
+
+#[test]
+fn the_same_thing_meets() {
+    let start = setup();
+    let panel = |rotation| Change::Panel {
+        rotation,
+        fast: Some(true),
+        light: Some(true),
+    };
+    for (first, second) in [
+        (text("a", "one"), text("a", "two")),
+        (order(&["b", "a", "c"]), order(&["c", "b", "a"])),
+        (
+            buttons(&[("B", Role::Refresh)]),
+            buttons(&[("C", Role::Nothing)]),
+        ),
+        (text("a", "one"), remove("a")),
+        (timed(Some("loud"), None), timed(Some("plain"), None)),
+        (panel(Turn::Half), panel(Turn::Left)),
+    ] {
+        let one = after(&start, first);
+        let late = form(&start, second.clone());
+        assert_eq!(apply(&one, late), Err(Refusal::Changed), "{second:?}");
+        let both = after(&one, second.clone());
+        assert_ne!(both.settings, one.settings, "{second:?}");
+
+        // Whoever sends the same twice has no conflict with themselves.
+        let again = form(&one, second);
+        assert_eq!(apply(&both, again), Ok(both.settings.clone()));
+    }
+
+    let more = after(&start, add("card"));
+    let late = form(&start, order(&["c", "b", "a"]));
+    assert_eq!(apply(&more, late), Err(Refusal::Changed));
+}
+
+fn hours_of(hours: Hours) -> Option<Option<Hours>> {
+    Some(Some(hours))
+}
+
+/// The same change for another screen of `card`.
+fn of(id: Option<&str>, mut change: Change) -> Change {
+    if let Change::Screen { id: its, .. } = &mut change {
+        *its = id.map(str::to_owned);
+    }
+    change
+}
+
+fn rest(id: &str) -> Change {
+    Change::Rest {
+        id: id.to_owned(),
+        day: "2026-12-29".parse().ok(),
+    }
+}
+
+fn take_out(id: &str) -> Change {
+    Change::Out {
+        id: id.to_owned(),
+        out: true,
+    }
+}
+
+#[test]
+fn the_schedule_is_one_change() {
+    let start = setup();
+    let morning = |days: &[Weekday]| Hours {
+        days: days.to_vec(),
+        from: time(6, 0, 0, 0),
+        to: time(9, 0, 0, 0),
+    };
+    let all = |days: &[Weekday], every, by_hand| Change::Schedule {
+        order: ["c", "b", "a"].map(str::to_owned).into(),
+        when: [
+            ("c".to_owned(), Some(mondays())),
+            ("b".to_owned(), Some(morning(days))),
+        ]
+        .into(),
+        change_every_minutes: every,
+        by_hand_minutes: by_hand,
+    };
+    let new = after(&start, all(&[Weekday::Tue], 3, 1440)).settings;
+    assert_eq!(ids(&new), ["c", "b", "a"]);
+    let whens: Vec<_> = new.screens.iter().map(|its| its.when.clone()).collect();
+    let tuesdays = morning(&[Weekday::Tue]);
+    assert_eq!(whens, [Some(mondays()), Some(tuesdays), None]);
+    assert_eq!((new.change_every_minutes, new.by_hand_minutes), (3, 1440));
+
+    let refused = apply(&start, form(&start, all(&[], 3, 1440)));
+    let field = "days.b".to_owned();
+    let reason = "no_day";
+    assert_eq!(refused, Err(Refusal::Wrong { field, reason }));
+
+    // Every day is kept as no day at all.
+    use Weekday::{Fri, Mon, Sat, Sun, Thu, Tue, Wed};
+    let week = [Mon, Tue, Wed, Thu, Fri, Sat, Sun];
+    let new = after(&start, all(&week, 0, 0)).settings;
+    assert_eq!(new.screens[1].when, Some(morning(&[])));
+}
+
+#[test]
+fn the_schedule_meets_hours_and_nothing_else() {
+    let start = setup();
+    let mondays_for =
+        |id: &str| schedule(&["a", "b", "c"], [(id.to_owned(), Some(mondays()))].into());
+    let open = mondays_for("a");
+    let mut name = text("b", "old");
+    if let Change::Screen { name: its, .. } = &mut name {
+        *its = Some("Mine".to_owned());
+    }
+    for other in [
+        timed(Some("loud"), None),
+        text("b", "new"),
+        name,
+        rest("a"),
+        take_out("b"),
+    ] {
+        let one = after(&start, other.clone());
+        let both = apply(&one, form(&start, open.clone())).unwrap();
+        assert_ne!(both, one.settings);
+        let other_way = after(&after(&start, open.clone()), other.clone());
+        assert_eq!(both, other_way.settings, "{other:?}");
+    }
+
+    // What a dialog does counts from any page, however old.
+    let changed = after(&start, text("a", "new"));
+    for now in [rest("a"), take_out("a")] {
+        let both = apply(&changed, form(&start, now.clone())).unwrap();
+        assert_eq!(both, after(&changed, now).settings);
+    }
+    let rests = after(&start, rest("a"));
+    let both = apply(&rests, form(&start, text("a", "new"))).unwrap();
+    assert_eq!(both.screens[0].rests_on, "2026-12-29".parse().ok());
+
+    // The hours of one that is not named stay.
+    let timed_b = after(&start, of(Some("b"), timed(None, hours_of(mondays()))));
+    let new = after(&timed_b, schedule(&["b", "a", "c"], BTreeMap::new()));
+    assert_eq!(new.settings.screens, timed_b.settings.screens);
+
+    let hours = timed(None, hours_of(mondays()));
+    for other in [
+        hours.clone(),
+        add("card"),
+        remove("c"),
+        order(&["b", "a", "c"]),
+    ] {
+        let one = after(&start, other.clone());
+        let late = apply(&one, form(&start, mondays_for("b")));
+        assert_eq!(late, Err(Refusal::Changed), "{other:?}");
+    }
+    let one = after(&start, open);
+    let tuesdays = Hours {
+        days: vec![Weekday::Tue],
+        ..Hours::default()
+    };
+    let late = timed(None, hours_of(tuesdays));
+    let late = apply(&one, form(&start, late));
+    assert_eq!(late, Err(Refusal::Changed));
+    let of_b = form(&start, text("b", "new"));
+    assert!(apply(&one, of_b).is_ok());
+}
+
+#[test]
+fn hours_move_a_plugin_up() {
+    let with_hours = |ids: &[&str]| {
+        let mut setup = setup();
+        for screen in &mut setup.settings.screens {
+            screen.when = ids.contains(&&*screen.id).then(mondays);
+        }
+        setup
+    };
+    let both_ways = |start: &Setup, id: &str, when: Option<Hours>| {
+        let shown = ids(&start.settings);
+        let by_schedule = schedule(&shown, [(id.to_owned(), when.clone())].into());
+        let by_page = of(Some(id), timed(None, Some(when)));
+        let new = after(start, by_schedule).settings;
+        assert_eq!(new, after(start, by_page).settings);
+        ids(&new).join(" ")
+    };
+    let hours = || Some(mondays());
+    assert_eq!(both_ways(&setup(), "c", hours()), "c a b");
+    assert_eq!(both_ways(&setup(), "a", hours()), "a b c");
+    // No higher than needed: who had hours before keeps its place above.
+    assert_eq!(both_ways(&with_hours(&["a"]), "c", hours()), "a c b");
+    let first = after(&with_hours(&["b"]), order(&["c", "b", "a"]));
+    assert_eq!(both_ways(&first, "c", hours()), "c b a");
+    // Hours that it has already, or loses, move nothing.
+    let sundays = Some(Hours {
+        days: vec![Weekday::Sun],
+        ..Hours::default()
+    });
+    assert_eq!(both_ways(&with_hours(&["c"]), "c", sundays), "a b c");
+    assert_eq!(both_ways(&with_hours(&["a"]), "a", None), "a b c");
+    // One that is out takes no time from others.
+    let without_a = after(&setup(), take_out("a"));
+    assert_eq!(both_ways(&without_a, "c", hours()), "a c b");
+    // All day and every day is no time of its own.
+    use Weekday::{Fri, Mon, Sat, Sun, Thu, Tue, Wed};
+    let always = Some(Hours {
+        days: vec![Mon, Tue, Wed, Thu, Fri, Sat, Sun],
+        ..Hours::default()
+    });
+    assert_eq!(both_ways(&setup(), "c", always), "a b c");
+
+    let two = ["b", "c"].map(|id| (id.to_owned(), hours()));
+    let new = after(&setup(), schedule(&["a", "c", "b"], two.into()));
+    assert_eq!(ids(&new.settings), ["c", "b", "a"]);
+    let new = after(&setup(), of(None, timed(None, Some(hours()))));
+    assert_eq!(ids(&new.settings), ["card", "a", "b", "c"]);
+}
+
+#[test]
+fn a_removed_screen_stays_removed() {
+    let start = setup();
+    let gone = after(&start, remove("a"));
+    assert_eq!(ids(&gone.settings), ["b", "c"]);
+    for made in [&start, &gone] {
+        let late = form(made, text("a", "new"));
+        assert_eq!(apply(&gone, late), Err(Refusal::Changed));
+        let again = form(made, remove("a"));
+        assert_eq!(apply(&gone, again), Ok(gone.settings.clone()));
+    }
+}
+
+#[test]
+fn what_a_form_does_not_show_stays() {
+    let mut start = setup();
+    let settings = &mut start.settings;
+    (settings.fast, settings.light, settings.imperial) = (false, false, true);
+    let others = [("E", Role::Refresh), ("B", Role::Nothing)];
+    settings.buttons = others
+        .map(|(name, role)| (name.to_owned(), role))
+        .into_iter()
+        .collect();
+    start.panel.palette = Palette::Mono;
+
+    let new = after(
+        &start,
+        Change::Panel {
+            rotation: Turn::Right,
+            fast: None,
+            light: None,
+        },
+    );
+    let expected = Settings {
+        rotation: Turn::Right,
+        ..start.settings.clone()
+    };
+    assert_eq!(new.settings, expected);
+
+    let new = after(
+        &start,
+        Change::Language {
+            lang: "ru".to_owned(),
+            imperial: None,
+        },
+    );
+    let expected = Settings {
+        lang: Some("ru".to_owned()),
+        ..start.settings.clone()
+    };
+    assert_eq!(new.settings, expected);
+
+    let new = after(&start, buttons(&[("C", opens("b"))])).settings;
+    let expected = [("C", opens("b")), ("E", Role::Refresh)];
+    let expected = expected.map(|(name, role)| (name.to_owned(), role));
+    assert_eq!(new.buttons, expected.into());
+
+    let new = after(&start, edit_of("a", json!({ "text": "new", "size": "l" }))).settings;
+    let expected = json!({ "text": "new", "size": "l", "color": true, "later": [1] });
+    assert_eq!(new.screens[0].settings, map(expected));
+
+    let full = Screen {
+        name: Some("Mine".to_owned()),
+        when: Some(mondays()),
+        theme: Some("loud".to_owned()),
+        view: Some("hours".to_owned()),
+        place: Some(berlin()),
+        rests_on: "2026-12-29".parse().ok(),
+        out: true,
+        ..screen("a")
+    };
+    start.settings.screens[0] = full.clone();
+    let new = after(&start, text("a", "old")).settings;
+    assert_eq!(new.screens[0], full);
+}
+
+#[test]
+fn a_place_like_the_panels_is_none_of_its_own() {
+    let place_of = |setup: &Setup| setup.settings.screens[0].place.clone();
+    let own = |place| {
+        let mut change = text("a", "old");
+        if let Change::Screen { place: its, .. } = &mut change {
+            *its = Some(Some(place));
+        }
+        change
+    };
+    let start = after(&setup(), place(berlin(), "DE"));
+    let paris = || Place {
+        name: "Paris".to_owned(),
+        latitude: 48.86,
+        longitude: 2.35,
+        time_zone: "Europe/Paris".to_owned(),
+    };
+    assert_eq!(place_of(&after(&start, own(berlin()))), None);
+    let away = after(&start, own(paris()));
+    assert_eq!(place_of(&away), Some(paris()));
+    // The panel moves, the screen does not.
+    let moved = after(&away, place(paris(), "FR"));
+    assert_eq!(place_of(&moved), Some(paris()));
+}
+
+#[test]
+fn a_change_does_what_it_says() {
+    let start = setup();
+    let hours = mondays();
+    let named = |name: &str, when, place| Change::Screen {
+        id: Some("b".to_owned()),
+        plugin: "card".to_owned(),
+        name: Some(name.to_owned()),
+        view: Some("hours".to_owned()),
+        out: Some(true),
+        when: Some(when),
+        theme: Some("loud".to_owned()),
+        place: Some(place),
+        settings: Map::new(),
+    };
+    let all = after(&start, named("Mine", Some(hours.clone()), Some(berlin())));
+    let expected = Screen {
+        name: Some("Mine".to_owned()),
+        view: Some("hours".to_owned()),
+        out: true,
+        when: Some(hours.clone()),
+        theme: Some("loud".to_owned()),
+        place: Some(berlin()),
+        ..screen("b")
+    };
+    assert_eq!(all.settings.screens[0], expected); // above `a`, which is always on
+    let less = after(&all, named(" ", None, None));
+    let expected = Screen {
+        name: None,
+        when: None,
+        place: None,
+        ..expected
+    };
+    assert_eq!(less.settings.screens[0], expected);
+
+    let new = after(
+        &all,
+        Change::Schedule {
+            order: ["c", "a", "b"].map(str::to_owned).into(),
+            // The hours of `a` are not named, and those of `b` go.
+            when: [("c", Some(hours.clone())), ("b", None)]
+                .map(|(id, when)| (id.to_owned(), when))
+                .into(),
+            change_every_minutes: 5,
+            by_hand_minutes: 0,
+        },
+    );
+    let [b, a, c] = &all.settings.screens[..] else {
+        unreachable!()
+    };
+    let timed = |screen: &Screen, when| Screen {
+        when,
+        ..screen.clone()
+    };
+    let expected = Settings {
+        screens: vec![timed(c, Some(hours)), a.clone(), timed(b, None)],
+        change_every_minutes: 5,
+        by_hand_minutes: 0,
+        ..all.settings.clone()
+    };
+    assert_eq!(new.settings, expected);
+
+    let today = "2026-12-29".parse().unwrap();
+    let id = || "a".to_owned();
+    let rests = after(
+        &start,
+        Change::Rest {
+            id: id(),
+            day: Some(today),
+        },
+    );
+    assert_eq!(rests.settings.screens[0].rests_on, Some(today));
+    let is_out = after(
+        &start,
+        Change::Out {
+            id: id(),
+            out: true,
+        },
+    );
+    assert!(is_out.settings.screens[0].out);
+    assert_eq!(
+        after(
+            &rests,
+            Change::Rest {
+                id: id(),
+                day: None
+            }
+        ),
+        start
+    );
+    assert_eq!(
+        after(
+            &is_out,
+            Change::Out {
+                id: id(),
+                out: false
+            }
+        ),
+        start
+    );
+
+    let new = after(
+        &start,
+        Change::Panel {
+            rotation: Turn::None,
+            fast: Some(false),
+            light: Some(false),
+        },
+    );
+    let expected = Settings {
+        fast: false,
+        light: false,
+        ..start.settings.clone()
+    };
+    assert_eq!(new.settings, expected);
+
+    let new = after(&start, Change::Zone("Europe/Paris".to_owned()));
+    assert_eq!(new.settings.time_zone.as_deref(), Some("Europe/Paris"));
+}
+
+#[test]
+fn wrong_fields_are_named() {
+    let start = setup();
+    let lang = Change::Language {
+        lang: "xx".to_owned(),
+        imperial: None,
+    };
+    let at = |latitude, longitude| {
+        let place = Place {
+            latitude,
+            longitude,
+            ..berlin()
+        };
+        self::place(place, "DE")
+    };
+    let with = |settings| edit_of("a", settings);
+    let named = |name: &str, time_zone: &str| {
+        let place = Place {
+            name: name.to_owned(),
+            time_zone: time_zone.to_owned(),
+            ..berlin()
+        };
+        self::place(place, "DE")
+    };
+    let minutes = |change_every_minutes, by_hand_minutes| Change::Schedule {
+        order: ["a", "b", "c"].map(str::to_owned).into(),
+        when: BTreeMap::new(),
+        change_every_minutes,
+        by_hand_minutes,
+    };
+    after(&start, minutes(720, 1440));
+    let long = "ж".repeat(1001);
+    let mut cases = vec![
+        (lang, "lang", "unknown"),
+        (Change::Zone("Europe/xx".to_owned()), "time_zone", "unknown"),
+        (Change::Zone(String::new()), "time_zone", "unknown"),
+        (named("x", "Europe/xx"), "time_zone", "unknown"),
+        (named(&long, "Europe/Berlin"), "place", "too_long"),
+        (place(berlin(), "de"), "region", "unknown"),
+        (place(berlin(), "Germany"), "region", "unknown"),
+        (add("xx"), "plugin", "unknown"),
+        (buttons(&[("A", Role::Nothing)]), "buttons.A", "first"),
+        (buttons(&[("E", Role::Nothing)]), "buttons.E", "unknown"),
+        (buttons(&[("B", Role::Action(0))]), "buttons.B", "unknown"),
+        (buttons(&[("B", opens("xx"))]), "buttons.B", "unknown"),
+        (order(&["a", "b", "xx"]), "order", "unknown"),
+        (order(&["a", "b", "b"]), "order", "unknown"),
+        (order(&["a", "b"]), "order", "unknown"),
+        (order(&["a", "b", "c", "a"]), "order", "unknown"),
+        (timed(Some("xx"), None), "theme", "unknown"),
+        (timed(None, Some(Some(Hours::default()))), "days", "no_day"),
+        (
+            schedule(
+                &["a", "b", "c"],
+                [("b".to_owned(), Some(Hours::default()))].into(),
+            ),
+            "days.b",
+            "no_day",
+        ),
+        (
+            new_with("card", Some(&"ж".repeat(41)), None, None, None),
+            "name",
+            "too_long",
+        ),
+        (
+            new_with("card", None, Some("weeks"), None, None),
+            "view",
+            "unknown",
+        ),
+        // One of a newer program, and one that this plugin does not have.
+        (
+            new_with("card", None, None, Some("glass"), None),
+            "theme",
+            "unknown",
+        ),
+        (
+            new_with("tasks", None, None, Some("plain"), None),
+            "theme",
+            "unknown",
+        ),
+        (
+            new_with("tasks", None, None, None, Some(berlin())),
+            "place",
+            "unknown",
+        ),
+        (minutes(2, 10), "change_every_minutes", "out_of_range"), // the panel needs three
+        (minutes(721, 10), "change_every_minutes", "out_of_range"),
+        (minutes(0, 1441), "by_hand_minutes", "out_of_range"),
+        (with(json!({ "size": "xl" })), "settings.size", "unknown"),
+        (with(json!({ "text": 5 })), "settings.text", "unknown"),
+        (with(json!({ "later": 5 })), "settings.later", "unknown"),
+        (with(json!({ "text": long })), "settings.text", "too_long"),
+    ];
+    for (latitude, longitude) in [
+        (91.0, 0.0),
+        (-91.0, 0.0),
+        (0.0, 181.0),
+        (f64::NAN, 0.0),
+        (0.0, f64::INFINITY),
+    ] {
+        cases.push((at(latitude, longitude), "place", "out_of_range"));
+    }
+    let mut another = add("weather");
+    if let Change::Screen { id, .. } = &mut another {
+        *id = Some("a".to_owned());
+    }
+    cases.push((another, "plugin", "unknown"));
+    for (change, field, reason) in cases {
+        let field = field.to_owned();
+        let expected = Err(Refusal::Wrong { field, reason });
+        assert_eq!(
+            apply(&start, form(&start, change.clone())),
+            expected,
+            "{change:?}"
+        );
+    }
+    let longest = json!({ "text": "ж".repeat(1000) });
+    after(&start, edit_of("a", longest));
+    let name = format!(" {} ", "ж".repeat(40));
+    after(&start, new_with("card", Some(&name), None, None, None));
+
+    let mut mono = setup();
+    mono.panel.palette = Palette::Mono;
+    let hidden = Refusal::Wrong {
+        field: "settings.color".to_owned(),
+        reason: "unknown",
+    };
+    let edit = form(&mono, edit_of("a", json!({ "color": false })));
+    assert_eq!(apply(&mono, edit), Err(hidden));
+
+    let mut full = setup();
+    full.settings.screens = (1..40).map(|i| screen(&format!("s{i}"))).collect();
+    let full = after(&full, add("card"));
+    let many = Refusal::Wrong {
+        field: "plugin".to_owned(),
+        reason: "too_many",
+    };
+    assert_eq!(apply(&full, form(&full, add("card"))), Err(many));
+}
+
+#[test]
+fn new_screens_get_free_ids() {
+    let mut start = setup();
+    // They are parts of addresses.
+    for id in ["add", "again"] {
+        start.plugins.insert(id.to_owned(), manifest(id));
+        let one = after(&start, add(id));
+        assert_eq!(ids(&one.settings), ["a", "b", "c", &format!("{id}-2")]);
+    }
+
+    let two = after(&after(&setup(), add("card")), add("card"));
+    assert_eq!(ids(&two.settings), ["a", "b", "c", "card", "card-2"]);
+    let expected = Screen {
+        id: "card-2".to_owned(),
+        settings: Map::new(),
+        ..screen("a")
+    };
+    assert_eq!(two.settings.screens[4], expected);
+    let free = after(&after(&two, remove("card")), add("card"));
+    assert_eq!(ids(&free.settings), ["a", "b", "c", "card-2", "card"]);
+}
+
+#[test]
+fn removing_a_screen_frees_its_button() {
+    let roles = [("B", Role::Refresh), ("C", opens("a")), ("D", opens("b"))];
+    let mut start = after(&setup(), buttons(&roles));
+    let settings = &mut start.settings;
+    settings.buttons.insert("E".to_owned(), opens("b")); // of another panel
+    let left = after(&start, remove("b")).settings.buttons;
+    let expected = [("B", Role::Refresh), ("C", opens("a"))];
+    let expected = expected.map(|(name, role)| (name.to_owned(), role));
+    assert_eq!(left, expected.into());
+}
+
+#[test]
+fn the_first_list() {
+    let mut empty = setup();
+    empty.settings.screens.clear();
+    // Without a place there is no weather yet.
+    let late = after(&empty, Change::Start);
+    assert_eq!(ids(&late.settings), ["calendar", "tasks", "weather"]);
+    empty.plugins.insert("today".to_owned(), manifest("today"));
+    let late = after(&empty, Change::Start);
+    assert_eq!(
+        ids(&late.settings),
+        ["calendar", "tasks", "today", "weather"]
+    );
+
+    empty.settings.place = Some(berlin());
+    let first = after(&empty, Change::Start);
+    let all = ["today", "weather", "calendar", "tasks"];
+    assert_eq!(ids(&first.settings), all);
+    let plugins: Vec<_> = first.settings.screens.iter().map(|s| &s.plugin).collect();
+    assert_eq!(plugins, all);
+
+    let full = setup();
+    assert_eq!(after(&full, Change::Start), full);
+    // Two phones at the last step of the setup.
+    let late = form(&empty, Change::Start);
+    assert_eq!(apply(&first, late), Ok(first.settings.clone()));
+}
+
+#[test]
+fn the_place_brings_its_region() {
+    let start = setup();
+    let german = after(&start, place(berlin(), "DE")).settings;
+    assert_eq!(german.place, Some(berlin()));
+    assert_eq!(
+        (german.region.as_deref(), german.imperial),
+        (Some("DE"), false)
+    );
+    let american = after(&start, place(berlin(), "US"));
+    assert!(american.settings.imperial);
+
+    let moved = after(&after(&start, place(berlin(), "DE")), place(berlin(), "US"));
+    let moved = moved.settings;
+    assert_eq!(
+        (moved.region.as_deref(), moved.imperial),
+        (Some("US"), false)
+    );
+
+    // The old country is not that of a new place.
+    let unknown = Change::Place {
+        place: Place {
+            name: "Somewhere".to_owned(),
+            ..berlin()
+        },
+        region: None,
+    };
+    let unknown = after(&american, unknown).settings;
+    assert_eq!((unknown.region, unknown.imperial), (None, true));
+}
+
+fn calendar(name: &str, link: &str) -> Calendar {
+    Calendar {
+        name: name.to_owned(),
+        link: Link::new(&format!("https://a.example/{link}")).unwrap(),
+    }
+}
+
+/// The calendars Home and Work. The screens `all`, `none` and `new` show all, the others name them;
+/// that of `gone` is no longer there.
+fn with_calendars() -> Setup {
+    let manifest = "id = \"agenda\"\napi = 0\nname = \"x\"\nupdate = \"1h\"\nuses = [\"calendars\"]\n\
+        [[settings]]\nkey = \"text\"\ntype = \"text\"\ndefault = \"\"\n\
+        [[settings]]\nkey = \"which\"\ntype = \"calendar\"\ndefault = \"\"\n";
+    let mut setup = setup();
+    let manifest = Manifest::parse(manifest).unwrap();
+    setup.plugins.insert("agenda".to_owned(), manifest);
+    setup.settings.calendars = vec![calendar("Home", "1"), calendar("Work", "2")];
+    let screens = [
+        ("all", json!({ "text": "Work" })),
+        ("none", json!({ "which": [] })),
+        ("home", json!({ "which": "Home" })), // written by hand
+        ("work", json!({ "which": ["Work"] })),
+        ("both", json!({ "which": ["Work", "Home"] })),
+        ("gone", json!({ "which": ["Club"] })),
+    ];
+    setup.settings.screens = screens
+        .map(|(id, settings)| Screen {
+            id: id.to_owned(),
+            plugin: "agenda".to_owned(),
+            settings: map(settings),
+            ..Screen::default()
+        })
+        .into();
+    setup
+}
+
+/// Which calendars each screen asks for.
+fn chosen(setup: &Setup) -> Vec<(&str, serde_json::Value)> {
+    let screens = setup.settings.screens.iter();
+    screens
+        .map(|its| {
+            let settings = setup.plugins["agenda"].settings_with(&its.settings);
+            (its.id.as_str(), settings["which"].clone())
+        })
+        .collect()
+}
+
+fn connect(name: &str, link: &str, shown_by: &[&str]) -> Change {
+    Change::Calendar {
+        calendar: calendar(name, link),
+        replaces: false,
+        shown_by: shown_by.iter().map(|&id| id.to_owned()).collect(),
+    }
+}
+
+fn new_link(name: &str, link: &str) -> Change {
+    Change::Calendar {
+        calendar: calendar(name, link),
+        replaces: true,
+        shown_by: Vec::new(),
+    }
+}
+
+fn rename(name: &str, to: &str) -> Change {
+    Change::RenameCalendar {
+        name: name.to_owned(),
+        to: to.to_owned(),
+    }
+}
+
+fn disconnect(name: &str) -> Change {
+    Change::RemoveCalendar {
+        name: name.to_owned(),
+    }
+}
+
+#[test]
+fn a_new_calendar_is_shown_where_one_wants() {
+    let start = with_calendars();
+    let shown = ["all", "home", "gone"];
+    let made = after(&start, connect(" Club 2 ", "3", &shown));
+    let last = made.settings.calendars.last();
+    assert_eq!(last, Some(&calendar("Club 2", "3")));
+    let expected = [
+        ("all", json!([])),
+        ("none", json!(["Home", "Work"])),
+        ("home", json!(["Home", "Club 2"])),
+        ("work", json!(["Work"])),
+        ("both", json!(["Work", "Home"])),
+        ("gone", json!(["Club 2"])),
+    ];
+    assert_eq!(chosen(&made), expected);
+    let screens = made.settings.screens.iter().zip(&start.settings.screens);
+    let same: Vec<_> = screens.map(|(new, old)| new == old).collect();
+    assert_eq!(same, [true, false, false, true, true, false]);
+
+    // Without another one there is nothing to name.
+    let mut first = with_calendars();
+    first.settings.calendars.clear();
+    let first = after(&first, connect("Home", "1", &[]));
+    assert_eq!(chosen(&first)[0], ("all", json!([])));
+}
+
+#[test]
+fn a_new_link_keeps_the_name() {
+    let start = with_calendars();
+    let made = after(&start, new_link("Home", "9"));
+    let calendars = [calendar("Home", "9"), calendar("Work", "2")];
+    assert_eq!(made.settings.calendars, calendars);
+    assert_eq!(made.settings.screens, start.settings.screens);
+
+    let late = form(&start, new_link("Home", "8"));
+    assert_eq!(apply(&made, late), Err(Refusal::Changed));
+    let twice = form(&start, new_link("Home", "9"));
+    assert_eq!(apply(&made, twice), Ok(made.settings.clone()));
+    let other = form(&start, new_link("Work", "8"));
+    assert!(apply(&made, other).is_ok());
+    let gone = form(&start, new_link("Club", "8"));
+    assert_eq!(apply(&start, gone), Err(Refusal::Changed));
+}
+
+#[test]
+fn a_new_name_is_used_everywhere() {
+    let start = with_calendars();
+    let made = after(&start, rename("Work", " Club "));
+    let calendars = [calendar("Home", "1"), calendar("Club", "2")];
+    assert_eq!(made.settings.calendars, calendars);
+    let expected = [
+        ("all", json!([])),
+        ("none", json!([])),
+        ("home", json!(["Home"])),
+        ("work", json!(["Club"])),
+        ("both", json!(["Club", "Home"])),
+        ("gone", json!(["Club"])),
+    ];
+    assert_eq!(chosen(&made), expected);
+    assert_eq!(made.settings.screens[0].settings["text"], "Work");
+
+    after(&start, rename("Work", "Work"));
+    let late = form(&start, rename("Work", "Office"));
+    assert_eq!(apply(&made, late), Err(Refusal::Changed));
+}
+
+#[test]
+fn a_calendar_is_removed() {
+    let start = with_calendars();
+    let made = after(&start, disconnect("Work"));
+    assert_eq!(made.settings.calendars, [calendar("Home", "1")]);
+    let expected = [
+        ("all", json!([])),
+        ("none", json!([])),
+        ("home", json!(["Home"])),
+        ("work", json!(["Work"])), // none, not all
+        ("both", json!(["Home"])),
+        ("gone", json!(["Club"])),
+    ];
+    assert_eq!(chosen(&made), expected);
+    assert_eq!(after(&made, disconnect("Work")).settings, made.settings);
+
+    let empty = after(&made, disconnect("Home"));
+    assert_eq!(chosen(&empty)[4], ("both", json!(["Home"])));
+}
+
+#[test]
+fn names_of_calendars_are_free_and_short() {
+    let start = with_calendars();
+    let long = "ж".repeat(41);
+    for (name, reason) in [
+        ("", "no_name"),
+        (" ", "no_name"),
+        ("Work", "taken"),
+        (" Work ", "taken"),
+        (&long, "too_long"),
+    ] {
+        for (change, field) in [
+            (connect(name, "3", &[]), "name"),
+            (rename("Home", name), "to"),
+        ] {
+            let field = field.to_owned();
+            let expected = Err(Refusal::Wrong { field, reason });
+            assert_eq!(apply(&start, form(&start, change)), expected, "{name:?}");
+        }
+    }
+    let mut full = after(&start, connect(&long[2..], "3", &[]));
+    for number in 4..=10 {
+        full = after(&full, connect(&number.to_string(), "x", &[]));
+    }
+    let many = Refusal::Wrong {
+        field: "name".to_owned(),
+        reason: "too_many",
+    };
+    let edit = form(&full, connect("11", "x", &[]));
+    assert_eq!(apply(&full, edit), Err(many));
+    after(&full, new_link("10", "y"));
+}

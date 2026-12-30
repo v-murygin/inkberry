@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Inkberry: the panel</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    color-scheme: light dark;
+    --page: light-dark(#bccbcf, #232e38);
+    --box: light-dark(#f4f6f3, #303c47);
+    --line: light-dark(#617077, #8495a0);
+    --light-off: light-dark(#98a9af, #43525e);
+    --light-on: light-dark(#12a150, #3fdc85);
+    font: 16px/1.4 system-ui, sans-serif;
+    background: var(--page);
+  }
+  main { display: grid; gap: 16px; width: fit-content; max-width: 100%; margin: 0 auto; padding: 16px; box-sizing: border-box; }
+  p { margin: 0; }
+  #picture { display: block; max-width: 100%; max-height: 80vh; box-sizing: border-box; border: 16px solid #1a2024; transition: opacity 0.15s; }
+  #picture.drawing { opacity: 0.45; }
+  .row { display: flex; gap: 12px; align-items: center; min-height: 1.4em; }
+  #light { width: 14px; height: 14px; border-radius: 50%; background: var(--light-off); }
+  #light.on { background: var(--light-on); }
+  #buttons { flex-wrap: wrap; }
+  #buttons button {
+    flex: 1; min-width: 96px; min-height: 56px; font: inherit; color: inherit;
+    background: var(--box); border: 1px solid var(--line); border-radius: 6px;
+    /* A long touch is a hold, not a scroll, a selection or a menu. */
+    touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  }
+  #buttons button.down { background: var(--line); }
+  #buttons b, #buttons span { display: block; min-height: 1lh; }
+</style>
+</head>
+<body>
+<main>
+  <img id="picture" alt="The picture on the panel">
+  <div id="buttons" class="row"></div>
+  <div class="row"><span id="light" role="img" aria-label="Light off"></span><p id="state" role="status"></p></div>
+</main>
+<script type="module">
+import { follow, send, setText } from "/live.js";
+import { showButtons, showLight, showPicture } from "/virtual.js";
+
+const $ = (id) => document.getElementById(id);
+const tell = (input) => send(input).catch(() => setText($("state"), "The last press was lost"));
+
+follow(250, (status, before) => {
+  setText($("state"), !status ? "Not connected" : status.drawing === null ? "" : `Drawing, ${status.drawing} seconds`);
+  if (!status) return;
+  showPicture($("picture"), status, before);
+  showLight($("light"), status, before);
+  $("light").ariaLabel = status.light ? "Light on" : "Light off";
+  showButtons($("buttons"), status.buttons, tell);
+});
+</script>
+</body>
+</html>

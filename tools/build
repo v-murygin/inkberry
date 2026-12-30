@@ -1,0 +1,33 @@
+#!/bin/sh
+# Builds the program for the boards: arm64, and ARMv6 without scripts.
+set -eu
+cd "$(dirname "$0")/.."
+PATH="$PATH:${CARGO_HOME:-$HOME/.cargo}/bin" # Homebrew's rustup leaves out what cargo installs
+export CARGO_TARGET_DIR=target # the checks below read the files there
+
+arm64=aarch64-unknown-linux-gnu
+armv6=arm-unknown-linux-gnueabihf
+
+cargo zigbuild --release --locked -p inkberry --target $arm64.2.36
+cargo zigbuild --release --locked -p inkberry --no-default-features --target $armv6.2.36
+
+# An ARMv7 instruction set would crash on the old Zero W.
+readobj="$(rustc --print target-libdir)/../bin/llvm-readobj"
+attributes=$("$readobj" --arch-specific target/$armv6/release/inkberry)
+if ! echo "$attributes" | grep -A 3 'TagName: CPU_arch$' | grep -Eq 'Description: ARM v6(K|KZ)?$'; then
+  echo "$attributes" | grep -A 3 'TagName: CPU_arch$' >&2 || true
+  echo "build: the ARMv6 file is not for ARMv6" >&2
+  exit 1
+fi
+
+tree=$(cargo tree --locked -p inkberry --no-default-features --target $armv6)
+if echo "$tree" | grep -q rquickjs; then
+  echo "build: the ARMv6 file contains QuickJS" >&2
+  exit 1
+fi
+
+for target in $arm64 $armv6; do
+  file=target/$target/release/inkberry
+  echo "$file $(wc -c <"$file" | tr -d ' ') bytes"
+done
+echo "build: passed"

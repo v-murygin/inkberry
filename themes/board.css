@@ -1,0 +1,21 @@
+{#- A departure board: black, narrow tall letters, yellow for what matters now. -#}
+{%- set yellow = "#ff0" if panel.color else "#fff" -%}
+html { --paper: #000; --ink: #fff; --field: #000; --on-field: #fff; --mark: {{ yellow }}; --on-mark: #000; --rain: #fff; --sun: #fff; --behind: #000; --warm: {{ yellow }}; --cold: #fff; }
+body { font-family: "Sofia Sans Extra Condensed", Inter; font-weight: 600; }
+b { font-weight: 800; }
+
+.header { font-size: 3.2rem; border-bottom: .2rem solid var(--ink); }
+.header b { font-size: 4.2rem; line-height: 1.1; }
+.number { font-size: 17rem; font-weight: 800; letter-spacing: -.02em; line-height: .72; color: var(--mark); }
+.headline { font-size: 5.6rem; font-weight: 800; line-height: 1; }
+.facts { font-size: 2.6rem; }
+.facts b { margin-top: .2rem; font-size: 3.8rem; }
+.row { border-top: .2rem solid var(--ink); font-size: 3.6rem; }
+.row em { color: var(--mark); }
+.tile { border: .2rem solid var(--ink); font-size: 2.6rem; row-gap: .2rem; padding: .6rem; }
+.tile b { font-size: 4.8rem; }
+.row.on em { color: var(--ink); }
+.on { --behind: var(--paper); }
+.chart { font-size: 2.5rem; column-gap: .6rem; }
+.chart b { font-size: 3.6rem; }
+.line { border-top: .2rem solid var(--ink); font-size: 2.1rem; }

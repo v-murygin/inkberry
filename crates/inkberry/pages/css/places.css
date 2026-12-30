@@ -1,0 +1,13 @@
+/* Where the sheets of a day stand, for pages on which no script puts them there. A class tells it: a6 a_30 is 6:30, and a sheet reaches from a to b. */
+.edit [class*=" a"], .edit [class^="a"] { --a: calc((var(--ah, 0) * 60 + var(--am, 0)) / 1440); --b: calc((var(--bh, 0) * 60 + var(--bm, 0)) / 1440); }
+.a0{--ah:0}.a1{--ah:1}.a2{--ah:2}.a3{--ah:3}.a4{--ah:4}.a5{--ah:5}.a6{--ah:6}.a7{--ah:7}.a8{--ah:8}.a9{--ah:9}.a10{--ah:10}.a11{--ah:11}.a12{--ah:12}.a13{--ah:13}.a14{--ah:14}.a15{--ah:15}.a16{--ah:16}.a17{--ah:17}.a18{--ah:18}.a19{--ah:19}.a20{--ah:20}.a21{--ah:21}.a22{--ah:22}.a23{--ah:23}.a24{--ah:24}.a_5{--am:5}.a_10{--am:10}.a_15{--am:15}.a_20{--am:20}.a_25{--am:25}.a_30{--am:30}.a_35{--am:35}.a_40{--am:40}.a_45{--am:45}.a_50{--am:50}.a_55{--am:55}
+.b0{--bh:0}.b1{--bh:1}.b2{--bh:2}.b3{--bh:3}.b4{--bh:4}.b5{--bh:5}.b6{--bh:6}.b7{--bh:7}.b8{--bh:8}.b9{--bh:9}.b10{--bh:10}.b11{--bh:11}.b12{--bh:12}.b13{--bh:13}.b14{--bh:14}.b15{--bh:15}.b16{--bh:16}.b17{--bh:17}.b18{--bh:18}.b19{--bh:19}.b20{--bh:20}.b21{--bh:21}.b22{--bh:22}.b23{--bh:23}.b24{--bh:24}.b_5{--bm:5}.b_10{--bm:10}.b_15{--bm:15}.b_20{--bm:20}.b_25{--bm:25}.b_30{--bm:30}.b_35{--bm:35}.b_40{--bm:40}.b_45{--bm:45}.b_50{--bm:50}.b_55{--bm:55}
+.n2{--n:2}.i1{--i:1}.n3{--n:3}.i2{--i:2}.n4{--n:4}.i3{--i:3}.n5{--n:5}.i4{--i:4}.n6{--n:6}.i5{--i:5}.n7{--n:7}.i6{--i:6}
+main [data-day] { display: none; }
+main:has(#sun:checked) [data-day=sun],
+main:has(#mon:checked) [data-day=mon],
+main:has(#tue:checked) [data-day=tue],
+main:has(#wed:checked) [data-day=wed],
+main:has(#thu:checked) [data-day=thu],
+main:has(#fri:checked) [data-day=fri],
+main:has(#sat:checked) [data-day=sat] { display: block; }

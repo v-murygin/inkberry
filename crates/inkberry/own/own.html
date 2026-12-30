@@ -1,0 +1,13 @@
+{#- What the layouts of Home and of the notices have in common. -#}
+
+{#- Black on white in every theme. A module is made of `module` whole pixels, or a phone reads it badly on the panel;
+4 white modules around the code belong to it. -#}
+{%- macro qr(door, module) -%}
+{%- set side = door.size + 8 -%}
+<svg class="qr" width="{{ side * module }}" height="{{ side * module }}" viewBox="-4 -4 {{ side }} {{ side }}" shape-rendering="crispEdges"><path fill="#fff" d="M-4-4h{{ side }}v{{ side }}h-{{ side }}z"/><path fill="#000" d="{{ door.path }}"/></svg>
+{%- endmacro -%}
+
+{#- How to reach the screen from Home: the name of its button, or `A×4`. -#}
+{%- macro key(tile, first_button) -%}
+{%- if tile.button %}{{ tile.button }}{% elif first_button and tile.presses %}{{ first_button }}×{{ tile.presses }}{% endif -%}
+{%- endmacro -%}

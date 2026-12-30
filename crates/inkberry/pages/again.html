@@ -1,0 +1,10 @@
+{#- For a refused form that cannot be shown again as it was. Its entries are hidden here. -#}
+{%- extends "layout.html" -%}
+{%- block title %}{{ refused.title }}{% endblock -%}
+{%- block up %}<p class="up"><a href="{{ refused.page }}">{{ refused.title }}</a></p>{% endblock -%}
+{%- block content -%}
+{% if refused.field and not refused.is_hidden %}{{ complaint(refused.field) }}
+{% endif -%}
+<form id="edit" method="post" action="/change">
+{% include "hidden.html" %}</form>
+{%- endblock -%}

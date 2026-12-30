@@ -1,0 +1,121 @@
+/* The page is the wall on which the panel hangs, in the light of the hour. */
+@font-face { font-family: Onest; src: url(../fonts/onest.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: Sofia; src: url(../fonts/sofia.woff2) format("woff2"); font-weight: 500 800; font-display: swap; }
+
+/* edge, berry: what can be pressed; flag: now; shade, deep: shadows; bright: the sun; dim: pictures in the dark. */
+:root {
+  color-scheme: light;
+  --wall: #bccbcf;
+  --paper: #f4f6f3;
+  --ink: #1a2024;
+  --quiet: #3b464d;
+  --line: #98a9af;
+  --edge: #617077;
+  --berry: #37347a;
+  --on-berry: #fff;
+  --flag: #dec748;
+  --bad: #8c2529; --on-bad: #fff; --good: #1f5a3c;
+  --shade: 24 36 44;
+  --deep: .34;
+  --bright: .95;
+  --dim: 1;
+  --floor: #eaf0ef;
+  --rail: linear-gradient(rgb(255 255 255 / .75) 0 12%, rgb(255 255 255 / .3) 0 46%, rgb(var(--shade) / .3) 0 56%, rgb(255 255 255 / .16) 0 86%, rgb(var(--shade) / .42) 0);
+  /* The light at a quarter past eight; room.js sets that of the hour. */
+  --x: 6%; --y: 9%; --skew: 18deg; --lean: -7deg; --wide: 1.3; --sun: .55; --gold: .45; --lamp: 0; --moon: 0; --cx: -20px; --cy: 16px;
+  --side: 1rem;
+  --text: Onest, system-ui, sans-serif;
+  --sign: Sofia, "Arial Narrow", Onest, system-ui, sans-serif;
+}
+/* room.js sets it; without script still.css does. */
+:root[data-night] {
+  color-scheme: dark;
+  --wall: #232e38; --paper: #303c47; --ink: #eef1ee; --quiet: #b6c2c9; --line: #43525e; --edge: #8495a0;
+  --berry: #c9c7fa; --on-berry: #1d1b40; --bad: #ffb3ae; --on-bad: #3a0d0f; --good: #9bdcb8;
+  --rail: linear-gradient(rgb(255 255 255 / .2) 0 12%, rgb(255 255 255 / .09) 0 46%, rgb(var(--shade) / .55) 0 56%, rgb(255 255 255 / .06) 0 86%, rgb(var(--shade) / .7) 0);
+  --shade: 5 9 13; --deep: .6; --bright: .13; --dim: .84; --floor: #1b242c;
+}
+*, ::before, ::after { box-sizing: border-box; }
+html { overflow-x: hidden; background: var(--wall); color: var(--ink); font: 400 100%/1.5 var(--text); -webkit-text-size-adjust: 100%; accent-color: var(--berry); text-underline-offset: .2em; scroll-padding: 1rem 0 6rem; }
+body { position: relative; z-index: 0; margin: 0; min-height: 100vh; min-height: 100dvh; padding: 0 0 6rem; overflow-x: clip; font-size: 1.0625rem; overflow-wrap: break-word; }
+h1, h2, h3, p, ol, ul, dl, dd, figure, fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+ol, ul { list-style: none; }
+h1 { font: 700 min(2.25rem, 16vw)/1.02 var(--sign); letter-spacing: -.012em; text-wrap: balance; }
+h2 { font: 700 1.625rem/1.1 var(--sign); text-wrap: balance; }
+h3, legend { font: 700 1.25rem/1.2 var(--sign); }
+b { font-weight: 650; }
+p { max-width: 36rem; text-wrap: pretty; }
+small, .small { font-size: .9rem; line-height: 1.45; }
+.quiet, small { color: var(--quiet); }
+.lead { margin-top: .6rem; font-size: 1.125rem; }
+a { color: var(--berry); text-decoration-thickness: 1px; }
+a:hover { text-decoration-thickness: 2px; }
+img, svg { display: block; max-width: 100%; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 3px solid var(--berry); outline-offset: 3px; border-radius: 3px; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* the light */
+body::before { content: ""; position: absolute; z-index: -2; inset: 0; background: url(../img/plaster.webp) 0 0 / 180px; opacity: .55; pointer-events: none; }
+.light { position: absolute; z-index: -1; inset: 0 0 auto; height: 62rem; max-height: 100%; overflow: hidden; pointer-events: none; }
+.light i { position: absolute; left: var(--x); top: var(--y); width: clamp(17rem, 46vw, 38rem); aspect-ratio: 590 / 600; background: center / 100% 100% no-repeat; transform-origin: 50% 0; transform: skewY(var(--lean)) skewX(var(--skew)) scaleX(var(--wide)); will-change: transform, opacity; }
+.light .sun { background-image: url(../img/sun.svg); opacity: calc(var(--sun) * var(--bright)); }
+.light .gold { background-image: url(../img/gold.svg); opacity: calc(var(--gold) * var(--bright)); }
+.light .moon { background-image: url(../img/moon.svg); opacity: calc(var(--moon) * .2); }
+
+/* names of the pages: on a phone the skirting */
+.top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; max-width: 76rem; margin: 0 auto; padding: .4rem var(--side) 0; }
+.name { font: 800 1.25rem/2.75rem var(--sign); color: var(--ink); text-decoration: none; }
+.lang { display: inline-flex; align-items: center; min-height: 2.75rem; font-size: .9375rem; }
+.nav { position: fixed; z-index: 50; inset: auto 0 0; background: var(--floor); box-shadow: 0 -1px 0 var(--line), 0 -10px 18px -10px rgb(var(--shade) / .3); padding-bottom: env(safe-area-inset-bottom); }
+.nav ul { display: flex; flex-wrap: wrap; justify-content: space-around; padding: 0 .25rem; }
+.nav a { position: relative; display: flex; align-items: center; min-height: min(3.5rem, 56px); padding: 0 .35rem; color: var(--quiet); font: 650 min(1.09rem, 7.5vw)/1 var(--sign); text-decoration: none; }
+.nav a:hover { color: var(--ink); }
+.nav [aria-current] { color: var(--ink); }
+.nav [aria-current]::before { content: ""; position: absolute; inset: 0 .35rem auto; height: 4px; background: var(--berry); }
+.help i, .bang i { display: grid; place-items: center; width: 1.15rem; height: 1.15rem; border-radius: 50%; background: var(--bad); color: var(--on-bad); font: 800 1rem/1 var(--sign); }
+.help i { margin: -.5rem 0 0 .15rem; }
+
+main { display: block; padding: .75rem max(var(--side), 50% - 38rem + var(--side)) 2rem; overflow-x: clip; }
+.up a, .tap { overflow-wrap: anywhere; min-width: 2.75rem; display: inline-flex; align-items: center; min-height: 2.75rem; }
+.bad { color: var(--bad); font-weight: 600; }
+.gap { margin-top: 1rem; } .gap2 { margin-top: 2.25rem; }
+/* A new section begins at a moulding. */
+.part { position: relative; margin-top: 3rem; padding-top: 3.25rem; }
+.part::before { content: ""; position: absolute; top: 0; left: calc(50% - 50vw); width: 100vw; height: .95rem; background: var(--rail); box-shadow: 0 7px 9px -6px rgb(var(--shade) / var(--deep)); }
+
+/* what can be pressed */
+.do { display: inline-flex; align-items: center; justify-content: center; min-height: 2.875rem; padding: .5rem 1.1rem; border: 1.5px solid var(--berry); border-radius: .35rem; background: transparent; color: var(--berry); font-weight: 600; text-align: center; text-decoration: none; touch-action: manipulation; }
+.do:hover { box-shadow: inset 0 0 0 1px var(--berry); }
+.do:active { transform: translateY(1px); }
+.do.main { background: var(--berry); color: var(--on-berry); }
+.do.main:hover { box-shadow: none; filter: brightness(1.12); }
+.do[disabled] { opacity: .6; cursor: default; }
+.dos { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
+.link { min-height: 2.75rem; padding: 0; border: 0; background: none; color: var(--berry); text-decoration: underline; text-align: left; }
+/* a print, its shadow in the light of the hour */
+.print { position: relative; display: block; padding: 3.2%; background: #f6f7f4; box-shadow: calc(var(--cx) * .3) calc(var(--cy) * .25) 9px rgb(var(--shade) / var(--deep)), 0 0 1px rgb(var(--shade) / .7); filter: brightness(var(--dim)); transform-origin: 50% 100%; transition: transform .28s cubic-bezier(.2, .8, .3, 1); }
+.print img { width: 100%; height: auto; aspect-ratio: 5 / 3; object-fit: contain; background: #e8e9e6; }
+/* Paper on the page: to read or to fill in. */
+.slip { padding: 1.1rem; background: var(--paper); box-shadow: calc(var(--cx) * .3) 6px 14px -4px rgb(var(--shade) / var(--deep)); }
+
+@media (min-width: 56em) {
+  :root { --side: 2.5rem; }
+  body { padding-bottom: 2rem; }
+  h1 { font-size: 3.5rem; } h2 { font-size: 2rem; }
+  .top { padding-top: 1rem; }
+  .nav { position: absolute; inset: 1rem 0 auto; background: none; box-shadow: none; pointer-events: none; }
+  .nav ul { justify-content: center; gap: 1.25rem; } .nav a { pointer-events: auto; min-height: 2.75rem; font-size: 1.3125rem; }
+  .nav [aria-current]::before { inset: auto .35rem .2rem; height: 3px; }
+  main { padding-top: 1.75rem; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+  ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .22s; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; }
+}

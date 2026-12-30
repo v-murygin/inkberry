@@ -1,0 +1,24 @@
+{#- Large fields of pure colour. The page is a field that says what it is about, the sheet on it is white. -#}
+{%- if panel.color -%}
+html { --field: #f00; --on-field: #fff; --mark: #f00; --on-mark: #fff; --sun: #ff0; --warm: #f00; --cold: #00f; }
+.rain { --field: #00f; }
+.sun { --field: #ff0; --on-field: #000; }
+{%- else -%}
+html { --field: #000; --on-field: #fff; --mark: #000; --on-mark: #fff; --sun: #fff; --warm: #000; --cold: #000; }
+.sun { --field: #fff; --on-field: #000; }
+{%- endif %}
+body { --paper: var(--field); --ink: var(--on-field); --rain: var(--on-field); font-family: Rubik, Inter; font-weight: 500; }
+.sheet, .line { --paper: #fff; --ink: #000; --rain: {{ "#00f" if panel.color else "#000" }}; }
+
+.number { font-weight: 700; letter-spacing: -.05em; }
+.headline { font-size: 3.5rem; font-weight: 700; }
+.row { border-top: .2rem solid var(--ink); }
+.row { margin: 0; padding: 0 var(--side); }
+/* White on red is weak on the panel. */
+.on { font-weight: 700; }
+.tiles { column-gap: 0; margin: 0; }
+.tile { align-items: flex-start; padding: 1.6rem 1rem 1.6rem var(--side); border-left: .2rem solid var(--ink); }
+.tile:first-child { border-left: none; }
+.chart { margin: 0; padding: 1rem var(--side); }
+.chart span { border-bottom: .3rem solid var(--ink); }
+.line { border-top: .3rem solid var(--ink); }

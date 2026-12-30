@@ -1,0 +1,17 @@
+{#- The field for the link of a calendar, and where to find one. -#}
+{%- extends "layout.html" -%}
+{%- import "parts.html" as p -%}
+{%- import "link.html" as l -%}
+{%- set css = ["form", "parts", "calendar"] -%}
+{%- set js = ["link"] -%}
+{%- block title %}{{ answer.title or t("calendars.connect") }}{% endblock -%}
+{%- block up %}{{ p.up(back, title) }}{% endblock -%}
+{%- block content -%}
+{{ p.head(t("calendars.connect"), "" if answer else t("calendars.link.lead")) }}
+<div class="two gap2"><div>{{ l.box(from, t("calendars.link.label"), answer) }}</div>
+<section class="part"><h2>{{ t("calendars.link.where") }}</h2><ul class="where">
+{%- for its in ["apple", "google", "outlook", "other"] -%}
+<li><a href="{{ back }}/calendars/add/{{ its }}"><b>{{ t("calendars.sources." ~ its ~ ".name") }}</b><small>{{ t("calendars.sources." ~ its ~ ".about") }}</small></a></li>
+{%- endfor -%}
+</ul></section></div>
+{%- endblock -%}

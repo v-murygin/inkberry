@@ -1,0 +1,6 @@
+dtparam=audio=on
+#dtparam=spi=on
+dtoverlay=vc4-kms-v3d
+
+[pi5]
+dtoverlay=nospi10

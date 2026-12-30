@@ -1,0 +1,11 @@
+{#- The search for a place of a plugin's own. All that was typed on its page goes along unseen, and
+    nothing is saved here. -#}
+{%- extends "layout.html" -%}
+{%- import "parts.html" as p -%}
+{%- set css = ["form", "parts", "panel", "in"] -%}
+{%- block title %}{{ t("plugins.place.title") }}{% endblock -%}
+{%- block up %}<form class="up" id="back" method="post" action="{{ back }}">{{ p.fields(kept) }}<button class="link">{{ name }}</button></form>{% endblock -%}
+{%- block content -%}
+<div class="search">{{ p.head(t("plugins.place.title"), lead) }}
+<div>{% call p.find("town", back, taken, kept) %}<p class="gap"><button class="link" form="back">{{ t("plugins.place.back", name=quoted) }}</button></p>{% endcall %}</div></div>
+{%- endblock -%}

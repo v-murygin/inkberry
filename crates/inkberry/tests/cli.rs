@@ -1,0 +1,95 @@
+use std::ffi::OsStr;
+use std::os::unix::ffi::OsStrExt;
+use std::process::{Command, Output};
+
+fn inkberry(arg: impl AsRef<OsStr>) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_inkberry"))
+        .arg(arg)
+        .output()
+        .expect("the program starts")
+}
+
+#[test]
+fn version_is_printed() {
+    let output = inkberry("--version");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "inkberry 0.1.0\n");
+    assert_eq!(output.status.code(), Some(0));
+}
+
+#[test]
+fn an_unknown_command_shows_the_usage() {
+    let not_utf8 = OsStr::from_bytes(b"\xff");
+    let incomplete = ["render", "check", "new", "dev", "run", "panel"].map(OsStr::new);
+    for command in [OsStr::new("dance"), not_utf8]
+        .into_iter()
+        .chain(incomplete)
+    {
+        let output = inkberry(command);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("usage: inkberry"), "{stderr}");
+        assert_eq!(output.status.code(), Some(2));
+    }
+}
+
+#[test]
+fn options_that_do_not_fit_show_the_usage() {
+    for command in [
+        &["run", "folder", "--panel"][..],
+        &["run", "folder", "--port"],
+        &["run", "folder", "--port", "many"],
+        &["run", "folder", "--port", "70000"],
+        &["run", "folder", "--slow"],
+        &["panel", "list", "--slow"],
+        &["panel", "test", "--slow"],
+        &["panel", "test", "--fast", "--partial"],
+        &["panel", "test", "--panel"],
+    ] {
+        let mut inkberry = Command::new(env!("CARGO_BIN_EXE_inkberry"));
+        let output = inkberry.args(command).output().unwrap();
+        assert_eq!(output.status.code(), Some(2), "{command:?}");
+    }
+}
+
+/// The installer reads these lines: the name, a colon, and what a person reads.
+#[test]
+fn the_known_panels_are_listed() {
+    let mut inkberry = Command::new(env!("CARGO_BIN_EXE_inkberry"));
+    let output = inkberry.args(["panel", "list"]).output().unwrap();
+    let expected = "\
+inky-impression-7.3-e673: Inky Impression 7.3\", Spectra 6
+waveshare-7.3-e: Waveshare 7.3\" E, Spectra 6 (untested)
+waveshare-7.5-v2: Waveshare 7.5\" V2, black and white (untested)
+";
+    assert_eq!(String::from_utf8_lossy(&output.stdout), expected);
+    assert_eq!(output.status.code(), Some(0));
+}
+
+#[test]
+fn a_virtual_panel_needs_a_second_port() {
+    let mut inkberry = Command::new(env!("CARGO_BIN_EXE_inkberry"));
+    let inkberry = inkberry.args(["run", "no such folder", "--virtual", "--port", "65535"]);
+    let output = inkberry.output().unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(stderr, "there is no port above this one\n");
+    assert_eq!(output.status.code(), Some(1));
+}
+
+#[cfg(not(target_os = "linux"))]
+#[test]
+fn a_panel_needs_a_board() {
+    for command in [
+        &["run", "no such folder"][..],
+        &["run", "no such folder", "--panel", "waveshare-7.5-v2"],
+        &["panel", "find"],
+        &["panel", "test"],
+        &["panel", "test", "--fast"],
+        &["panel", "test", "--panel", "waveshare-7.3-e"],
+        &["panel", "test", "--partial", "--panel", "waveshare-7.5-v2"],
+    ] {
+        let mut inkberry = Command::new(env!("CARGO_BIN_EXE_inkberry"));
+        let output = inkberry.args(command).output().unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(stderr, "needs a Raspberry Pi\n");
+        assert_eq!(output.status.code(), Some(1));
+    }
+}

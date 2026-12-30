@@ -1,0 +1,133 @@
+{#- Home in the theme `colour`, and in a theme without a layout of its own: a white field with the date and the code,
+beside or below it a field of colour for every screen. -#}
+{%- if panel.width < 400 %}{% include "small.html" %}{% else -%}
+{%- from "own.html" import key, qr -%}
+{%- set door, shown = data.door, tiles[:8] -%}
+{%- set count = shown|length -%}
+{%- set is_portrait = panel.height > panel.width -%}
+{%- set rem = panel.width / 48 if is_portrait else [panel.width / 80, panel.height / 45]|min -%}
+{#- Columns in landscape and rows in portrait. -#}
+{%- if is_portrait -%}
+{%- set groups = shown|batch(1) if count <= 4 else shown|batch(2) if count is even else [shown[:1]] + shown[1:]|batch(2)|list -%}
+{%- else -%}
+{%- set groups = shown|batch(1) if count <= 3 else [shown[:1], shown[1:2], shown[2:]] if count <= 6 else [shown[:2], shown[2:4], shown[4:]] -%}
+{%- endif -%}
+{%- set groups = groups|list -%}
+{%- set colors = ["yellow", "blue", "red", "green", "black", "white"] if panel.color else ["black", "white"] -%}
+<!doctype html>
+<html>
+<head>
+<style>
+{% include "parts.css" %}
+body { --paper: #fff; --ink: #000; flex-direction: row; }
+.door { flex: none; box-sizing: border-box; display: flex; flex-direction: column; width: 20rem; padding: 2.1rem 0 1.6rem; white-space: nowrap; }
+.door > div { padding: 0 1.2rem 0 2rem; }
+.weekday { font-size: 2.9rem; font-weight: 700; text-fit: shrink; }
+.date { margin-top: .7rem; font-size: 2.4rem; }
+.qr { flex: none; margin: 1.4rem 0 auto .4rem; }
+.label { margin-top: 1rem; font-size: 1.7rem; }
+.address { margin-top: .6rem; font-size: 1.7rem; font-weight: 600; text-fit: shrink; }
+.door .host { padding-right: .4rem; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; line-clamp: 3; text-fit: none; }
+.code { margin-top: .5rem; font-size: 2.9rem; font-weight: 700; }
+.offline { margin-top: 3rem; font-size: 2.4rem; line-height: 1.25; white-space: normal; }
+
+.screens { flex: 1; min-width: 0; display: flex; }
+.group { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+.screen { flex: 1 1 0; min-width: 0; min-height: 0; box-sizing: border-box; position: relative; display: flex; flex-direction: column; justify-content: space-between; padding: 1.8rem 1.2rem 1.8rem 2rem; background: var(--paper); color: var(--ink); white-space: nowrap; }
+.yellow { --paper: #ff0; --ink: #000; }
+.blue { --paper: #00f; --ink: #fff; }
+.red { --paper: #f00; --ink: #fff; }
+.green { --paper: #0f0; --ink: #fff; }
+.black { --paper: #000; --ink: #fff; }
+{%- if not panel.color %}
+{%- set edge = "top" if is_portrait else "left" %}
+.white { border-{{ edge }}: .3rem solid #000; }
+.black { border-{{ edge }}: .3rem solid #fff; }
+{%- endif %}
+.name { display: flex; align-items: baseline; column-gap: 1rem; font-size: 2.8rem; }
+.name div { flex: 1; min-width: 0; }
+.name b { display: block; overflow: hidden; line-height: 1.2; text-fit: shrink; }
+/* Letters that `text-fit` has shrunk can end in `…` although they fit, so a title has one or the other. */
+.name .long { text-overflow: ellipsis; text-fit: none; }
+.name span { flex: none; font-size: 2rem; font-weight: 700; }
+.fact { font-size: 7.6rem; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; text-fit: shrink; }
+.rest { margin-top: .4rem; font-size: 2.4rem; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; line-clamp: 3; }
+/* The button that opens the screen, drawn as one. */
+.key { position: absolute; right: 2rem; top: 9.4rem; width: 11rem; height: 11rem; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--ink); color: var(--paper); font-size: 6.4rem; font-weight: 700; }
+.key.long { font-size: 4.4rem; }
+.half { padding: 1.5rem 1.2rem 1.5rem 2rem; }
+.half .fact { font-size: 5.6rem; }
+.half .rest { font-size: 2.2rem; line-clamp: 2; }
+/* A fact in words instead of a figure. */
+.fact.words { font-size: 2.6rem; letter-spacing: 0; line-height: 1.2; white-space: normal; overflow-wrap: anywhere; line-clamp: 2; text-fit: none; }
+.half .words + .rest { line-clamp: 1; }
+.low { padding: .9rem 1.2rem .9rem 2rem; }
+.low .name { font-size: 2.6rem; }
+.low .rest { margin: 0; font-size: 2.2rem; line-clamp: 2; }
+.more { flex: none; padding: .8rem 2rem; background: #fff; color: #000; font-size: 2.2rem; font-weight: 600; }
+
+@media (max-aspect-ratio: 1/1) {
+  body { flex-direction: column; }
+  .door { position: relative; width: auto; height: 23.4rem; padding: 2.1rem 0 0; }
+  .door > div { padding: 0 0 0 2rem; width: 26rem; }
+  .door .host { white-space: nowrap; text-fit: shrink; }
+  .qr { position: absolute; right: .4rem; top: 2rem; margin: 0; }
+  .screens { flex-direction: column; }
+  .group { flex-direction: row; }
+  .half { padding: 1.1rem 1.2rem 1.2rem 2rem; }
+  .half .fact { font-size: 5.2rem; }
+  .half .words { font-size: 2.6rem; }
+}
+</style>
+</head>
+<body>
+<section class="door">
+  <div class="weekday">{{ now|date("weekday_long") }}</div>
+  <div class="date">{{ now|date("day") }} {{ now|date("month") }}</div>
+  {%- if door.address %}
+  {{ qr(door, (rem * 0.4)|int) }}
+  <div class="label">{{ t("open") }}</div>
+  <div class="address">{{ door.address }}</div>
+  <div class="address host">{{ door.name|replace(".local", "\u200b.local") }}</div>
+  <div class="label">{{ t("code") }}</div>
+  <div class="code">{{ door.code }}</div>
+  {%- else %}
+  <div class="offline">{{ t("offline") }}</div>
+  {%- endif %}
+</section>
+<section class="screens">
+  {%- set seen = namespace(count=0) %}
+  {%- for group in groups %}
+  {%- set column = loop.index0 %}
+  {#- By how many of them share the height of the page, of which there is more in portrait. #}
+  {%- set beside = groups|length if is_portrait else group|length %}
+  {%- set size = "tall" if beside == 1 else "half" if beside <= (3 if is_portrait else 2) else "low" %}
+  <div class="group">
+    {%- for tile in group %}
+    {%- set name = key(tile, data.first_button) %}
+    {%- set color = colors[(seen.count if panel.color else column + loop.index0) % colors|length] %}
+    {%- set seen.count = seen.count + 1 %}
+    <div class="screen {{ color }} {{ size }}">
+      <div class="name"><div><b{% if tile.title|length > 12 %} class="long"{% endif %}>{{ tile.title }}</b></div>{% if name and size != "tall" %}<span>{{ name }}</span>{% endif %}</div>
+      {%- if size == "low" %}
+      <div class="rest">{% if tile.fact %}<b>{{ tile.fact }}</b> {% endif %}{{ tile.rest }}</div>
+      {%- else %}
+      {%- if name and size == "tall" %}
+      <div class="key{% if name|length > 1 %} long{% endif %}">{{ name }}</div>
+      {%- endif %}
+      <div><div class="fact{% if tile.fact|length > 8 %} words{% endif %}">{{ tile.fact }}</div><div class="rest">{{ tile.rest }}</div></div>
+      {%- endif %}
+    </div>
+    {%- endfor %}
+    {%- if loop.last and not is_portrait and tiles|length > count %}
+    <div class="more">{{ t("more", count=tiles|length - count) }}</div>
+    {%- endif %}
+  </div>
+  {%- endfor %}
+  {%- if is_portrait and tiles|length > count %}
+  <div class="more">{{ t("more", count=tiles|length - count) }}</div>
+  {%- endif %}
+</section>
+</body>
+</html>
+{%- endif %}

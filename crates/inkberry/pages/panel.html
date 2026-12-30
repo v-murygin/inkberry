@@ -1,0 +1,53 @@
+{#- The panel in its frame, its day and every plugin. panel.js puts the same parts of a newer page in
+    their places: those with an id. -#}
+{%- extends "layout.html" -%}
+{%- import "parts.html" as p -%}
+{%- set css = ["shelf", "panel", "home", "why", "broken"] -%}
+{%- set js = ["day", "fly", "panel-parts"] -%}
+{%- set modules = ["panel"] -%}
+{%- block title %}{{ t("pages.panel") }}{% endblock -%}
+{%- macro return() -%}
+<button class="link again" type="button" hidden>{{ t("sun.back") }}</button>
+{%- endmacro -%}
+{%- block content -%}
+<div class="home">
+<div class="now" id="now" aria-live="polite">{% if refused %}<h2>{{ title }}</h2>{% else %}<h1>{{ title }}</h1>{% endif %}<p class="lead" id="till">{{ lead }}</p><form id="back" method="post" action="/input"{% if not back %} hidden{% endif %}><button class="do" name="do" value="list">{{ t("now.back") }}</button></form>{{ return() }}</div>
+{% call p.panel(src, alt, "pic", draws) -%}
+<div id="under">
+{%- if has_buttons -%}
+{{ p.keys(buttons, press=true) }}
+{%- else -%}
+<form class="dos under" method="post" action="/input"><button class="do" name="do" value="next">{{ t("side.next") }}</button><button class="do" formaction="/code">{{ t("side.all") }}</button></form>
+{%- endif -%}
+</div><p class="said" id="said" role="status">{{ said }}</p>
+{%- endcall %}
+<div class="side" id="side">
+{%- if problems -%}
+{%- set what -%}<a href="/settings/problems">{{ t("side.what") }}</a>{%- endset -%}
+<div class="wrong">
+{%- if problems|length == 1 -%}
+<p>{{ problems[0].title }}. {{ what }}</p>
+{%- else -%}
+<h2>{{ t("side.help") }}</h2><ul>{% for its in problems %}<li>{{ its.title }}.</li>{% endfor %}</ul><p class="more">{% if more %}{{ t("side.more", count=more) }} {% endif %}{{ what }}</p>
+{%- endif -%}
+</div>
+{%- endif -%}
+<form class="dos" method="post" action="/input"><button class="link" name="do" value="refresh">{{ t("side.again") }}</button>{% if has_buttons %}<button class="link" formaction="/code">{{ t("side.phone") }}</button>{% endif %}</form>
+<p class="quiet">{% if not has_buttons %}{{ t("side.plain") }}{% elif first == last %}{{ t("side.key", first=first) }}{% else %}{{ t("side.keys", first=first, last=last) }}{% endif %}</p></div>
+{% if day -%}
+<section class="part"><h2>{{ t("sun.title") }}</h2>
+<p><span id="daywords">{{ day.words }}</span> <span class="drag">{{ t("sun.drag") }}</span></p>
+<div class="day" id="day"><div id="strip">{{ day.strip }}</div><div class="sky"></div><input type="range" min="0" max="1439" step="5" value="{{ day.minute }}" aria-label="{{ t('sun.time') }}"><div class="hand" aria-hidden="true"><output></output></div></div>
+<p class="gap dos"><a class="do" href="/schedule">{{ t("sun.change") }}</a>{{ return() }}</p></section>
+{% endif -%}
+<section class="part"><h2>{{ t("shelf.title") }}</h2>
+<p id="stays">{{ t("shelf.how", count=stays) if stays else t("shelf.how_stays") }}</p>
+<form method="post" action="/input"><ul class="shelf" id="shelf">
+{%- for its in places -%}
+<li{% if its.is_on %} class="gone"{% endif %}><button class="stand" name="show" value="{{ its.id }}"{% if its.is_stopped %} disabled{% endif %}{% if its.is_on %} aria-current="true"{% endif %}><span class="print{% if not its.src %} bare{% endif %}"{% if its.is_on %} data-gone="{{ t('shelf.gone') }}"{% endif %}>{% if its.src %}{{ p.image(its.src) }}{% else %}<b aria-hidden="true">{{ its.name }}</b>{% endif %}</span><span class="tag">{{ its.name }}{% if its.note %}<small>{{ its.note }}</small>{% endif %}</span></button>{{ p.mark(marks.screens[its.id]) }}</li>
+{%- endfor -%}
+<li class="plus"><a class="stand" href="/plugins"><span class="print"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></span><span class="tag">{{ t("shelf.more") }}</span></a></li></ul></form></section>
+</div>
+<template id="offline"><div class="now" id="now" aria-live="polite"><h1>{{ t("silent.title") }}</h1><p class="lead" id="till">{{ t("offline.check") }}</p><p class="gap"><a class="do" href="/">{{ t("offline.try") }}</a></p></div><div class="side" id="side"><p>{{ t("offline.last", time="{time}") }}</p></div><p id="stays">{{ t("offline.later") }}</p></template>
+{%- endblock -%}
+{%- block popovers %}<div id="whys">{{ p.whys(marks.screens) }}</div>{% endblock -%}

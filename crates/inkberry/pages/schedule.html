@@ -1,0 +1,71 @@
+{%- extends "layout.html" -%}
+{%- import "parts.html" as p -%}
+{%- if days is defined -%}
+{%- set css = ["form", "ask", "schedule", "why", "broken"] -%}
+{%- set still = ["places"] -%}
+{%- set js = ["day", "form", "hours", "sheets", "schedule"] -%}
+{%- endif -%}
+{#- A day of a refused form and the saved one, side by side. -#}
+{%- macro mini(begin, sheets) -%}
+<p class="small quiet gap">{{ begin }}</p><div class="edit mini set"><div class="hours" aria-hidden="true">{% for hour in [0, 6, 12, 18, 24] %}<span class="a{{ hour }}">{{ hour }}</span>{% endfor %}</div><div class="sky"></div><div class="wall" inert>{{ sheets }}</div></div>
+{%- endmacro -%}
+{%- if versions is defined and versions -%}
+{%- set drawn = {"theirs": mini(versions.begin, versions.theirs), "yours": mini(versions.begin, versions.yours)} -%}
+{%- endif -%}
+{#- What counts at once. Script asks first. -#}
+{%- macro once(name, its, class) -%}
+<button class="{{ class }}" form="now" name="{{ name }}" value="{{ its.id }}">{{ t("schedule." ~ name) }}{% if class == "link" %}<span class="unseen">: {{ its.name }}</span>{% endif %}</button>
+{%- endmacro -%}
+{%- macro arrow(name, its, path, is_end) -%}
+<button class="sq" name="{{ name }}" value="{{ its.id }}" aria-label="{{ t('schedule.' ~ name, name=its.name) }}"{% if is_end %} disabled{% endif %}><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ path }}"/></svg></button>
+{%- endmacro -%}
+{#- A plugin: its place in the order and, opened, its hours. All that it may have to say stands there, hidden. -#}
+{%- macro row(its, is_first, is_last) -%}
+{%- set name = t("quoted", name=its.name) -%}
+<li id="w-{{ its.id }}" data-id="{{ its.id }}"><details name="hours"{% if its.is_open %} open{% endif %}><summary>{{ p.print(its.src) }}<span><b>{{ its.name }}</b><small class="is">{{ its.says }}</small></span></summary>
+<fieldset class="own" id="h-{{ its.id }}"><legend class="unseen">{{ t("schedule.of", name=name) }}</legend><div data-hours{% if not its.has_fields %} hidden{% endif %}>{{ p.hours(its.fields, "." ~ its.id, false) }}</div><p><a class="tap" href="{{ its.page }}">{{ t("schedule.others", name=name) }}</a></p>
+<div class="leave"><div data-today{% if not its.comes_today %} hidden{% endif %}>{{ once("rest", its, "do off") }}</div>{{ once("out", its, "do off") }}</div></fieldset></details>{{ p.mark(marks.screens[its.id]) }}
+<span class="updown">{{ arrow("up", its, "M10 16V4M5 9l5-5 5 5", is_first) }}{{ arrow("down", its, "M10 4v12M5 11l5 5 5-5", is_last) }}</span><div class="lot small"><div data-lot="rest"{% if its.lot != "rest" %} hidden{% endif %}><p>{{ t("schedule.rests") }}</p>{{ once("wake", its, "link") }}</div><div data-lot="back"{% if its.lot != "back" %} hidden{% endif %}>{% call p.never() %}{{ once("back", its, "link") }}{% endcall %}</div><div data-lot="taken"{% if its.lot != "taken" %} hidden{% endif %}>{% call p.never(its.by) %}{% for name in ["give", "instead"] %}<button class="link" name="{{ name }}" value="{{ its.id }}">{{ t("schedule." ~ name) }}</button>{% endfor %}{% endcall %}</div><p class="bad" role="status"></p></div></li>
+{% endmacro -%}
+{%- block title %}{{ t("pages.schedule") }}{% endblock -%}
+{%- block content -%}
+{%- if days is undefined -%}
+{{ p.head(t("pages.schedule"), t("schedule.empty")) }}<p class="gap">{{ t("schedule.empty_how") }}</p><p class="gap2"><a class="do main" href="/plugins">{{ t("schedule.choose") }}</a></p>
+{%- else -%}
+{#- After a refusal the page is about the entries: the week would stand between them and the reason. -#}
+{% if refused and refused.kind == "changed" %}<p class="lead">{{ t("schedule.kept") }}</p>{% endif %}
+<div{% if refused %} hidden{% endif %}>{{ p.head(t("pages.schedule")) }}
+<div class="sum lead">{% for day in days %}<p{% if day.is_here %} class="here"{% endif %} data-day="{{ day.id }}">{{ day.says }}</p>{% endfor %}</div>
+<fieldset class="days" id="week"><legend class="unseen">{{ t("schedule.week") }}</legend>
+{%- for day in days -%}
+<label{% if day.is_today %} class="is"{% endif %}><input type="radio" name="weekday" id="{{ day.id }}" value="{{ day.id }}" aria-label="{{ day.name }}"{% if day.is_here %} checked{% endif %}><span{% if day.is_today %} data-is="{{ t('schedule.is_today') }}"{% endif %}>{{ day.short }}</span></label>
+{%- endfor -%}
+</fieldset>
+<div class="edit"><div class="hours" aria-hidden="true">{% for hour in range(0, 25, 3) %}<span class="a{{ hour }}"{% if hour in covered %} hidden{% endif %}>{{ "0" if hour < 10 }}{{ hour }}:00</span>{% endfor %}</div><div class="sky"></div>
+<div class="wall" id="wall">{% for day in days %}<div{% if day.is_here %} class="here"{% endif %} data-day="{{ day.id }}">{{ day.sheets }}</div>{% endfor -%}
+<div class="grips">{% for end in ["from", "to"] %}<div class="grip{% if end == "to" %} end{% endif %}" data-end="{{ end }}" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="1440" aria-valuenow="0" hidden><b></b></div>{% endfor %}</div></div>
+<p class="now{% if clock_now %} {{ clock_now[0] }}{% endif %}"{% if not clock_now %} hidden{% endif %}><b><i>{{ t("schedule.now") }} </i><time>{{ clock_now[1] if clock_now }}</time></b></p></div>
+<p class="picked slip"{% if not picked %} hidden{% endif %}>{% if picked %}<span><b>{{ picked.name }}</b> <small>{{ picked.when }}</small></span> <a class="do" href="#h-{{ picked.id }}">{{ t("day.edit") }}</a>{% endif %}</p></div>
+<form id="{{ "plan" if small else "edit" }}" method="post" action="/change" novalidate>{{ p.fields(plan) }}{% for id in order %}<input type="hidden" name="order" value="{{ id }}">{% endfor %}<button class="unseen" tabindex="-1" aria-hidden="true">{{ t("save.save") }}</button>
+<div class="plan part"><section><h2>{{ t("schedule.rows") }}</h2><p class="gap">{{ t("schedule.rows_how") }}</p>
+<div class="lists"><ol class="who">{% for its in rows %}{{ row(its, loop.first, loop.last) }}{% endfor %}</ol><div class="outs"{% if not outs %} hidden{% endif %}><h3>{{ t("hours.out") }}</h3><p class="small quiet">{{ t("schedule.outs_how") }}</p><ol class="who">{% for its in outs %}{{ row(its, false, false) }}{% endfor %}</ol></div></div></section>
+<div class="rules part"><section><h2>{{ t("schedule.overlap") }}</h2><div class="pick">
+{%- for value, key, is_on in [("0", "higher", not is_turns), ("1", "turns", is_turns)] -%}
+<label><input type="radio" name="turns" value="{{ value }}"{% if chosen("turns", value, is_on) %} checked{% endif %}><span><b>{{ t("schedule." ~ key) }}</b><small>{{ t("schedule." ~ key ~ "_how") }}</small></span></label>
+{%- endfor -%}
+</div>
+<label class="count">{{ t("schedule.every") }} <input type="number" name="change_every_minutes" min="{{ least }}" max="720" value="{{ value("change_every_minutes", turn) }}"> {{ t("schedule.minutes") }}</label>{{ complaint("change_every_minutes") }}</section>
+<section class="part"><h2><label for="hand">{{ t("schedule.by_hand") }}</label></h2><p class="small quiet">{{ t("schedule.by_hand_how") }}</p><select id="hand" name="by_hand_minutes">
+{%- for its in by_hand %}<option value="{{ its.minutes }}"{% if chosen("by_hand_minutes", its.minutes ~ "", its.is_on) %} selected{% endif %}>{{ its.words }}</option>{% endfor -%}
+</select>{{ complaint("by_hand_minutes") }}</section></div></div>
+{{ p.save() }}</form>
+<form id="now" method="post" action="/change">{{ p.fields(now) }}</form>
+{%- if small %}<form id="edit" method="post" action="/change">{{ p.fields(small) }}</form>{% endif -%}
+{%- endif -%}
+{%- endblock -%}
+{%- block popovers -%}
+{%- if days is defined -%}
+{% call p.ask("ask", "", "/change", "", now) %}<p></p>{% endcall %}
+{{ p.whys(marks.screens) }}
+{%- endif -%}
+{%- endblock -%}

@@ -1,0 +1,15 @@
+#!/bin/sh
+# Tries packaging/install.sh in a throwaway container without a network.
+set -eu
+cd "$(dirname "$0")/.."
+
+if ! docker info >/dev/null 2>&1; then
+  echo "Docker is not running. Start it and repeat." >&2
+  exit 1
+fi
+
+docker build --quiet --tag inkberry-installer packaging/test >/dev/null
+# /small is a disk that is soon full, and the files of this repository cannot be written.
+docker run --rm --init --network none --memory 1g --tmpfs /small:size=1m \
+  --volume "$PWD:/src:ro" --volume "$PWD/packaging/test:/read-only:ro" \
+  inkberry-installer sh /src/packaging/test/run.sh

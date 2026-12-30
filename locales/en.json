@@ -1,0 +1,121 @@
+{
+  "language": "English",
+  "date_full": "{{weekday}} {{day}} {{month}}",
+  "day_month": "{{day}} {{month}}",
+  "month_year": "{{month}} {{year}}",
+  "data_from": "Data: {{day}} {{month}} {{time}}",
+  "months": {
+    "1": "January",
+    "2": "February",
+    "3": "March",
+    "4": "April",
+    "5": "May",
+    "6": "June",
+    "7": "July",
+    "8": "August",
+    "9": "September",
+    "10": "October",
+    "11": "November",
+    "12": "December"
+  },
+  "months_alone": {
+    "1": "January",
+    "2": "February",
+    "3": "March",
+    "4": "April",
+    "5": "May",
+    "6": "June",
+    "7": "July",
+    "8": "August",
+    "9": "September",
+    "10": "October",
+    "11": "November",
+    "12": "December"
+  },
+  "months_short": {
+    "1": "Jan",
+    "2": "Feb",
+    "3": "Mar",
+    "4": "Apr",
+    "5": "May",
+    "6": "Jun",
+    "7": "Jul",
+    "8": "Aug",
+    "9": "Sep",
+    "10": "Oct",
+    "11": "Nov",
+    "12": "Dec"
+  },
+  "weekdays": {
+    "1": "Monday",
+    "2": "Tuesday",
+    "3": "Wednesday",
+    "4": "Thursday",
+    "5": "Friday",
+    "6": "Saturday",
+    "7": "Sunday"
+  },
+  "weekdays_short": {
+    "1": "Mon",
+    "2": "Tue",
+    "3": "Wed",
+    "4": "Thu",
+    "5": "Fri",
+    "6": "Sat",
+    "7": "Sun"
+  },
+  "decimal": ".",
+  "speed_metric": "{{value}} km/h",
+  "speed_imperial": "{{value}} mph",
+  "compass": {
+    "0": "N",
+    "1": "NE",
+    "2": "E",
+    "3": "SE",
+    "4": "S",
+    "5": "SW",
+    "6": "W",
+    "7": "NW"
+  },
+  "sky": {
+    "clear": "Clear",
+    "mostly_clear": "Mostly clear",
+    "partly_cloudy": "Partly cloudy",
+    "overcast": "Overcast",
+    "fog": "Fog",
+    "drizzle": "Drizzle",
+    "freezing_rain": "Freezing rain",
+    "rain": "Rain",
+    "showers": "Showers",
+    "snow": "Snow",
+    "thunderstorm": "Thunderstorm",
+    "unknown": "Unknown"
+  },
+  "headline": {
+    "rain": "Rain",
+    "snow": "Snow",
+    "rain_and_snow": "Rain and snow",
+    "freezing_rain": "Freezing rain",
+    "thunderstorm": "Thunderstorm",
+    "dry": "No rain today",
+    "dry_in_frost": "No snow today",
+    "from_to": "{{what}} from {{from}} to {{to}}",
+    "from": "{{what}} from {{from}}",
+    "until": "{{what}} until {{to}}",
+    "all_day": "{{what}} all day",
+    "from_to_at_times": "{{what}} at times, {{from}}–\u2060{{to}}",
+    "from_at_times": "{{what}} at times from {{from}}",
+    "until_at_times": "{{what}} at times until {{to}}",
+    "all_day_at_times": "{{what}} at times all day"
+  },
+  "event": {
+    "today": "Today",
+    "tomorrow": "Tomorrow",
+    "all_day": "all day",
+    "until": "until {{to}}"
+  },
+  "buttons": {
+    "next": "Next",
+    "refresh": "Refresh"
+  }
+}

@@ -1,0 +1,28 @@
+{#- Why a form comes again. `layout.html` puts it above the page. The buttons send the form with the id
+    `edit`. A page can draw both versions of a change: `drawn` with `theirs` and `yours`, html. -#}
+{%- if refused %}
+<section class="alarm slip" role="alert">
+{%- if refused.kind == "changed" -%}
+<h1>{{ t("refused.changed") }}</h1><p>{{ t("refused.which") }}</p>
+<div class="versions">
+{%- for name, lines in [("theirs", refused.theirs), ("yours", refused.yours)] -%}
+<section><h2>{{ t("refused." ~ name) }}</h2>
+{%- if lines %}<dl>{% for name, value in lines %}<div><dt class="small quiet">{{ name }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl>{% endif -%}
+{%- if drawn is defined %}{{ drawn[name] }}{% endif -%}
+<p class="gap">{% if name == "yours" %}<button class="do main" form="edit">{{ t("refused.save_mine") }}</button>{% else %}<a class="do" href="{{ refused.page }}">{{ t("refused.keep") }}</a>{% endif %}</p></section>
+{%- endfor -%}
+</div>
+{%- elif refused.kind == "gone" -%}
+<h1>{{ refused.gone }}</h1><p class="dos"><a class="do main" href="/plugins">{{ t("refused.to_plugins") }}</a></p>
+{%- elif refused.kind == "wrong" -%}
+<h1>{{ t("refused.not_saved") }}</h1>
+{%- if refused.is_hidden -%}
+<p>{{ refused.sentence }}</p><p class="dos"><a class="do" href="{{ refused.page }}">{{ t("refused.new") }}</a></p>
+{%- else -%}
+<p>{{ t("refused.one_entry") }}</p><p class="dos"><a class="do" href="#wrong">{{ t("refused.correct") }}</a></p>
+{%- endif -%}
+{%- else -%}
+<h1>{{ t("refused.not_saved") }}</h1><p>{{ t("refused.card") }}</p><p class="dos"><button class="do main" form="edit">{{ t("refused.again") }}</button><a class="tap" href="/settings/problems">{{ t("refused.details") }}</a></p>
+{%- endif -%}
+</section>
+{% endif -%}

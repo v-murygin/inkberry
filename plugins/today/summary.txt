@@ -1,0 +1,9 @@
+{%- set calendars = data.calendars|only(settings.calendar) -%}
+{%- set next = calendars.events|selectattr("first", "eq", day(0))|selectattr("start")|first -%}
+{%- if next -%}
+{{ next.start|time }}
+{{ next.title or t("busy") }}
+{%- elif data.weather -%}
+{{ data.weather.now.temperature|degrees }}
+{{ data.weather|headline }}
+{%- endif %}

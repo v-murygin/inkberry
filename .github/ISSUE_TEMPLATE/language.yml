@@ -1,0 +1,26 @@
+name: Language
+description: Offer or improve a translation.
+title: "Language: "
+body:
+  - type: input
+    id: language
+    attributes:
+      label: Which language?
+      placeholder: Deutsch (de)
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is it about?
+      options:
+        - I want to translate Inkberry into it
+        - A text in it is wrong or sounds odd
+        - Letters are missing or look wrong
+    validations:
+      required: true
+  - type: textarea
+    id: texts
+    attributes:
+      label: For a wrong text
+      description: Where it stands, how it is now, and how it should be.

@@ -1,0 +1,4 @@
+{% if data.weather -%}
+{{ data.weather.now.temperature|degrees }}
+{{ data.weather|headline }}
+{%- endif %}

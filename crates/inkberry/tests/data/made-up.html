@@ -1,0 +1,38 @@
+{#- Not a page of the site: it has every part of `parts.html`, for tests and to look at. -#}
+{%- extends "layout.html" -%}
+{%- import "parts.html" as p -%}
+{%- set css = ["form", "parts", "shelf", "why", "ask", "places", "panel", "home", "in", "plugin", "broken", "schedule"] -%}
+{%- set still = ["places"] -%}
+{%- set js = ["day", "form", "hours", "sheets"] -%}
+{%- block title %}Made up{% endblock -%}
+{%- block up %}{{ p.up("/plugins", t("pages.plugins")) }}{% endblock -%}
+{%- block content -%}
+{{ p.head("Made up", words) }}
+{% call p.panel("/picture", "Today", "print", 19) %}{{ p.keys([["A", "Next"], ["B", "Hours"], ["C", ""], ["D", "Draw again"]], press=true) }}{% endcall %}
+{{ p.keys([["A", "Next"], ["B", ""]], address="/settings/buttons") }}
+{{ strip }}
+{% call p.hung("/tiles/one") %}{{ p.mark(marks.screens["one"]) }}{% endcall %}
+{{ p.print("/tiles/weather", "Weather") }} {{ p.bare("Card <2>") }}
+<ul class="gap">
+{%- for id in ids %}<li id="h-{{ id }}">{{ when[loop.index0] }} {{ p.mark(marks.screens[id]) }}</li>{% endfor -%}
+{%- for id in marks.folders %}<li>{{ p.mark(marks.folders[id]) }}</li>{% endfor -%}
+</ul>
+<div class="wall">{{ sheets }}</div>
+<form id="edit" method="post" action="/change" data-watch>
+{{ p.fields([["change", "screen"], ["id", "one"]]) }}
+<fieldset><legend>Hours</legend>{{ p.hours(fields) }}</fieldset>
+<fieldset><legend>One of several</legend>{{ p.hours(fields, ".one", false) }}</fieldset>
+{{ p.choice("checkbox", "fast", "on", "Fast", true, "10 seconds") }}
+{{ p.save(src="/tiles/one") }}
+</form>
+{% call p.never("Today") %}<p class="dos"><button class="do">Hours</button></p>{% endcall %}
+{{ p.never() }}
+{{ p.asks("ask-delete", "Delete", "Delete this one") }}
+{% for its in problems[0] + problems[1] %}<section class="slip">{{ p.trouble(its, "h3") }}</section>{% endfor %}
+{% call p.find("place", "/change", [["change", "place"]], [["name", "typed \"<b>\""]]) %}<p class="gap"><a class="do" href="/setup/ready">On</a></p>{% endcall %}
+{{ p.out("https://example.com/", "Data by <Example>") }}
+{%- endblock -%}
+{%- block popovers -%}
+{{ p.whys(marks.screens) }}{{ p.whys(marks.folders) }}
+{% call p.ask("ask-delete", "Delete it?", "/change", "Delete", [["change", "remove"], ["seen", "7"]], "id", "one") %}<p>Its settings go too.</p>{% endcall %}
+{%- endblock -%}

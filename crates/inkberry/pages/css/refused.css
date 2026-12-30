@@ -1,0 +1,5 @@
+/* after a refused change */
+.versions { display: grid; gap: 1.5rem 3rem; margin-top: 1.25rem; } .versions h2 { font-size: 1.375rem; }
+.edit.mini { --to: right; --h: 3.25rem; display: block; height: auto; margin-top: .6rem; } .mini .hours { height: 1.4rem; } .mini .sky { height: .5rem; } .mini .wall { height: var(--h); } .mini .hours span { left: var(--at); right: auto; top: 0; transform: translateX(-50%); } .mini .hours span:last-child { transform: translateX(-100%); }
+.mini .paper { left: var(--at); right: auto; width: var(--len); top: .3rem; bottom: -.3rem; height: auto; }
+@media (min-width: 56em) { .versions { grid-template-columns: 1fr 1fr; } .alarm h1 { font-size: 2.5rem; } }

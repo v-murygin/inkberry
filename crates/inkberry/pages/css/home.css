@@ -1,0 +1,71 @@
+/* the panel page */
+.home > .part { margin-top: 1rem; }
+.home { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+.home h2 + p { margin-top: .4rem; }
+.now .lead { margin-top: .3rem; font-size: 1.0625rem; }
+.now form { margin-top: .75rem; }
+.said { min-height: 1.5rem; margin-top: .4rem; font-weight: 600; }
+.side { display: grid; align-content: end; gap: 1rem; margin-top: -.5rem; }
+.side .dos { gap: 0 1.25rem; }
+.side p { font-size: .9375rem; }
+/* What went wrong. */
+.wrong li, .wrong > p:not(.more) { position: relative; padding-left: 1.6rem; }
+.wrong li::before, .wrong > p:not(.more)::before { content: "!"; position: absolute; left: 0; top: .15em; width: 1.15rem; height: 1.15rem; border-radius: 50%; background: var(--bad); color: var(--on-bad); text-align: center; font: 800 1rem/1.15 var(--sign); }
+.wrong ul { display: grid; gap: .5rem; margin-top: .5rem; } .wrong li { font-size: .9375rem; }
+.wrong a { font-weight: 600; } .more { margin-top: .5rem; padding-left: 1.6rem; }
+
+/* one day of it: a strip of sheets, and the sun as a slider */
+.day { position: relative; margin-top: 1rem; }
+.strip { overflow: visible; }
+.strip text { font: 700 1.0625rem var(--sign); fill: var(--ink); text-anchor: middle; }
+.strip .hour { font-size: 1rem; font-weight: 650; fill: var(--quiet); font-variant-numeric: tabular-nums; }
+.strip .hour:first-child { text-anchor: start; } .strip .hour:nth-child(5) { text-anchor: end; }
+.strip image { width: min(127px, 100%); }
+.strip > svg { filter: brightness(var(--dim)); }
+.strip > .up { filter: brightness(var(--dim)) drop-shadow(0 2px 4px rgb(var(--shade) / .55)); }
+.strip .blue { fill: #403e7a; } .strip .red { fill: #a93d40; } .strip .white { fill: #eef0ec; } .strip .green { fill: #34664b; } .strip .slate { fill: #5b6275; } .strip .yellow { fill: #dec748; }
+.strip .none { fill: none; stroke: var(--edge); }
+.stay { stroke: #1a2024; stroke-width: 2; stroke-dasharray: 5 4; opacity: .65; }
+.sky { position: absolute; z-index: 1; top: 22px; left: 0; right: 0; height: .7rem; background: linear-gradient(to right, #1d2b45 0 21%, #8d7d9c 26%, #f0c9a4 30%, #f6f0d3 38%, #fbf8e6 50%, #f6e7b4 66%, #eda355 75%, #8a5b75 79%, #26314b 84%, #1d2b45); }
+.day input { position: absolute; z-index: 3; inset: 0 -8px auto; width: calc(100% + 16px); height: 98px; margin: 0; opacity: 0; cursor: ew-resize; touch-action: pan-y; }
+.day input::-webkit-slider-thumb { width: 16px; } .day input::-moz-range-thumb { width: 16px; border: 0; }
+.hand { position: absolute; z-index: 2; top: 0; height: 98px; left: calc(var(--a) * 100%); width: 3px; margin-left: -1.5px; background: #1a2024; box-shadow: 0 0 0 1px #eef0ec; pointer-events: none; }
+.hand::before { content: ""; position: absolute; top: 14px; left: 50%; width: 1.7rem; height: 1.7rem; margin-left: -.85rem; border-radius: 50%; background: #ffe9a3; border: 3px solid #1a2024; }
+[data-dark] .hand::before { background: radial-gradient(circle at 70% 32%, #26314b 47%, #e4ebf5 50%); }
+.hand output { position: absolute; bottom: calc(100% - 13px); left: 50%; transform: translateX(calc(-50% - var(--o, 0px))); padding: .1rem .45rem; background: var(--ink); color: var(--wall); font: 700 1.125rem/1.4 var(--sign); font-variant-numeric: tabular-nums; white-space: nowrap; border-radius: .2rem; }
+.day input:focus-visible ~ .hand::before { outline: 3px solid var(--berry); outline-offset: 3px; }
+/* The slider needs script. */
+:root:not(.js) :is(.drag, .hand, .day input) { display: none; }
+
+/* the prints that can be shown */
+.gone .print { background: rgb(var(--shade) / .13); box-shadow: inset 0 2px 7px rgb(var(--shade) / .25); }
+.gone .print img { visibility: hidden; }
+.gone .print::after { content: attr(data-gone); position: absolute; inset: 0; display: grid; place-items: center; padding: .5rem; text-align: center; font: 650 1.0625rem/1.15 var(--sign); color: var(--ink); }
+.plus .print { display: grid; place-items: center; background: none; box-shadow: inset 0 0 0 2px var(--edge); }
+.plus .print::before { content: ""; width: 100%; aspect-ratio: 5 / 3; }
+.plus .print svg { position: absolute; width: 2.5rem; }
+.fly { position: absolute; z-index: 40; pointer-events: none; margin: 0; background: #f6f7f4; box-shadow: 0 26px 34px -8px rgb(var(--shade) / .5); will-change: transform; transform-origin: 0 0; }
+.fly img { width: 100%; height: 100%; object-fit: contain; }
+
+/* Nobody answers, or a plugin rests. */
+[data-state=offline] .glass img { opacity: .5; filter: grayscale(.8); }
+[data-state=offline] :is(.drag, .hand, .day + .gap) { display: none; }
+button[disabled] { pointer-events: none; }
+.stand[disabled] .print img { opacity: .45; filter: grayscale(1); }
+
+@media (min-width: 56em) {
+  .home { grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); grid-template-rows: auto 1fr; gap: 1rem 3.5rem; }
+  .now { padding-top: 1.5rem; }
+  .now .lead { font-size: 1.125rem; margin-top: .6rem; }
+  .panel { grid-area: 1 / 2 / 3 / 3; justify-self: end; margin: 0; }
+  .side { padding-bottom: 1.9rem; margin: 0; }
+  .home > section { grid-column: 1 / -1; margin-top: 2rem; }
+  [data-night] .nav a { color: var(--ink); } /* they stand in the light of the lamp */
+}
+
+/* The sun is moved by hand here. Registered, the colours of dusk go out as one movement. */
+@property --wall { syntax: "<color>"; inherits: true; initial-value: #bccbcf; }
+@property --ink { syntax: "<color>"; inherits: true; initial-value: #1a2024; }
+@property --quiet { syntax: "<color>"; inherits: true; initial-value: #3b464d; }
+@property --berry { syntax: "<color>"; inherits: true; initial-value: #37347a; }
+:root { transition: --wall .6s, --ink .35s, --quiet .35s, --berry .35s; }

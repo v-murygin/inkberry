@@ -1,0 +1,57 @@
+{%- extends "layout.html" -%}
+{%- import "parts.html" as p -%}
+{%- set css = ["panel", "settings", "broken", "why", "glance"] -%}
+{#- One row. The call gives its small picture, which shows the same as the words beside it. -#}
+{%- macro row(name, value, does, kind, is_wide=false, mood="") -%}
+<li{% if is_wide %} class="wide"{% endif %}><a href="/settings/{{ name }}"><span class="niche {{ kind }}" aria-hidden="true">{{ caller() }}</span><span class="say"><b>{{ t("settings.names." ~ name) }}</b> <span{% if mood %} class="{{ mood }}"{% endif %}>{{ value }}</span> <i>{{ t("settings.list." ~ does) }}</i></span></a></li>
+{% endmacro -%}
+{%- macro framed() -%}
+<span class="frame"><span class="glass">{{ p.image("/picture") }}</span></span>
+{%- endmacro -%}
+{%- block title %}{{ t("pages.settings") }}{% endblock -%}
+{%- block content -%}
+<header><h1>{{ t("pages.settings") }}</h1><p class="lead">{{ t("settings.list.lead") }} <a href="/plugins">{{ t("settings.list.plugins") }}</a>.</p></header>
+<ul class="glance gap2">
+{%- if problems.count -%}
+{%- set words = problems.title if problems.count == 1 else t("settings.list.more" if problems.has_more else "settings.list.several", count=problems.count, names=problems.names) -%}
+{%- call row("problems", words, "solve", "ill n" ~ problems.prints|length, mood="bad") -%}
+{%- for its in problems.prints -%}
+<span class="one">{% if its.is_panel %}{{ framed() }}{% elif its.src %}{{ p.print(its.src) }}{% else %}{{ p.bare(its.name) }}{% endif %}<span class="bang"><i>!</i></span></span>
+{%- endfor -%}
+{%- endcall -%}
+{%- endif -%}
+{%- call row("phones", t("settings.list.in", count=count), "let", "who-in") -%}
+{%- for is_computer in devices -%}
+{%- if is_computer -%}
+<svg class="wider" viewBox="0 0 88 52"><rect x="12" y="4" width="64" height="42" rx="3" fill="#1a2024"/><rect x="15" y="7" width="58" height="36" fill="#dfe6e6"/><path d="M20 13h22v13H20z" fill="#b8343a"/><path d="M48 15h20M48 20h20M48 25h12M20 33h48M20 38h30" stroke="#64737a" stroke-width="2"/><path d="M3 46h82l-3 5H6z" fill="#64737a"/></svg>
+{%- else -%}
+<svg viewBox="0 0 28 52"><rect x="1" y="1" width="26" height="50" rx="4" fill="#1a2024"/><rect x="3.5" y="5" width="21" height="41" rx="1" fill="#dfe6e6"/>{% if loop.index is odd %}<path d="M7 13h14v9H7zM7 27h14M7 32h14M7 37h9" fill="#37347a" stroke="#37347a" stroke-width="2"/>{% else %}<path d="M7 12h14M7 17h14M7 22h8" stroke="#64737a" stroke-width="2"/><path d="M7 28h14v11H7z" fill="#387052"/>{% endif %}</svg>
+{%- endif -%}
+{%- endfor -%}
+{%- endcall -%}
+{%- set words -%}
+{%- for name, word in buttons %}{{ name }} {{ word or t("keys.unused") }}{% if not loop.last %}, {% endif %}{% else %}{{ t("none") }}{% endfor -%}
+{%- endset -%}
+{%- call row("buttons", words, "change", "edge", true, "unseen" if buttons else "") -%}
+{{ framed() }}{% if buttons %}{{ p.keys(buttons) }}{% endif %}
+{%- endcall -%}
+{%- call row("place", place or t("none"), "change", "view " ~ (sky or "")) -%}
+<span class="sign"><b>{{ town or t("none") }}</b>{% if town and time %}<time>{{ time }}</time>{% endif %}</span>
+{%- endcall -%}
+{%- set units = "imperial" if imperial else "metric" -%}
+{%- call row("language", language ~ ", " ~ t("units." ~ units), "change", "piece") -%}
+{{ p.print("/img/units-" ~ ("f" if imperial else "c") ~ "-" ~ tongue ~ ".png") }}
+{%- endcall -%}
+{%- call row("panel", t("settings.panel." ~ ("keys." if buttons else "bare.") ~ turn)|capitalize, "change", "hangs") -%}
+<span class="panel turning" data-turn="{{ turn }}"><span class="frame">{% if buttons %}<span class="stubs n{{ buttons|length }}">{% for _ in buttons %}<i></i>{% endfor %}</span>{% endif %}<span class="glass"><img class="t{{ turn }}" src="/picture" width="{{ 480 if is_tall else 800 }}" height="{{ 800 if is_tall else 480 }}" alt=""></span></span></span>
+{%- endcall -%}
+{%- if not problems.count -%}
+{%- call row("problems", t("none"), "open", "well") -%}
+<span class="sign"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l5 5 9-12"/></svg><b>{{ t("settings.problems.fine") }}</b></span>
+{%- endcall -%}
+{%- endif -%}
+{%- call row("about", "Inkberry " ~ own, "open", "maker") -%}
+<span class="sign"><b>Inkberry</b><span>{{ own }}</span></span>
+{%- endcall -%}
+</ul>
+{%- endblock -%}

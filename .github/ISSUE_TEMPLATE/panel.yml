@@ -1,0 +1,48 @@
+name: Report on a panel
+description: Tell how a panel works with Inkberry, or ask for one that it does not know.
+title: "Panel: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For a panel that is marked as untested, a report like this is what we need. Stop every other program that uses the panel first, and do not cut the power while it flashes.
+  - type: input
+    id: panel
+    attributes:
+      label: Name of the panel
+      description: As the maker writes it, with size and version. Often it stands on the back.
+      placeholder: Waveshare 7.5" V2
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: What happens?
+      options:
+        - It works, the test card is right
+        - It draws, but something is wrong
+        - It draws nothing or gives an error
+        - Inkberry does not know this panel yet
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: What `inkberry panel test` prints
+      description: If the panel has a fast refresh, also with `--fast`. A panel without an EEPROM needs its name, `--panel NAME`.
+      render: text
+  - type: textarea
+    id: looks
+    attributes:
+      label: What you see
+      description: A photo of the test card. Do the names of the colours stand on the right colours? Do all buttons and the light work?
+  - type: input
+    id: board
+    attributes:
+      label: Board and system
+      placeholder: Raspberry Pi Zero 2 W, Raspberry Pi OS 13 Lite 64-bit
+  - type: textarea
+    id: sources
+    attributes:
+      label: For a panel that is not known yet
+      description: Links to the maker's page, to its driver and to the licence of that driver.

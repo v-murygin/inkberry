@@ -1,0 +1,41 @@
+use inkberry_core::Map;
+use inkberry_core::i18n::Locale;
+use inkberry_core::image::Palette;
+use inkberry_core::job::{JobRequest, Output, PluginEvent, PluginText, Surface};
+
+/// Asks for a small English page without a script.
+pub fn request(template: &str) -> JobRequest {
+    JobRequest {
+        plugin: PluginText {
+            id: "test".to_owned(),
+            file: "template.html".to_owned(),
+            template: template.to_owned(),
+            script: None,
+            texts: Vec::new(),
+        },
+        event: PluginEvent::Draw,
+        now: "2026-12-29T05:15:00Z".parse().unwrap(),
+        locale: Locale {
+            lang: "en".to_owned(),
+            region: None,
+            time_zone: "Europe/Berlin".to_owned(),
+            imperial: false,
+        },
+        surface: Surface {
+            width: 200,
+            height: 100,
+            palette: Palette::Spectra6,
+        },
+        theme: "colour".to_owned(),
+        view: None,
+        page: 0,
+        line: Vec::new(),
+        settings: Map::new(),
+        state: Map::new(),
+        data: Map::new(),
+        data_from: None,
+        parts: Vec::new(),
+        output: Output::Rgba,
+        check: true,
+    }
+}

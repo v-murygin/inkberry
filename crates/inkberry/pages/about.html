@@ -1,0 +1,21 @@
+{%- extends "layout.html" -%}
+{%- import "parts.html" as p -%}
+{%- set css = ["parts", "settings"] -%}
+{%- block title %}{{ t("settings.names.about") }}{% endblock -%}
+{%- block up %}{{ p.up("/settings", t("pages.settings")) }}{% endblock -%}
+{%- block content -%}
+{{ p.head("Inkberry") }}
+<dl class="about facts gap"><div class="row"><dt>{{ t("settings.about.version") }}</dt><dd>{{ own }}</dd>
+{%- if newer -%}
+<dd><a class="tap" href="{{ project }}/releases/latest" rel="noopener noreferrer">{{ t("settings.about.newer", version=newer) }}</a></dd>
+{%- elif is_latest -%}
+<dd>{{ t("settings.about.latest") }}</dd>
+{%- endif -%}
+</div><div class="row"><dt>{{ t("settings.about.licence") }}</dt><dd>MIT</dd></div>
+{%- if project %}<div class="row"><dt>{{ t("settings.about.project") }}</dt><dd>{{ p.out(project, "GitHub") }}</dd></div>{% endif -%}
+<div class="row"><dt>{{ t("settings.about.others") }}</dt><dd><details><summary>{{ t("settings.about.list") }}</summary><ul>
+{%- for name, licence, address in parts -%}
+<li>{{ p.out(address, name) }} <span class="small quiet">{{ licence or t("settings.about.free") }}</span></li>
+{%- endfor -%}
+<li class="small quiet">{{ t("settings.about.crates") }}</li></ul></details></dd></div></dl>
+{%- endblock -%}

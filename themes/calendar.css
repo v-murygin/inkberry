@@ -1,0 +1,18 @@
+{#- A tear-off calendar: white paper, a red strip, a large date, ruled lines. -#}
+{%- set red, blue, yellow = ("#f00", "#00f", "#ff0") if panel.color else ("#000", "#000", "#fff") -%}
+html { --paper: #fff; --ink: #000; --field: {{ red }}; --on-field: #fff; --mark: {{ red }}; --on-mark: #fff; --rain: {{ blue }}; --sun: {{ yellow }}; --warm: {{ red }}; --cold: {{ blue }}; }
+body { font-family: Bitter, Inter; font-weight: 500; }
+
+/* White on red is weak on the panel. */
+.header, .on { font-weight: 700; }
+@media (max-aspect-ratio: 1/1) { .header { font-size: 2.4rem; } }
+.header { --paper: var(--field); --ink: var(--on-field); --rain: var(--on-field); background: var(--paper); color: var(--ink); }
+.number { font-weight: 800; }
+.headline { font-weight: 700; font-size: 3.4rem; }
+.row { border-top: .2rem solid var(--ink); }
+.tile { padding-top: 0; border: .2rem solid var(--ink); }
+.tile::before { content: ""; align-self: stretch; height: .8rem; margin: 0 -1rem .6rem; background: var(--ink); }
+.tile.on::before { background: var(--paper); }
+.chart span::after { width: 2.4rem; }
+.chart span { border-bottom: .2rem solid var(--ink); }
+.line { border-top: .3rem solid var(--ink); }

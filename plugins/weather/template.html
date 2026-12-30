@@ -1,0 +1,214 @@
+{#- The page in the theme `colour`, and in a theme without a layout of its own. A field in the colour of the weather,
+with one large shape that the edge cuts, over a white sheet with the numbers. -#}
+{%- from "parts.html" import icon, moon -%}
+{%- set weather = data.weather -%}
+{%- set current = weather.now -%}
+{%- set today = weather.days|first|default({}) -%}
+{%- set sky = weather|icon_today -%}
+{%- if sky in ["rain", "snow"] %}{% set field = "rain" -%}
+{%- elif sky == "storm" or not current.is_day %}{% set field = "night" -%}
+{%- elif sky in ["sun", "partly"] %}{% set field = "sun" -%}
+{%- else %}{% set field = "grey" -%}
+{%- endif -%}
+{%- set temperature, headline = current.temperature|degrees, weather|headline -%}
+{#- Such texts need the room of the large number and of the shape. -#}
+{%- set crowded = temperature|length > 3 or headline|length > 25 -%}
+{%- set is_portrait = panel.height > panel.width -%}
+
+{#- The next 24 hours in steps, each of which stands for all its hours, or the next twelve one by one. -#}
+{%- set detailed = view == "hours" -%}
+{%- set hours = weather.hours[1:13 if detailed else 25] -%}
+{%- set steps = hours|batch(1 if detailed else 4 if is_portrait else 3) -%}
+{%- set rains = hours|map(attribute="rain_chance")|select("number")|max|default(0) >= 30 -%}
+{%- set coldest, warmest = hours|map(attribute="temperature")|min, hours|map(attribute="temperature")|max -%}
+{%- set days = weather.days[1:6] -%}
+{%- set temperatures = days|map(attribute="high")|list + days|map(attribute="low")|list -%}
+{%- set has_long = temperatures|map("degrees")|map("length")|max|default(0) > 3 -%}
+{%- set tonight = weather|low_tonight -%}
+
+{%- macro cloud(place="0 0") -%}
+<path transform="translate({{ place }})" d="M112 178a62 62 0 0 1-8-123 88 88 0 0 1 166-24 76 76 0 0 1 80 147z" fill="var(--ink)" stroke="var(--paper)" stroke-width="12" paint-order="stroke"/>
+{%- endmacro -%}
+
+{#- Without colours the sun is one in outline: a black disc would be the opposite of it. -#}
+{%- macro disc(x, y, radius) -%}
+{%- if panel.color %}<circle cx="{{ x }}" cy="{{ y }}" r="{{ radius }}" fill="#f00"/>
+{%- else %}<g transform="translate({{ x }} {{ y }})" stroke="var(--ink)" stroke-width="14"><circle r="{{ radius * 0.64 }}"/>
+  {%- for turn in range(0, 360, 45) %}<path transform="rotate({{ turn }})" d="M0 {{ radius * 0.84 }}V{{ radius * 1.04 }}"/>{% endfor %}</g>
+{%- endif %}
+{%- endmacro -%}
+
+{#- Every shape has the colour of the text, apart from the sun, the moon and lightning. A shape in front has a gap around it. -#}
+{%- macro picture(name) -%}
+<svg class="picture" data-picture="{{ name }}" viewBox="{{ -75 if crowded else -16 }} 0 330 260" fill="none" stroke-linecap="round" stroke-linejoin="round">
+{%- if name == "sun" %}{{ disc(232, 98, 150) }}
+{%- elif name == "partly" %}{{ disc(180, 86, 122) }}{{ cloud("110 40") }}
+{%- elif name == "moon" %}<g transform="translate(-6 -44) scale(3.4)">{{ moon() }}</g>
+{%- elif name == "partly-night" %}<g transform="translate(-10 -50) scale(2.9)">{{ moon() }}</g>{{ cloud("60 40") }}
+{%- elif name == "cloud" %}{{ cloud("0 24") }}
+{%- elif name == "fog" %}<path d="M150 30H400M60 80H280M110 130H400M40 180H240" stroke="var(--ink)" stroke-width="26"/>
+{%- elif name == "snow" %}<g transform="translate(216 104)" stroke="var(--ink)" stroke-width="20">
+  {%- for turn in [0, 60, 120] %}<path transform="rotate({{ turn }})" d="M0-138V138M-40-122L0-82 40-122M-40 122L0 82 40 122"/>{% endfor %}</g>
+{%- else %}
+  {%- if name == "rain" %}<path d="M120 196l-22 58M176 196l-22 58M232 196l-22 58M288 196l-22 58M344 196l-22 58" stroke="var(--ink)" stroke-width="13"/>{% endif %}{{ cloud() }}
+  {%- if name == "storm" %}<path d="M194 92L110 196h52l-24 70 104-112h-58l44-62z" {% if panel.color %}fill="var(--sun)" stroke="var(--paper)"{% else %}fill="var(--paper)" stroke="var(--ink)"{% endif %} stroke-width="12" paint-order="stroke"/>{% endif %}
+{%- endif %}</svg>
+{%- endmacro -%}
+
+{#- `value` is the length of the bar in percent. The label stands in a long one and beside a short one. -#}
+{%- macro bar(value, label, kind) -%}
+<div class="bar {{ kind }}" style="--value: {{ value|round }}%"><span>{{ label }}</span><i></i></div>
+{%- endmacro -%}
+
+<!doctype html>
+<html>
+<head>
+<style>
+{% include "parts.css" %}
+body { position: relative; }
+.night { --field: #000; --on-field: #fff; }
+.grey { --field: #fff; --on-field: #000; }
+
+.picture { position: absolute; right: 0; top: 0; width: 33rem; height: 26rem; }
+.now { flex: none; display: flex; align-items: flex-start; column-gap: 2.2rem; margin: 2rem 28rem 0 var(--side); }
+.crowded .now { margin: 1.6rem 22.4rem 0 var(--side); }
+.number { margin: 0; font-size: 18.6rem; }
+.crowded .number { font-size: 15rem; }
+.facts { flex: 1; min-width: 0; flex-direction: column; flex-wrap: nowrap; row-gap: .9rem; margin: 0; font-size: 2.4rem; }
+.facts b { display: inline; margin: 0; font-size: 2.4rem; }
+.place { display: flex; flex-direction: column; row-gap: .2rem; margin-top: .6rem; font-size: 2.2rem; line-height: 1.2; white-space: nowrap; }
+.place b, .place span { overflow: hidden; text-overflow: ellipsis; text-fit: shrink 75%; }
+.crowded .facts { row-gap: .6rem; }
+.crowded .place { margin-top: .3rem; row-gap: 0; }
+.facts .place b { font-size: 2.2rem; }
+.headline { width: 52rem; font-size: 3.9rem; white-space: nowrap; text-fit: shrink; }
+.crowded .headline { margin-top: 1rem; font-size: 3.5rem; white-space: normal; }
+
+/* A white field needs an edge. */
+.sheet { position: relative; }
+.grey .sheet{% if not panel.color %}, .sun .sheet{% endif %} { border-top: .3rem solid var(--ink); }
+.hours { flex: 1; display: flex; margin: 1rem 1.4rem 0; }
+.hour { width: {{ (100 / (12 if detailed else 6 if is_portrait else 8))|round(2) }}%; display: flex; flex-direction: column; align-items: center; white-space: nowrap; }
+.hour .icon { width: 3.8rem; height: 3.8rem; }
+.hour b { margin-top: .6rem; font-size: {{ "2.4rem" if crowded else "2.6rem" }}; letter-spacing: -.03em; }
+.time { margin-top: .5rem; font-size: 2.4rem; }
+.detailed .time { font-size: 1.9rem; }
+.dry { align-items: center; }
+.dry .hour .icon { width: 4.2rem; height: 4.2rem; }
+.dry .hour b { font-size: 3.4rem; }
+
+.bar { flex: 1; width: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; border-bottom: .3rem solid var(--ink); font-size: 2rem; font-weight: 600; }
+.bar i { flex: none; width: 100%; height: var(--value); background: var(--rain); }
+.bar span { margin-bottom: .3rem; }
+.bar.long span { position: relative; margin-bottom: -2.5rem; color: var(--paper); }
+.bar.warm, .bar.cold { font-size: {{ "2.4rem" if crowded else "2.7rem" }}; font-weight: 700; letter-spacing: -.03em; }
+/* A full area always means rain, the temperature is a line. */
+.bar.warm i, .bar.cold i { box-sizing: border-box; border: 0 solid var(--warm); border-top-width: .8rem; background: none; }
+.bar.cold i { border-color: var(--cold); }
+
+.foot { flex: none; display: flex; align-items: center; margin: 2.2rem var(--side) .9rem; }
+.detailed + .foot { margin-top: 1rem; }
+.days { flex: 1; display: flex; justify-content: space-between; }
+.days.long .day { font-size: 2.2rem; }
+.day { display: flex; align-items: center; column-gap: .6rem; font-size: 2.4rem; font-weight: 700; white-space: nowrap; }
+.day:nth-child(5), .chance { display: none; }
+.day b { display: block; }
+.day .icon { width: 4.2rem; height: 4.2rem; }
+.day em { display: block; margin-top: .3rem; font-size: .9em; font-weight: 400; }
+.credit { margin-left: auto; font-size: 1.6rem; line-height: 1.3; text-align: right; }
+.days + .credit { width: 13.4rem; margin-left: 2rem; }
+
+@media (max-aspect-ratio: 1/1) {
+  .place { position: absolute; left: var(--side); top: 1.8rem; width: 26.6rem; margin: 0; }
+  .crowded .place { margin: 0; }
+  .picture { width: 24.75rem; height: 19.5rem; }
+  .now { display: contents; }
+  .number { margin: 8rem var(--side) 0; font-size: 15rem; }
+  .crowded .number { margin-top: 10.4rem; font-size: 12rem; }
+  .headline { order: 1; width: auto; margin-top: 1.6rem; }
+  .crowded .headline { font-size: 3.3rem; }
+  .facts { flex: none; order: 2; flex-direction: row; justify-content: space-between; column-gap: 0; margin: 1.6rem var(--side) .2rem; font-size: 2.2rem; }
+  .fact b { display: block; margin-top: .5rem; font-size: 2.8rem; }
+  .sheet { order: 3; }
+
+  .hours { flex: none; height: 12.6rem; }
+  .hours.dry { height: auto; }
+  .hour b, .dry .hour b { font-size: 2.4rem; }
+  .crowded .hour b { font-size: 2.2rem; }
+  .time { font-size: 2.2rem; }
+  .foot { flex: 1; flex-direction: column; align-items: stretch; margin-top: 1.4rem; }
+  .detailed + .foot { flex: none; margin-top: .8rem; }
+  .days { flex-direction: column; }
+  .day, .day:nth-child(5) { flex: 1; max-height: 6rem; display: flex; column-gap: 1rem; border-top: .2rem solid var(--ink); }
+  .day, .days.long .day { font-size: 3rem; }
+  .day .icon { width: 4rem; height: 4rem; }
+  .day > b { width: 6.4rem; }
+  .chance { display: block; margin-left: 1rem; color: var(--rain); font-size: 2.4rem; }
+  .day div { flex: 1; display: flex; justify-content: flex-end; }
+  .day div b, .day em { width: 8rem; margin: 0; font-size: 3rem; text-align: right; }
+  .credit { margin-left: 0; text-align: left; }
+  .days + .credit { width: auto; margin: .8rem 0 0; }
+
+  .detailed { flex: 1; height: auto; flex-direction: column; margin: 1.4rem var(--side) 0; }
+  .detailed .hour { flex: 1; width: auto; max-height: 4rem; flex-direction: row; }
+  .detailed .hour .icon { width: 2.8rem; height: 2.8rem; margin-right: 1.4rem; }
+  .detailed .time { order: -1; width: 7.2rem; margin: 0; font-size: 2.2rem; }
+  .detailed .hour b { width: 6rem; margin: 0; font-size: 2.4rem; text-align: right; }
+  .bar { height: 100%; }
+  .detailed .bar { flex-direction: row-reverse; justify-content: flex-end; border-bottom: none; border-left: .3rem solid var(--ink); }
+  .detailed .bar i { width: var(--value); height: 100%; border-top-width: 0; border-right-width: .8rem; }
+  .detailed .bar span { width: 5.6rem; margin: 0 0 0 .8rem; }
+  .detailed .bar.long span { margin-left: -5.6rem; }
+}
+</style>
+</head>
+<body class="{{ field }}{% if crowded %} crowded{% endif %}">
+{{ picture(sky) }}
+<section class="now">
+  <div class="number">{{ temperature }}</div>
+  <div class="facts">
+    <div class="fact">{{ t("by_day" if tonight is none else "by_night") }} <b>{{ (today.high if tonight is none else tonight)|degrees }}</b></div>
+    <div class="fact">{{ t("feels_like") }} <b>{{ current.feels_like|degrees }}</b></div>
+    <div class="fact">{{ t("wind") }} <b>{{ current.wind_kmh|speed }}</b></div>
+    <div class="place"><b>{{ weather.place }}</b><span>{{ now|date("full" if is_portrait else "short") }}</span></div>
+  </div>
+</section>
+<div class="headline">{{ headline }}</div>
+<section class="sheet">
+  <div class="hours {{ "detailed" if detailed else "dry" if not rains }}">
+    {%- for hours in steps %}
+    {%- set hour = hours|first %}
+    {#- What falls has the highest codes. #}
+    {%- set code = hours|map(attribute="code")|max %}
+    <div class="hour">
+      {%- if detailed or not rains %}{{ icon((code if code > 50 else hour.code)|sky_icon(hour.is_day)) }}{% endif %}
+      {%- if rains %}
+      {%- set chance = hours|map(attribute="rain_chance")|select("number")|max|default(0) %}
+      {{ bar(chance, chance|number(0) ~ "%" if chance >= 20, "long" if chance >= 60) }}
+      {%- elif detailed %}
+      {{ bar(15 + (60 if is_portrait else 45) * (hour.temperature - coldest) / [warmest - coldest, 5]|max, hour.temperature|degrees, "warm" if hour.temperature > 0 else "cold") }}
+      {%- endif %}
+      {%- if rains or not detailed %}
+      <b>{{ hour.temperature|degrees }}</b>
+      {%- endif %}
+      <div class="time">{{ hour.time|time }}</div>
+    </div>
+    {%- endfor %}
+  </div>
+  <div class="foot">
+  {%- if not detailed %}
+  <div class="days{% if has_long %} long{% endif %}">
+    {%- for day in days %}
+    <div class="day">
+      <b>{{ day.date|date("weekday") }}</b>{{ icon(day.code|sky_icon(true)) }}
+      {%- if day.rain_chance|default(0, true) >= 20 %}<span class="chance">{{ day.rain_chance|number(0) }}%</span>{% endif %}
+      <div><b>{{ day.high|degrees }}</b><em>{{ day.low|degrees }}</em></div>
+    </div>
+    {%- endfor %}
+  </div>
+  {%- endif %}
+  <div class="credit">{{ t("credit", name=weather.credit|replace("-", "-\u2060")) }}</div>
+  </div>
+</section>
+</body>
+</html>

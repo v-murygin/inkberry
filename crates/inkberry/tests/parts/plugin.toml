@@ -1,0 +1,7 @@
+# Shows every part at once, for the tests and for work on a theme.
+id = "parts"
+api = 0
+name = "t:name"
+update = "1h"
+about = "t:about"
+looks = ["calendar", "colour", "board"]

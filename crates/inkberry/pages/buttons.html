@@ -1,0 +1,55 @@
+{%- extends "layout.html" -%}
+{%- import "parts.html" as p -%}
+{%- set css = ["form", "parts", "panel", "settings"] -%}
+{%- set js = ["form", "buttons"] if names else [] -%}
+{%- set count = names|length -%}
+{%- set title = t("settings.names.buttons") if names else t("settings.buttons.without") -%}
+{%- macro option(field, its) -%}
+<option value="{{ its.value }}" data-word="{{ its.word }}" data-note="{{ its.note }}"{% if chosen(field, its.value, its.is_on) %} selected{% endif %}>{{ its.words }}</option>
+{%- endmacro -%}
+{#- What the chosen option of a row says: `word` is the one below the frame. -#}
+{%- macro now(row, part) -%}
+{%- for its in row.plugin|chain(row.screens, row.others) if chosen("buttons." ~ row.name, its.value, its.is_on) %}{{ its[part] }}{% endfor -%}
+{%- endmacro -%}
+{%- block title %}{{ title }}{% endblock -%}
+{%- block up %}{{ p.up("/settings", t("pages.settings")) }}{% endblock -%}
+{%- block content -%}
+{{ p.head(title, t("settings.buttons.lead." ~ (count if count <= 5 else "many"))) }}
+<div class="duo"><div class="stick">
+{%- call p.panel("/picture", t("settings.buttons.picture"), "framed") -%}
+{%- if names -%}
+<ol class="keys n{{ count }}" aria-label="{{ t('keys.label') }}"><li><a class="key" href="#row-{{ names[0] }}"><b>{{ names[0] }}</b> <span>{{ t("buttons.next") }}</span></a></li>
+{%- for row in rows -%}
+{%- set word = now(row, "word") -%}
+<li><a class="key{% if not word %} no{% endif %}" href="#row-{{ row.name }}" data-key="buttons.{{ row.name }}"><b>{{ row.name }}</b> <span>{{ word or t("keys.unused") }}</span></a></li>
+{%- endfor -%}
+</ol>
+{%- endif -%}
+{%- endcall -%}
+</div><div>
+{%- if names -%}
+<form id="edit" method="post" action="/change" data-watch data-unused="{{ t('keys.unused') }}">
+<div class="set"><div class="keyrow" id="row-{{ names[0] }}"><b aria-hidden="true">{{ names[0] }}</b><div><p><b>{{ t("settings.buttons.first", name=names[0]) }}</b></p>
+{%- if count == 1 -%}
+<p>{{ t("settings.buttons.hold_act") }}</p><p class="small quiet">{{ offers }}</p><p class="small quiet">{{ t("settings.buttons.last") }}</p>
+{%- else -%}
+<p>{{ t("settings.buttons.hold_home") }}</p><p class="small quiet">{{ t("settings.buttons.fixed") }}</p>
+{%- endif -%}
+</div></div>
+{%- for row in rows -%}
+{%- set field = "buttons." ~ row.name -%}
+<div class="keyrow" id="row-{{ row.name }}"><b aria-hidden="true">{{ row.name }}</b><div><label class="unseen" for="b-{{ row.name }}">{{ t("things.button", name=row.name) }}</label><select id="b-{{ row.name }}" name="{{ field }}" aria-describedby="n-{{ row.name }}">
+{%- for its in row.plugin %}{{ option(field, its) }}{% endfor -%}
+{%- if row.screens %}<optgroup label="{{ t('settings.buttons.show') }}">{% for its in row.screens %}{{ option(field, its) }}{% endfor %}</optgroup>{% endif -%}
+<optgroup label="{{ t('settings.buttons.other') }}">{% for its in row.others %}{{ option(field, its) }}{% endfor %}</optgroup></select>{{ complaint(field) }}<p class="small quiet" id="n-{{ row.name }}">{{ now(row, "note") }}</p></div></div>
+{%- endfor -%}
+</div>
+<div class="set"><div class="pick">{{ p.choice("checkbox", "labels", "on", t("settings.buttons.labels"), labels, t("settings.buttons.labels_note")) }}</div></div>
+{% if has_light %}<p class="small quiet">{{ t("settings.buttons.twice") }}</p>
+{% endif -%}
+{{ p.save() }}{% include "hidden.html" %}</form>
+{%- else -%}
+<div class="rest"><h2>{{ t("settings.buttons.instead") }}</h2><p>{{ t("settings.buttons.phone") }}</p><p>{{ t("settings.buttons.any") }}</p><p class="gap"><a class="do main" href="/">{{ t("settings.buttons.open") }}</a></p></div>
+{%- endif -%}
+</div></div>
+{%- endblock -%}

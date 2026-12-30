@@ -1,0 +1,6 @@
+# Stands on the panel while no screen can be shown, and says why.
+id = "notice"
+api = 0
+name = "t:name"
+looks = ["calendar", "colour", "board"]
+update = "1h"

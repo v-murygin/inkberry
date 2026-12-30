@@ -1,0 +1,43 @@
+# What the plugin is and needs. Its page is in template.html, its texts are in locales/, and
+# samples/ holds recorded data to draw it from while you work on it.
+
+id = "card"
+api = 0          # the version of this format, which can still change
+name = "t:name"  # the text `name` in locales/
+update = "1h"    # how often the page is drawn again: minutes, hours or days, like 30m, 6h or 1d
+about = "t:about"      # one sentence that says what it shows
+another = "t:another"  # the name that is proposed for a second one
+looks = ["calendar", "colour", "board"]  # the themes that it looks right in: the user has the choice
+
+# What the user can choose. The template sees it as `settings.text` and `settings.color`.
+[[settings]]
+key = "text"
+label = "t:label.text"
+type = "text"    # or "bool", for true and false
+default = "Hello"
+
+[[settings]]
+key = "color"
+label = "t:label.color"
+type = "choice"  # the names of the options are the texts `color.red` and so on
+options = ["red", "blue", "yellow", "green"]
+default = "red"
+needs = "color"  # hides the setting on a panel in black and white
+
+# What Inkberry fetches for the plugin. The template sees this one as `data.rates`. An address may
+# contain settings, like {{text}}. It begins with https://, or with http:// for a device in the home
+# network; this computer itself is refused. While you try it out, put the same data into the sample.
+#
+# [[sources]]
+# name = "rates"
+# url = "https://api.example.com/latest"
+# format = "json"  # or "text"
+# every = "6h"
+#
+# Whom the licence of these data wants to be named. The last two lines are for a licence with a name.
+#
+# [credit]
+# name = "Example"
+# url = "https://example.com/"
+# licence = "CC BY 4.0"
+# licence_url = "https://creativecommons.org/licenses/by/4.0/"

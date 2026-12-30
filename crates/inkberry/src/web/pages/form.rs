@@ -1,0 +1,631 @@
+//! Reads what a form sends. Every form has the hidden fields `change`, its kind, and `seen`; those
+//! of the setup have `setup` as well, and that at the top of every page, which changes the language,
+//! `here`, the address of the page to stay on. Its other fields:
+//!
+//! - `language`: `lang`; `units`, `metric` or `imperial`, if it shows them
+//! - `zone`: `time_zone`
+//! - `place`: `place`, as `place` gives it
+//! - `panel`: `rotation` in degrees; the boxes `fast` and `light` if the panel has them
+//! - `buttons`: `buttons.B` and so on, as `role` gives it, or `offer` for what the screen offers; the
+//!   box `labels`
+//! - `schedule`: `order` for each screen, in order; for each of them `when.ID`, `always`, `chosen` or
+//!   `off`, `day.ID` for each day, `from.ID` and `to.ID`; `turns`, `0` or `1`, and
+//!   `change_every_minutes`, which counts only with `1`; `by_hand_minutes`; the buttons `up` and
+//!   `down`, which move the screen that they name, `instead`, which moves it above the one that leaves
+//!   it no time, and `give`, which gives it hours of its own as well
+//! - `screen`: `id` unless it is a new one; `plugin`; `settings.key` for each setting that the panel
+//!   can use, for each calendar again, and once empty so that none can be chosen; if the form shows
+//!   them `when`, `day`, `from` and `to` as above, `theme`, `view`, `name`, which may be empty, and
+//!   `place`, `panel` or `own`, with `town`, as `place` gives it
+//! - `now`: one of the buttons `rest`, for today, `wake`, `out` and `back`, each with the id of a
+//!   screen
+//! - `remove`: `id`
+//! - `calendar-name`: `name`, `to` and, for the way back, `from`, the id of a plugin
+//! - `calendar-remove`: `name` and `from`
+//! - `start`: nothing
+//!
+//! A box is `on`, or missing if it is off. `off` says that a screen is not in the schedule: its hours
+//! stay as they are. The form of a screen also takes it out with that, and the others put it back.
+//! A form with a link of a calendar goes through `calendars`, which names its fields.
+
+use std::collections::BTreeMap;
+
+use inkberry_core::Map;
+use inkberry_core::change::{Change, Edit, Refusal, offered};
+use inkberry_core::data::Place;
+use inkberry_core::manifest::SettingKind;
+use inkberry_core::schedule::hidden_by;
+use inkberry_core::settings::{Hours, Role, Settings, Turn};
+use jiff::civil::{Date, Time};
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+
+use super::words::WEEK;
+use crate::fetch::escape_all;
+use crate::fetch::places::Found;
+use crate::languages::LOCALES;
+use crate::themes;
+use crate::web::site::{Saved, State};
+
+/// The buttons of the schedule that change its other fields.
+const ARROWS: [&str; 4] = ["up", "down", "give", "instead"];
+/// Those of `now`.
+const NOW: [&str; 4] = ["rest", "wake", "out", "back"];
+
+/// The fields of a form or an address, in order. A name can come more than once.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Form(pub(super) Vec<(String, String)>);
+
+impl Form {
+    pub fn parse(text: &[u8]) -> Form {
+        Form(form_urlencoded::parse(text).into_owned().collect())
+    }
+
+    /// The first with this name.
+    pub fn get(&self, name: &str) -> Option<&str> {
+        let field = self.0.iter().find(|(field, _)| field == name)?;
+        Some(&field.1)
+    }
+
+    pub fn all<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a str> {
+        let fields = self.0.iter().filter(move |(field, _)| field == name);
+        fields.map(|(_, value)| value.as_str())
+    }
+
+    pub(super) fn fields(&self) -> Vec<(String, String)> {
+        self.0.clone()
+    }
+
+    pub(super) fn by_name(&self) -> BTreeMap<&str, Vec<&str>> {
+        let mut values: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+        for (name, value) in &self.0 {
+            values.entry(name).or_default().push(value);
+        }
+        values
+    }
+
+    pub(super) fn set(&mut self, name: &str, values: impl IntoIterator<Item = String>) {
+        self.0.retain(|(field, _)| field != name);
+        let values = values.into_iter().map(|value| (name.to_owned(), value));
+        self.0.extend(values);
+    }
+
+    /// What a page gives on with its other fields when it searches for a place.
+    pub fn carried(&self) -> Vec<(String, String)> {
+        let own = ["q", "locate"];
+        let fields = self.0.iter().filter(|(name, _)| !own.contains(&&**name));
+        fields.cloned().collect()
+    }
+
+    /// Before it comes again: the person has now seen how things are, and arrows have done their
+    /// work. A list gets the screens that have come meanwhile, and loses those that have gone.
+    pub(super) fn renew(&mut self, state: &State, today: Option<Date>) {
+        if self.get("change") == Some("schedule") {
+            *self = self.pressed(state);
+            let screens = &state.setup.settings.screens;
+            let mut order: Vec<_> = self.all("order").map(str::to_owned).collect();
+            order.retain(|id| screens.iter().any(|screen| screen.id == *id));
+            let new = screens.iter().filter(|screen| !order.contains(&screen.id));
+            let new: Vec<_> = new.map(|screen| screen.id.clone()).collect();
+            self.set("order", order.into_iter().chain(new));
+        }
+        if let Ok(edit) = read(self, state, today) {
+            let seen = edit.change.seen(&state.setup.settings);
+            self.set("seen", [seen.to_string()]);
+        }
+    }
+
+    /// The id of the screen that it is about.
+    pub(super) fn screen(&self) -> Option<&str> {
+        let is_now = self.get("change") == Some("now");
+        let mut buttons = NOW.into_iter().filter(|_| is_now);
+        let named = buttons.find_map(|button| self.get(button));
+        named.or(self.get("id"))
+    }
+
+    /// The name of the calendar that it is about; none if it brings a new one.
+    pub(super) fn calendar_name(&self) -> Option<&str> {
+        match self.get("change")? {
+            "calendar" => self.get("replace"),
+            "calendar-name" | "calendar-remove" => self.get("name"),
+            _ => None,
+        }
+    }
+
+    /// The address of the page that has this form, without its first `/`.
+    pub(super) fn page(&self) -> String {
+        let id = || escape_all(self.get("id").unwrap_or_default());
+        let kind = self.get("change").unwrap_or_default();
+        if self.get("setup").is_some() {
+            return match kind {
+                "language" => "setup/language",
+                "start" => "setup/ready",
+                _ => "setup/place",
+            }
+            .to_owned();
+        }
+        match kind {
+            "language" => "settings/language".to_owned(),
+            "zone" | "place" => "settings/place".to_owned(),
+            "panel" => "settings/panel".to_owned(),
+            "buttons" => "settings/buttons".to_owned(),
+            "schedule" | "now" => "schedule".to_owned(),
+            "screen" if self.get("id").is_none() => {
+                let plugin = self.get("plugin").unwrap_or_default();
+                format!("plugins/add/{}", escape_all(plugin))
+            }
+            "screen" | "remove" => format!("plugins/{}", id()),
+            "calendar" | "calendar-name" | "calendar-remove" => self.calendar(self.calendar_name()),
+            _ => String::new(),
+        }
+    }
+
+    /// The page of a calendar below the plugin from which one came; without one that to connect it.
+    fn calendar(&self, name: Option<&str>) -> String {
+        let from = escape_all(self.get("from").unwrap_or_default());
+        match name {
+            Some(name) => format!("plugins/{from}/calendar?name={}", escape_all(name)),
+            None => format!("plugins/{from}/calendars/add"),
+        }
+    }
+
+    /// The address to go on with when the change is saved.
+    pub(in crate::web) fn next(&self, change: &Change, saved: &Saved) -> String {
+        let is_setup = self.get("setup").is_some();
+        let here = match change {
+            Change::Language { .. } => self.here(),
+            _ => None,
+        };
+        let page = match (change, &saved.screen) {
+            (Change::Start, _) => return "/setup/done".to_owned(),
+            // It knows the next step.
+            _ if is_setup => return format!("/{}", here.unwrap_or("setup")),
+            _ if let Some(here) = here => here.to_owned(),
+            (Change::Screen { id: None, .. }, Some(id)) => {
+                format!("plugins/{}/added", escape_all(id))
+            }
+            (Change::Screen { id: None, .. } | Change::Remove { .. }, _) => "plugins".to_owned(),
+            (Change::RenameCalendar { to, .. }, _) => self.calendar(Some(to.trim())),
+            (
+                Change::RemoveCalendar { .. }
+                | Change::Calendar {
+                    replaces: false, ..
+                },
+                _,
+            ) => {
+                // It leads on to the list.
+                let from = self.get("from").unwrap_or_default();
+                format!("plugins/{}/calendars", escape_all(from))
+            }
+            _ => self.page(),
+        };
+        let draws = match saved.draws {
+            Some(true) => "=draws",
+            Some(false) => "=still",
+            None => "",
+        };
+        let and = if page.contains('?') { '&' } else { '?' };
+        format!("/{page}{and}saved{draws}")
+    }
+
+    /// The page to stay on, without its first `/`. Nobody is led to another site.
+    fn here(&self) -> Option<&str> {
+        let path = self.get("here")?.strip_prefix('/')?;
+        let is_own = path
+            .bytes()
+            .all(|byte| byte.is_ascii_graphic() && byte != b'\\');
+        (is_own && !path.starts_with('/')).then_some(path)
+    }
+
+    /// The same form after its arrows without script have changed the other fields.
+    fn pressed(&self, state: &State) -> Form {
+        let mut order: Vec<_> = self.all("order").map(str::to_owned).collect();
+        // Those that are out keep their place, so an arrow passes over them.
+        let is_in = |id: &str| state.setup.screen(id).is_some_and(|(its, _)| !its.out);
+        let here: Vec<_> = (0..order.len())
+            .filter(|&place| is_in(&order[place]))
+            .collect();
+        let is = |place: usize, button| self.get(button) == Some(&*order[place]);
+        let mut pairs = here.windows(2).map(|pair| (pair[0], pair[1]));
+        if let Some((upper, lower)) = pairs.find(|&(a, b)| is(a, "down") || is(b, "up")) {
+            order.swap(upper, lower);
+        }
+        let mut form = self.clone();
+        if let Some(id) = self.get("instead").or(self.get("give"))
+            && let Some(above) = self.above(id, &order, state)
+        {
+            order.retain(|other| other != id);
+            order.insert(above, id.to_owned());
+        }
+        let has_hours = |id: &&str| self.get(&format!("when.{id}")) == Some("chosen");
+        if let Some(id) = self.get("give").filter(|id| !has_hours(id)) {
+            let fields = [("when", "chosen"), ("from", "12:00"), ("to", "14:00")];
+            for (name, value) in fields {
+                form.set(&format!("{name}.{id}"), [value.to_owned()]);
+            }
+            let week = WEEK.map(|day| json!(day).as_str().unwrap_or_default().to_owned());
+            form.set(&format!("day.{id}"), week);
+        }
+        form.set("order", order);
+        form.0.retain(|(name, _)| !ARROWS.contains(&name.as_str()));
+        form
+    }
+
+    /// The place of the screen that leaves this one no time, as the form has them now.
+    fn above(&self, id: &str, order: &[String], state: &State) -> Option<usize> {
+        let mut setup = state.setup.clone();
+        let place = |id: &str| order.iter().position(|other| other == id);
+        setup.settings = self.draw(&setup.settings);
+        setup.settings.change_every_minutes = 0;
+        place(&hidden_by(&setup, id)?.id)
+    }
+
+    /// The schedule as the form has it now, but for hours and numbers that cannot be read.
+    pub(super) fn draw(&self, settings: &Settings) -> Settings {
+        let mut settings = settings.clone();
+        let place = |id: &str| self.all("order").position(|other| other == id);
+        settings
+            .screens
+            .sort_by_key(|screen| place(&screen.id).unwrap_or(usize::MAX));
+        for screen in &mut settings.screens {
+            if let Ok(Some(when)) = hours(self, &format!(".{}", screen.id)) {
+                screen.when = when;
+            }
+        }
+        let number = |name| self.get(name)?.trim().parse().ok();
+        settings.change_every_minutes = match self.get("turns") {
+            Some("1") => number("change_every_minutes").unwrap_or(30),
+            _ => 0,
+        };
+        settings.by_hand_minutes = number("by_hand_minutes").unwrap_or(settings.by_hand_minutes);
+        settings
+    }
+
+    /// Reads a field that has to be there.
+    fn read<T>(&self, name: &str, read: impl Fn(&str) -> Option<T>) -> Result<T, Refusal> {
+        self.get(name).and_then(read).ok_or_else(|| Refusal::Wrong {
+            field: name.to_owned(),
+            reason: "unknown",
+        })
+    }
+
+    fn has(&self, name: &str) -> bool {
+        self.get(name).is_some()
+    }
+}
+
+/// What a form wants to change. `Edit::apply` checks the rest. `today` is the day of the board; none
+/// if its clock is not set.
+pub fn read(form: &Form, state: &State, today: Option<Date>) -> Result<Edit, Refusal> {
+    let text = |name| form.read(name, |text| Some(text.to_owned()));
+    let minutes = |name: &str, least| {
+        let number = form.get(name).and_then(|number| number.trim().parse().ok());
+        number
+            .filter(|&number| number >= least)
+            .ok_or_else(|| Refusal::Wrong {
+                field: name.to_owned(),
+                reason: "out_of_range",
+            })
+    };
+    let panel = &state.setup.panel;
+    let change = match form.get("change").unwrap_or_default() {
+        "language" => Change::Language {
+            lang: text("lang")?,
+            imperial: form.get("units").map(|units| units == "imperial"),
+        },
+        "zone" => Change::Zone(text("time_zone")?),
+        "place" => {
+            let (place, region) = form.read("place", found)?;
+            Change::Place { place, region }
+        }
+        "panel" => Change::Panel {
+            rotation: form.read("rotation", |turn| from_json(&turn.parse::<i64>().ok()?))?,
+            fast: panel.fast.map(|_| form.has("fast")),
+            light: panel.light.then(|| form.has("light")),
+        },
+        "buttons" => Change::Buttons {
+            roles: roles(form)?,
+            labels: form.has("labels"),
+        },
+        "schedule" => {
+            let form = form.pressed(state);
+            let order: Vec<_> = form.all("order").map(str::to_owned).collect();
+            let mut when = BTreeMap::new();
+            for id in &order {
+                let hours = hours(&form, &format!(".{id}"))?;
+                when.extend(hours.map(|hours| (id.clone(), hours)));
+            }
+            let turns = form.read("turns", |turns| match turns {
+                "0" => Some(false),
+                "1" => Some(true),
+                _ => None,
+            })?;
+            Change::Schedule {
+                order,
+                when,
+                change_every_minutes: match turns {
+                    true => minutes("change_every_minutes", 1)?,
+                    false => 0,
+                },
+                by_hand_minutes: minutes("by_hand_minutes", 0)?,
+            }
+        }
+        "now" => now(form, today)?,
+        "screen" => {
+            let plugin = text("plugin")?;
+            Change::Screen {
+                id: form.get("id").map(str::to_owned),
+                name: form.get("name").map(str::to_owned),
+                view: form.get("view").map(str::to_owned),
+                out: form.get("when").map(|when| when == "off"),
+                when: hours(form, "")?,
+                theme: form.get("theme").map(str::to_owned),
+                place: own_place(form)?,
+                settings: settings(form, &plugin, state),
+                plugin,
+            }
+        }
+        "remove" => Change::Remove { id: text("id")? },
+        "start" => Change::Start,
+        "calendar-name" => Change::RenameCalendar {
+            name: text("name")?,
+            to: text("to")?,
+        },
+        "calendar-remove" => Change::RemoveCalendar {
+            name: text("name")?,
+        },
+        _ => return form.read("change", |_| None),
+    };
+    // Without a right number nobody knows what the form has shown, so it counts as an old one.
+    let seen = form.get("seen").and_then(|seen| seen.parse().ok());
+    Ok(Edit {
+        seen: seen.unwrap_or_default(),
+        change,
+    })
+}
+
+fn from_json<T: DeserializeOwned>(value: &(impl Clone + Into<Value>)) -> Option<T> {
+    serde_json::from_value(value.clone().into()).ok()
+}
+
+/// `end` follows the names of the fields, like `.weather`. None: they stay.
+fn hours(form: &Form, end: &str) -> Result<Option<Option<Hours>>, Refusal> {
+    let name = |field: &str| format!("{field}{end}");
+    let when = name("when");
+    if !form.has(&when) {
+        return Ok(None);
+    }
+    let chosen = form.read(&when, |when| match when {
+        "always" => Some(Some(false)),
+        "chosen" => Some(Some(true)),
+        "off" => Some(None),
+        _ => None,
+    })?;
+    match chosen {
+        None => Ok(None),
+        Some(false) => Ok(Some(None)),
+        Some(true) => {
+            let days = name("day");
+            let days = form.all(&days).filter_map(|day| from_json(&day)).collect();
+            let time = |field: &str| {
+                let field = name(field);
+                let time = form.get(&field).and_then(time_of);
+                time.ok_or(Refusal::Wrong {
+                    field,
+                    reason: "no_time",
+                })
+            };
+            let (from, to) = (time("from")?, time("to")?);
+            Ok(Some(Some(Hours { days, from, to })))
+        }
+    }
+}
+
+/// As people type it: 6, 06, 630, 0630, 6:30, 6.30, 6,30 or 6 30. 24:00 is midnight.
+fn time_of(text: &str) -> Option<Time> {
+    let text = text.trim();
+    let (hour, minute) = match text.split_once([':', '.', ',', ' ']) {
+        Some(parts) => parts,
+        None if text.len() > 2 => text.split_at_checked(text.len() - 2)?,
+        None => (text, "00"),
+    };
+    let is_number = |digits: &str| digits.bytes().all(|byte| byte.is_ascii_digit());
+    if hour.len() > 2 || minute.len() != 2 || !is_number(hour) || !is_number(minute) {
+        return None;
+    }
+    let (hour, minute) = (hour.parse().ok()?, minute.parse().ok()?);
+    let hour = if (hour, minute) == (24, 0) { 0 } else { hour };
+    Time::new(hour, minute, 0, 0).ok()
+}
+
+/// None: the form does not show it.
+fn own_place(form: &Form) -> Result<Option<Option<Place>>, Refusal> {
+    let is_own = |place: &str| match place {
+        "panel" => Some(false),
+        "own" => Some(true),
+        _ => None,
+    };
+    if !form.has("place") {
+        return Ok(None);
+    }
+    let town = form.get("town").filter(|town| !town.is_empty());
+    if !form.read("place", is_own)? || town.is_none() {
+        return Ok(Some(None));
+    }
+    let (place, _) = form.read("town", found)?;
+    Ok(Some(Some(place)))
+}
+
+/// Reads what `place` writes: the place, and the country that it is in.
+pub(super) fn found(json: &str) -> Option<(Place, Option<String>)> {
+    serde_json::from_str(json).ok()
+}
+
+fn now(form: &Form, today: Option<Date>) -> Result<Change, Refusal> {
+    let button = NOW.into_iter().find(|button| form.has(button));
+    let button = button.unwrap_or(NOW[0]);
+    let id = form.read(button, |id| Some(id.to_owned()))?;
+    Ok(match button {
+        "rest" => Change::Rest {
+            id,
+            day: Some(today.ok_or(Refusal::Wrong {
+                field: button.to_owned(),
+                reason: "no_clock",
+            })?),
+        },
+        "wake" => Change::Rest { id, day: None },
+        _ => Change::Out {
+            id,
+            out: button == "out",
+        },
+    })
+}
+
+/// Of a setting that this panel can use, a missing box is off. Another missing one stays as it is.
+fn settings(form: &Form, plugin: &str, state: &State) -> Map {
+    let Some(manifest) = state.setup.plugins.get(plugin) else {
+        return Map::new();
+    };
+    let settings = offered(manifest, &state.setup.panel).filter_map(|setting| {
+        let name = format!("settings.{}", setting.key);
+        let value = form.get(&name);
+        let value = match setting.kind {
+            SettingKind::Bool => value.is_some().into(),
+            SettingKind::Text | SettingKind::Choice => value?.into(),
+            SettingKind::Calendar => {
+                value?;
+                let names = form.all(&name).filter(|name| !name.is_empty());
+                calendars(names.collect(), &state.setup.settings).into()
+            }
+        };
+        Some((setting.key.clone(), value))
+    });
+    settings.collect()
+}
+
+/// What a setting becomes with these names: all calendars are none, so that later ones are shown,
+/// too. Names that are all gone stay, and with them nothing is shown.
+fn calendars(mut names: Vec<&str>, settings: &Settings) -> Vec<String> {
+    let is_there = |name: &&str| settings.calendar(name).is_some();
+    if names.iter().any(is_there) {
+        names.retain(is_there);
+        if names.len() == settings.calendars.len() {
+            names.clear();
+        }
+    }
+    names.into_iter().map(str::to_owned).collect()
+}
+
+fn roles(form: &Form) -> Result<BTreeMap<String, Role>, Refusal> {
+    let mut roles = BTreeMap::new();
+    for (name, value) in &form.0 {
+        if let Some(button) = name.strip_prefix("buttons.")
+            && value != "offer"
+        {
+            let role = form.read(name, |value| match value.split_once('.') {
+                Some(("screen", id)) => Some(Role::Screen(id.to_owned())),
+                Some(("action", number)) => number.parse().ok().map(Role::Action),
+                _ => from_json(&value),
+            })?;
+            roles.insert(button.to_owned(), role);
+        }
+    }
+    Ok(roles)
+}
+
+/// How a form writes the role of a button.
+pub fn role(role: Option<&Role>) -> String {
+    match role {
+        None => "offer".to_owned(),
+        Some(Role::Refresh) => "refresh".to_owned(),
+        Some(Role::Nothing) => "nothing".to_owned(),
+        Some(Role::Action(number)) => format!("action.{number}"),
+        Some(Role::Screen(id)) => format!("screen.{id}"),
+    }
+}
+
+/// How a form writes a place that was found.
+pub fn place(found: &Found) -> String {
+    json!([found.place, found.region]).to_string()
+}
+
+/// The hidden fields of a form on the page at `path`.
+pub(super) fn hidden(change: &Change, settings: &Settings, path: &str) -> Vec<(String, String)> {
+    let own: &[(&str, &String)] = match change {
+        Change::Screen {
+            id: Some(id),
+            plugin,
+            ..
+        } => &[("id", id), ("plugin", plugin)],
+        Change::Screen { plugin, .. } => &[("plugin", plugin)],
+        Change::Remove { id } => &[("id", id)],
+        Change::RenameCalendar { name, .. } | Change::RemoveCalendar { name } => &[("name", name)],
+        _ => &[],
+    };
+    let kind = match change {
+        Change::Language { .. } => "language",
+        Change::Zone(_) => "zone",
+        Change::Place { .. } => "place",
+        Change::Panel { .. } => "panel",
+        Change::Buttons { .. } => "buttons",
+        Change::Schedule { .. } => "schedule",
+        Change::Rest { .. } | Change::Out { .. } => "now",
+        Change::Screen { .. } => "screen",
+        Change::Remove { .. } => "remove",
+        Change::Start => "start",
+        Change::Calendar { .. } => "calendar",
+        Change::RenameCalendar { .. } => "calendar-name",
+        Change::RemoveCalendar { .. } => "calendar-remove",
+    };
+    let mut fields = vec![
+        ("change".to_owned(), kind.to_owned()),
+        ("seen".to_owned(), change.seen(settings).to_string()),
+    ];
+    if path.starts_with("setup") {
+        fields.push(("setup".to_owned(), String::new()));
+    }
+    let own = own
+        .iter()
+        .map(|&(name, value)| (name.to_owned(), value.clone()));
+    fields.extend(own);
+    fields
+}
+
+/// The settings that a form would make, whatever it has seen.
+pub(super) fn apply(form: &Form, state: &State, today: Option<Date>) -> Result<Settings, Refusal> {
+    let change = read(form, state, today)?.change;
+    let seen = change.seen(&state.setup.settings);
+    let langs: Vec<_> = LOCALES.iter().map(|(lang, _)| *lang).collect();
+    Edit { change, seen }.apply(&state.setup, &langs, &themes::names())
+}
+
+/// For a preview: the settings that a form would make, and the screen that shows them best: that of
+/// the form, the one that its field `show` names, the one on the panel, or the first.
+pub(in crate::web) fn propose(
+    form: &Form,
+    state: &State,
+    today: Option<Date>,
+    on_panel: Option<String>,
+) -> Result<(Settings, Option<String>), Refusal> {
+    let settings = apply(form, state, today)?;
+    let mut ids = settings.screens.iter().map(|screen| &screen.id);
+    let old = &state.setup.settings.screens;
+    let is_new = |id: &str| old.iter().all(|screen| screen.id != id);
+    let is_screen = form.get("change") == Some("screen");
+    let screen = match form.get("id").filter(|_| is_screen) {
+        Some(id) => Some(id.to_owned()),
+        None if is_screen => ids.find(|id| is_new(id)).cloned(),
+        None => {
+            let named = form.get("show").map(str::to_owned);
+            let mut wanted = [named, on_panel].into_iter().flatten();
+            let wanted = wanted.find(|id| ids.clone().any(|known| known == id));
+            wanted.or_else(|| ids.next().cloned())
+        }
+    };
+    Ok((settings, screen))
+}
+
+/// The degrees that a form writes for a turn.
+pub fn degrees(turn: Turn) -> String {
+    json!(turn).to_string()
+}

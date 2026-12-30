@@ -1,0 +1,18 @@
+{
+  "name": "Calendar",
+  "about": "Events from Google, Apple, Outlook or any link.",
+  "another": "Work calendar",
+  "label": {
+    "calendar": "Calendar",
+    "show": "A list or a month"
+  },
+  "show": {
+    "list": "A list of events",
+    "month": "The whole month"
+  },
+  "later": "Later",
+  "earlier": "Earlier",
+  "busy": "Busy",
+  "nothing": "Nothing planned",
+  "missing": "No current data: {{names}}"
+}

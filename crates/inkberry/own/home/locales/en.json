@@ -1,0 +1,7 @@
+{
+  "name": "Home",
+  "open": "Or open",
+  "code": "Code",
+  "more": "{{count}} more",
+  "offline": "No network. Look at the router."
+}

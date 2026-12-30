@@ -1,0 +1,1474 @@
+//! The main loop: it carries out what `App` decides, and turns every result into the next event.
+
+mod data;
+mod drafts;
+mod request;
+
+use std::any::Any;
+use std::collections::{BTreeMap, BTreeSet};
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::mem;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::PathBuf;
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::sync::{Arc, Mutex};
+use std::thread::{self, Scope};
+use std::time::{Duration, Instant};
+
+use inkberry_core::Map;
+use inkberry_core::app::{App, Blink, Drawn, Effect, Event, Feed, Job, Now, Page, Setup, feeds};
+use inkberry_core::data::Calendars;
+use inkberry_core::image::Frame;
+use inkberry_core::job::{JobError, JobReply, JobRequest};
+use inkberry_core::manifest::Format;
+use inkberry_core::schedule::Step;
+use inkberry_core::settings::{Settings, Turn};
+use jiff::Timestamp;
+use serde::Serialize;
+use serde_json::Value;
+
+use crate::display::Display;
+use crate::fetch::{Fetch, for_source, ical, open_meteo};
+use crate::job::run_job;
+use crate::plugins::{self, Plugin};
+use crate::problems::{Cause, Kind, Topic, misfit};
+use crate::web::auth::Auth;
+use crate::web::live::lock;
+use data::{Data, step};
+use drafts::{Drafts, Tile, fingerprint, png};
+pub(crate) use request::screen_title;
+
+/// Everything that reaches the loop comes through its one queue.
+pub enum Message {
+    /// Buttons, commands and ticks.
+    Event(Event),
+    /// `Event::Setup` with the files of the plugins, by the names that the screens use.
+    Setup {
+        setup: Box<Setup>,
+        plugins: BTreeMap<String, Plugin>,
+        states: Option<BTreeMap<String, Map>>,
+        /// Takes whether the picture on the panel changes. Dropped if that is not known. See
+        /// `draws`.
+        answer: Option<Word>,
+    },
+    /// From the thread of a job.
+    Drawn {
+        page: Page,
+        /// None for Home and notices.
+        step: Option<Step>,
+        request: Arc<JobRequest>,
+        result: Result<(JobReply, Vec<u8>), JobError>,
+        took: Duration,
+    },
+    /// From the display's thread: the refresh is over.
+    Shown {
+        fast: bool,
+        /// How long it took.
+        result: Result<Duration, String>,
+    },
+    /// From the thread of a fetch.
+    Fetched {
+        feed: Feed,
+        /// How many `Setup`s there had been when it began.
+        setup: u64,
+        delivery: Delivery,
+    },
+    Draft(Draft),
+    /// From the thread that fetches for a draft.
+    Supplied {
+        /// Its number.
+        draft: u64,
+        /// As for `Fetched`.
+        setup: u64,
+        deliveries: Vec<(Feed, Delivery)>,
+    },
+    /// From the thread of a draft's job: a PNG file, or no bytes if there is nothing to show.
+    Drafted(Result<Vec<u8>, String>),
+    /// From the thread of a job for the panel, after `Drawn`: the same picture for the pages.
+    Tile {
+        print: u64,
+        png: Vec<u8>,
+    },
+    Stop,
+}
+
+type Word = Box<dyn FnOnce(bool) + Send>;
+
+/// How long a page waits to hear whether its change draws.
+const PAGE_WAITS: Duration = Duration::from_secs(2);
+
+/// The `answer` of `Message::Setup`. `then` gets what the loop says, or None after 2 seconds and if
+/// the loop does not know.
+pub fn draws(then: impl FnOnce(Option<bool>) + Send + 'static) -> Word {
+    let (answer, answered) = channel();
+    let then = Arc::new(Mutex::new(Some(then)));
+    let its = then.clone();
+    let wait = move || {
+        let draws = answered.recv_timeout(PAGE_WAITS).ok();
+        if let Some(then) = lock(&its).take() {
+            then(draws);
+        }
+    };
+    if thread::Builder::new().spawn(wait).is_err()
+        && let Some(then) = lock(&then).take()
+    {
+        then(None); // the change counts all the same
+    }
+    Box::new(move |draws| {
+        let _ = answer.send(draws); // it may be too late
+    })
+}
+
+/// Takes a PNG file, or no bytes if there is nothing to show. It must not wait.
+type Answer = Box<dyn FnOnce(Result<Vec<u8>, String>) + Send>;
+
+/// A picture that does not go to the panel.
+pub struct Draft {
+    /// None: as they are.
+    pub settings: Option<Box<Settings>>,
+    pub of: Subject,
+    pub answer: Answer,
+}
+
+/// What a draft shows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Subject {
+    /// By its id.
+    Screen(String),
+    /// The first sample of a plugin, by its id. The list need not have it.
+    Sample(String),
+}
+
+/// How a phone reaches the pages.
+pub struct Door {
+    /// With its port. None: the board has none.
+    pub address: Option<String>,
+    /// The board's name in the home network.
+    pub name: String,
+    /// Eight digits.
+    pub code: String,
+}
+
+/// What others want to know about.
+pub enum Report<'a> {
+    /// A button of the panel went down or up.
+    Button {
+        /// In the row, from 0.
+        place: usize,
+        down: bool,
+    },
+    /// What is on the panel has been drawn, perhaps without a change.
+    Drawn {
+        page: &'a Page,
+        plugin: &'a Plugin,
+        request: &'a JobRequest,
+        reply: &'a JobReply,
+        /// How long the job took.
+        took: Duration,
+    },
+    /// The state of a screen has changed.
+    State {
+        screen: &'a str,
+        state: &'a Map,
+    },
+    /// The panel begins to refresh.
+    Showing {
+        fast: bool,
+    },
+    /// The panel shows the picture.
+    Shown {
+        fast: bool,
+        took: Duration,
+    },
+    /// A line for the log.
+    Problem(String),
+    /// A job for the panel has failed.
+    Failed {
+        page: &'a Page,
+        error: &'a JobError,
+    },
+    /// A line for the log: a job has nothing to show, which is no failure.
+    Empty(String),
+    /// Every feed whose data a screen waits for in vain, with the reason.
+    Missing(&'a BTreeMap<Feed, String>),
+    Light(bool),
+    Blink(Blink),
+    Trouble {
+        topic: Topic,
+        /// None: it is over.
+        cause: Option<Cause>,
+        /// For `Topic::Data`: when the data were fetched that are still there.
+        kept: Option<Timestamp>,
+    },
+    /// The events of the user's calendars that are not over, and when each calendar last opened, if
+    /// it is something new. Both are empty while there are no data that fit the setup.
+    Calendars {
+        calendars: Calendars,
+        opened: &'a BTreeMap<String, Timestamp>,
+    },
+    /// What `App::by_hand` says now, and each button with its label, if it is something new.
+    List {
+        by_hand: Option<Option<Duration>>,
+        buttons: Vec<(String, String)>,
+    },
+}
+
+/// What comes of a fetch. One calendar can fail beside the events of the others.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Delivery {
+    /// None if nothing came.
+    pub value: Option<Value>,
+    /// What did not come.
+    pub problems: Vec<(Topic, Cause)>,
+}
+
+impl Delivery {
+    /// Of data that come as a whole or not at all.
+    pub fn of(feed: &Feed, result: Result<Value, Cause>) -> Delivery {
+        let topic = || Topic::Data(feed.clone());
+        let (value, problem) = match result {
+            Ok(value) => (Some(value), None),
+            Err(cause) => (None, Some((topic(), cause))),
+        };
+        let problems = problem.into_iter().collect();
+        Delivery { value, problems }
+    }
+}
+
+/// Gives the data of a feed in the form that templates see, before old hours are cut, at this time
+/// of the loop's clock. It is no third trait beside `Fetch` and `Display`: a sample holds finished
+/// data, not bytes of a site.
+pub type Supply = Arc<dyn Fn(&Feed, &Setup, Option<Timestamp>) -> Delivery + Send + Sync>;
+
+pub struct Outside {
+    /// Makes the pictures: Inkberry itself.
+    pub program: PathBuf,
+    pub display: Box<dyn Display>,
+    pub supply: Supply,
+    pub clock: Box<dyn FnMut() -> Now + Send>,
+    pub report: Box<dyn FnMut(Report) + Send>,
+    /// Gives the code for the pictures of Home and notices.
+    pub auth: Arc<Mutex<Auth>>,
+    /// The board's name in the home network.
+    pub name: String,
+    /// Where a phone reaches the pages now, with the port.
+    pub address: Box<dyn FnMut() -> Option<String> + Send>,
+    /// Also look for what goes wrong in silence, like ignored CSS.
+    pub check: bool,
+}
+
+/// Runs until `Message::Stop`. `sender` belongs to `messages`: the threads of the loop answer
+/// through it. However it ends, it first lets the display finish: a panel must not be left in the
+/// middle of a refresh. It does not wait for a job or a fetch.
+pub fn run(
+    setup: Setup,
+    plugins: BTreeMap<String, Plugin>,
+    states: BTreeMap<String, Map>,
+    outside: Outside,
+    sender: Sender<Message>,
+    messages: Receiver<Message>,
+) {
+    thread::scope(|scope| {
+        // Dropped in here, even by a panic. That ends the display's thread, and the scope waits.
+        let mut main = Loop {
+            app: App::new(setup, states),
+            plugins,
+            own: plugins::own(),
+            setups: 0,
+            data: Data::default(),
+            missing: BTreeMap::new(),
+            troubles: BTreeMap::new(),
+            list: Default::default(),
+            is_working: false,
+            next: None,
+            drafts: Drafts::default(),
+            frame: None,
+            shown: None,
+            is_busy: false,
+            asker: None,
+            frames: start_display(scope, outside.display, sender.clone()),
+            auth: outside.auth,
+            host: outside.name,
+            address: None,
+            find_address: outside.address,
+            program: outside.program,
+            supply: outside.supply,
+            clock: outside.clock,
+            report: outside.report,
+            check: outside.check,
+            sender,
+        };
+        loop {
+            let now = (main.clock)();
+            match messages.recv_timeout(main.app.wait(now)) {
+                Ok(Message::Stop) | Err(RecvTimeoutError::Disconnected) => return,
+                Ok(message) => main.take(message),
+                Err(RecvTimeoutError::Timeout) => main.take(Message::Event(Event::Tick)),
+            }
+        }
+    });
+}
+
+struct Loop {
+    app: App,
+    plugins: BTreeMap<String, Plugin>,
+    /// Home and the notices.
+    own: Vec<Plugin>,
+    /// How many there have been since the start.
+    setups: u64,
+    /// Only those that `App::has_data` knows.
+    data: Data,
+    /// Why data have not arrived since the last setup.
+    missing: BTreeMap<Feed, String>,
+    /// Those that are not over.
+    troubles: BTreeMap<Topic, Kind>,
+    /// The content of the last `Report::List`.
+    list: (Option<Option<Duration>>, Vec<(String, String)>),
+    /// Whether a job runs, for the panel or for a draft. There is never a second one.
+    is_working: bool,
+    /// A job for the panel that waits for the end of a draft.
+    next: Option<PanelJob>,
+    drafts: Drafts,
+    /// The picture of the last job, until it is shown.
+    frame: Option<Frame>,
+    /// The hash of the picture on the panel, its `fingerprint` and how the panel hung; none if
+    /// nobody knows.
+    shown: Option<(u64, u64, Turn)>,
+    /// From the decision to draw something for the panel until that is there.
+    is_busy: bool,
+    /// Wants to know whether the last setup changes the picture on the panel.
+    asker: Option<Word>,
+    /// To the display, each with how the panel hangs and whether to use the fast mode.
+    frames: Sender<(Frame, Turn, bool)>,
+    auth: Arc<Mutex<Auth>>,
+    /// The board's name in the home network.
+    host: String,
+    /// As it was at the last look.
+    address: Option<String>,
+    find_address: Box<dyn FnMut() -> Option<String> + Send>,
+    program: PathBuf,
+    supply: Supply,
+    clock: Box<dyn FnMut() -> Now + Send>,
+    report: Box<dyn FnMut(Report) + Send>,
+    check: bool,
+    sender: Sender<Message>,
+}
+
+/// It is complete, because the settings can change while it waits.
+struct PanelJob {
+    page: Page,
+    /// None for Home and notices.
+    step: Option<Step>,
+    request: Arc<JobRequest>,
+}
+
+impl Loop {
+    fn take(&mut self, message: Message) {
+        match message {
+            Message::Event(event) => {
+                match event {
+                    Event::Button { place, down } => {
+                        (self.report)(Report::Button { place, down });
+                    }
+                    Event::Tick => self.look_for_address(),
+                    _ => {}
+                }
+                self.tell(event);
+            }
+            Message::Setup {
+                setup,
+                plugins,
+                states,
+                answer,
+            } => {
+                self.plugins = plugins;
+                self.setups += 1;
+                self.missing.clear(); // everything that is missing is fetched again
+                (self.report)(Report::Missing(&self.missing));
+                self.asker = answer;
+                let effects = self.decide(Event::Setup { setup, states });
+                let had_calendars = self.data.calendars.is_some();
+                self.data.retain(|feed| self.app.has_data(feed)); // before a job gets them
+                if had_calendars && self.data.calendars.is_none() {
+                    self.report_calendars();
+                }
+                self.carry_out(effects);
+                self.answer_asker();
+                self.end_old_troubles();
+            }
+            Message::Drawn {
+                page,
+                step,
+                request,
+                result,
+                took,
+            } => {
+                (self.is_working, self.is_busy) = (false, false);
+                self.drawn(&page, step, &request, result, took);
+                self.answer_asker();
+                self.go_on();
+            }
+            Message::Shown { fast, result } => {
+                self.is_busy = false;
+                self.shown(fast, result);
+                self.answer_asker();
+            }
+            Message::Fetched {
+                feed,
+                setup,
+                delivery,
+            } if setup == self.setups => self.fetched(feed, delivery),
+            // `App` has asked again since then.
+            Message::Fetched { .. } => {}
+            Message::Draft(draft) => self.draft(draft),
+            Message::Supplied {
+                draft,
+                setup,
+                deliveries,
+            } => self.supplied(draft, setup, deliveries),
+            Message::Drafted(result) => {
+                self.is_working = false;
+                self.drafted(result);
+                self.go_on();
+            }
+            Message::Tile { print, png } => self.drafts.keep(Tile { print, png }),
+            Message::Stop => {}
+        }
+    }
+
+    /// Starts the next job if none runs, the panel's first.
+    fn go_on(&mut self) {
+        if !self.is_working
+            && let Some(job) = self.next.take()
+        {
+            self.start_job(job);
+        }
+        self.next_draft();
+    }
+
+    fn tell(&mut self, event: Event) {
+        let effects = self.decide(event);
+        self.carry_out(effects);
+    }
+
+    fn decide(&mut self, event: Event) -> Vec<Effect> {
+        let now = (self.clock)();
+        let effects = self.app.handle(now, event);
+        self.report_list();
+        effects
+    }
+
+    fn report_list(&mut self) {
+        let list = (self.app.by_hand(), self.buttons());
+        if self.list != list {
+            self.list = list.clone();
+            let (by_hand, buttons) = list;
+            (self.report)(Report::List { by_hand, buttons });
+        }
+    }
+
+    /// Each with its label, which is empty if it does nothing.
+    fn buttons(&self) -> Vec<(String, String)> {
+        let plugin = self.app.on_panel().and_then(|page| self.plugin(page));
+        let Some(plugin) = plugin else {
+            return Vec::new();
+        };
+        let labels = self.app.buttons().into_iter().map(|label| {
+            let text = self.label(self.app.setup(), &label.meaning, plugin, self.app.view());
+            (label.button, text)
+        });
+        labels.collect()
+    }
+
+    fn look_for_address(&mut self) {
+        let address = (self.find_address)();
+        if mem::replace(&mut self.address, address) != self.address {
+            self.tell(Event::Door);
+        }
+    }
+
+    fn carry_out(&mut self, effects: Vec<Effect>) {
+        for effect in effects {
+            match effect {
+                Effect::Run(job) => {
+                    self.is_busy = true;
+                    self.job(*job);
+                }
+                Effect::Show { fast } => {
+                    if let Some(frame) = self.frame.take() {
+                        self.is_busy = true;
+                        (self.report)(Report::Showing { fast });
+                        let turn = self.app.setup().settings.rotation;
+                        let _ = self.frames.send((frame, turn, fast)); // its thread lives as long as the loop
+                    }
+                }
+                Effect::Light(on) => (self.report)(Report::Light(on)),
+                Effect::Blink(blink) => (self.report)(Report::Blink(blink)),
+                Effect::Fetch(feed) => self.start_fetch(feed),
+                Effect::Save { screen, state } => (self.report)(Report::State {
+                    screen: &screen,
+                    state: &state,
+                }),
+            }
+        }
+    }
+
+    /// Has a new thread do `work`, which answers through the sender; the loop may have ended by then.
+    /// If the system refuses a thread, `failed` makes the answer from the reason.
+    fn start(
+        &self,
+        work: impl FnOnce(&Sender<Message>) + Send + 'static,
+        failed: impl FnOnce(String) -> Message,
+    ) {
+        let sender = self.sender.clone();
+        let thread = thread::Builder::new().spawn(move || work(&sender));
+        if let Err(error) = thread {
+            let message = failed(format!("no new thread: {error}"));
+            let _ = self.sender.send(message); // the loop holds the other end
+        }
+    }
+
+    fn job(&mut self, job: Job) {
+        let page = job.page.clone();
+        let setup = self.app.setup();
+        let screen = page.screen().and_then(|id| setup.screen(id));
+        let step = screen.map(|(screen, manifest)| step(setup, screen, manifest, job.now));
+        let job = PanelJob {
+            page,
+            step,
+            request: Arc::new(self.request(job)),
+        };
+        if let Some(answer) = self.asker.take() {
+            let print = fingerprint(&job.request, step);
+            let turn = self.app.setup().settings.rotation;
+            let is_same = |(_, shown, before): (u64, u64, Turn)| (shown, before) == (print, turn);
+            answer(!self.shown.is_some_and(is_same));
+        }
+        match self.is_working {
+            true => self.next = Some(job),
+            false => self.start_job(job),
+        }
+    }
+
+    fn start_job(&mut self, job: PanelJob) {
+        self.is_working = true;
+        let PanelJob {
+            page,
+            step,
+            request,
+        } = job;
+        let program = self.program.clone();
+        let drawn = {
+            let request = request.clone();
+            let page = page.clone();
+            move |result, took| Message::Drawn {
+                page,
+                step,
+                request,
+                result,
+                took,
+            }
+        };
+        let failed = drawn.clone();
+        self.start(
+            move |sender| {
+                let start = Instant::now();
+                let result = catch_unwind(|| run_job(&program, &request));
+                let result = result.unwrap_or(Err(JobError::Crashed));
+                let picture = result.clone().ok().zip(step);
+                let _ = sender.send(drawn(result, start.elapsed()));
+                if let Some(((reply, pixels), step)) = picture {
+                    let _ = sender.send(tile(&request, step, reply, pixels));
+                }
+            },
+            |error| failed(Err(JobError::Failed(error)), Duration::ZERO),
+        );
+    }
+
+    fn drawn(
+        &mut self,
+        page: &Page,
+        step: Option<Step>,
+        request: &JobRequest,
+        result: Result<(JobReply, Vec<u8>), JobError>,
+        took: Duration,
+    ) {
+        let name = page
+            .screen()
+            .map_or(page.name().to_owned(), |id| self.name(id));
+        if let Some(screen) = page.screen() {
+            // With a wrong value it is drawn, but not as the person wants it.
+            let misfit = misfit(self.app.setup(), screen).map(|(_, cause)| cause);
+            let cause = result
+                .as_ref()
+                .err()
+                .map_or(misfit, |error| Some(error.into()));
+            self.trouble(Topic::Screen(screen.to_owned()), cause);
+        }
+        let (reply, pixels) = match result {
+            Ok(picture) => picture,
+            Err(error) => {
+                (self.report)(Report::Failed {
+                    page,
+                    error: &error,
+                });
+                return self.tell(Event::Job(Err(error)));
+            }
+        };
+        for problem in &reply.problems {
+            (self.report)(Report::Problem(format!("{name}: {problem}")));
+        }
+        self.frame = (!pixels.is_empty()).then_some(Frame {
+            width: reply.width,
+            height: reply.height,
+            palette: request.surface.palette,
+            pixels,
+        });
+        if self.frame.is_none() {
+            (self.report)(Report::Empty(format!("{name}: nothing to show")));
+        }
+        let turn = self.app.setup().settings.rotation;
+        let picture = self.frame.as_ref().map(|frame| hash(frame, turn));
+        let effects = self.decide(Event::Job(Ok(Drawn {
+            picture,
+            state: reply.state.clone(),
+            items: reply.items.clone(),
+            page: reply.page,
+            pages: reply.pages,
+        })));
+        let is_shown = self.shown.is_some_and(|(shown, ..)| Some(shown) == picture);
+        let will_be = effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Show { .. }));
+        if let Some(picture) = picture.filter(|_| is_shown || will_be) {
+            self.shown = Some((picture, print_of(request, &reply, step), turn));
+        }
+        if self.frame.is_some()
+            && self.app.on_panel() == Some(page)
+            && let Some(plugin) = self.plugin(page).cloned()
+        {
+            (self.report)(Report::Drawn {
+                page,
+                plugin: &plugin,
+                request,
+                reply: &reply,
+                took,
+            });
+        }
+        self.carry_out(effects);
+    }
+
+    fn shown(&mut self, fast: bool, result: Result<Duration, String>) {
+        (self.report)(match &result {
+            Ok(took) => Report::Shown { fast, took: *took },
+            Err(error) => Report::Problem(format!("panel: {error}")),
+        });
+        let ok = result.is_ok();
+        let cause = result.err().map(|error| Cause::new(Kind::Plain, error));
+        self.trouble(Topic::Panel, cause);
+        if ok {
+            // After a failure nobody knows what the panel shows.
+            let page = self.app.on_panel();
+            let has_code = page.is_some_and(|page| page.screen().is_none());
+            lock(&self.auth).on_panel(has_code);
+        } else {
+            self.shown = None;
+        }
+        self.tell(Event::Shown { ok });
+    }
+
+    /// Without another job the picture stays, unless something is still on its way.
+    fn answer_asker(&mut self) {
+        if self.is_busy || self.asker.is_none() {
+            return;
+        }
+        let has_clock = (self.clock)().wall.is_some();
+        let setup = self.app.setup();
+        let screens = setup.settings.screens.iter();
+        let screens = screens.filter_map(|screen| setup.screen(&screen.id));
+        let mut needed =
+            screens.flat_map(|(screen, manifest)| feeds(&setup.settings, screen, manifest));
+        let awaits = needed.any(|(feed, _)| {
+            let has_come = self.app.has_data(&feed) || self.missing.contains_key(&feed);
+            !has_come
+        });
+        if let Some(answer) = self.asker.take()
+            && has_clock
+            && !awaits
+        {
+            answer(false);
+        }
+    }
+
+    /// Without a cause it is over.
+    fn trouble(&mut self, topic: Topic, cause: Option<Cause>) {
+        let is_known = match &cause {
+            Some(cause) => self.troubles.insert(topic.clone(), cause.kind).is_some(),
+            None => self.troubles.remove(&topic).is_some(),
+        };
+        if cause.is_some() || is_known {
+            let kept = match &topic {
+                Topic::Data(feed) => self.data.fetched.get(feed).copied(),
+                _ => None,
+            };
+            (self.report)(Report::Trouble { topic, cause, kept });
+        }
+    }
+
+    /// Those of screens, data and calendars that no longer belong to the list, and values that fit
+    /// now: the panel need not show their screen soon.
+    fn end_old_troubles(&mut self) {
+        let setup = self.app.setup();
+        let screens = setup.settings.screens.iter();
+        let screens = screens.filter_map(|screen| setup.screen(&screen.id));
+        let mut topics = BTreeSet::new();
+        for (screen, manifest) in screens {
+            topics.insert(Topic::Screen(screen.id.clone()));
+            let feeds = feeds(&setup.settings, screen, manifest).into_iter();
+            topics.extend(feeds.map(|(feed, _)| Topic::Data(feed)));
+        }
+        if topics.contains(&Topic::Data(Feed::Calendars)) {
+            let calendars = setup.settings.calendars.iter();
+            topics.extend(calendars.map(|its| Topic::Calendar(its.name.clone())));
+        }
+        let is_old = |(topic, kind): &(&Topic, &Kind)| {
+            if let (Topic::Screen(screen), Kind::Setting) = (topic, kind) {
+                return misfit(setup, screen).is_none();
+            }
+            let belongs = matches!(
+                topic,
+                Topic::Screen(_) | Topic::Data(_) | Topic::Calendar(_)
+            );
+            belongs && !topics.contains(topic)
+        };
+        let old = self.troubles.iter().filter(is_old);
+        let old: Vec<_> = old.map(|(topic, _)| topic.clone()).collect();
+        old.into_iter().for_each(|topic| self.trouble(topic, None));
+    }
+
+    fn start_fetch(&mut self, feed: Feed) {
+        let (supply, setup) = (self.supply.clone(), self.app.setup().clone());
+        let (setups, now) = (self.setups, (self.clock)().wall);
+        let fetched = move |feed, delivery| Message::Fetched {
+            feed,
+            setup: setups,
+            delivery,
+        };
+        let same = feed.clone();
+        self.start(
+            move |sender| {
+                let delivery = supply_one(&supply, &feed, &setup, now);
+                let _ = sender.send(fetched(feed, delivery));
+            },
+            move |error| {
+                let cause = Cause::new(Kind::NoAnswer, error);
+                let delivery = Delivery::of(&same, Err(cause));
+                fetched(same, delivery)
+            },
+        );
+    }
+
+    fn fetched(&mut self, feed: Feed, delivery: Delivery) {
+        let now = (self.clock)().wall;
+        let Delivery {
+            value,
+            mut problems,
+        } = delivery;
+        let kept = value.map(|value| self.data.keep(&feed, value, now));
+        let ok = matches!(kept, Some(Ok(())));
+        if ok && feed == Feed::Calendars {
+            self.report_calendars();
+        }
+        if let Some(Err(cause)) = kept {
+            problems.push((Topic::Data(feed.clone()), cause));
+        }
+        self.missing.remove(&feed);
+        let is_over = |topic: &&Topic| {
+            let belongs = match topic {
+                Topic::Data(its) => *its == feed,
+                Topic::Calendar(_) => feed == Feed::Calendars,
+                _ => false,
+            };
+            belongs && problems.iter().all(|(other, _)| other != *topic)
+        };
+        let over: Vec<_> = self.troubles.keys().filter(is_over).cloned().collect();
+        over.into_iter().for_each(|topic| self.trouble(topic, None));
+        let reasons = self.reasons(&feed, &problems);
+        if !ok && !self.app.has_data(&feed) {
+            self.missing.insert(feed.clone(), reasons.join("; "));
+        }
+        for ((topic, cause), reason) in problems.into_iter().zip(reasons) {
+            self.trouble(topic, Some(cause));
+            (self.report)(Report::Problem(reason));
+        }
+        (self.report)(Report::Missing(&self.missing));
+        self.tell(Event::Data { feed, ok });
+    }
+
+    fn report_calendars(&mut self) {
+        let (now, zone) = ((self.clock)().wall, self.app.setup().zone());
+        (self.report)(Report::Calendars {
+            calendars: self.data.coming_events(now, &zone),
+            opened: &self.data.calendars_fetched,
+        });
+    }
+
+    /// What did not come of a feed, in lines for the log.
+    fn reasons(&self, feed: &Feed, problems: &[(Topic, Cause)]) -> Vec<String> {
+        let reason = |(topic, cause): &(Topic, Cause)| {
+            let name = match (topic, feed) {
+                (Topic::Calendar(name), _) => format!("calendar `{name}`"),
+                (_, Feed::Weather(None)) => "weather".to_owned(),
+                (_, Feed::Weather(Some(screen))) => format!("weather of `{screen}`"),
+                (_, Feed::Calendars) => "calendars".to_owned(),
+                (_, Feed::Source { screen, name }) => {
+                    format!("{}: source `{name}`", self.name(screen))
+                }
+            };
+            format!("{name}: {}", cause.text)
+        };
+        problems.iter().map(reason).collect()
+    }
+
+    /// The plugin of a screen, with the screen's id if it is another.
+    fn name(&self, screen: &str) -> String {
+        match self.app.setup().screen(screen) {
+            Some((_, manifest)) if manifest.id != screen => format!("{} `{screen}`", manifest.id),
+            _ => screen.to_owned(),
+        }
+    }
+}
+
+/// Shows one picture after the other on a thread of its own, which ends with the loop.
+fn start_display<'scope>(
+    scope: &'scope Scope<'scope, '_>,
+    mut display: Box<dyn Display>,
+    sender: Sender<Message>,
+) -> Sender<(Frame, Turn, bool)> {
+    let (frames, receiver) = channel::<(Frame, Turn, bool)>();
+    scope.spawn(move || {
+        for (frame, turn, fast) in receiver {
+            let start = Instant::now();
+            let result = catch_unwind(AssertUnwindSafe(|| display.show(&frame, turn, fast)));
+            let result = result.unwrap_or_else(|panic| Err(reason(panic)));
+            let result = result.map(|()| start.elapsed());
+            let _ = sender.send(Message::Shown { fast, result }); // the loop may have ended
+        }
+    });
+    frames
+}
+
+/// A panic is a problem too.
+fn supply_one(supply: &Supply, feed: &Feed, setup: &Setup, now: Option<Timestamp>) -> Delivery {
+    let delivery = catch_unwind(AssertUnwindSafe(|| supply(feed, setup, now)));
+    delivery.unwrap_or_else(|panic| {
+        let cause = Cause::new(Kind::Stopped, reason(panic));
+        Delivery::of(feed, Err(cause))
+    })
+}
+
+fn reason(panic: Box<dyn Any + Send>) -> String {
+    let text = panic.downcast_ref::<&str>().map(|text| text.to_string());
+    let text = text.or_else(|| panic.downcast_ref::<String>().cloned());
+    format!("stopped unexpectedly: {}", text.unwrap_or_default())
+}
+
+/// The same picture upside down is another one for the panel.
+fn hash(frame: &Frame, turn: Turn) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    let kind = (frame.palette as u8, turn as u8);
+    (frame.width, frame.height, kind, &frame.pixels).hash(&mut hasher);
+    hasher.finish()
+}
+
+fn tile(request: &JobRequest, step: Step, reply: JobReply, pixels: Vec<u8>) -> Message {
+    Message::Tile {
+        print: print_of(request, &reply, Some(step)),
+        png: png(&reply, pixels, request),
+    }
+}
+
+/// The `fingerprint` of a picture that is there. The job may have changed the state.
+fn print_of(request: &JobRequest, reply: &JobReply, step: Option<Step>) -> u64 {
+    let request = JobRequest {
+        state: reply.state.clone(),
+        ..request.clone()
+    };
+    fingerprint(&request, step)
+}
+
+fn json(data: &impl Serialize) -> Value {
+    serde_json::to_value(data).expect("shared data always become JSON")
+}
+
+const NO_CLOCK: &str = "the clock is not set";
+
+/// Data from the network.
+pub fn live(fetch: Arc<dyn Fetch>) -> Supply {
+    Arc::new(move |feed, setup, now| match (feed, now) {
+        (Feed::Calendars, Some(now)) => {
+            let calendars = &setup.settings.calendars;
+            let (calendars, broken) = ical::fetch_all(&*fetch, calendars, &setup.zone(), now);
+            let problems = broken.into_iter();
+            Delivery {
+                value: calendars.map(|calendars| json(&calendars)),
+                problems: problems
+                    .map(|(name, broken)| (Topic::Calendar(name), broken.into()))
+                    .collect(),
+            }
+        }
+        _ => Delivery::of(feed, ask(&*fetch, feed, setup, now)),
+    })
+}
+
+/// What comes as a whole or not at all.
+fn ask(
+    fetch: &dyn Fetch,
+    feed: &Feed,
+    setup: &Setup,
+    now: Option<Timestamp>,
+) -> Result<Value, Cause> {
+    let unreadable = |error: String| Cause::new(Kind::Unreadable, error);
+    let no_clock = || Cause::new(Kind::Plain, NO_CLOCK);
+    match feed {
+        Feed::Weather(screen) => {
+            let screen = screen.as_ref().and_then(|id| setup.screen(id));
+            let place = match screen {
+                Some((screen, _)) => setup.settings.place_of(screen),
+                None => setup.settings.place.as_ref(),
+            };
+            let none = || Cause::new(Kind::Setting, "the settings have no place");
+            let place = place.ok_or_else(none)?;
+            let reply = fetch.fetch(&open_meteo::request(place))?;
+            let weather = open_meteo::read(&reply, place).map_err(unreadable)?;
+            Ok(json(&weather))
+        }
+        Feed::Calendars => Err(no_clock()),
+        Feed::Source { screen, name } => {
+            let gone = || Cause::new(Kind::Plain, "its screen is not in the list");
+            let (screen, manifest) = setup.screen(screen).ok_or_else(gone)?;
+            let request = for_source(manifest, name, &screen.settings)?;
+            let reply = fetch.fetch(&request)?;
+            match request.format {
+                Format::Json => serde_json::from_slice(&reply)
+                    .map_err(|error| unreadable(format!("no JSON: {error}"))),
+                Format::Text => Ok(String::from_utf8_lossy(&reply).into()),
+                Format::Calendar => {
+                    let zone = setup.zone_of(screen, manifest);
+                    let now = now.ok_or_else(no_clock)?;
+                    let events = ical::coming(&reply, name, &zone, now).map_err(unreadable)?;
+                    Ok(json(&events))
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::env;
+    use std::process::Command;
+
+    use inkberry_core::data::{Place, Shared};
+    use inkberry_core::image::Palette;
+    use inkberry_core::panel::Panel;
+    use inkberry_core::settings::{Calendar, Link};
+    use serde_json::json;
+
+    use super::*;
+    use crate::plugins::open;
+    use crate::themes;
+    use inkberry_core::app;
+    use jiff::Timestamp;
+
+    const LIST: &str = include_str!("../starter/list.toml");
+
+    /// Weather alone, with a source of its own.
+    fn setup() -> (Setup, BTreeMap<String, Plugin>) {
+        let mut plugin = open("weather").unwrap();
+        plugin.manifest.sources = serde_json::from_value(serde_json::json!([
+            { "name": "rates", "url": "https://example.com", "format": "json", "every": "1h" }
+        ]))
+        .unwrap();
+        let mut settings = Settings::parse(LIST, &themes::names()).unwrap();
+        settings.screens.truncate(1);
+        let setup = Setup {
+            settings,
+            plugins: [("weather".to_owned(), plugin.manifest.clone())].into(),
+            panel: Panel {
+                width: 800,
+                height: 480,
+                palette: Palette::Mono,
+                buttons: Vec::new(),
+                normal: Duration::ZERO,
+                fast: None,
+                min_interval: Duration::ZERO,
+                light: false,
+            },
+        };
+        (setup, [("weather".to_owned(), plugin)].into())
+    }
+
+    /// A loop that nobody runs, with its queue.
+    fn main_loop() -> (Loop, Receiver<Message>) {
+        let (setup, plugins) = setup();
+        let (sender, messages) = channel();
+        let main = Loop {
+            app: App::new(setup, BTreeMap::new()),
+            plugins,
+            own: plugins::own(),
+            setups: 0,
+            data: Data::default(),
+            missing: BTreeMap::new(),
+            troubles: BTreeMap::new(),
+            list: Default::default(),
+            is_working: false,
+            next: None,
+            drafts: Drafts::default(),
+            frame: None,
+            shown: None,
+            is_busy: false,
+            asker: None,
+            frames: channel().0,
+            auth: Arc::new(Mutex::new(Auth::new(Vec::new()))),
+            host: "inkberry".to_owned(),
+            address: None,
+            find_address: Box::new(|| None),
+            program: PathBuf::from("no such program"),
+            supply: Arc::new(|feed, _, _| {
+                let value = match feed {
+                    Feed::Weather(_) => sample(),
+                    Feed::Calendars => json!(Calendars::default()),
+                    Feed::Source { .. } => 5.into(),
+                };
+                Delivery::of(feed, Ok(value))
+            }),
+            clock: Box::new(|| Now {
+                steady: Duration::ZERO,
+                wall: Some("2026-12-29T05:15:00Z".parse().unwrap()),
+            }),
+            report: Box::new(|_| {}),
+            check: false,
+            sender,
+        };
+        (main, messages)
+    }
+
+    /// The recorded weather.
+    fn sample() -> Value {
+        let sample = &open("weather").unwrap().samples[0].1;
+        let mut sample: Value = serde_json::from_str(sample).unwrap();
+        sample["data"]["weather"].take()
+    }
+
+    /// Brings both kinds of data, which starts the first job.
+    fn fetch_all(main: &mut Loop) {
+        let rates = Feed::Source {
+            screen: "weather".to_owned(),
+            name: "rates".to_owned(),
+        };
+        main.tell(Event::Tick);
+        for (feed, value) in [(Feed::Weather(None), sample()), (rates, 5.into())] {
+            main.take(arrived(main.setups, feed, value));
+        }
+    }
+
+    fn arrived(setup: u64, feed: Feed, value: Value) -> Message {
+        let delivery = Delivery::of(&feed, Ok(value));
+        Message::Fetched {
+            feed,
+            setup,
+            delivery,
+        }
+    }
+
+    #[test]
+    fn data_that_no_screen_needs_are_dropped() {
+        let (mut main, _messages) = main_loop();
+        fetch_all(&mut main);
+        let renew = |main: &mut Loop, setup: Setup| {
+            main.take(Message::Setup {
+                setup: Box::new(setup),
+                plugins: self::setup().1,
+                states: None,
+                answer: None,
+            });
+            (main.data.weather.len(), main.data.sources.len())
+        };
+        assert_eq!(renew(&mut main, setup().0), (1, 1));
+        let mut empty = setup().0;
+        empty.settings.screens.clear();
+        assert_eq!(renew(&mut main, empty), (0, 0));
+    }
+
+    #[test]
+    fn each_place_has_its_weather() {
+        let (mut main, _messages) = main_loop();
+        let mut setup = setup().0;
+        let mut there = setup.settings.screens[0].clone();
+        there.id = "there".to_owned();
+        there.place = Some(Place {
+            name: "Tokyo".to_owned(),
+            latitude: 35.69,
+            longitude: 139.69,
+            time_zone: "Asia/Tokyo".to_owned(),
+        });
+        setup.settings.screens.push(there);
+        main.app = App::new(setup.clone(), BTreeMap::new());
+        fetch_all(&mut main);
+        let mut elsewhere = sample();
+        elsewhere["place"] = "Tokyo".into();
+        let there = Feed::Weather(Some("there".to_owned()));
+        main.take(arrived(main.setups, there.clone(), elsewhere));
+
+        // In Tokyo it is the next day already.
+        let now = "2026-12-29T16:00:00Z".parse().unwrap();
+        let seen = |screen: &str| {
+            let (screen, manifest) = setup.screen(screen).unwrap();
+            let weather = main.data.of(&setup, screen, manifest, now)["weather"].clone();
+            let first = weather["days"][0]["date"].as_str().unwrap().to_owned();
+            (weather["place"].as_str().unwrap().to_owned(), first)
+        };
+        let expected = |place: &str, day: &str| (place.to_owned(), day.to_owned());
+        assert_eq!(seen("weather"), expected("Berlin", "2026-12-29"));
+        assert_eq!(seen("there"), expected("Tokyo", "2026-12-30"));
+
+        main.data.retain(|feed| *feed != there);
+        assert!(main.data.has(&Feed::Weather(None)) && !main.data.has(&there));
+    }
+
+    #[test]
+    fn one_calendar_fails_beside_the_others() {
+        let (mut main, _messages) = main_loop();
+        let (seen, reports) = channel();
+        main.report = Box::new(move |report| {
+            let text = match report {
+                Report::Trouble { topic, cause, .. } => {
+                    format!(
+                        "{topic:?} {}",
+                        cause.map_or(String::new(), |cause| cause.text)
+                    )
+                }
+                Report::Problem(text) => text,
+                Report::Missing(missing) => format!("{} missing", missing.len()),
+                _ => return,
+            };
+            seen.send(text).unwrap();
+        });
+        let mut deliver = |value: Option<Calendars>, failed: &[&str]| {
+            let cause = || Cause::new(Kind::Gone, "404");
+            let failed = failed.iter().map(|&name| Topic::Calendar(name.to_owned()));
+            main.take(Message::Fetched {
+                feed: Feed::Calendars,
+                setup: 0,
+                delivery: Delivery {
+                    value: value.map(|value| json!(value)),
+                    problems: failed.map(|topic| (topic, cause())).collect(),
+                },
+            });
+            reports.try_iter().collect::<Vec<_>>()
+        };
+        let work = ["Calendar(\"Work\") 404", "calendar `Work`: 404"];
+        let some = deliver(Some(Calendars::default()), &["Work"]);
+        assert_eq!(some, [&work[..], &["0 missing"]].concat());
+        let home = ["Calendar(\"Home\") 404", "calendar `Home`: 404"];
+        let over = ["Calendar(\"Work\") "];
+        let none = deliver(None, &["Home"]);
+        assert_eq!(none, [&over[..], &home, &["1 missing"]].concat());
+        let all = deliver(Some(Calendars::default()), &[]);
+        assert_eq!(all, ["Calendar(\"Home\") ", "0 missing"]);
+    }
+
+    #[test]
+    fn calendars_are_kept_like_weather() {
+        let (mut main, _messages) = main_loop();
+        let mut setup = setup().0;
+        let link = Link::new("https://a.example/secret").unwrap();
+        let name = "Work".to_owned();
+        setup.settings.calendars = vec![Calendar { name, link }];
+        let weather = setup.plugins.get_mut("weather").unwrap();
+        weather.uses.push(Shared::Calendars);
+        main.app = App::new(setup.clone(), BTreeMap::new());
+        fetch_all(&mut main);
+        let event = |title: &str, day: &str| json!({ "calendar": "Work", "title": title, "first": day, "last": day });
+        let events = [event("Over", "2026-12-28"), event("Today", "2026-12-29")];
+        let calendars = json!({ "names": ["Work"], "missing": [], "events": events });
+        main.take(arrived(main.setups, Feed::Calendars, calendars));
+        assert!(main.data.has(&Feed::Calendars));
+
+        let now = "2026-12-29T05:15:00Z".parse().unwrap();
+        let (screen, manifest) = setup.screen("weather").unwrap();
+        let of = |data: &Data| data.of(&setup, screen, manifest, now);
+        let seen = of(&main.data)["calendars"].clone();
+        assert_eq!(seen["names"], json!(["Work"]));
+        assert_eq!(seen["events"].as_array().unwrap().len(), 1);
+        assert_eq!(seen["events"][0]["title"], "Today");
+
+        let mut copy = Data::default();
+        copy.copy(&Feed::Calendars, &main.data);
+        assert_eq!(of(&copy)["calendars"], seen);
+        copy.retain(|feed| *feed != Feed::Calendars);
+        assert!(!copy.has(&Feed::Calendars));
+    }
+
+    #[test]
+    fn the_oldest_feed_counts() {
+        let rates = || Feed::Source {
+            screen: "weather".to_owned(),
+            name: "rates".to_owned(),
+        };
+        let time = |time: &str| -> Timestamp { format!("2026-12-{time}:00Z").parse().unwrap() };
+        let fetched_at = |main: &mut Loop, feed: Feed, value: Value, at: &str| {
+            let wall = Some(time(at));
+            main.clock = Box::new(move || Now {
+                steady: Duration::ZERO,
+                wall,
+            });
+            main.take(arrived(0, feed, value));
+        };
+        let expect = |main: &Loop, now: &str, from: Option<&str>| {
+            let (screen, manifest) = main.app.setup().screen("weather").unwrap();
+            let settings = &main.app.setup().settings;
+            let found = main.data.old_since(settings, screen, manifest, time(now));
+            assert_eq!(found, from.map(time), "{now}");
+        };
+
+        // Rates come every hour, the weather every half.
+        let (mut main, _messages) = main_loop();
+        fetched_at(&mut main, rates(), 5.into(), "29T07:40");
+        fetched_at(&mut main, Feed::Weather(None), sample(), "29T08:15");
+        expect(&main, "29T09:15", None);
+        expect(&main, "29T09:20", Some("29T08:15"));
+        expect(&main, "29T09:50", Some("29T07:40"));
+
+        let (mut main, _messages) = main_loop();
+        let mut setup = setup().0;
+        let weather = setup.plugins.get_mut("weather").unwrap();
+        weather.sources[0].every_minutes = 6 * 60;
+        main.app = App::new(setup, BTreeMap::new());
+        fetched_at(&mut main, rates(), 5.into(), "29T07:40");
+        expect(&main, "29T18:40", None);
+        expect(&main, "29T20:40", Some("29T07:40"));
+    }
+
+    #[test]
+    fn states_and_times_are_reported() {
+        let (mut main, _messages) = main_loop();
+        let (seen, reports) = channel();
+        main.report = Box::new(move |report| {
+            let text = match report {
+                Report::State { screen, state } => format!("{screen}: {}", json(state)),
+                Report::Showing { fast } => format!("showing, fast: {fast}"),
+                Report::Shown { fast, took } => format!("fast: {fast}, {took:?}"),
+                _ => return,
+            };
+            seen.send(text).unwrap();
+        });
+        let state = Map::from_iter([("n".to_owned(), 1.into())]);
+        let screen = "weather".to_owned();
+        main.carry_out(vec![Effect::Save { screen, state }]);
+        main.frame = Some(Frame {
+            width: 1,
+            height: 1,
+            palette: Palette::Mono,
+            pixels: vec![0],
+        });
+        main.carry_out(vec![Effect::Show { fast: true }]);
+        main.take(Message::Shown {
+            fast: true,
+            result: Ok(Duration::from_secs(10)),
+        });
+        main.take(Message::Shown {
+            fast: true,
+            result: Err("no panel".to_owned()),
+        });
+        let reports: Vec<_> = reports.try_iter().collect();
+        let expected = [
+            "weather: {\"n\":1}",
+            "showing, fast: true",
+            "fast: true, 10s",
+        ];
+        assert_eq!(reports, expected);
+    }
+
+    #[test]
+    fn a_refresh_is_timed() {
+        struct Slow;
+        impl Display for Slow {
+            fn show(&mut self, _: &Frame, _: Turn, _: bool) -> Result<(), String> {
+                thread::sleep(Duration::from_millis(50));
+                Ok(())
+            }
+        }
+        let (sender, messages) = channel();
+        let frame = Frame {
+            width: 1,
+            height: 1,
+            palette: Palette::Mono,
+            pixels: vec![0],
+        };
+        thread::scope(|scope| {
+            let frames = start_display(scope, Box::new(Slow), sender);
+            frames.send((frame, Turn::None, true)).unwrap();
+        });
+        let Ok(Message::Shown {
+            fast: true,
+            result: Ok(took),
+        }) = messages.recv()
+        else {
+            panic!("the refresh is over");
+        };
+        assert!(took >= Duration::from_millis(50), "{took:?}");
+    }
+
+    /// Asks for the only screen of the list, with a theme so that no other draft gives the same.
+    fn draft(main: &mut Loop, theme: &str) -> Receiver<Result<Vec<u8>, String>> {
+        let (answer, answers) = channel();
+        let mut settings = main.app.setup().settings.clone();
+        settings.screens[0].theme = Some(theme.to_owned());
+        main.take(Message::Draft(Draft {
+            settings: Some(Box::new(settings)),
+            of: Subject::Screen("weather".to_owned()),
+            answer: Box::new(move |result| answer.send(result).unwrap()),
+        }));
+        answers
+    }
+
+    /// Goes on until the first job runs.
+    fn start_first_job(main: &mut Loop, messages: &Receiver<Message>) {
+        main.tell(Event::Tick);
+        while !main.is_working {
+            main.take(messages.recv_timeout(Duration::from_secs(20)).unwrap());
+        }
+    }
+
+    /// Hands over the end of the only job that runs. Every job ends at once, because there is no
+    /// such program.
+    fn end_job(main: &mut Loop, messages: &Receiver<Message>) -> &'static str {
+        let mut job = None;
+        // A second job would have ended by the end of the shorter time.
+        while let Ok(message) = messages.recv_timeout(match job {
+            None => Duration::from_secs(20),
+            Some(_) => Duration::from_millis(100),
+        }) {
+            match message {
+                Message::Drawn { .. } | Message::Drafted(_) => {
+                    assert!(job.replace(message).is_none(), "two jobs at once");
+                }
+                _ => main.take(message),
+            }
+        }
+        let job = job.expect("no job runs");
+        let kind = match job {
+            Message::Drawn { .. } => "panel",
+            _ => "draft",
+        };
+        main.take(job);
+        kind
+    }
+
+    #[test]
+    fn the_panel_goes_first() {
+        let (mut main, messages) = main_loop();
+        start_first_job(&mut main, &messages);
+        let drafts: Vec<_> = (0..4).map(|_| draft(&mut main, "board")).collect();
+        assert_eq!(end_job(&mut main, &messages), "panel");
+        // The refresh asks for a job while the first draft is drawn.
+        main.take(Message::Event(Event::Command(app::Command::Refresh)));
+        for expected in ["draft", "panel", "draft", "draft", "draft"] {
+            assert_eq!(end_job(&mut main, &messages), expected);
+        }
+        assert!(drafts.iter().all(|draft| draft.try_recv().is_ok()));
+    }
+
+    #[test]
+    fn too_many_drafts_are_refused() {
+        let (mut main, messages) = main_loop();
+        start_first_job(&mut main, &messages);
+        let drafts: Vec<_> = (0..13).map(|_| draft(&mut main, "board")).collect();
+        let refused = drafts[12].try_recv().unwrap().unwrap_err();
+        assert_eq!(refused, "too many pictures are waiting");
+        assert!(drafts[..12].iter().all(|draft| draft.try_recv().is_err()));
+        for expected in ["panel"].into_iter().chain(["draft"; 12]) {
+            assert_eq!(end_job(&mut main, &messages), expected);
+        }
+    }
+
+    #[test]
+    fn the_picture_on_the_panel_is_a_tile() {
+        let (mut main, _messages) = main_loop();
+        fetch_all(&mut main);
+        let setup = main.app.setup().clone();
+        let job = main.app.draft(setup.clone(), "weather", (main.clock)());
+        let request = main.request(job.unwrap());
+        let reply = JobReply {
+            width: 1,
+            height: 1,
+            picture_bytes: 1,
+            state: Map::new(),
+            items: Map::new(),
+            page: 0,
+            pages: 1,
+            problems: Vec::new(),
+        };
+        let (screen, manifest) = setup.screen("weather").unwrap();
+        let step = step(&setup, screen, manifest, request.now);
+        let made = tile(&request, step, reply, vec![0]);
+        main.take(made);
+        let (answer, answers) = channel();
+        main.take(Message::Draft(Draft {
+            settings: None,
+            of: Subject::Screen("weather".to_owned()),
+            answer: Box::new(move |result| answer.send(result).unwrap()),
+        }));
+        let png = answers.try_recv().unwrap().unwrap();
+        assert!(png.starts_with(b"\x89PNG"));
+    }
+
+    /// Starts itself again in a process that gets no new threads, because none has room for such a
+    /// stack.
+    #[test]
+    fn without_a_thread_jobs_and_fetches_fail() {
+        const STACK: &str = "RUST_MIN_STACK";
+        const TOO_MUCH: &str = "1152921504606846976";
+        if env::var(STACK).as_deref() != Ok(TOO_MUCH) {
+            let name = "run::tests::without_a_thread_jobs_and_fetches_fail";
+            let mut again = Command::new(env::current_exe().unwrap());
+            let output = again
+                .args([name, "--exact", "--nocapture"])
+                .env(STACK, TOO_MUCH)
+                .output()
+                .unwrap();
+            let text = String::from_utf8_lossy(&output.stdout);
+            assert!(
+                output.status.success() && text.contains("1 passed"),
+                "{output:?}"
+            );
+            return;
+        }
+        let (mut main, messages) = main_loop();
+        fetch_all(&mut main);
+        let failed: Vec<_> = messages.try_iter().collect();
+        assert!(
+            matches!(
+                failed[..],
+                [
+                    Message::Fetched {
+                        delivery: Delivery { value: None, .. },
+                        ..
+                    },
+                    Message::Fetched {
+                        delivery: Delivery { value: None, .. },
+                        ..
+                    },
+                    Message::Drawn { result: Err(_), .. },
+                ]
+            ),
+            "{} answers",
+            failed.len()
+        );
+        let (said, hears) = channel();
+        let _answer = draws(move |draws| said.send(draws).unwrap());
+        assert_eq!(hears.try_recv(), Ok(None));
+    }
+}

@@ -1,0 +1,766 @@
+//! Everything on a board together: panel, buttons, light, folder and log.
+
+use std::collections::BTreeMap;
+use std::net::{IpAddr, Ipv4Addr, TcpListener, UdpSocket};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread;
+use std::time::{Duration, Instant};
+use std::{io, mem};
+
+use axum::Router;
+use inkberry_core::Map;
+use inkberry_core::app::{Blink, Event, Now, Setup};
+use inkberry_core::image::Frame;
+use inkberry_core::job::{JobRequest, Output, PluginEvent, PluginText, Surface};
+use inkberry_core::panel::{Description, Plan, eeprom_number, known};
+use inkberry_core::settings::{Document, Link, Settings};
+use jiff::tz::TimeZone;
+use jiff::{SignedDuration, Timestamp};
+use serde_json::json;
+use signal_hook::consts::{SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGTSTP};
+use signal_hook::iterator::Signals;
+
+use crate::display::{Display, Wires, carry_out};
+use crate::fetch::ical::{self, Fault};
+use crate::fetch::{Fetch, places, whereabouts};
+use crate::job::run_job;
+use crate::keeper::{Keeper, Order, all, manifests, titles};
+use crate::light::{self, Signal};
+use crate::plugins::{self, Refused};
+use crate::problems::{self, Cause, Kind, Topic};
+use crate::release::{PROJECT, newest};
+use crate::run::{self, Message, Outside, Report};
+use crate::store::Store;
+use crate::themes::THEMES;
+use crate::web::auth::Auth;
+use crate::web::live::{self, Input, Live, Mirror, lock, panel_alone};
+use crate::web::site::{self, Answer, Links, State};
+use crate::web::{Limits, for_phones, for_this_computer, serve};
+
+/// Takes a line of the log.
+pub type Write = Box<dyn FnMut(&str) + Send>;
+
+/// What a board brings, and what tests replace.
+pub struct Board {
+    pub description: Description,
+    pub display: Box<dyn Display>,
+    pub light: Option<SetLight>,
+    pub fetch: Arc<dyn Fetch>,
+    pub clock: Clock,
+    /// Makes the pictures: Inkberry itself.
+    pub program: PathBuf,
+    /// Where phones reach the pages, or why they cannot.
+    pub listener: Result<TcpListener, String>,
+    /// The board's name in the home network.
+    pub name: String,
+    /// Its address there, if it has one.
+    pub address: Box<dyn FnMut() -> Option<Ipv4Addr> + Send>,
+    /// For the page with the panel alone, on this computer.
+    pub alone: Option<TcpListener>,
+    pub log: Write,
+}
+
+/// Switches the light of the panel.
+pub type SetLight = Box<dyn FnMut(bool) + Send>;
+
+/// What the loop, the keeper and the server have in common. Nobody waits for another one while
+/// holding a part of it.
+#[derive(Clone)]
+pub(crate) struct Shared {
+    pub state: Arc<Mutex<State>>,
+    pub live: Arc<Mutex<Live>>,
+    pub clock: Arc<Clock>,
+    pub log: Arc<Log>,
+}
+
+impl Shared {
+    /// Without a cause it is over.
+    pub fn trouble(&self, topic: Topic, cause: Option<Cause>) {
+        let now = self.clock.now().wall;
+        problems::note(&mut lock(&self.state).problems, topic, cause, None, now);
+    }
+
+    /// The copied plugins that cannot be used now.
+    pub fn note_refused(&self, refused: &[Refused]) {
+        for its in refused {
+            self.log.line(&its.cause.text);
+            self.trouble(Topic::Plugin(its.id.clone()), Some(its.cause.clone()));
+        }
+        let is_over = |topic: &Topic| match topic {
+            Topic::Plugin(id) => refused.iter().all(|its| its.id != *id),
+            _ => false,
+        };
+        let problems = &mut lock(&self.state).problems;
+        problems.retain(|problem| !is_over(&problem.topic));
+    }
+
+    /// Tells the pages whether the clock is set, and by whom.
+    fn look_at_clock(&self) {
+        let is_set = self.clock.now().wall.is_some();
+        let is_borrowed = is_set && !self.clock.system_is_set();
+        lock(&self.state).clock = is_set;
+        for (topic, is_so, text) in [
+            (Topic::Clock, !is_set, "nobody has set the clock"),
+            (
+                Topic::PhoneClock,
+                is_borrowed,
+                "the system's clock is not set",
+            ),
+        ] {
+            self.trouble(topic, is_so.then(|| Cause::new(Kind::Plain, text)));
+        }
+    }
+
+    fn look_at_network(&self) {
+        let is_offline = {
+            let state = lock(&self.state);
+            state.door.0.is_some() && problems::is_offline(&state.problems, &state.setup)
+        };
+        let cause = || Cause::new(Kind::Plain, "no site has answered");
+        self.trouble(Topic::Network, is_offline.then(cause));
+    }
+}
+
+/// Stops the keeper, also when the loop fails.
+struct Last(Sender<Order>);
+
+impl Drop for Last {
+    fn drop(&mut self) {
+        let _ = self.0.send(Order::Stop); // it may have ended
+    }
+}
+
+/// Runs what the folder says until `Message::Stop`. `sender` belongs to `messages`. However it
+/// ends, the panel finishes its refresh, everything is saved and the light is off. The server goes
+/// on until the program ends, but nobody carries out what it is asked for.
+pub fn run(
+    folder: &Path,
+    board: Board,
+    sender: Sender<Message>,
+    messages: Receiver<Message>,
+) -> Result<(), String> {
+    let log = Arc::new(Log {
+        start: Instant::now(),
+        write: Mutex::new(board.log),
+    });
+    let store = Store::open(folder)?;
+    let damaged = |problem| (Document::default(), vec![problem]);
+    let (document, settings_problems) = store.settings().unwrap_or_else(damaged);
+    log.lines(&settings_problems);
+    let (states, states_problems) = store.states();
+    log.lines(&states_problems);
+    let (phones, problems) = store.phones();
+    log.lines(&problems);
+    let copied = folder.join("plugins");
+    let (plugins, refused) = plugins::all(&copied);
+
+    let settings = document.settings.clone();
+    let panel = board.description.panel(settings.rotation);
+    let setup = Setup {
+        settings,
+        plugins: manifests(&plugins),
+        panel: panel.clone(),
+    };
+    let shared = Shared {
+        live: Arc::new(Mutex::new(Live::new(panel, titles(&setup, &plugins)))),
+        state: Arc::new(Mutex::new(State {
+            setup: setup.clone(),
+            plugins: Arc::new(plugins.clone()),
+            problems: Vec::new(),
+            door: (None, board.name.clone()),
+            clock: false,
+            by_hand: None,
+            refused: refused.clone(),
+            panel_name: board.description.name.clone(),
+            calendars: Arc::default(),
+            opened: BTreeMap::new(),
+        })),
+        clock: Arc::new(board.clock),
+        log,
+    };
+    shared.trouble(Topic::Settings, all(&settings_problems));
+    shared.trouble(Topic::States, all(&states_problems));
+    shared.note_refused(&refused);
+    for screen in &setup.settings.screens {
+        if !plugins.contains_key(&screen.plugin) {
+            let text = format!("screen `{}`: its plugin was not found", screen.id);
+            shared.log.line(&text);
+        }
+    }
+
+    let auth = Arc::new(Mutex::new(Auth::new(phones.clone())));
+    let (signals, light) = channel();
+    let (orders, ordered) = channel();
+    let keeper = Keeper {
+        store,
+        plugins: copied,
+        description: board.description,
+        document,
+        states: states.clone(),
+        phones,
+        is_behind: false,
+        shared: shared.clone(),
+        light: signals.clone(),
+        sender: sender.clone(),
+    };
+    let links = Ways {
+        shared: shared.clone(),
+        orders: orders.clone(),
+        sender: sender.clone(),
+        fetch: board.fetch.clone(),
+        folder: folder.to_owned(),
+    }
+    .links();
+    let router = site::router(
+        shared.state.clone(),
+        shared.live.clone(),
+        auth.clone(),
+        links,
+    );
+    let port = open(board.listener, for_phones(router, &board.name), &shared.log);
+    if let Some(listener) = board.alone {
+        let sender = sender.clone();
+        let send = move |input: Input| {
+            let _ = sender.send(Message::Event(input.into())); // the loop may have ended
+        };
+        let page = panel_alone(shared.live.clone(), send);
+        let port = listener.local_addr().map_or(0, |address| address.port());
+        open(Ok(listener), for_this_computer(page, port), &shared.log);
+    }
+
+    let set_light = board.light.unwrap_or_else(|| Box::new(|_| {}));
+    let (clock, own) = (shared.clone(), shared.clone());
+    let mut find_address = board.address;
+    let address = move || {
+        let address = port.zip(find_address());
+        let address = address.map(|(port, address)| format!("{address}:{port}"));
+        if mem::replace(&mut lock(&own.state).door.0, address.clone()) != address
+            && let Some(address) = &address
+        {
+            own.log.line(&format!("the pages are at http://{address}"));
+        }
+        address
+    };
+    thread::scope(|scope| {
+        scope.spawn(|| light::run(light, set_light));
+        scope.spawn(move || keeper.run(&ordered));
+        // Both are dropped after the loop, which waits for the panel: until then the light stays as
+        // it is, and the keeper saves what the loop tells it.
+        let signals = signals;
+        let _last = Last(orders.clone());
+        let outside = Outside {
+            program: board.program,
+            display: Box::new(Mirror {
+                display: board.display,
+                live: shared.live.clone(),
+            }),
+            supply: run::live(board.fetch),
+            clock: Box::new(move || {
+                clock.look_at_clock();
+                clock.clock.now()
+            }),
+            report: reporter(shared, signals.clone(), orders),
+            auth,
+            name: board.name,
+            address: Box::new(address),
+            check: false,
+        };
+        run::run(setup, plugins, states, outside, sender, messages);
+    });
+    Ok(())
+}
+
+/// Serves these pages on a thread of its own. Gives the port; none if nobody can reach them, which
+/// the log says.
+fn open(listener: Result<TcpListener, String>, router: Router, log: &Arc<Log>) -> Option<u16> {
+    let explain = |error: io::Error| format!("the pages cannot be reached: {error}");
+    let opened = listener.and_then(|listener| {
+        let port = listener.local_addr().map_err(explain)?.port();
+        let its = log.clone();
+        let work = move || {
+            if let Err(error) = serve(listener, router, Limits::default()) {
+                its.line(&explain(error));
+            }
+        };
+        thread::Builder::new().spawn(work).map_err(explain)?;
+        Ok(port)
+    });
+    opened.map_err(|error| log.line(&error)).ok()
+}
+
+/// How the pages reach everything else.
+struct Ways {
+    shared: Shared,
+    orders: Sender<Order>,
+    sender: Sender<Message>,
+    fetch: Arc<dyn Fetch>,
+    /// With the settings.
+    folder: PathBuf,
+}
+
+/// When the loop and the keeper have ended, what is sent to them is dropped, and with it the answer.
+impl Ways {
+    fn links(self) -> Links {
+        fn link<A: 'static>(ways: &Arc<Ways>, go: fn(&Ways, A)) -> Box<dyn Fn(A) + Send + Sync> {
+            let ways = ways.clone();
+            Box::new(move |asked| go(&ways, asked))
+        }
+        let ways = &Arc::new(self);
+        let (clock, again) = (ways.shared.clock.clone(), ways.clone());
+        Links {
+            now: Box::new(move || clock.now()),
+            send: link(ways, |ways, event| ways.tell(Message::Event(event))),
+            change: link(ways, |ways, (edit, answer)| {
+                ways.order(Order::Edit(Box::new(edit), answer));
+            }),
+            draw: link(ways, |ways, draft| ways.tell(Message::Draft(draft))),
+            find: link(ways, |ways, (text, lang, answer): (String, String, _)| {
+                ways.aside(answer, move |fetch| {
+                    let reply = fetch.fetch(&places::request(&text, &lang));
+                    places::read(&reply.map_err(|error| error.text)?)
+                });
+            }),
+            locate: link(ways, |ways, (lang, answer): (String, _)| {
+                ways.aside(answer, move |fetch| whereabouts::find(&lang, fetch));
+            }),
+            phones: link(ways, |ways, phones| ways.order(Order::Phones(phones))),
+            set_clock: link(ways, |ways, time| {
+                if ways.shared.clock.from_phone(time) {
+                    ways.shared.look_at_clock();
+                    ways.tell(Message::Event(Event::Tick)); // it need not wait for the next one
+                }
+            }),
+            again: link(ways, |ways, answer| ways.order(Order::Again(answer))),
+            newest: link(ways, |ways, answer: Answer<_>| {
+                let Some(project) = PROJECT else {
+                    return answer(None);
+                };
+                let (folder, now) = (ways.folder.clone(), ways.shared.clock.now().wall);
+                ways.aside(answer, move |fetch| {
+                    newest(project, &Store::open(&folder).ok()?, now, fetch)
+                });
+            }),
+            save_again: Box::new(move || again.order(Order::SaveAgain)),
+            try_link: link(ways, |ways, (link, answer): (Link, _)| {
+                let zone = lock(&ways.shared.state).setup.zone();
+                let now = ways.shared.clock.now().wall;
+                ways.aside(answer, move |fetch| {
+                    // Without a clock nothing can be loaded.
+                    ical::try_link(fetch, &link, &zone, now.ok_or(Fault::NoAnswer)?)
+                });
+            }),
+        }
+    }
+
+    fn tell(&self, message: Message) {
+        let _ = self.sender.send(message);
+    }
+
+    fn order(&self, order: Order) {
+        let _ = self.orders.send(order);
+    }
+
+    /// Asks the internet on a thread of its own. If the system refuses one, nobody answers.
+    fn aside<T: 'static>(
+        &self,
+        answer: Answer<T>,
+        ask: impl FnOnce(&dyn Fetch) -> T + Send + 'static,
+    ) {
+        let fetch = self.fetch.clone();
+        let _ = thread::Builder::new().spawn(move || answer(ask(&*fetch)));
+    }
+}
+
+/// The names of the colours, in the order of every palette.
+const COLORS: [&str; 6] = ["black", "white", "yellow", "red", "blue", "green"];
+
+/// Asks for the test card, in the panel's own position.
+pub fn card(description: &Description, mode: &str) -> JobRequest {
+    let colors = COLORS.iter().zip(description.palette.colors());
+    let colors: Vec<_> = colors
+        .map(|(name, [r, g, b])| json!({ "name": name, "css": format!("rgb({r}, {g}, {b})") }))
+        .collect();
+    let settings = [
+        ("panel", json!(description.name)),
+        ("mode", json!(mode)),
+        ("colors", json!(colors)),
+    ];
+    JobRequest {
+        plugin: PluginText {
+            id: "test-card".to_owned(),
+            file: "test-card.html".to_owned(),
+            template: include_str!("../templates/test-card.html").to_owned(),
+            script: None,
+            texts: Vec::new(),
+        },
+        event: PluginEvent::Draw,
+        now: Timestamp::UNIX_EPOCH, // the card shows no time
+        locale: Settings::default().locale(),
+        surface: Surface {
+            width: description.width,
+            height: description.height,
+            palette: description.palette,
+        },
+        theme: THEMES[0].name.to_owned(), // the card has a look of its own
+        view: None,
+        page: 0,
+        line: Vec::new(),
+        settings: Map::from_iter(settings.map(|(key, value)| (key.to_owned(), value))),
+        state: Map::new(),
+        data: Map::new(),
+        data_from: None,
+        parts: Vec::new(),
+        output: Output::Frame,
+        check: true,
+    }
+}
+
+/// What `inkberry panel test` works with.
+pub struct Bench {
+    pub description: Description,
+    pub wires: Wires,
+    pub light: Option<SetLight>,
+    /// As for `Board`.
+    pub program: PathBuf,
+}
+
+/// Draws the test card and gives a line with the times for a report. A `Message::Stop` counts only
+/// until the panel is sent something.
+pub fn draw_card(bench: Bench, fast: bool, messages: &Receiver<Message>) -> Result<String, String> {
+    let mut test = Test::new(bench, messages);
+    test.lit(|test| {
+        let fast = fast && test.description.refresh.fast.is_some();
+        let (frame, made) = test.picture(mode(fast))?;
+        let plan = test.description.plan(&frame, fast)?;
+        test.show(&plan, made, mode(fast))
+    })
+}
+
+/// Draws the test card, and then changes the name of the mode in it by a partial refresh.
+pub fn draw_partial(bench: Bench, messages: &Receiver<Message>) -> Result<String, String> {
+    let mut test = Test::new(bench, messages);
+    test.lit(|test| {
+        const PARTIAL: &str = "partial";
+        let (card, made) = test.picture(mode(false))?;
+        let (changed, made_too) = test.picture(PARTIAL)?;
+        let plan = test.description.plan(&card, false)?;
+        let partial_plan = test.description.partial_plan(&card, &changed)?;
+        let first = test.show(&plan, made, mode(false))?;
+        let second = test.show(&partial_plan, made_too, PARTIAL)?;
+        Ok(format!("{first}\n{second}"))
+    })
+}
+
+/// A bench with a test on it.
+struct Test<'a> {
+    description: Description,
+    wires: Wires,
+    light: SetLight,
+    program: PathBuf,
+    messages: &'a Receiver<Message>,
+}
+
+impl Test<'_> {
+    fn new(bench: Bench, messages: &Receiver<Message>) -> Test<'_> {
+        Test {
+            description: bench.description,
+            wires: bench.wires,
+            light: bench.light.unwrap_or_else(|| Box::new(|_| {})),
+            program: bench.program,
+            messages,
+        }
+    }
+
+    fn lit(
+        &mut self,
+        draw: impl FnOnce(&mut Self) -> Result<String, String>,
+    ) -> Result<String, String> {
+        (self.light)(true);
+        let report = draw(self);
+        (self.light)(false);
+        report
+    }
+
+    /// The card, and how long it took to make.
+    fn picture(&self, mode: &str) -> Result<(Frame, Duration), String> {
+        let start = Instant::now();
+        let picture = run_job(&self.program, &card(&self.description, mode));
+        let (reply, pixels) = picture.map_err(|error| error.to_string())?;
+        let frame = Frame {
+            width: reply.width,
+            height: reply.height,
+            palette: self.description.palette,
+            pixels,
+        };
+        Ok((frame, start.elapsed()))
+    }
+
+    fn show(&mut self, plan: &Plan, made: Duration, mode: &str) -> Result<String, String> {
+        if let Ok(Message::Stop) = self.messages.try_recv() {
+            return Err("stopped before the refresh".to_owned());
+        }
+        let times = carry_out(plan, &mut self.wires)?;
+        Ok(format!(
+            "picture {:.2} s, sent {:.1} s, refreshed {:.1} s, {mode}",
+            made.as_secs_f64(),
+            times.sending.as_secs_f64(),
+            times.refreshing.as_secs_f64(),
+        ))
+    }
+}
+
+/// Passes on what the loop reports: to the light, to the keeper, to the pages and to the log.
+fn reporter(
+    shared: Shared,
+    light: Sender<Signal>,
+    orders: Sender<Order>,
+) -> Box<dyn FnMut(Report) + Send> {
+    let buttons = lock(&shared.state).setup.panel.buttons.clone();
+    Box::new(move |report| {
+        live::note(&shared.live, &report);
+        let is_lit = || lock(&shared.state).setup.settings.light;
+        // Both threads live as long as their senders.
+        match &report {
+            Report::Light(on) if !on || is_lit() => drop(light.send(Signal::Light(*on))),
+            Report::Blink(blink) if is_lit() => drop(light.send(Signal::Blink(*blink))),
+            Report::State { screen, state } => drop(orders.send(Order::State {
+                screen: screen.to_string(),
+                state: (*state).clone(),
+            })),
+            Report::List { by_hand, .. } => lock(&shared.state).by_hand = *by_hand,
+            Report::Calendars { calendars, opened } => {
+                let state = &mut *lock(&shared.state);
+                state.calendars = Arc::new(calendars.clone());
+                state.opened = (*opened).clone();
+            }
+            Report::Trouble { topic, cause, kept } => {
+                let now = shared.clock.now().wall;
+                let problems = &mut lock(&shared.state).problems;
+                problems::note(problems, topic.clone(), cause.clone(), *kept, now);
+            }
+            _ => {}
+        }
+        if let Report::Trouble { .. } | Report::Missing(_) = &report {
+            shared.look_at_network();
+        }
+        if let Some(line) = describe(report, &buttons) {
+            shared.log.line(&line);
+        }
+    })
+}
+
+/// The line of the log, if there is one.
+fn describe(report: Report, buttons: &[String]) -> Option<String> {
+    Some(match report {
+        Report::Button { place, down } => {
+            let name = buttons.get(place)?;
+            format!("button {name} {}", if down { "down" } else { "up" })
+        }
+        Report::Drawn { page, took, .. } => {
+            format!("{}: picture in {:.3} s", page.name(), took.as_secs_f64())
+        }
+        Report::Shown { fast, took } => {
+            format!("shown in {:.3} s, {}", took.as_secs_f64(), mode(fast))
+        }
+        Report::Failed { page, error } => format!("{}: {error}", page.name()),
+        Report::Problem(text) | Report::Empty(text) => text,
+        Report::Light(on) => format!("light {}", if on { "on" } else { "off" }),
+        Report::Blink(Blink::Refused) => "two blinks".to_owned(),
+        Report::Blink(Blink::Failed) => "three blinks".to_owned(),
+        // Each missing feed has been a problem already. The others are for the pages.
+        Report::State { .. }
+        | Report::Missing(_)
+        | Report::Showing { .. }
+        | Report::Trouble { .. }
+        | Report::Calendars { .. }
+        | Report::List { .. } => return None,
+    })
+}
+
+fn mode(fast: bool) -> &'static str {
+    if fast { "fast" } else { "normal" }
+}
+
+pub(crate) struct Log {
+    start: Instant,
+    write: Mutex<Write>,
+}
+
+impl Log {
+    /// Adds the seconds since the start. What others have written cannot begin a line of its own
+    /// or command the terminal.
+    pub fn line(&self, text: &str) {
+        let text = text.replace(char::is_control, " ");
+        let mut write = self.write.lock().unwrap_or_else(PoisonError::into_inner);
+        write(&format!("{:.3} {text}", self.start.elapsed().as_secs_f64()));
+    }
+
+    fn lines(&self, texts: &[String]) {
+        texts.iter().for_each(|text| self.line(text));
+    }
+}
+
+/// The panel with this name, or without a name the one with this EEPROM.
+pub fn choose(name: Option<&str>, eeprom: Result<[u8; 29], String>) -> Result<Description, String> {
+    let Some(name) = name else {
+        return match eeprom {
+            Ok(eeprom) => recognise(&eeprom),
+            Err(error) => Err(format!(
+                "{error}. A panel without an EEPROM needs its name, --panel {}",
+                ids(|panel| panel.eeprom.is_empty())
+            )),
+        };
+    };
+    let named = known().into_iter().find(|panel| panel.id == name);
+    let named = named.ok_or_else(|| {
+        let ids = ids(|_| true);
+        format!("no panel is called `{name}`: the name is {ids}")
+    })?;
+    let written = eeprom.ok().filter(|eeprom| eeprom_number(eeprom).is_some());
+    let Some(eeprom) = written else {
+        return Ok(named);
+    };
+    // With the pins of another panel, two outputs could meet on one wire.
+    let found = recognise(&eeprom)?;
+    if found.id != named.id {
+        return Err(format!(
+            "`{name}` is not the connected panel, which is {} by its EEPROM",
+            found.name
+        ));
+    }
+    Ok(named)
+}
+
+/// The names of these panels in a sentence.
+fn ids(wanted: fn(&Description) -> bool) -> String {
+    let panels = known().into_iter().filter(wanted);
+    panels
+        .map(|panel| panel.id)
+        .collect::<Vec<_>>()
+        .join(" or ")
+}
+
+/// The panel with this EEPROM. Nothing may be sent to an unknown one.
+pub fn recognise(eeprom: &[u8; 29]) -> Result<Description, String> {
+    let number = eeprom_number(eeprom).ok_or("the EEPROM of the panel is empty")?;
+    let mut panels = known().into_iter();
+    let found = panels.find(|panel| panel.eeprom.contains(&number));
+    found.ok_or_else(|| format!("a panel with the number {number} is not known yet"))
+}
+
+/// The kernel's driver for SPI has the pins of its chip selects under a name like `spi0 CS0`.
+pub fn pin_in_use(pin: u32, consumer: &str) -> String {
+    let way_out = if consumer.starts_with("spi0") {
+        "/boot/firmware/config.txt needs dtoverlay=spi0-0cs"
+    } else {
+        "If this is another program, stop it first"
+    };
+    format!("pin {pin} is in use by `{consumer}`. {way_out}")
+}
+
+/// One clock for the loop, the server and the keeper.
+pub struct Clock {
+    start: Instant,
+    /// See `clock_is_set`.
+    folder: PathBuf,
+    system: Box<dyn Fn() -> Timestamp + Send + Sync>,
+    /// Once the system's time has been set, it counts as set.
+    is_set: AtomicBool,
+    /// A phone's time, and when it came.
+    phone: Mutex<Option<(Instant, Timestamp)>>,
+}
+
+impl Clock {
+    pub fn new(folder: PathBuf) -> Clock {
+        Clock::with(folder, Timestamp::now)
+    }
+
+    /// `system`: the system's time.
+    pub fn with(folder: PathBuf, system: impl Fn() -> Timestamp + Send + Sync + 'static) -> Clock {
+        Clock {
+            start: Instant::now(),
+            folder,
+            system: Box::new(system),
+            is_set: AtomicBool::new(false),
+            phone: Mutex::new(None),
+        }
+    }
+
+    /// The system's time; before it is set, the phone's.
+    pub fn now(&self) -> Now {
+        let wall = match self.system_is_set() {
+            true => Some((self.system)()),
+            false => self.phone().and_then(|(came, time)| {
+                let passed = SignedDuration::try_from(came.elapsed()).ok()?;
+                time.checked_add(passed).ok()
+            }),
+        };
+        Now {
+            steady: self.start.elapsed(),
+            wall,
+        }
+    }
+
+    /// Takes a phone's time. False: the system's is set, or this one is before 2026 or after 2100.
+    pub fn from_phone(&self, time: Timestamp) -> bool {
+        let year = TimeZone::UTC.to_datetime(time).year();
+        let counts = !self.system_is_set() && (2026..=2100).contains(&year);
+        if counts {
+            *self.phone() = Some((Instant::now(), time));
+        }
+        counts
+    }
+
+    fn system_is_set(&self) -> bool {
+        let is_set = self.is_set.load(Ordering::Relaxed) || clock_is_set(&self.folder);
+        self.is_set.fetch_or(is_set, Ordering::Relaxed);
+        is_set
+    }
+
+    fn phone(&self) -> MutexGuard<'_, Option<(Instant, Timestamp)>> {
+        self.phone.lock().expect("nobody fails while holding it")
+    }
+}
+
+/// The address of the way out, found without sending anything.
+pub fn address() -> Option<Ipv4Addr> {
+    let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
+    // One that is reserved for examples. Only the system's own table of ways is asked.
+    socket.connect((Ipv4Addr::new(192, 0, 2, 1), 9)).ok()?;
+    match socket.local_addr().ok()?.ip() {
+        IpAddr::V4(address) if !address.is_loopback() => Some(address),
+        _ => None,
+    }
+}
+
+/// The name of this computer, without what the network adds. Empty if it has none.
+pub fn host_name() -> String {
+    let name = Command::new("uname").arg("-n").output();
+    let name = name.map_or(Vec::new(), |output| output.stdout);
+    let name = String::from_utf8_lossy(&name);
+    name.trim().split('.').next().unwrap_or_default().to_owned()
+}
+
+/// `folder` is /run/systemd/timesync. After power-on the system restores the time of the last
+/// shutdown, which looks right. Without the folder another service keeps the time.
+pub fn clock_is_set(folder: &Path) -> bool {
+    !folder.exists() || folder.join("synchronized").exists()
+}
+
+/// Ctrl-C, Ctrl-\, Ctrl-Z, `kill` and a lost terminal become `Message::Stop`, however often they come.
+/// A program that Ctrl-Z puts to sleep would leave the high voltage on.
+pub fn stop_on_signals(sender: Sender<Message>) -> Result<(), String> {
+    let explain = |error| format!("signals: {error}");
+    let mut signals = Signals::new([SIGINT, SIGTERM, SIGHUP, SIGQUIT, SIGTSTP]).map_err(explain)?;
+    let pass_on = move || {
+        for _ in signals.forever() {
+            let _ = sender.send(Message::Stop); // the loop may have ended
+        }
+    };
+    let thread = thread::Builder::new().spawn(pass_on);
+    thread.map(drop).map_err(explain)
+}

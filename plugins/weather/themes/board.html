@@ -1,0 +1,165 @@
+{#- A departure board: the present as large as it can be, then the hours and the days in lines. -#}
+{%- from "parts.html" import icon -%}
+{%- set weather = data.weather -%}
+{%- set current = weather.now -%}
+{%- set today = weather.days|first|default({}) -%}
+{#- Without the present hour, which the number shows. Compared without fractions of a second. -#}
+{%- set ahead = weather.hours|selectattr("time", "gt", now[:19] ~ "Z")|list -%}
+{%- set temperature = current.temperature|degrees -%}
+{%- set is_portrait = panel.height > panel.width -%}
+{%- set has_wind = ahead|selectattr("wind_kmh", "number")|list|length > 0 -%}
+{#- Whether something falls in one of the hours: as text, which is empty if not. -#}
+{%- macro wet(hours) -%}
+{%- for hour in hours %}{% if hour.code|sky_icon(true) in ["rain", "snow", "storm"] %}wet{% endif %}{% endfor -%}
+{%- endmacro -%}
+{%- set is_dry = ahead[:12 if view == "hours" else 24]|selectattr("rain_chance", "ge", 10)|list|length == 0 -%}
+{%- set tonight = weather|low_tonight -%}
+{%- macro percent(value) -%}{{ value|number(0) }}{% if value is number %}%{% endif %}{%- endmacro -%}
+{%- macro credit() -%}<div class="credit">{{ t("credit", name=weather.credit) }}</div>{%- endmacro -%}
+<!doctype html>
+<html>
+<head>
+<style>
+{% include "parts.css" %}
+/* A line of text is as high as its capitals, .66 em, so that edges meet and spaces are what they say. */
+html { --side: 0; }
+body { padding: 1.6rem 2.4rem; line-height: .66; }
+.header { height: auto; column-gap: 3rem; border: none; font-size: 2.4rem; line-height: .66; }
+.header b { font-size: 2.6rem; line-height: 1.2; margin: -.7rem 0; }
+.credit { font-size: 1.8rem; font-weight: 500; }
+
+.top { flex: none; display: flex; column-gap: 2.8rem; margin-top: 2rem; }
+.number { margin: .03em 0 -.03em -.03em; font-size: 24rem; line-height: .66; }
+.number.long { font-size: 19.6rem; }
+.words { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; }
+.headline { margin: .2rem 0 0; font-size: 6.6rem; line-height: .66; white-space: nowrap; text-fit: shrink; }
+.facts { flex-wrap: nowrap; align-items: center; margin: 0; }
+.long + .words .facts { column-gap: 2rem; }
+.facts .icon { width: 7.6rem; height: 7.6rem; }
+.facts b { margin-top: 1.3rem; font-size: 4.8rem; }
+
+.tiles { flex: 1; display: grid; grid-template-columns: repeat(8, 1fr); gap: .6rem; margin-top: 2rem; }
+.tile { justify-content: center; row-gap: 1.4rem; }
+.tile b { font-size: 5rem; }
+.tile .icon { width: 3.6rem; height: 3.6rem; margin: -.9rem 0; }
+/* Each day begins below the first of two tiles. */
+.days { flex: none; display: grid; grid-template-columns: repeat(4, 1fr); column-gap: .6rem; margin-top: 2rem; }
+.day { display: flex; align-items: center; column-gap: .6rem; font-size: 3.6rem; white-space: nowrap; }
+.day b { font-size: 4.2rem; }
+.day .icon { width: 5.2rem; height: 5.2rem; }
+.range { display: flex; flex-direction: column; row-gap: 1rem; }
+
+.is-hours .number { font-size: 17rem; }
+.is-hours .number.long { font-size: 16rem; }
+.is-hours .headline { font-size: 5.6rem; }
+.is-hours .facts { font-size: 2.4rem; }
+.is-hours .facts .icon { width: 5.4rem; height: 5.4rem; }
+.is-hours .facts b { margin-top: .9rem; font-size: 3.6rem; }
+.hours { flex: 1; display: grid; grid-auto-flow: column; grid-template: repeat(6, 1fr) / repeat(2, 1fr); column-gap: 2.4rem; margin-top: 2rem; }
+.hours .row { height: auto; margin: 0; padding: 0 1rem; column-gap: 0; justify-content: space-between; }
+.hours .row.on { border-color: var(--ink); }
+.hours .row > div { min-width: 5rem; text-align: right; }
+.hours .row > div:first-child { min-width: 6.6rem; text-align: left; }
+.dry b { font-size: 4.2rem; }
+.hours .wind { font-size: 3.2rem; }
+.hours .icon { width: 3.6rem; height: 3.6rem; }
+
+/* A panel of 4 to 3 has more height. */
+@media (min-aspect-ratio: 1/1) and (max-aspect-ratio: 3/2) {
+  .top, .tiles, .days { margin-top: 3rem; }
+  .tile { row-gap: 2.4rem; font-size: 3rem; }
+  .tile b { font-size: 5.4rem; }
+  .tile .icon { width: 5rem; height: 5rem; }
+}
+@media (max-aspect-ratio: 1/1) {
+  .header { font-size: 2.4rem; }
+  .top { flex-wrap: wrap; align-items: center; justify-content: space-between; row-gap: 2.2rem; }
+  .number.long, .is-hours .number.long { font-size: 17rem; }
+  .words { display: contents; }
+  .headline { order: 1; width: 100%; margin: 0; }
+  .facts { flex: 1; flex-direction: column; align-items: stretch; row-gap: 1.2rem; }
+  .facts .icon, .is-hours .facts .icon { align-self: flex-end; width: 7.6rem; height: 7.6rem; margin: -.6rem 0 -.2rem; }
+  .is-hours .minor { display: none; }
+  .facts div { display: flex; justify-content: space-between; align-items: center; }
+  .facts b, .is-hours .facts b { margin: 0; font-size: 3.6rem; }
+  .tiles { grid-template: repeat(2, 1fr) / repeat(4, 1fr); }
+  .tile { row-gap: 1.1rem; }
+  .days { grid-template-columns: 100%; }
+  .day { height: 4.6rem; column-gap: 1rem; border-top: .2rem solid var(--ink); font-size: 3.4rem; }
+  .day b { font-size: 3.8rem; }
+  .day b:first-child { min-width: 5.4rem; }
+  .day .icon { width: 4rem; height: 4rem; }
+  .chance { flex: 1; margin-left: .4rem; }
+  .likely { color: var(--mark); }
+  .range { flex-direction: row; column-gap: 0; }
+  .range > * { min-width: 5.6rem; text-align: right; }
+  .hours { grid-template: repeat(12, 1fr) / 100%; }
+  .hours .icon { width: 3.2rem; height: 3.2rem; }
+  .credit { margin-top: 1.4rem; }
+}
+</style>
+</head>
+<body class="is-{{ view }}">
+<header class="header"><b>{{ weather.place }}</b>{% if not is_portrait %}{{ credit() }}{% endif %}<span>{{ now|date("full") }}</span></header>
+<section class="top">
+  <div class="number{% if temperature|length > 3 %} long{% endif %}">{{ temperature }}</div>
+  <div class="words">
+    <div class="headline">{{ weather|headline }}</div>
+    <div class="facts">
+      {{ icon(weather|icon_today) }}
+      <div>{{ t("feels_like") }}<b>{{ current.feels_like|degrees }}</b></div>
+      {%- if view == "hours" %}
+      <div class="minor">{{ t("humidity") }}<b>{{ percent(current.humidity) }}</b></div>
+      {%- else %}
+      <div>{{ t("by_day" if tonight is none else "by_night") }}<b>{{ (today.high if tonight is none else tonight)|degrees }}</b></div>
+      {%- endif %}
+      <div>{{ t("wind") }}<b>{{ current.wind_kmh|speed }}</b></div>
+      {#- Beside a short number there is room for it. #}
+      {%- if tonight is none and today.sunset and not is_portrait and temperature|length < (4 if view == "hours" else 3) %}
+      <div>{{ t("sunset") }}<b>{{ today.sunset|time }}</b></div>
+      {%- endif %}
+    </div>
+  </div>
+</section>
+{%- if view == "hours" %}
+<section class="hours{% if is_dry %} dry{% endif %}">
+  {%- for hour in ahead[:12] %}
+  <div class="row{% if wet([hour]) %} on{% endif %}">
+    <div>{{ hour.time|time }}</div>
+    {{ icon(hour.code|sky_icon(hour.is_day)) }}
+    <div><b>{{ hour.temperature|degrees }}</b></div>
+    {%- if not is_dry %}
+    <div>{% if hour.rain_chance|default(0, true) >= 10 %}{{ percent(hour.rain_chance) }}{% endif %}</div>
+    {%- endif %}
+    {%- if has_wind %}
+    <div class="wind">{{ hour.wind_kmh|speed }}</div>
+    {%- endif %}
+  </div>
+  {%- endfor %}
+</section>
+{%- else %}
+<section class="tiles">
+  {%- for hour in ahead[:24:3] %}
+  {%- set at = loop.index0 * 3 %}
+  {#- Rain that begins after `hour` marks this tile only if it ends before the next one. -#}
+  {%- set is_short = not wet(ahead[at + 3:at + 4]) and wet(ahead[at + 1:at + 3]) %}
+  {%- set hours = ahead[at:at + 3] if is_short else [hour] %}
+  {%- set chance = hours|map(attribute="rain_chance")|select("number")|max %}
+  <div class="tile{% if wet([hour]) or is_short %} on{% endif %}">{{ hour.time|time }}<b>{{ hour.temperature|degrees }}</b>
+    {%- if is_dry %}{{ icon(hour.code|sky_icon(hour.is_day)) }}{% else %}{{ percent(chance) }}{% endif -%}
+  </div>
+  {%- endfor %}
+</section>
+<section class="days">
+  {%- for day in weather.days[1:5] %}
+  <div class="day">
+    <b>{{ day.date|date("weekday") }}</b>{{ icon(day.code|sky_icon(true)) }}
+    {%- if is_portrait %}{% set chance = day.rain_chance|default(0, true) %}<span class="chance{% if chance >= 50 %} likely{% endif %}">{% if chance >= 10 %}{{ percent(chance) }}{% endif %}</span>{% endif %}
+    <div class="range"><b>{{ day.high|degrees }}</b><span>{{ day.low|degrees }}</span></div>
+  </div>
+  {%- endfor %}
+</section>
+{%- endif %}
+{%- if is_portrait %}{{ credit() }}{% endif %}
+</body>
+</html>

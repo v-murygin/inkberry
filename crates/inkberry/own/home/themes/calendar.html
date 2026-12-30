@@ -1,0 +1,76 @@
+{#- Home in the theme `calendar`: the sheet of the day with the code, beside or below it the screens on ruled lines. -#}
+{%- if panel.width < 400 %}{% include "small.html" %}{% else -%}
+{%- from "own.html" import key, qr -%}
+{%- set door, shown = data.door, tiles[:8] -%}
+{%- set more = tiles|length - shown|length -%}
+{%- set rem = panel.width / 48 if panel.height > panel.width else [panel.width / 80, panel.height / 45]|min -%}
+<!doctype html>
+<html>
+<head>
+<style>
+{% include "parts.css" %}
+body { flex-direction: row; }
+.leaf { flex: none; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; width: 27.2rem; border-right: .3rem solid var(--ink); white-space: nowrap; }
+.weekday { flex: none; align-self: stretch; height: 4.8rem; display: flex; align-items: center; justify-content: center; background: var(--field); color: var(--on-field); font-size: 3.2rem; font-weight: 700; }
+.day { display: flex; flex-direction: column; align-items: center; }
+.date { margin-top: 1.4rem; font-size: 11.6rem; font-weight: 800; line-height: .76; letter-spacing: -.02em; }
+.month { margin-top: 1.2rem; font-size: 2.8rem; font-weight: 700; }
+.qr { flex: none; margin-top: .2rem; }
+.address { box-sizing: border-box; width: 26.9rem; padding: 0 1rem; margin-bottom: .5rem; font-size: 1.8rem; text-align: center; text-fit: shrink; }
+.code { margin: auto 0; font-size: 2rem; }
+.code b { margin-left: .6rem; font-size: 3rem; }
+.offline { margin: auto 2rem; font-size: 2.4rem; line-height: 1.3; text-align: center; white-space: normal; }
+
+.screens { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 0 2.4rem; }
+.screen { flex: 1 1 0; min-height: 0; max-height: 11rem; display: flex; align-items: center; column-gap: 1.6rem; border-top: .2rem solid var(--ink); }
+.screen:first-child { border-top: none; }
+.key { flex: none; box-sizing: border-box; width: 4.6rem; height: 4rem; display: flex; align-items: center; justify-content: center; background: var(--ink); color: var(--paper); font-size: 2.6rem; font-weight: 700; }
+.key.long { background: none; color: var(--ink); border: .3rem solid var(--ink); font-size: 1.8rem; }
+.name { flex: 0 1 auto; min-width: 16rem; max-width: 24rem; overflow: hidden; text-overflow: ellipsis; font-size: 2.9rem; line-height: 1.3; white-space: nowrap; }
+.says { flex: 1 1 0; min-width: 0; font-size: 2.3rem; line-height: 1.25; overflow-wrap: anywhere; line-clamp: 2; }
+.many .name { font-size: 2.7rem; }
+.many .says { font-size: 2rem; line-height: 1.15; }
+.more { flex: none; padding: .7rem 0; border-top: .2rem solid var(--ink); font-size: 2.2rem; }
+
+@media (max-aspect-ratio: 1/1) {
+  body { flex-direction: column; }
+  .leaf { position: relative; align-items: flex-start; width: auto; height: 27rem; border-right: none; border-bottom: .3rem solid var(--ink); }
+  .day { flex-direction: row; align-items: flex-end; margin: 1.8rem 0 1.6rem 2rem; }
+  .date { margin: 0; font-size: 9rem; }
+  .month { margin: 0 0 0 1.2rem; }
+  .qr { position: absolute; right: .4rem; top: 6.4rem; margin: 0; }
+  .address { width: 30rem; padding: 0 0 0 2rem; text-align: left; }
+  .code { margin: 1rem 0 0 2rem; }
+}
+</style>
+</head>
+<body>
+<section class="leaf">
+  <div class="weekday">{{ now|date("weekday_long") }}</div>
+  <div class="day"><div class="date">{{ now|date("day") }}</div><div class="month">{{ now|date("month") }}</div></div>
+  {%- if door.address %}
+  {{ qr(door, (rem * 0.4)|int) }}
+  <div class="address">{{ t("open") }}</div>
+  <div class="address"><b>{{ door.address }}</b></div>
+  <div class="address"><b>{{ door.name }}</b></div>
+  <div class="code">{{ t("code") }}<b>{{ door.code }}</b></div>
+  {%- else %}
+  <div class="offline">{{ t("offline") }}</div>
+  {%- endif %}
+</section>
+<section class="screens{% if shown|length > 6 %} many{% endif %}">
+  {%- for tile in shown %}
+  {%- set name = key(tile, data.first_button) %}
+  <div class="screen">
+    {%- if name %}<div class="key{% if name|length > 1 %} long{% endif %}">{{ name }}</div>{% endif %}
+    <b class="name">{{ tile.title }}</b>
+    <div class="says">{% if tile.fact %}<b>{{ tile.fact }}</b> {% endif %}{{ tile.rest }}</div>
+  </div>
+  {%- endfor %}
+  {%- if more %}
+  <div class="more">{{ t("more", count=more) }}</div>
+  {%- endif %}
+</section>
+</body>
+</html>
+{%- endif %}

@@ -1,0 +1,75 @@
+{#- Home in the theme `board`: a departure board with a line for every screen, beside or below it the code. -#}
+{%- if panel.width < 400 %}{% include "small.html" %}{% else -%}
+{%- from "own.html" import key, qr -%}
+{%- set door, shown = data.door, tiles[:8] -%}
+{%- set more = tiles|length - shown|length -%}
+{%- set rem = panel.width / 48 if panel.height > panel.width else [panel.width / 80, panel.height / 45]|min -%}
+<!doctype html>
+<html>
+<head>
+<style>
+{% include "parts.css" %}
+.header { height: 6.6rem; border: none; }
+.header b { font-size: 5rem; }
+.page { flex: 1; min-height: 0; display: flex; column-gap: 2.4rem; padding: 0 2.4rem 1.2rem; }
+.screens { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.screen { flex: 1 1 0; min-height: 0; max-height: 9rem; display: flex; align-items: center; column-gap: 1.6rem; border-top: .2rem solid var(--ink); font-size: 3.8rem; white-space: nowrap; }
+.key { flex: none; box-sizing: border-box; width: 5rem; height: 3.6rem; display: flex; align-items: center; justify-content: center; background: var(--mark); color: var(--on-mark); font-size: 3.4rem; font-weight: 800; }
+.key.long { background: none; color: var(--mark); border: .3rem solid var(--mark); font-size: 2.6rem; }
+.name { flex: 0 1 auto; min-width: 15rem; max-width: 22rem; overflow: hidden; text-overflow: ellipsis; font-size: 4.2rem; line-height: 1; }
+.says { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 1.1; color: var(--mark); }
+.many .name { font-size: 3.7rem; }
+.many .key { height: 3.2rem; font-size: 3rem; }
+.many .long { font-size: 2.4rem; }
+.more { flex: none; padding: .6rem 0 0; border-top: .2rem solid var(--ink); font-size: 3rem; }
+
+.door { flex: none; display: flex; flex-direction: column; width: 18.8rem; font-size: 2.4rem; white-space: nowrap; }
+.qr { flex: none; margin-bottom: 1.4rem; }
+.address { margin-top: .6rem; font-size: 2.8rem; text-fit: shrink; }
+.code { margin-top: 1.2rem; }
+.code b { display: block; margin-top: .4rem; font-size: 4.4rem; color: var(--mark); }
+.offline { font-size: 3rem; line-height: 1.15; white-space: normal; }
+
+@media (max-aspect-ratio: 1/1) {
+  .header { font-size: 2.4rem; }
+  .page { flex-direction: column; padding-bottom: 2rem; }
+  .door { position: relative; width: auto; height: 18.8rem; margin-top: 1.4rem; }
+  .qr { position: absolute; right: 0; top: 0; }
+  .door > div { width: 22rem; }
+  .screen { column-gap: 1.2rem; }
+  .says { font-size: 3.4rem; line-height: 1; }
+  .screens:not(.many) .says { white-space: normal; overflow-wrap: anywhere; line-clamp: 2; }
+}
+</style>
+</head>
+<body>
+<header class="header"><b>{{ now|date("full") }}</b></header>
+<div class="page">
+<section class="screens{% if shown|length > 6 %} many{% endif %}">
+  {%- for tile in shown %}
+  {%- set name = key(tile, data.first_button) %}
+  <div class="screen">
+    {%- if name %}<div class="key{% if name|length > 1 %} long{% endif %}">{{ name }}</div>{% endif %}
+    <b class="name">{{ tile.title }}</b>
+    <div class="says">{% if tile.fact %}<b>{{ tile.fact }}</b> {% endif %}{{ tile.rest }}</div>
+  </div>
+  {%- endfor %}
+  {%- if more %}
+  <div class="more">{{ t("more", count=more) }}</div>
+  {%- endif %}
+</section>
+<section class="door">
+  {%- if door.address %}
+  {{ qr(door, (rem * 0.5)|int) }}
+  <div>{{ t("open") }}</div>
+  <div class="address"><b>{{ door.address }}</b></div>
+  <div class="address"><b>{{ door.name }}</b></div>
+  <div class="code">{{ t("code") }}<b>{{ door.code }}</b></div>
+  {%- else %}
+  <div class="offline">{{ t("offline") }}</div>
+  {%- endif %}
+</section>
+</div>
+</body>
+</html>
+{%- endif %}

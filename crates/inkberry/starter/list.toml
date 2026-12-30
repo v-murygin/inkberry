@@ -1,0 +1,37 @@
+# Screens to try: `inkberry dev` shows them on a virtual panel.
+lang = "en"
+
+[place]
+name = "Berlin"
+latitude = 52.52
+longitude = 13.41
+time_zone = "Europe/Berlin"
+
+# Your calendars. Whoever has a link can read the calendar: keep a list with links to yourself.
+# [[calendars]]
+# name = "Family"
+# link = "https://calendar.example/family.ics" # iCal, from Google, Apple, Outlook or another one
+
+[[screens]]
+id = "weather"
+plugin = "weather"
+theme = "calendar" # or "colour" or "board"
+
+[[screens]]
+id = "one"
+plugin = "card"
+settings = { text = "One", color = "red" }
+
+[[screens]]
+id = "two"
+plugin = "card"
+settings = { text = "Two", color = "blue" }
+
+[[screens]]
+id = "three"
+plugin = "card"
+settings = { text = "Three", color = "yellow" }
+
+[[screens]]
+id = "today"
+plugin = "today"

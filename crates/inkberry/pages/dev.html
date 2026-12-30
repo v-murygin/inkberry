@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Inkberry dev</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    color-scheme: light dark;
+    --page: light-dark(#f3f3f1, #1b1c1e);
+    --box: light-dark(#fff, #26282b);
+    --line: light-dark(#cfcfca, #45484d);
+    --quiet: light-dark(#5f6063, #a6a9ae);
+    --strong: light-dark(#1d4f91, #9cc3f5);
+    --error: light-dark(#a3161a, #ff9d97);
+    --light-off: light-dark(#d8d8d4, #3a3d41);
+    --light-on: light-dark(#12a150, #3fdc85);
+    font: 15px/1.45 system-ui, sans-serif;
+    background: var(--page);
+  }
+  * { box-sizing: border-box; }
+  body { display: grid; gap: 24px; margin: 0 auto; padding: 20px; max-width: 1680px; }
+  @media (min-width: 1100px) {
+    body { grid-template: auto 1fr / minmax(0, 1fr) 320px; align-items: start; }
+    aside { grid-row: span 2; }
+  }
+  main, aside, #details { display: grid; gap: 16px; min-width: 0; }
+  p, pre { margin: 0; }
+  h2 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--quiet); }
+  [hidden] { display: none !important; }
+
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .quiet { color: var(--quiet); }
+  .error { color: var(--error); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+  #picture { display: block; border: 1px solid var(--line); background: #fff; transition: opacity 0.15s; }
+  #picture:not(.real) { max-width: 100%; max-height: 80vh; }
+  #picture.drawing { opacity: 0.45; }
+  .scroll { overflow: auto; }
+
+  #light { width: 14px; height: 14px; border-radius: 50%; background: var(--light-off); }
+  #light.on { background: var(--light-on); }
+
+  button, select, input { font: inherit; }
+  button {
+    padding: 6px 12px; color: inherit; background: var(--box);
+    border: 1px solid var(--line); border-radius: 6px;
+  }
+  button:hover, button[aria-current=true] { border-color: var(--strong); }
+  button[aria-current=true] { color: var(--strong); }
+  button:active, button.down { background: var(--line); }
+  :focus-visible { outline: 2px solid var(--strong); outline-offset: 2px; }
+  #buttons button {
+    min-width: 96px; min-height: 52px; text-align: left;
+    /* A long touch is a hold, not a scroll, a selection or a menu. */
+    touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  }
+  #buttons b, #buttons span { display: block; min-height: 1lh; }
+
+  #switches { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; align-items: center; }
+  #switches select, #time { width: 100%; min-width: 0; }
+  #switches input[type=checkbox] { justify-self: start; }
+  [for=time], #time { grid-column: 1 / -1; } /* some browsers write a long date and AM or PM */
+
+  pre, #log {
+    max-height: 320px; overflow: auto; padding: 10px; font: 12px/1.5 ui-monospace, monospace;
+    background: var(--box); border: 1px solid var(--line); border-radius: 6px;
+  }
+  #log { white-space: pre-wrap; overflow-wrap: anywhere; }
+  #log div { min-height: 1lh; }
+</style>
+</head>
+<body>
+<main>
+  <p id="offline" class="error" role="alert" hidden>Not connected</p>
+  <p id="error" class="error" role="alert" hidden></p>
+  <div class="scroll"><img id="picture" alt="The picture on the panel"></div>
+  <div class="row">
+    <span id="light" role="img" aria-label="Light off"></span>
+    <span id="drawing" class="quiet" role="status"></span>
+    <label><input id="real" type="checkbox"> Real size</label>
+  </div>
+  <div id="buttons" class="row"></div>
+  <p class="quiet">A real panel is slower, and its colours are duller. If it has buttons, the bottom of the picture is kept for what they do.</p>
+</main>
+<aside>
+  <section>
+    <h2>Screens</h2>
+    <div class="row">
+      <div id="screens" class="row"></div>
+      <button id="refresh" type="button">Refresh</button>
+    </div>
+  </section>
+  <section id="action-box"><h2>Actions</h2><div id="actions" class="row"></div></section>
+  <section>
+    <h2>Panel</h2>
+    <div id="switches">
+      <label for="size">Size</label>
+      <select id="size" autocomplete="off">
+        <option value="800x480">800×480</option>
+        <option value="480x800">480×800</option>
+        <option value="1600x1200">1600×1200</option>
+        <option value="250x122">250×122</option>
+      </select>
+      <label for="palette">Colours</label>
+      <select id="palette" autocomplete="off">
+        <option value="Spectra6">Six colours</option>
+        <option value="Mono">Black and white</option>
+      </select>
+      <label for="theme">Theme</label>
+      <select id="theme" autocomplete="off"><!-- themes --></select>
+      <label for="lang">Language</label>
+      <select id="lang" autocomplete="off"><!-- languages --></select>
+      <label for="count">Buttons</label>
+      <select id="count" autocomplete="off">
+        <option>0</option><option>1</option><option>2</option>
+        <option>3</option><option>4</option><option>5</option>
+      </select>
+      <label for="slow">Slow, like a real panel</label>
+      <input id="slow" type="checkbox" autocomplete="off">
+      <label for="sample">Data</label>
+      <select id="sample" autocomplete="off"></select>
+      <label for="time">Time</label>
+      <!-- The limits keep out the years 2, 20 and 202 while someone types 2026. -->
+      <input id="time" type="datetime-local" min="2000-01-01T00:00" max="2099-12-31T23:59" autocomplete="off">
+      <span></span>
+      <button id="now" type="button">Clear the time</button>
+    </div>
+  </section>
+  <p id="refused" class="error" role="alert" hidden></p>
+</aside>
+<div id="details">
+  <section><h2>Log</h2><div id="log" tabindex="0"></div></section>
+  <section><h2>Data</h2><pre id="data" tabindex="0"></pre></section>
+  <section><h2>State</h2><pre id="state" tabindex="0"></pre></section>
+</div>
+<script type="module">
+import { fill, follow, send, setText } from "/live.js";
+import { showButtons, showLight, showPicture } from "/virtual.js";
+
+const $ = (id) => document.getElementById(id);
+
+function setNotice(element, text) {
+  setText(element, text ?? "");
+  element.hidden = !text;
+}
+
+function tell(input) {
+  send(input).then(
+    (refusal) => setNotice($("refused"), refusal),
+    () => setNotice($("refused"), "The last input was lost"),
+  );
+}
+
+function makeCommandButton(command) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.addEventListener("click", () => tell({ command: { [command]: button.value } }));
+  return button;
+}
+
+function readTime() {
+  const time = $("time");
+  if (time.validity.valid) time.chosen = time.value || null;
+  return time.chosen ?? null; // while a new one is half typed, the last one
+}
+
+function sendSwitches() {
+  const [width, height] = $("size").value.split("x").map(Number);
+  tell({ switches: {
+    width,
+    height,
+    palette: $("palette").value,
+    theme: $("theme").value,
+    lang: $("lang").value,
+    buttons: Number($("count").value),
+    slow: $("slow").checked,
+    time: readTime(),
+    sample: $("sample").value || null,
+  } });
+}
+
+// Leaves the control in use alone; when it is left, `blur` below catches up.
+function setControl(control, value) {
+  if (control === document.activeElement || control.shown === value) return;
+  control.shown = value;
+  control[control.type === "checkbox" ? "checked" : "value"] = value;
+}
+
+function showSwitches(switches, samples, looks) {
+  for (const option of $("theme").options) {
+    option.disabled = option.hidden = looks?.includes(option.value) === false;
+  }
+  const sample = $("sample");
+  const chosen = sample.value;
+  fill(sample, ["", ...samples], () => new Option(), (option, name) => {
+    option.value = name;
+    setText(option, name || "Live");
+  });
+  sample.value = chosen; // its place in the list may be another now
+  setControl(sample, switches.sample ?? "");
+  setControl($("size"), `${switches.width}x${switches.height}`);
+  setControl($("palette"), switches.palette);
+  setControl($("theme"), switches.theme);
+  setControl($("lang"), switches.lang);
+  setControl($("count"), String(switches.buttons));
+  setControl($("slow"), switches.slow);
+  setControl($("time"), switches.time ?? "");
+}
+
+// The log grows at its end and loses lines at its beginning.
+function showLog(lines) {
+  const log = $("log");
+  const atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
+  const old = [...log.children];
+  const stays = (from) => old.slice(from).every((row, i) => row.textContent === lines[i]);
+  const first = old.findIndex((_, i) => stays(i));
+  const gone = first < 0 ? old.length : first;
+  old.slice(0, gone).forEach((row) => row.remove());
+  for (const line of lines.slice(old.length - gone)) {
+    const row = document.createElement("div");
+    row.textContent = line;
+    log.append(row);
+  }
+  if (atEnd) log.scrollTop = log.scrollHeight;
+}
+
+function show(status, before) {
+  $("offline").hidden = status !== null;
+  if (!status) return;
+  showPicture($("picture"), status, before);
+  setText($("drawing"), status.drawing === null ? "" : "Drawing");
+  showLight($("light"), status, before);
+  $("light").ariaLabel = status.light ? "Light on" : "Light off";
+  setNotice($("error"), status.error);
+
+  showButtons($("buttons"), status.buttons, tell);
+  fill($("screens"), status.screens, () => makeCommandButton("show"), (button, [id, label]) => {
+    button.value = id;
+    button.ariaCurrent = id === status.screen;
+    setText(button, label.toLowerCase() === id ? label : `${label} (${id})`);
+  });
+  fill($("actions"), status.actions, () => makeCommandButton("action"), (button, [id, label]) => {
+    button.value = id;
+    setText(button, label);
+  });
+  $("action-box").hidden = status.actions.length === 0;
+
+  showSwitches(status.switches, status.samples, status.looks[status.screen]);
+  setText($("data"), JSON.stringify(status.data, null, 2));
+  setText($("state"), JSON.stringify(status.state, null, 2));
+  showLog(status.log);
+}
+
+const showAgain = follow(250, show);
+
+$("refresh").addEventListener("click", () => tell({ command: "refresh" }));
+$("real").addEventListener("change", (event) => $("picture").classList.toggle("real", event.target.checked));
+$("switches").addEventListener("change", (event) => {
+  if (event.target.validity.valid) sendSwitches();
+});
+$("switches").addEventListener("focusout", showAgain);
+$("now").addEventListener("click", () => {
+  $("time").value = "";
+  sendSwitches();
+});
+</script>
+</body>
+</html>

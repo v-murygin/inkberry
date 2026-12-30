@@ -1,0 +1,15 @@
+{
+  "name": "Card",
+  "about": "One text on a card of the colour you like.",
+  "another": "Another card",
+  "label": {
+    "text": "Text",
+    "color": "Colour"
+  },
+  "color": {
+    "red": "Red",
+    "blue": "Blue",
+    "yellow": "Yellow",
+    "green": "Green"
+  }
+}

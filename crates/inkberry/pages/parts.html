@@ -1,0 +1,227 @@
+{#- What stands on more than one page: `{% import "parts.html" as p %}`, then `{{ p.save() }}`. Html
+    that a page gives to a macro comes from `call` or another macro. The comment above each names the
+    styles that it needs beside site.css. -#}
+
+{#- A picture of the panel. Its size is known, so nothing moves when it comes. -#}
+{%- macro image(src, alt="", id="") -%}
+<img src="{{ src }}" width="800" height="480" alt="{{ alt }}"{% if id %} id="{{ id }}"{% endif %}>
+{%- endmacro -%}
+
+{%- macro print(src, alt="", id="") -%}
+<span class="print">{{ image(src, alt, id) }}</span>
+{%- endmacro -%}
+
+{#- broken.css. For a plugin that has no picture. -#}
+{%- macro bare(name) -%}
+<span class="print bare"><b aria-hidden="true">{{ name }}</b></span>
+{%- endmacro -%}
+
+{#- parts.css. A print on its nail, beside what changes it. The call gives its mark. -#}
+{%- macro hung(src, id="print") -%}
+<div class="hung"><i class="nail"></i><div class="print">{{ image(src, t("picture"), id) }}</div>{% if caller %}{{ caller() }}{% endif %}</div>
+{%- endmacro -%}
+
+{#- panel.css. The panel in its frame, with what the call gives below it. `draws`: for how many seconds
+    it is drawing now. -#}
+{%- macro panel(src, alt, id="", draws=none) -%}
+<div class="panel"><div class="lamp"></div><div class="cast"></div><div class="frame"><div class="glass{% if draws %} drawing{% endif %}"{% if draws %} data-draw="{{ draws }}"{% endif %}>{{ image(src, alt, id) }}<div class="sheen"></div><div class="ink"></div></div></div>{% if caller %}{{ caller() }}{% endif %}</div>
+{%- endmacro -%}
+
+{#- panel.css. The buttons of the panel in their places: pairs of name and label. `press`: they are
+    those of a form for /input. -#}
+{%- macro keys(buttons, press=false, address="") -%}
+{%- if press -%}
+<form class="keys n{{ buttons|length }}" method="post" action="/input" role="group" aria-label="{{ t('keys.label') }}">
+{%- for name, label in buttons -%}
+<button class="key{% if not label %} no{% endif %}" name="button" value="{{ name }}" data-key="{{ loop.index0 }}"><b>{{ name }}</b> <span>{{ label or t("keys.unused") }}</span></button>
+{%- endfor -%}
+</form>
+{%- else -%}
+<ol class="keys n{{ buttons|length }}" aria-label="{{ t('keys.label') }}">
+{%- for name, label in buttons -%}
+<li>{% if address %}<a class="key" href="{{ address }}"{% else %}<div class="key"{% endif %} data-key="{{ name }}"><b>{{ name }}</b>{% if label %} <span>{{ label }}</span>{% endif %}{% if address %}</a>{% else %}</div>{% endif %}</li>
+{%- endfor -%}
+</ol>
+{%- endif -%}
+{%- endmacro -%}
+
+{#- The way back at the top of a page, in its block `up`. -#}
+{%- macro up(address, name) -%}
+<p class="up"><a href="{{ address }}">{{ name }}</a></p>
+{%- endmacro -%}
+
+{#- The title of a page. Below the box of a refused change it is no longer the first. -#}
+{%- macro head(title, lead="", id="") -%}
+<header>{% if refused %}<h2>{{ title }}</h2>{% else %}<h1>{{ title }}</h1>{% endif %}{% if lead %}<p class="lead"{% if id %} id="{{ id }}"{% endif %}>{{ lead }}</p>{% endif %}</header>
+{%- endmacro -%}
+
+{%- macro out(address, name) -%}
+<a href="{{ address }}" rel="noopener noreferrer">{{ name }}</a>
+{%- endmacro -%}
+
+{#- form.css. One choice; `chosen` and what was typed decide whether it is on. The call gives more
+    for its words, like a picture. -#}
+{%- macro choice(type, name, value, words, is_on, note="") -%}
+<label><input type="{{ type }}" name="{{ name }}" value="{{ value }}"{% if chosen(name, value, is_on) %} checked{% endif %}><span>{{ words }}{% if note %}<small>{{ note }}</small>{% endif %}{% if caller %}{{ caller() }}{% endif %}</span></label>
+{%- endmacro -%}
+
+{#- form.css; hours.js, form.js. Hours and days of a plugin. `now` comes from `Visit::fields`. A page
+    with several plugins ends the names of the fields with `.ID`, and shows `off` only where it is
+    chosen already. -#}
+{%- macro hours(now, end="", has_off=true) -%}
+{%- set field = (refused.field if refused)|default("") -%}
+{%- set wrong_time = field in ["from" ~ end, "to" ~ end] -%}
+{%- set wrong_days = field in ["days" ~ end, "day" ~ end] -%}
+<div class="pick">
+{{- choice("radio", "when" ~ end, "always", t("hours.always"), now.kind == "always") -}}
+{{- choice("radio", "when" ~ end, "chosen", t("hours.own"), now.kind == "chosen") -}}
+{%- if has_off -%}
+{{- choice("radio", "when" ~ end, "off", t("hours.out"), now.kind == "off", now.out) -}}
+{%- else -%}
+<label hidden><input type="radio" name="when{{ end }}" value="off"{% if chosen("when" ~ end, "off", now.kind == "off") %} checked{% endif %}><span>{{ t("hours.out") }}</span></label>
+{%- endif -%}
+</div>
+<div class="chosen"><div class="fromto"{% if wrong_time %} id="wrong"{% endif %}>
+{%- for name, time in [("from", now.from), ("to", now.to)] -%}
+<label>{{ t("hours." ~ name) }} <input type="text" inputmode="numeric" autocomplete="off" maxlength="5" class="clock" name="{{ name }}{{ end }}" value="{{ value(name ~ end, time) }}"{% if field == name ~ end %} aria-invalid="true"{% endif %} aria-describedby="time{{ end }}"></label>
+{%- endfor -%}
+</div><p class="wrong time-wrong" id="time{{ end }}" role="alert"{% if not wrong_time %} hidden{% endif %}>{{ t("wrong.no_time") }}</p>
+<div class="days wdays" role="group" aria-label="{{ t('hours.week') }}">
+{%- for day in now.days -%}
+<label><input type="checkbox" name="day{{ end }}" value="{{ day.id }}" aria-label="{{ day.name }}"{% if chosen("day" ~ end, day.id, day.on) %} checked{% endif %}><span>{{ day.short }}</span></label>
+{%- endfor -%}
+</div><p class="wrong days-wrong" role="alert"{% if wrong_days %} id="wrong"{% else %} hidden{% endif %}>{{ t("wrong.no_day") }}</p>
+<p class="small quiet night">{{ now.night }}</p></div>
+{%- endmacro -%}
+
+{#- form.css; form.js. The end of a form with `data-watch`. Without script it is always there. `src`:
+    the small picture, and a button that shows it without script. -#}
+{%- macro save(word="", src="") -%}
+<div class="save"><div>{% if src %}{{ print(src) }}{% endif %}<p role="status">{{ t("save.open") }}</p>{% if src %}<button class="do plain" formaction="/preview">{{ t("save.preview") }}</button>{% endif %}<button class="do" type="reset">{{ t("save.undo") }}</button><button class="do main">{{ word or t("save.save") }}</button></div></div>
+{%- endmacro -%}
+
+{#- why.css. The mark at the corner of a plugin's picture, in a list or in `hung`. It takes one of
+    `marks.screens` or `marks.folders`, or nothing. The page ends with `whys` for the same marks. -#}
+{%- macro mark(it=none) -%}
+{%- if it -%}
+<button class="bang" type="button" popovertarget="why-{{ it.number }}" aria-label="{{ t('why.label', name=it.name) }}"><i aria-hidden="true">!</i></button>
+{%- endif -%}
+{%- endmacro -%}
+
+{#- why.css, broken.css. What the marks of a page open, in its block `popovers`: `marks.screens`,
+    `marks.folders` or a part of them. The browser opens and closes it without script. -#}
+{%- macro whys(marks) -%}
+{%- for id in marks -%}
+{%- set it = marks[id] -%}
+<div class="why" id="why-{{ it.number }}" popover>
+{%- for its in it.troubles %}<section>{{ trouble(its, "h2") }}</section>{% endfor -%}
+<button class="link" type="button" popovertarget="why-{{ it.number }}" popovertargetaction="hide">{{ t("why.close") }}</button></div>
+{% endfor -%}
+{%- endmacro -%}
+
+{#- broken.css. One problem in words, from `marks` or `Visit::problems`, and what one can do. -#}
+{%- macro trouble(its, heading) -%}
+{%- if heading == "h2" %}<h2>{{ its.title }}</h2>{% else %}<h3>{{ its.title }}</h3>{% endif -%}
+<p>{{ its.what }}{% if its.since %} {{ its.since }}{% endif %}</p><p class="quiet">{{ its.meanwhile }}</p>
+{%- if its.author %}<details class="author"><summary>{{ t("problems.author") }}</summary><pre lang="en">{{ its.author }}</pre></details>{% endif -%}
+{%- if its.act -%}
+{%- if its.act.name -%}
+<form class="dos{% if its.act.needs_script %} scripted{% endif %}" method="post" action="{{ its.act.address }}"><button class="do main" name="{{ its.act.name }}" value="{{ its.act.value }}">{{ its.act.label }}</button></form>
+{%- else -%}
+<p class="dos"><a class="do main" href="{{ its.act.address }}">{{ its.act.label }}</a></p>
+{%- endif -%}
+{%- endif -%}
+{%- endmacro -%}
+
+{#- why.css, ask.css. The button that opens the question before something goes. -#}
+{%- macro asks(id, word, label="") -%}
+<button class="do off" type="button" popovertarget="{{ id }}"{% if label %} aria-label="{{ label }}"{% endif %}>{{ word }}</button>
+{%- endmacro -%}
+
+{#- why.css, ask.css. The question itself, in the block `popovers`: a form cannot hold another one. The
+    call says what happens. `hidden`: the other fields of its form. -#}
+{%- macro ask(id, title, address, word, hidden=[], name="", value="") -%}
+<div class="ask" id="{{ id }}" popover role="alertdialog" aria-labelledby="{{ id }}-h" aria-describedby="{{ id }}-p"><h2 id="{{ id }}-h">{{ title }}</h2><div id="{{ id }}-p">{{ caller() }}</div><form class="dos" method="post" action="{{ address }}">{% for name, value in hidden %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}<button class="do off"{% if name %} name="{{ name }}" value="{{ value }}"{% endif %}>{{ word }}</button><button class="do" type="button" popovertarget="{{ id }}" popovertargetaction="hide" autofocus>{{ t("cancel") }}</button></form></div>
+{%- endmacro -%}
+
+{#- Why a plugin never comes by itself. `by`: the name of the one that has all the time; none if it was
+    taken out. The call gives the ways back. -#}
+{%- macro never(by=none) -%}
+<p>{% if by %}{{ t("hours.taken", name=by) }}{% else %}{{ t("hours.kept") }}{% endif %}</p>{% if caller %}{{ caller() }}{% endif %}
+{%- endmacro -%}
+
+{#- home.css. A day as a strip, from `Visit::strip`, with places in per cent: it needs neither script
+    nor styles in the page. -#}
+{%- macro strip(day) -%}
+<svg class="strip" width="100%" height="124" aria-hidden="true">
+{%- for hour in day.hours %}<text class="hour" x="{{ hour.x }}" y="15">{{ hour.text }}</text>{% endfor -%}
+{%- for part in day.parts -%}
+<svg x="{{ part.x }}" width="{{ part.width }}" y="22" height="76"{% if part.is_up %} class="up"{% endif %}>
+{%- for rect in part.rects %}<rect class="{{ rect.colour }}" y="{{ rect.y }}" width="100%" height="{{ rect.height }}"/>{% endfor -%}
+{%- if part.src %}<image href="{{ part.src }}" width="127" height="76" preserveAspectRatio="xMinYMid slice"/>{% endif -%}
+</svg>
+{%- endfor -%}
+{%- for name in day.names %}<text x="{{ name.x }}" y="118">{{ name.text }}</text>{% endfor -%}
+<line class="stay" x1="{{ day.now }}" x2="{{ day.now }}" y1="22" y2="98"/></svg>
+{%- endmacro -%}
+
+{#- schedule.css; `places` in `still`. The sheets of a day, from `Visit::sheets`. Classes tell the
+    places: a6 a_30 to b9. sheets.js writes the same. -#}
+{%- macro sheets(day) -%}
+{%- for gap in day.gaps -%}
+<span class="empty {{ gap.at }}{% if gap.is_tiny %} tiny{% endif %}"><b>{{ t("day.stays") }}</b></span>
+{%- endfor -%}
+{%- for its in day.sheets -%}
+<a class="sheet {{ its.colour }}{% if its.is_base %} base{% endif %}{% if its.is_on %} on{% endif %}" href="#h-{{ its.id }}" data-id="{{ its.id }}">
+{%- for part in its.parts -%}
+{%- if part.kind == "turn" -%}
+<span class="paper turn {{ part.at }} n{{ part.of }} i{{ part.nth }}{% if part.is_tiny %} tiny{% endif %}"><b>{{ its.name }}</b></span>
+{%- elif part.kind == "paper" -%}
+<span class="paper {{ part.at }}"></span>
+{%- else -%}
+<span class="word {{ part.at }}{% if part.is_tiny %} tiny{% endif %}">{{ image(its.src) }}<span><b>{{ its.name }}</b><small>{{ part.says }}</small></span></span>
+{%- endif -%}
+{%- endfor -%}
+</a>
+{%- endfor -%}
+{%- endmacro -%}
+
+{#- in.css; form.css for the box of a form. The search for a place, below the title of its page.
+    `field`: what a chosen place is called, `place` or `town`. `to`: where it is sent, with the fields
+    `hidden`. `kept`: fields that go through the search unseen; then it is sent by POST. The call says
+    how to go on without a place. The rest is the program's: `search` in every context. -#}
+{%- macro find(field, to, hidden=[], kept=[]) -%}
+{%- if search.here -%}
+<div class="results" id="here" role="status"><form method="post" action="{{ to }}">{{ fields(hidden) }}<h2>{{ t("find.here", name=search.here[0].name, detail=search.here[0].detail) if search.here[0].detail else t("find.here_alone", name=search.here[0].name) }}</h2><p class="gap"><button class="do main" name="{{ field }}" value="{{ search.here[0].value }}">{{ t("find.yes") }}</button></p>
+{%- if search.here|length > 1 %}<p class="gap">{{ t("find.or") }}</p>{{ places(search.here[1:], field) }}{% endif -%}
+</form></div>
+{%- elif search.is_lost -%}
+<div class="results" id="here" role="status"><p>{{ t("find.lost") }}</p></div>
+{%- endif -%}
+<form class="find" role="search" id="find" action="{{ here }}" method="{{ 'post' if kept else 'get' }}">{{ fields(kept) }}<label for="town">{{ t("find.other") if search.here else t("find.label") }}</label><div><input id="town" name="q" type="text" autocomplete="off" enterkeyhint="search" value="{{ search.text }}" required><button class="do{% if not search.found and not search.here %} main{% endif %}">{{ t("find.search") }}</button></div></form>
+<form class="locate" method="post" action="{{ here }}">{{ fields(kept) }}<button class="do" name="locate" value="on">{{ t("find.locate") }}</button><small>{{ t("find.sends") }}</small></form>
+<div class="results" id="found"{% if search.text %} role="status"{% endif %}>
+{%- if search.found -%}
+<form method="post" action="{{ to }}">{{ fields(hidden) }}<h2>{{ t("find.which") }}</h2>{{ places(search.found, field) }}<p class="small quiet gap">{{ t("find.time") }}</p></form>
+{%- elif search.is_silent -%}
+<h2>{{ t("find.silent") }}</h2><p>{{ t("find.again") }}</p>{% if caller %}{{ caller() }}{% endif %}
+{%- elif search.text -%}
+<h2>{{ t("find.none", name=search.text) }}</h2><p>{{ t("find.spelling") }}</p>{% if caller %}{{ caller() }}{% endif %}
+{%- endif -%}
+</div>
+<p class="small quiet credit">{{ t("find.credit") }} {{ out("https://open-meteo.com/", "Open-Meteo.com") }}, {{ t("find.names") }} {{ out("https://www.geonames.org/", "GeoNames") }}, {{ out("https://creativecommons.org/licenses/by/4.0/", "CC BY 4.0") }}. {{ t("find.by_address") }} {{ out("https://www.geojs.io/", "GeoJS") }}, {{ t("find.geolite") }} {{ out("https://www.maxmind.com", "https://www.maxmind.com") }}.</p>
+{%- endmacro -%}
+
+{%- macro places(found, field) -%}
+<ul class="places">
+{%- for its in found -%}
+<li><button name="{{ field }}" value="{{ its.value }}"><i class="pane {{ its.sky }}"></i><span><b>{{ its.name }}</b> <small>{{ its.detail }}</small></span> <time data-zone="{{ its.zone }}">{{ its.time }}</time></button></li>
+{%- endfor -%}
+</ul>
+{%- endmacro -%}
+
+{#- Fields that nobody sees: pairs of name and value. -#}
+{%- macro fields(pairs) -%}
+{%- for name, value in pairs %}<input type="hidden" name="{{ name }}" value="{{ value }}">
+{% endfor -%}
+{%- endmacro -%}

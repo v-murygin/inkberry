@@ -1,0 +1,34 @@
+id = "calendar"
+api = 0
+name = "t:name"
+about = "t:about"
+another = "t:another"
+looks = ["calendar", "colour", "board"]
+update = "30m"
+uses = ["calendars"]
+
+[[settings]]
+key = "calendar" # empty: all of them
+label = "t:label.calendar"
+type = "calendar"
+default = []
+
+[[settings]]
+key = "show"
+label = "t:label.show"
+type = "choice"
+options = ["list", "month"]
+pictures = true
+default = "list"
+
+[[action]]
+id = "next"
+label = "t:later" # "Next" is already the button that shows the next screen
+does = "next-page"
+repeat = true
+
+[[action]]
+id = "previous"
+label = "t:earlier"
+does = "previous-page"
+repeat = true

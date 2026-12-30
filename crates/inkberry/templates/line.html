@@ -1,0 +1,21 @@
+<!doctype html>
+<html>
+<head>
+<style>
+{% include "parts.css" %}
+html { font-size: calc(100vh / 3); }
+{#- Five labels, or the time beside them, need all the width of a panel in portrait. #}
+{% if line|length > 4 or mark %}@media (max-aspect-ratio: 20/1) { html { --side: 1rem; } }{% endif %}
+</style>
+</head>
+<body class="line">
+<div class="buttons">
+{%- for name, text in line %}
+<div class="button">{% if text %}<b>{{ name }}</b><span>{{ text }}</span>{% endif %}</div>
+{%- endfor %}
+</div>
+{%- if mark %}
+<div class="mark">{{ mark }}</div>
+{%- endif %}
+</body>
+</html>

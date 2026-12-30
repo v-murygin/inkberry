@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""Makes the files of a release in target/release-files/, and publishes nothing.
+
+The names carry no version: install.sh always asks for the latest release.
+"""
+
+import gzip
+import hashlib
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+OUTPUT = ROOT / "target/release-files"
+BUILDS = {
+    "arm64": ("aarch64-unknown-linux-gnu", []),
+    "armv6": ("arm-unknown-linux-gnueabihf", ["--no-default-features"]),
+}
+# What may be part of the program. Another licence is a question for a person.
+KNOWN_LICENCES = {
+    "0BSD", "Apache-2.0", "BSD-3-Clause", "BSL-1.0", "CDLA-Permissive-2.0", "ISC", "MIT",
+    "MPL-2.0", "Unicode-3.0", "Unlicense", "Zlib",
+}
+LICENCE_FILE = re.compile(r"(licen[cs]e|copying|notice|patents|unlicense)([-_.].*)?", re.IGNORECASE)
+CODE = {".rs", ".c", ".h", ".js", ".py"}
+# Crates without a file of their own share the one of their project.
+SUPPLIED = {
+    "gpiocdev-uapi": "gpiocdev",
+    "rquickjs-core": "rquickjs",
+    "rquickjs-sys": "rquickjs",
+}
+# What does not come as a crate: its line in the list, and the file with its licence.
+OTHERS = {
+    "Inter 4.001, a font | OFL-1.1 | https://rsms.me/inter/": "fonts/OFL.txt",
+    "Rubik 2.300, a font | OFL-1.1 | https://github.com/googlefonts/rubik": "fonts/OFL-Rubik.txt",
+    "Bitter 3.021, a font | OFL-1.1 | https://github.com/solmatas/BitterPro": "fonts/OFL-Bitter.txt",
+    "Sofia Sans Extra Condensed 4.101, a font | OFL-1.1 | https://github.com/lettersoup/Sofia-Sans":
+        "fonts/OFL-SofiaSansExtraCondensed.txt",
+    "Onest, a font, here cut down to Latin and Cyrillic | OFL-1.1 | https://github.com/googlefonts/onest":
+        "crates/inkberry/pages/fonts/onest-license.txt",
+    "Sofia Sans, a font, here cut down to Latin and Cyrillic | OFL-1.1 | https://github.com/lettersoup/Sofia-Sans":
+        "crates/inkberry/pages/fonts/sofia-license.txt",
+    "inky 2.8.0, commands and values for its panels | MIT | https://github.com/pimoroni/inky":
+        "packaging/licences/inky.txt",
+    "Waveshare e-Paper, commands and values for its panels | MIT | https://github.com/waveshareteam/e-Paper":
+        "packaging/licences/waveshare.txt",
+    "Zig 0.17.1, small helpers of its compiler | MIT | https://ziglang.org/": "packaging/licences/zig.txt",
+    "Unicode CLDR 48, names of time zones and first days of the week | Unicode-3.0 | https://cldr.unicode.org/":
+        "packaging/licences/unicode.txt",
+    "IANA time zone database, through the crate jiff-tzdb | public domain | https://www.iana.org/time-zones": None,
+    "Open-Meteo, the recorded weather | CC-BY-4.0 | https://open-meteo.com/": None,
+}
+LINE = "=" * 100
+
+
+def output_of(*command):
+    return subprocess.run(command, cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True).stdout
+
+
+def build():
+    """Rust writes the paths of the sources into a program. Those of this computer are private."""
+    cargo = os.environ.get("CARGO_HOME") or Path.home() / ".cargo"
+    flags = f"--remap-path-prefix={cargo}=/cargo --remap-path-prefix={ROOT}=/inkberry"
+    subprocess.run([ROOT / "tools/build"], check=True, env={**os.environ, "RUSTFLAGS": flags})
+    programs = {name: (ROOT / f"target/{target}/release/inkberry").read_bytes()
+                for name, (target, _) in BUILDS.items()}
+    for name, program in programs.items():
+        for path in (str(ROOT), str(cargo), str(Path.home())):
+            if len(path) > 5 and path.encode() in program:
+                sys.exit(f"release: the program for {name} contains the path {path}")
+    return programs
+
+
+def parts(target, features):
+    """The crates that are built into the program, without those that only build it."""
+    data = json.loads(output_of(
+        "cargo", "metadata", "--format-version", "1", "--locked", "--filter-platform", target, *features))
+    packages = {package["id"]: package for package in data["packages"]}
+    nodes = {node["id"]: node for node in data["resolve"]["nodes"]}
+    waiting = [id for id, package in packages.items() if package["name"] == "inkberry"]
+    found = set()
+    while waiting:
+        id = waiting.pop()
+        if id in found or any("proc-macro" in part["kind"] for part in packages[id]["targets"]):
+            continue
+        found.add(id)
+        for dependency in nodes[id]["deps"]:
+            if any(kind["kind"] is None for kind in dependency["dep_kinds"]):
+                waiting.append(dependency["pkg"])
+    from_elsewhere = [packages[id] for id in found if packages[id]["source"]]
+    return sorted(from_elsewhere, key=lambda package: (package["name"], package["version"]))
+
+
+def licence_texts(package):
+    """The licence files of a crate, also those of code that it brings along."""
+    folder = Path(package["manifest_path"]).parent
+    files = [file for file in sorted(folder.rglob("*"))
+             if file.is_file() and LICENCE_FILE.fullmatch(file.name) and file.suffix not in CODE]
+    texts = [file.read_text("utf-8", "replace") for file in files]
+    if not any(file.parent == folder for file in files):
+        name = SUPPLIED.get(package["name"], package["name"])
+        supplied = ROOT / f"packaging/licences/{name}.txt"
+        if not supplied.exists():
+            # The MPL has one text for all, which a neighbour brings.
+            if package["license"] == "MPL-2.0":
+                return texts
+            sys.exit(f"release: {package['name']} has no licence file. Put its text into {supplied}")
+        texts.append(supplied.read_text("utf-8"))
+    return texts
+
+
+def notices(target, features):
+    packages = parts(target, features)
+    lines = [
+        "Inkberry is under the MIT licence, see the file LICENSE. It contains the parts below, which",
+        "keep their own licences. The source of each is at the address beside it, unchanged. After the",
+        "list come the texts, each once, with the names of the parts that it belongs to. The file",
+        "RUST-LIBRARY.html has the notices of Rust's standard library.",
+        "",
+        *OTHERS,
+    ]
+    owners = {(ROOT / file).read_text("utf-8").strip(): [line.split(",")[0]]
+              for line, file in OTHERS.items() if file}
+    for package in packages:
+        name = f"{package['name']} {package['version']}"
+        licence = package["license"] or ""
+        words = set(re.findall(r"[\w.-]+", licence)) - {"AND", "OR"}
+        if not words or not words <= KNOWN_LICENCES:
+            sys.exit(f"release: the licence of {name} is `{licence}`. Decide whether it fits, then add it to {__file__}")
+        lines.append(f"{name} | {licence} | https://crates.io/crates/{package['name']}/{package['version']}")
+        for text in licence_texts(package):
+            belongs_to = owners.setdefault(text.replace("\r\n", "\n").strip(), [])
+            if name not in belongs_to:
+                belongs_to.append(name)
+    for text, names in owners.items():
+        lines += ["", LINE, ", ".join(names), LINE, "", text]
+    return "\n".join(lines) + "\n"
+
+
+def pack(path, files):
+    """The same content always gives the same bytes. `files` has a content and rights for each name."""
+    packed = io.BytesIO()
+    with tarfile.open(fileobj=packed, mode="w", format=tarfile.USTAR_FORMAT) as archive:
+        for name, (content, mode) in files.items():
+            entry = tarfile.TarInfo(name)  # belongs to root and has no time
+            entry.size, entry.mode = len(content), mode
+            archive.addfile(entry, io.BytesIO(content))
+    path.write_bytes(gzip.compress(packed.getvalue(), mtime=0))
+
+
+def main():
+    programs = build()
+    rust_library = Path(output_of("rustc", "--print", "sysroot").strip(), "share/doc/rust/COPYRIGHT-library.html")
+    shutil.rmtree(OUTPUT, ignore_errors=True)
+    OUTPUT.mkdir(parents=True)
+    for name, (target, features) in BUILDS.items():
+        pack(OUTPUT / f"inkberry-{name}.tar.gz", {
+            "inkberry": (programs[name], 0o755),
+            "inkberry.service": ((ROOT / "packaging/inkberry.service").read_bytes(), 0o644),
+            "LICENSE": ((ROOT / "LICENSE").read_bytes(), 0o644),
+            "THIRD-PARTY.txt": (notices(target, features).encode(), 0o644),
+            "RUST-LIBRARY.html": (rust_library.read_bytes(), 0o644),
+        })
+    sums = [f"{hashlib.sha256(file.read_bytes()).hexdigest()}  {file.name}\n"
+            for file in sorted(OUTPUT.iterdir())]
+    (OUTPUT / "SHA256SUMS").write_text("".join(sums))
+    shutil.copy(ROOT / "packaging/install.sh", OUTPUT)
+    for file in sorted(OUTPUT.iterdir()):
+        print(f"{file.relative_to(ROOT)} {file.stat().st_size} bytes")
+
+
+main()

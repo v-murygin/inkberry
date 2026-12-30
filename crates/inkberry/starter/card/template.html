@@ -1,0 +1,29 @@
+{#- HTML and CSS, filled in by MiniJinja. A page of only white space means that there is nothing to show. -#}
+{%- set text = settings.text|trim -%}
+{%- if text -%}
+
+{#- Pure colours of the panel: all others become patterns of dots. -#}
+{%- set colors = {"red": "#f00", "blue": "#00f", "yellow": "#ff0", "green": "#0f0"} -%}
+
+{#- In pixels: a short text fills the page, a long one has several lines. -#}
+{%- set one_line = [panel.width * 1.2 / text|length, panel.height * 0.4]|min -%}
+{%- set size = [one_line, panel.height * 0.08]|max -%}
+
+<!doctype html>
+<html>
+<head>
+<style>
+/* The parts have the look of the chosen theme. docs/themes.md names them all. */
+{% include "parts.css" %}
+{%- if panel.color and settings.color in colors %}
+body { --field: {{ colors[settings.color] }}; --on-field: {{ "#000" if settings.color == "yellow" else "#fff" }}; }
+{%- endif %}
+.headline { margin: auto; padding: 0 var(--side); overflow-wrap: anywhere; text-align: center; font-size: {{ size }}px; }
+</style>
+</head>
+<body>
+<header class="header"><b>{{ t("name") }}</b><span>{{ now|date("full") }}</span></header>
+<div class="headline">{{ text }}</div>
+</body>
+</html>
+{%- endif -%}

@@ -1,0 +1,131 @@
+{#- One plugin of the list, or one that is being added. Every part comes from its manifest, so the page
+    is the same for plugins of every author. -#}
+{%- extends "layout.html" -%}
+{%- import "parts.html" as p -%}
+{%- set css = ["form", "parts", "ask", "why", "plugin", "broken"] -%}
+{%- set js = ["form", "hours", "plugin"] if form else [] -%}
+
+{#- Without a picture the name stands there. -#}
+{%- macro picture(src, name) -%}
+{% if src %}{{ p.print(src) }}{% else %}{{ p.bare(name) }}{% endif %}
+{%- endmacro -%}
+
+{%- macro looks(field, legend, options) -%}
+<fieldset class="set"><legend>{{ legend }}</legend><div class="looks{% if options|length == 2 %} pair{% endif %}">
+{%- for its in options -%}
+<label><input type="radio" name="{{ field }}" value="{{ its.value }}"{% if chosen(field, its.value, false) %} checked{% endif %}>{{ picture(its.src, its.name) }}{{ its.name }}</label>
+{%- endfor -%}
+</div>{{ complaint(field) }}</fieldset>
+{%- endmacro -%}
+
+{%- macro called(note) -%}
+<div class="set"><h2><label for="name">{{ t("things.name") }}</label></h2><div class="field gap"><input id="name" name="name" type="text" maxlength="40" autocomplete="off" value="{{ value('name', '') }}" placeholder="{{ form.usual_name }}"><small>{{ note }}</small></div>{{ complaint("name") }}</div>
+{%- endmacro -%}
+
+{#- All plugins with events share one list of calendars. The first part has the address `#calendars`. -#}
+{%- macro cals(it, is_first, has_label) -%}
+<fieldset class="set"{% if is_first %} id="calendars"{% endif %}><legend>{{ it.label if has_label else t("calendars.which" if it.rows else "calendars.name") }}</legend><div>
+{%- for name in it.gone %}<input type="hidden" name="{{ it.field }}" value="{{ name }}">{% endfor -%}
+{%- if it.is_none %}<p class="gap">{{ t("calendars.none") }}</p>{% endif -%}
+{%- if it.rows -%}
+<ul class="cals">
+{%- for its in it.rows -%}
+<li><label><input type="checkbox" name="{{ it.field }}" value="{{ its.name }}"{% if chosen(it.field, its.name, false) %} checked{% endif %}><span><b>{{ its.name }}</b>
+{%- if its.bad %}<small class="bad">{{ its.bad }}</small>{% else %}<small>{{ its.source }}{% if its.next %}. {{ its.next }}{% endif %}</small>{% endif -%}
+</span></label>{% if its.address %}<a class="tap" href="{{ its.address }}" aria-label="{{ its.act }}: {{ its.name }}">{{ its.act }}</a>{% endif %}</li>
+{%- endfor -%}
+</ul>
+{%- else -%}
+<p>{{ t("calendars.empty") }}</p>
+{%- endif -%}
+{%- if it.connect -%}
+<p class="gap"><a class="do{% if not it.rows %} main{% endif %}" href="{{ it.connect }}">{{ t("calendars.connect") }}</a></p><p class="small quiet gap">{{ t("calendars.shared", names=it.others) }}</p>
+{%- else -%}
+<p class="small quiet gap">{{ t("calendars.later") }}</p>
+{%- endif -%}
+</div>{{ complaint(it.field) }}</fieldset>
+{%- endmacro -%}
+
+{%- macro credits() -%}
+{%- for its in form.credits -%}
+<p class="small quiet credit">{{ its.label }} {{ p.out(its.url, its.name) }}{% if its.licence_url %}, {{ p.out(its.licence_url, its.licence or its.licence_url) }}{% elif its.licence %}, {{ its.licence }}{% endif %}</p>
+{%- endfor -%}
+{%- endmacro -%}
+
+{%- block title %}{{ title }}{% endblock -%}
+{%- block up %}{{ p.up("/plugins", t("pages.plugins")) }}{% endblock -%}
+{%- block content -%}
+<header>{% if refused %}<h2>{{ title }}</h2>{% else %}<h1>{{ title }}</h1>{% endif %}{% if lead %}<p class="lead">{{ lead }}{% if form and form.is_taken %} <a href="#when">{{ t("plugins.why") }}</a>{% endif %}</p>{% endif %}</header>
+{% if form -%}
+<form class="duo" id="edit" method="post" action="/change"{% if form.is_open %} data-open{% endif %}>
+{{ p.fields(form.hidden) }}
+{#- Enter presses the first button. -#}
+<button class="unseen" tabindex="-1" aria-hidden="true">{{ t("save.save") if id else t("plugins.add") }}</button>
+<div class="stick">
+{%- if form.src %}{% call p.hung(form.src) %}{{ p.mark(marks.screens[id]) if id }}{% endcall %}{% else %}<div class="hung"><i class="nail"></i>{{ p.bare(title) }}{{ p.mark(marks.screens[id]) if id }}</div>{% endif -%}
+{%- if id %}<p class="gap2 dos"><button class="do" form="show">{{ show }}</button></p>{% endif -%}
+</div>
+<div class="sets">
+{%- if form.is_copy %}{{ called(t("plugins.name.copy")) }}{% endif -%}
+{#- What the plugin shows. -#}
+{%- block inputs %}{% endblock -%}
+{%- block calendars %}{% for its in form.calendars %}{{ cals(its, loop.first, form.calendars|length > 1) }}{% endfor %}{% endblock -%}
+{%- for its in form.pictures %}{{ looks(its.field, its.label, its.options) }}{% endfor -%}
+{%- if form.looks|length > 1 %}{{ looks("theme", t("plugins.look"), form.looks) }}{% endif -%}
+{%- if form.views|length > 1 -%}
+<fieldset class="set"><legend>{{ t("things.view") }}</legend><div class="pick">
+{%- for its in form.views %}{{ p.choice("radio", "view", its.value, its.name, false) }}{% endfor -%}
+</div>{% if form.switch %}<p class="small quiet">{{ t("plugins.switch", button=form.switch) }}</p>{% endif %}{{ complaint("view") }}</fieldset>
+{%- endif -%}
+{%- for its in form.fields -%}
+<div class="set"><h2><label for="{{ its.field }}">{{ its.label }}</label></h2><div class="field gap">
+{%- if its.options -%}
+<select id="{{ its.field }}" name="{{ its.field }}">{% for option in its.options %}<option value="{{ option.value }}"{% if chosen(its.field, option.value, false) %} selected{% endif %}>{{ option.name }}</option>{% endfor %}</select>
+{%- else -%}
+<input id="{{ its.field }}" name="{{ its.field }}" type="text" maxlength="1000" autocomplete="off" value="{{ value(its.field, '') }}">
+{%- endif -%}
+</div>{{ complaint(its.field) }}</div>
+{%- endfor -%}
+{%- if form.boxes -%}
+<fieldset class="set"><legend>{{ t("plugins.boxes") }}</legend><div class="pick">
+{%- for its in form.boxes %}{{ p.choice("checkbox", its.field, "on", its.label, false) }}{% endfor -%}
+</div></fieldset>
+{%- endif -%}
+{%- if form.place -%}
+{%- set same = t("plugins.place.same", name=form.place.panel) if form.place.panel else t("plugins.place.none") -%}
+<div class="set" id="place"><h2>{{ t("things.place") }}</h2>
+{%- if form.place.own -%}
+<div class="pick">{{ p.choice("radio", "place", "panel", same, false) }}{{ p.choice("radio", "place", "own", form.place.own, false, t("plugins.place.times", name=form.place.own) if form.place.is_elsewhere else "") }}</div><input type="hidden" name="town" value="{{ value('town', '') }}">
+{%- else -%}
+<p class="gap">{{ same }}</p><input type="hidden" name="place" value="panel">
+{%- endif -%}
+{{ complaint("place") }}<p class="gap"><button class="do" formaction="{{ address }}/place">{{ t("plugins.place.other") }}</button></p><p class="small quiet gap">{{ t("plugins.place.only") }}</p></div>
+{%- endif -%}
+{%- if id %}{{ called(t("plugins.name.note") if keys else t("plugins.name.without_buttons")) }}{% endif -%}
+<fieldset class="set" id="when"><legend>{{ t("plugins.when") }}</legend>{{ p.hours(form.hours) }}
+{%- if form.never %}<div class="never slip">{% with its = form.never %}{% include "never.html" %}{% endwith %}</div>{% endif -%}
+<p class="gap"><a class="tap" href="/schedule{% if id %}?id={{ id }}{% endif %}">{{ t("plugins.day") }}</a></p></fieldset>
+<div class="set">
+{%- if id -%}
+{{ p.asks("ask", t("plugins.delete")) }}{{ credits() }}</div></div>
+{{ p.save(src=form.src) }}</form>
+<form id="undo" action="{{ address }}"></form>
+<form id="show" method="post" action="/input"><input type="hidden" name="show" value="{{ id }}"></form>
+{%- else -%}
+<div class="dos"><button class="do main">{{ t("plugins.add") }}</button><button class="do plain" formaction="/preview">{{ t("save.preview") }}</button><a class="do" href="/plugins">{{ t("cancel") }}</a></div>{{ credits() }}</div></div></form>
+{%- endif -%}
+{%- else -%}
+<p class="gap2">{{ p.asks("ask", t("plugins.delete")) }}</p>
+{%- endif -%}
+{%- endblock -%}
+{%- block popovers -%}
+{%- if id -%}
+{%- if marks.screens[id] %}{{ p.whys({id: marks.screens[id]}) }}{% endif -%}
+{% call p.ask("ask", gone.title, "/change", t("plugins.delete"), gone.hidden) %}
+{%- for line in gone.lines %}<p>{{ line }}</p>{% endfor -%}
+{%- for its in gone.buttons -%}
+<p>{{ its.opens }} {% if its.is_idle %}{{ t("plugins.gone.idle") }} <a href="/settings/buttons">{{ t("plugins.gone.choose") }}</a>.{% else %}{{ t("plugins.gone.usual") }}{% endif %}</p>
+{%- endfor -%}
+{% endcall %}
+{% endif -%}
+{%- endblock -%}

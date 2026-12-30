@@ -1,0 +1,26 @@
+{
+  "name": "Notice",
+  "open": "Or open",
+  "code": "Code",
+  "offline": "It is not connected to the home network: look at the router.",
+  "setup": {
+    "title": "Set up the panel",
+    "text": "Point the camera of a phone at the code."
+  },
+  "start": {
+    "title": "There is nothing to show yet",
+    "text": "Open the panel on a phone and choose what it shows."
+  },
+  "no_clock": {
+    "title": "The panel does not know the time",
+    "text": "Open it on a phone, and it takes the time from there."
+  },
+  "no_data": {
+    "title": "No data have arrived yet",
+    "text": "Look whether the internet works at home; the panel goes on by itself."
+  },
+  "broken": {
+    "title": "“{{screen}}” cannot be drawn",
+    "text": "Open the panel on a phone to see why."
+  }
+}

@@ -1,0 +1,706 @@
+//! Home and the notices: what they say, that all of it fits, and that a phone can read the code.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use inkberry::check::check;
+use inkberry::job::draw::draw;
+use inkberry::job::template::fill;
+use inkberry::job::{page_surface, run_job};
+use inkberry::languages::LOCALES;
+use inkberry::plugins::{
+    Plugin, SIZES, SMALL, all, home_data, notice_data, open, open_beside, own, read_sample,
+    sample_request,
+};
+use inkberry::run::Door;
+use inkberry::themes::{self, THEMES};
+use inkberry_core::Map;
+use inkberry_core::app::Notice;
+use inkberry_core::data::Sample;
+use inkberry_core::image::{Palette, dither};
+use inkberry_core::job::{JobRequest, Part};
+use qrcode::{Color, EcLevel, QrCode};
+use serde_json::{Value, json};
+use takumi::prelude::{
+    FontResource, FontSource, Fonts, FromHtmlOptions, Lang, MeasuredNode, RenderOptions,
+    StyleSheet, Viewport,
+};
+
+const PROGRAM: &str = env!("CARGO_BIN_EXE_inkberry");
+const PALETTES: [Palette; 2] = [Palette::Spectra6, Palette::Mono];
+const ADDRESS: &str = "192.0.2.10:8080";
+/// With a full address behind the longest usual names of a board.
+const NAMES: [&str; 2] = ["inkberry", "raspberrypi-in-the-kitchen"];
+const NOTICES: [Notice; 4] = [
+    Notice::Start,
+    Notice::NoClock,
+    Notice::NoData,
+    Notice::Broken,
+];
+
+fn door() -> Door {
+    Door {
+        address: Some(ADDRESS.to_owned()),
+        name: NAMES[0].to_owned(),
+        code: "48392071".to_owned(),
+    }
+}
+
+fn plugin(id: &str) -> Plugin {
+    let mut own = own().into_iter();
+    own.find(|plugin| plugin.manifest.id == id).unwrap()
+}
+
+fn sample(data: Map, parts: Vec<Part>) -> Sample {
+    Sample {
+        now: "2026-12-29T07:10:00Z".parse().unwrap(),
+        time_zone: "Europe/Berlin".to_owned(),
+        data,
+        settings: Map::new(),
+        state: Map::new(),
+        parts,
+    }
+}
+
+fn part(title: &str, summary: Option<&str>) -> Part {
+    Part {
+        title: title.to_owned(),
+        button: None,
+        presses: 0,
+        summary: summary.map(str::to_owned),
+        texts: Vec::new(),
+        settings: Map::new(),
+        state: Map::new(),
+        data: Map::new(),
+        time_zone: None,
+    }
+}
+
+/// Gives the buttons after the first one to the first parts, as Home does.
+fn with_buttons(mut parts: Vec<Part>, buttons: usize) -> Vec<Part> {
+    for (i, part) in parts.iter_mut().enumerate() {
+        part.presses = i + 1;
+        let names = ["B", "C", "D", "E"].into_iter().take(buttons - 1);
+        part.button = names.map(str::to_owned).nth(i);
+    }
+    parts
+}
+
+fn parts() -> Vec<Part> {
+    let parts = [
+        ("Today", "10:00\nDentist"),
+        ("Погода", "7°\nRain from 12:00 to 20:00"),
+        ("Calendar", "3\nevents this week"),
+        ("Tasks", "5\nleft"),
+        ("Photos", "24\nphotos"),
+    ];
+    with_buttons(parts.map(|(title, text)| part(title, Some(text))).into(), 4)
+}
+
+fn many(count: usize) -> Vec<Part> {
+    let parts = parts().into_iter().cycle().take(count).enumerate();
+    let numbered = parts.map(|(i, part)| Part {
+        title: format!("{} {}", part.title, i + 1),
+        ..part
+    });
+    with_buttons(numbered.collect(), 4)
+}
+
+fn home(parts: &[Part], theme: &str, lang: &str, size: (u32, u32), palette: Palette) -> JobRequest {
+    let sample = sample(home_data(&door(), Some("A")), parts.to_vec());
+    sample_request(&plugin("home"), &sample, theme, lang, size, palette)
+}
+
+/// `chosen`: whether someone has chosen the language.
+fn notice(notice: Notice, door: &Door, chosen: bool, lang: &str, size: (u32, u32)) -> JobRequest {
+    let lang_chosen = chosen.then_some(lang);
+    let sample = sample(
+        notice_data(notice, door, Some("Bus"), lang_chosen),
+        Vec::new(),
+    );
+    sample_request(
+        &plugin("notice"),
+        &sample,
+        "colour",
+        lang,
+        size,
+        Palette::Spectra6,
+    )
+}
+
+/// The request in every theme and palette.
+fn in_every_look(request: &JobRequest) -> Vec<JobRequest> {
+    let plugin = plugin(&request.plugin.id);
+    let mut looks = Vec::new();
+    for theme in themes::names() {
+        for palette in PALETTES {
+            let mut look = request.clone();
+            look.plugin = plugin.text(&request.locale.lang, theme);
+            look.theme = theme.to_owned();
+            look.surface.palette = palette;
+            looks.push(look);
+        }
+    }
+    looks
+}
+
+/// Home with these screens in every look, language and size, also on a small panel.
+fn everywhere(parts: &[Part]) -> Vec<JobRequest> {
+    let mut requests = Vec::new();
+    for size in SIZES.into_iter().chain([SMALL]) {
+        for (lang, _) in LOCALES {
+            let request = home(parts, "colour", lang, size, Palette::Mono);
+            requests.extend(in_every_look(&request));
+        }
+    }
+    requests
+}
+
+fn page(request: &JobRequest) -> String {
+    fill(request, &Value::Null).unwrap().html
+}
+
+/// What one reads, without the drawings and the tags.
+fn words(request: &JobRequest) -> String {
+    let page = page(request);
+    let (_, body) = page.split_once("<body").unwrap();
+    let texts = body.split('<').filter_map(|tag| tag.split_once('>'));
+    let texts: Vec<_> = texts.map(|(_, text)| text.trim()).collect();
+    let texts = texts.join(" ").replace('\u{200b}', "");
+    texts.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Everything that goes wrong when the page is filled and drawn, and the texts that overlap.
+fn problems(request: &JobRequest) -> Vec<String> {
+    let filled = fill(request, &Value::Null).unwrap();
+    let surface = page_surface(request);
+    let picture = draw(&filled.html, &surface, &request.locale.lang, true).unwrap();
+    let overlaps = overlaps(&filled.html, request);
+    [filled.problems, picture.problems, overlaps].concat()
+}
+
+fn assert_fine(requests: &[JobRequest], what: &str) {
+    for request in requests {
+        let (theme, lang, surface) = (&request.theme, &request.locale.lang, &request.surface);
+        let problems = problems(request);
+        assert_eq!(problems, [""; 0], "{what} {theme} {lang} {surface:?}");
+    }
+}
+
+struct Text {
+    text: String,
+    left: f32,
+    right: f32,
+    top: f32,
+    bottom: f32,
+}
+
+/// Pairs of texts that lie on each other. The box of a line is higher than its letters, so only
+/// the middle half of it counts.
+fn overlaps(html: &str, request: &JobRequest) -> Vec<String> {
+    let mut texts = Vec::new();
+    collect(&measure(html, request), &mut texts);
+    let mut found = Vec::new();
+    for (i, a) in texts.iter().enumerate() {
+        for b in &texts[i + 1..] {
+            let width = a.right.min(b.right) - a.left.max(b.left);
+            let height = a.bottom.min(b.bottom) - a.top.max(b.top);
+            if width > 1.0 && height > 1.0 {
+                found.push(format!("`{}` and `{}` overlap", a.text, b.text));
+            }
+        }
+    }
+    found
+}
+
+fn collect(node: &MeasuredNode, texts: &mut Vec<Text>) {
+    let [.., left, top] = node.transform;
+    for run in node.runs.iter().filter(|run| !run.text.trim().is_empty()) {
+        let (left, top) = (left + run.x, top + run.y);
+        texts.push(Text {
+            text: run.text.clone(),
+            left,
+            right: left + run.width,
+            top: top + run.height * 0.25,
+            bottom: top + run.height * 0.75,
+        });
+    }
+    node.children.iter().for_each(|child| collect(child, texts));
+}
+
+/// Lays the page out as `draw` does.
+fn measure(html: &str, request: &JobRequest) -> MeasuredNode {
+    let inter: &[u8] = include_bytes!("../../../fonts/Inter.ttf");
+    let mut fonts = Fonts::default();
+    for file in [inter]
+        .into_iter()
+        .chain(THEMES.iter().map(|theme| theme.font_file))
+    {
+        let font = FontResource::new(FontSource::from_static(file));
+        fonts.register(font).unwrap();
+    }
+    let options = FromHtmlOptions::builder().document(true).build();
+    let page = takumi::parse_html(html, options).unwrap();
+    let base = "html, body { margin: 0 } body { font-family: Inter }";
+    let css = [base]
+        .into_iter()
+        .chain(page.css.iter().map(String::as_str));
+    let surface = page_surface(request);
+    let options = RenderOptions::builder()
+        .viewport(Viewport::new((surface.width, surface.height)))
+        .fonts(&fonts)
+        .stylesheet(Arc::new(StyleSheet::parse_list_loosy(css)))
+        .lang(Some(Lang::parse(&request.locale.lang).unwrap()))
+        .node(page.node)
+        .build();
+    takumi::measure(options).unwrap()
+}
+
+fn expected_code() -> (usize, Vec<bool>) {
+    let url = format!("http://{ADDRESS}/c/48392071");
+    let code = QrCode::with_error_correction_level(url, EcLevel::M).unwrap();
+    let dark = code
+        .to_colors()
+        .into_iter()
+        .map(|color| color == Color::Dark);
+    (code.width(), dark.collect())
+}
+
+/// Looks on the panel for the code with 4 white modules around it, every pixel of each module right.
+/// Gives the size of a module in pixels.
+fn scan(request: &JobRequest) -> Option<usize> {
+    const BLACK: u8 = 0;
+    const WHITE: u8 = 1;
+    const MARGIN: usize = 4;
+    let surface = page_surface(request);
+    let rgba = draw(&page(request), &surface, "en", false).unwrap().rgba;
+    let width = surface.width as usize;
+    let pixels = dither(&rgba, surface.width, surface.palette).pixels;
+    let height = pixels.len() / width;
+    let (size, dark) = expected_code();
+
+    let is_code = |left: usize, top: usize, module: usize| {
+        let (margin, whole) = (MARGIN * module, (size + 2 * MARGIN) * module);
+        if left < margin || top < margin {
+            return false;
+        }
+        let (left, top) = (left - margin, top - margin);
+        if left + whole > width || top + whole > height {
+            return false;
+        }
+        (0..whole).all(|y| {
+            (0..whole).all(|x| {
+                let (column, row) = (x / module, y / module);
+                let inside = |at| (MARGIN..MARGIN + size).contains(&at);
+                let is_dark =
+                    inside(column) && inside(row) && dark[(row - MARGIN) * size + column - MARGIN];
+                pixels[(top + y) * width + left + x] == if is_dark { BLACK } else { WHITE }
+            })
+        })
+    };
+    // The top left corner of the code is the start of a black line that is 7 modules long.
+    (0..pixels.len()).find_map(|at| {
+        if at % width == 0 || pixels[at - 1] != WHITE || pixels[at] != BLACK {
+            return None;
+        }
+        let row = &pixels[at..(at / width + 1) * width];
+        let line = row.iter().take_while(|&&pixel| pixel == BLACK).count();
+        (line % 7 == 0 && is_code(at % width, at / width, line / 7)).then_some(line / 7)
+    })
+}
+
+#[test]
+fn home_in_words() {
+    for (lang, date, others) in [
+        ("en", ["Tuesday", "29", "December"], ["Or open", "Code"]),
+        ("ru", ["Вторник", "29", "декабря"], ["Или откройте", "Код"]),
+    ] {
+        for size in [SIZES[0], SIZES[1]] {
+            let request = home(&parts(), "colour", lang, size, Palette::Spectra6);
+            for request in in_every_look(&request) {
+                let words = words(&request);
+                let texts = date.iter().chain(&others).chain(&[
+                    "Today",
+                    "10:00",
+                    "Dentist",
+                    "Погода",
+                    "7°",
+                    "Rain from 12:00 to 20:00",
+                    "Calendar",
+                    "Tasks",
+                    "A×4",
+                    "Photos",
+                    "A×5",
+                    ADDRESS,
+                    "inkberry.local:8080",
+                    "4839 2071",
+                ]);
+                for text in texts {
+                    assert!(words.contains(text), "{} {text}: {words}", request.theme);
+                }
+                assert!(!words.contains("A×3"), "D opens it: {words}");
+                assert!(!words.contains("08:10"), "Home shows no time: {words}");
+            }
+        }
+    }
+}
+
+#[test]
+fn home_from_one_to_twelve_screens() {
+    for (count, more) in [
+        (1, ""),
+        (2, ""),
+        (3, ""),
+        (4, ""),
+        (5, ""),
+        (6, ""),
+        (7, ""),
+        (8, ""),
+        (9, "1 more"),
+        (12, "4 more"),
+    ] {
+        let parts = many(count);
+        let requests = everywhere(&parts);
+        assert_fine(&requests, &format!("{count} screens"));
+        for request in &requests[..requests.len() - 12] {
+            let words = words(request);
+            let shown = parts.iter().filter(|part| words.contains(&part.title));
+            assert!(shown.count() >= count.min(8), "{count}: {words}");
+            if request.locale.lang == "en" {
+                assert_eq!(words.contains(" more"), count > 8, "{count}: {words}");
+                assert!(words.contains(more), "{count}: {words}");
+            }
+        }
+    }
+}
+
+#[test]
+fn home_without_buttons_names_none() {
+    let mut parts = many(6);
+    for part in &mut parts {
+        (part.button, part.presses) = (None, 0);
+    }
+    let mut request = home(&parts, "colour", "en", SIZES[0], Palette::Spectra6);
+    request.data = home_data(&door(), None);
+    request.line.clear();
+    for request in in_every_look(&request) {
+        assert!(!words(&request).contains('×'), "{}", request.theme);
+        assert_fine(&[request], "no buttons");
+    }
+}
+
+#[test]
+fn long_names_do_not_break_home() {
+    let words = "Donaudampfschifffahrtsgesellschaftskapitän ".repeat(2)[..61].to_owned();
+    assert_eq!(words.chars().count(), 60);
+    let word = "Щ".repeat(60);
+    for text in [words, word] {
+        for summary in [
+            Some(format!("{text}\n{text}")),
+            Some(format!("7°\n{text}")),
+            None,
+        ] {
+            for count in [1, 2, 5, 8] {
+                let parts = vec![part(&text, summary.as_deref()); count];
+                let mut requests = everywhere(&with_buttons(parts, 5));
+                for request in &mut requests {
+                    request.line.push(("E".to_owned(), text.clone()));
+                    let mut door = door();
+                    (door.address, door.name) =
+                        (Some("192.168.178.123:18080".into()), NAMES[1].into());
+                    request.data = home_data(&door, Some("A"));
+                }
+                assert_fine(&requests, &format!("{count} of {text}"));
+            }
+        }
+    }
+}
+
+#[test]
+fn home_without_a_network_says_so() {
+    for (lang, text) in [("en", "No network"), ("ru", "Нет сети")] {
+        for size in SIZES.into_iter().chain([SMALL]) {
+            let mut request = home(&many(8), "colour", lang, size, Palette::Spectra6);
+            let door = Door {
+                address: None,
+                ..door()
+            };
+            request.data = home_data(&door, Some("A"));
+            for request in in_every_look(&request) {
+                let words = words(&request);
+                assert!(words.contains(text), "{words}");
+                assert!(!words.contains("4839"), "nothing to type it into: {words}");
+                assert_fine(&[request], "no network");
+            }
+        }
+    }
+}
+
+#[test]
+fn every_notice_says_what_to_do() {
+    let offline = Door {
+        address: None,
+        ..door()
+    };
+    let long = Door {
+        address: Some("192.168.178.123:18080".to_owned()),
+        name: NAMES[1].to_owned(),
+        code: "48392071".to_owned(),
+    };
+    for (lang, sentences, look) in [
+        (
+            "en",
+            [
+                ["There is nothing to show yet", "choose what it shows"],
+                ["The panel does not know the time", "takes the time from"],
+                ["No data have arrived yet", "internet"],
+                ["“Bus” cannot be drawn", "why"],
+            ],
+            "router",
+        ),
+        (
+            "ru",
+            [
+                ["Показывать пока нечего", "выберите, что показывать"],
+                ["Панель не знает, который час", "возьмёт время"],
+                ["Данные ещё не пришли", "интернет"],
+                ["«Bus» не получается нарисовать", "почему"],
+            ],
+            "роутер",
+        ),
+    ] {
+        for (kind, [wrong, to_do]) in NOTICES.into_iter().zip(sentences) {
+            for size in SIZES.into_iter().chain([SMALL]) {
+                let online = notice(kind, &door(), true, lang, size);
+                for request in in_every_look(&online) {
+                    let words = words(&request);
+                    for text in [wrong, to_do, "4839 2071"] {
+                        assert!(words.contains(text), "{size:?} {text}: {words}");
+                    }
+                    assert_eq!(words.contains(ADDRESS), size != SMALL, "{words}");
+                    assert_fine(&[request], wrong);
+                }
+                assert_fine(
+                    &in_every_look(&notice(kind, &long, true, lang, size)),
+                    wrong,
+                );
+                for request in in_every_look(&notice(kind, &offline, true, lang, size)) {
+                    let words = words(&request);
+                    assert!(words.contains(wrong) && words.contains(look), "{words}");
+                    assert!(!words.contains(to_do) && !words.contains("4839"), "{words}");
+                    assert_fine(&[request], look);
+                }
+            }
+        }
+    }
+}
+
+/// Nobody has chosen a language yet.
+#[test]
+fn the_first_notice_speaks_every_language() {
+    let offline = Door {
+        address: None,
+        ..door()
+    };
+    for (door, texts) in [
+        (
+            door(),
+            ["Set up the panel", "Настройте панель", "4839 2071"],
+        ),
+        (offline, ["Set up the panel", "router", "роутер"]),
+    ] {
+        for size in SIZES.into_iter().chain([SMALL]) {
+            for request in in_every_look(&notice(Notice::Start, &door, false, "en", size)) {
+                let words = words(&request);
+                for text in texts {
+                    assert!(words.contains(text), "{size:?} {text}: {words}");
+                }
+                assert_fine(&[request], "start");
+            }
+        }
+    }
+}
+
+#[test]
+fn small_panels_can_be_read() {
+    let mut requests = everywhere(&many(12));
+    requests.retain(|request| (request.surface.width, request.surface.height) == SMALL);
+    for (kind, chosen) in NOTICES
+        .map(|kind| (kind, true))
+        .into_iter()
+        .chain([(Notice::Start, false)])
+    {
+        for (lang, _) in LOCALES {
+            requests.extend(in_every_look(&notice(kind, &door(), chosen, lang, SMALL)));
+        }
+    }
+    for mut request in requests {
+        request.line = vec![("A".to_owned(), "Next".to_owned())];
+        assert_eq!(page_surface(&request), request.surface, "there is no line");
+        assert_eq!(scan(&request), Some(3), "{}", request.plugin.id);
+        let page = page(&request);
+        assert!(!page.contains("rem"), "a rem is smaller than a letter here");
+        for size in page.split("font-size:").skip(1) {
+            let (size, _) = size.split_once("px").unwrap();
+            assert!(size.trim().parse::<f32>().unwrap() >= 11.0, "{size}");
+        }
+    }
+    let line = vec![("A".to_owned(), "Next".to_owned())];
+    let mut request = home(&many(3), "colour", "en", (400, 300), Palette::Mono);
+    request.line = line;
+    assert!(page_surface(&request).height < 300);
+}
+
+#[test]
+fn the_code_can_be_scanned() {
+    for size in SIZES {
+        let mut requests = in_every_look(&home(&many(8), "colour", "en", size, Palette::Mono));
+        for (kind, chosen) in [(Notice::Start, false), (Notice::Broken, true)] {
+            requests.extend(in_every_look(&notice(kind, &door(), chosen, "ru", size)));
+        }
+        for request in requests {
+            let module = scan(&request);
+            let (id, theme) = (&request.plugin.id, &request.theme);
+            assert!(
+                module.is_some_and(|module| module >= 4),
+                "{id} {theme} {size:?}: {module:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_summary_says_the_main_fact_first() {
+    let weather = open("weather").unwrap();
+    let sample = read_sample("berlin", &weather.samples[0].1).unwrap();
+    for (lang, rest) in [
+        ("en", "Rain from 12:00 to 20:00"),
+        ("ru", "Дождь с 12:00 до 20:00"),
+    ] {
+        let mut part = part("Weather", weather.summary.as_deref());
+        part.texts = weather.text(lang, "colour").texts;
+        part.data = sample.data.clone();
+        let mut request = home(&[part], "colour", lang, SIZES[0], Palette::Mono);
+        request.now = sample.now;
+        request.plugin.template =
+            "{% for tile in tiles %}{{ tile.fact }}|{{ tile.rest }}|{{ tile.title }}{% endfor %}"
+                .to_owned();
+        assert_eq!(page(&request), format!("6°|{rest}|Weather"));
+
+        request.parts[0].data.clear(); // nothing has arrived yet
+        let filled = fill(&request, &Value::Null).unwrap();
+        assert_eq!(filled.html, "||Weather");
+        assert_eq!(filled.problems, [""; 0]);
+    }
+}
+
+#[test]
+fn a_summary_knows_its_screen() {
+    let summary = "\n {{ settings.unit }} {{ state.n }} \n\n{{ t('left') }} <b>\nthird";
+    let mut part = part("Tasks", Some(summary));
+    part.settings = json!({ "unit": "km" }).as_object().unwrap().clone();
+    part.state = json!({ "n": 5 }).as_object().unwrap().clone();
+    part.texts = vec![("en".to_owned(), r#"{"left": "left"}"#.to_owned())];
+    let mut request = home(&[part], "colour", "en", SIZES[0], Palette::Mono);
+    request.plugin.template =
+        "{% for tile in tiles %}{{ tile.fact }}|{{ tile.rest }}{% endfor %}".to_owned();
+    assert_eq!(page(&request), "km 5|left &lt;b&gt;");
+}
+
+#[test]
+fn a_broken_summary_costs_its_lines() {
+    let work = "{% for a in range(9999) %}{% for b in range(9999) %}{% endfor %}{% endfor %}";
+    let memory = "{% set all = namespace(x=[]) %}{% for i in range(999) %}\
+                  {% set all.x = [all.x, 'x' * 1000000 ~ i] %}{% endfor %}";
+    for (summary, problem) in [
+        ("{{ 1|shine }}", "line 1: unknown filter"),
+        (work, "the template does too much work"),
+        (memory, "the template does too much work"),
+    ] {
+        let parts = vec![part("Good", Some("7°\nRain")), part("Bad", Some(summary))];
+        let mut request = home(&parts, "colour", "en", SIZES[0], Palette::Mono);
+        let words = words(&request);
+        for text in ["Good", "7°", "Rain", "Bad"] {
+            assert!(words.contains(text), "{words}");
+        }
+        let (reply, picture) = run_job(Path::new(PROGRAM), &request).unwrap();
+        assert_eq!(reply.problems.len(), 1, "{:?}", reply.problems);
+        let expected = format!("Bad, summary.txt: {problem}");
+        assert!(
+            reply.problems[0].starts_with(&expected),
+            "{:?}",
+            reply.problems
+        );
+        request.parts[1].summary = None;
+        let (_, without) = run_job(Path::new(PROGRAM), &request).unwrap();
+        assert!(picture == without, "{problem}");
+    }
+}
+
+#[test]
+fn check_finds_a_broken_summary() {
+    let mut weather = open("weather").unwrap();
+    weather.samples.truncate(1);
+    weather.manifest.views.clear();
+    weather.manifest.actions.clear();
+    weather.template = "<p>Weather</p>".to_owned();
+    weather.layouts.clear();
+    weather.summary = Some("{{ t('lost') }}".to_owned());
+    let verdict = check(Path::new(PROGRAM), &weather);
+    let texts: Vec<_> = verdict.problems.iter().map(|p| p.text.as_str()).collect();
+    assert_eq!(texts, ["Weather, summary.txt: missing text: lost"]);
+}
+
+#[test]
+fn home_and_notices_pass_the_check() {
+    for plugin in own() {
+        let verdict = check(Path::new(PROGRAM), &plugin);
+        assert_eq!(verdict.problems, [], "{}", verdict.plugin);
+        let sizes = SIZES.len() + 1;
+        let pictures = plugin.samples.len() * THEMES.len() * sizes * 2 * LOCALES.len();
+        assert_eq!(verdict.pictures, pictures, "the small panel too");
+    }
+}
+
+/// The samples hold what the program would give.
+#[test]
+fn samples_have_the_form_of_the_real_data() {
+    let data = |id: &str, name: &str| {
+        let samples = plugin(id).samples;
+        let (name, json) = samples.iter().find(|(its, _)| its == name).unwrap();
+        read_sample(name, json).unwrap().data
+    };
+    let door = door();
+    assert_eq!(data("home", "day"), home_data(&door, Some("A")));
+    let start = notice_data(Notice::Start, &door, None, None);
+    assert_eq!(data("notice", "start"), start);
+    let broken = notice_data(Notice::Broken, &door, Some("Bus"), Some("en"));
+    assert_eq!(data("notice", "broken"), broken);
+}
+
+#[test]
+fn home_and_notices_cannot_be_put_into_the_list() {
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("home-copied");
+    let _ = std::fs::remove_dir_all(&folder); // an error means that there was none
+    for id in ["home", "notice"] {
+        assert_eq!(open(id).unwrap().manifest.id, id);
+        assert!(open_beside(Path::new(""), id).is_err());
+        let copied = folder.join(id);
+        std::fs::create_dir_all(&copied).unwrap();
+        let manifest = format!("id = \"{id}\"\napi = 0\nname = \"Mine\"\nupdate = \"1h\"\n");
+        std::fs::write(copied.join("plugin.toml"), manifest).unwrap();
+        std::fs::write(copied.join("template.html"), "<p>Mine</p>").unwrap();
+    }
+    let (plugins, refused) = all(&folder);
+    assert!(!plugins.contains_key("home") && !plugins.contains_key("notice"));
+    assert_eq!(refused.len(), 2);
+    for reason in refused {
+        assert!(
+            reason
+                .cause
+                .text
+                .ends_with("is the name of a built-in plugin"),
+            "{reason:?}"
+        );
+    }
+}

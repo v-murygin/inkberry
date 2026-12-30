@@ -1,0 +1,208 @@
+//! Draws a page.
+
+use std::collections::HashMap;
+use std::iter;
+use std::sync::Arc;
+
+use inkberry_core::job::Surface;
+use takumi::prelude::{
+    FontResource, FontSource, Fonts, FromHtmlOptions, ImageSource, Lang, MeasuredNode, RenderNeeds,
+    RenderOptions, StyleSheet, Viewport,
+};
+
+use crate::themes::THEMES;
+
+const INTER: &[u8] = include_bytes!("../../../../fonts/Inter.ttf");
+const BASE_CSS: &str = "html, body { margin: 0 } body { font-family: Inter }";
+
+pub struct Picture {
+    /// Opaque RGBA.
+    pub rgba: Vec<u8>,
+    pub problems: Vec<String>,
+}
+
+/// Draws the page over white. With `check` it also looks for what would go wrong in silence.
+pub fn draw(html: &str, surface: &Surface, lang: &str, check: bool) -> Result<Picture, String> {
+    draw_with(html, surface, lang, check, None)
+}
+
+/// Like `draw`, with the file of the picture that `<img src="photo">` shows.
+pub fn draw_with(
+    html: &str,
+    surface: &Surface,
+    lang: &str,
+    check: bool,
+    photo: Option<Vec<u8>>,
+) -> Result<Picture, String> {
+    let mut images = HashMap::new();
+    if let Some(photo) = photo {
+        let photo = ImageSource::from_bytes(&photo).map_err(|_| "the photo cannot be read")?;
+        images.insert(Arc::from("photo"), photo);
+    }
+    let lang = Lang::parse(lang).map_err(|error| error.to_string())?;
+    let fonts = fonts(html)?;
+    let parse = |html: &str| {
+        let options = FromHtmlOptions::builder().document(true).build();
+        let page = takumi::parse_html(html, options).map_err(|error| error.to_string())?;
+        let css = [BASE_CSS]
+            .into_iter()
+            .chain(page.css.iter().map(String::as_str));
+        Ok::<_, String>(
+            RenderOptions::builder()
+                .viewport(Viewport::new((surface.width, surface.height)))
+                .fonts(&fonts)
+                .images(images.clone())
+                .stylesheet(Arc::new(StyleSheet::parse_list_loosy(css)))
+                .lang(Some(lang))
+                .node(page.node)
+                .build(),
+        )
+    };
+
+    let html = &without_fillers(html);
+    let mut page = parse(html)?;
+    let mut needs = takumi::needs(page.clone());
+    needs
+        .images
+        .retain(|name| !images.contains_key(name.as_str())); // it lists all that a page uses
+    if !needs.missing_characters.is_empty() {
+        page = parse(&without(html, &needs.missing_characters))?;
+        // What is left was written as an escape, like `&#128512;` or `\1F600`.
+        let escaped = takumi::needs(page.clone()).missing_characters;
+        if !escaped.is_empty() {
+            return Err(format!(
+                "an escape names what the font lacks: {}",
+                list(&escaped)
+            ));
+        }
+    }
+    let mut problems = Vec::new();
+    if check {
+        problems.extend(unmet(&needs));
+        let root = takumi::measure(page.clone()).map_err(|error| error.to_string())?;
+        problems.extend(overflow(&root, surface));
+    }
+    let bitmap = takumi::render(page).map_err(|error| error.to_string())?;
+    Ok(Picture {
+        rgba: over_white(bitmap.into_raw()),
+        problems,
+    })
+}
+
+/// Inter and those that the page names. What a font lacks comes from the first that has it.
+fn fonts(html: &str) -> Result<Fonts, String> {
+    let named = THEMES.iter().filter(|theme| html.contains(theme.font));
+    let mut fonts = Fonts::default();
+    for file in iter::once(INTER).chain(named.map(|theme| theme.font_file)) {
+        fonts
+            .register(FontResource::new(FontSource::from_static(file)))
+            .map_err(|error| error.to_string())?;
+    }
+    Ok(fonts)
+}
+
+/// Takes out what Takumi draws as empty boxes although `needs` counts it as invisible: rare spaces,
+/// the sign that stands for a picture in copied text, and fillers of Hangul and shorthand.
+fn without_fillers(html: &str) -> String {
+    html.replace(['\u{b}', '\u{85}', '\u{1680}'], " ").replace(
+        |c| {
+            matches!(
+                c,
+                '\u{115f}' | '\u{1160}' | '\u{3164}' | '\u{ffa0}' | '\u{fffc}'
+            ) || ('\u{1bca0}'..='\u{1bca3}').contains(&c)
+        },
+        "",
+    )
+}
+
+/// Takes out characters that would be drawn as empty boxes. A run of them that holds a letter
+/// was a word and becomes `…`.
+fn without(text: &str, missing: &[char]) -> String {
+    let mut kept = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find(missing) {
+        let (before, run) = rest.split_at(start);
+        let end = run.find(|c| !missing.contains(&c)).unwrap_or(run.len());
+        let (run, after) = run.split_at(end);
+        kept.push_str(before);
+        if run.contains(char::is_alphabetic) {
+            kept.push('…');
+        }
+        rest = after;
+    }
+    kept + rest
+}
+
+fn list(characters: &[char]) -> String {
+    let characters: Vec<_> = characters
+        .iter()
+        .map(|c| c.escape_debug().to_string())
+        .collect();
+    characters.join(" ")
+}
+
+/// Takumi names neither a picture missing inside an SVG nor an embedded one that cannot be read.
+fn unmet(needs: &RenderNeeds) -> Vec<String> {
+    let mut problems = Vec::new();
+    if !needs.missing_characters.is_empty() {
+        let characters = list(&needs.missing_characters);
+        problems.push(format!("no character in the font: {characters}"));
+    }
+    let pictures = needs.images.iter();
+    problems.extend(pictures.map(|name| format!("missing picture: {name}")));
+    let fonts = needs.unresolved_families.iter();
+    problems.extend(fonts.map(|name| format!("missing font: {name}")));
+    let css = needs.ignored_declarations.iter();
+    problems.extend(css.map(|css| format!("ignored CSS: {}", css.property)));
+    problems
+}
+
+fn overflow(root: &MeasuredNode, surface: &Surface) -> impl Iterator<Item = String> {
+    ["on the left", "on the right", "at the bottom"]
+        .into_iter()
+        .zip(overhang(root, surface))
+        .filter(|&(_, by)| by > 1.0)
+        .map(|(side, by)| format!("runs off the page by {} px {side}", by.round()))
+}
+
+/// How far the node and all in it reach over the left, right and bottom edge of the page. The top
+/// is left out: with a small line height the box of a text starts above its line. What
+/// `overflow: hidden` cuts off counts all the same.
+fn overhang(node: &MeasuredNode, surface: &Surface) -> [f32; 3] {
+    let [a, b, c, d, left, top] = node.transform;
+    let corner = |x: f32, y: f32| {
+        let (x, y) = (a * x + c * y + left, b * x + d * y + top);
+        [-x, x - surface.width as f32, y - surface.height as f32]
+    };
+    let over = |x: f32, y: f32, width: f32, height: f32| {
+        let (right, bottom) = (x + width, y + height);
+        [corner(x, y), corner(right, y), corner(x, bottom)]
+            .into_iter()
+            .fold(corner(right, bottom), furthest)
+    };
+    // Takumi does not tell a node's own left and top border and padding, by which its texts are
+    // moved. They are not counted, so padding belongs on a wrapper and not beside text.
+    let runs = node
+        .runs
+        .iter()
+        .map(|run| over(run.x, run.y, run.width, run.height));
+    let children = node.children.iter().map(|child| overhang(child, surface));
+    runs.chain(children)
+        .fold(over(0.0, 0.0, node.width, node.height), furthest)
+}
+
+fn furthest(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    std::array::from_fn(|side| a[side].max(b[side]))
+}
+
+fn over_white(mut rgba: Vec<u8>) -> Vec<u8> {
+    let (pixels, _) = rgba.as_chunks_mut::<4>();
+    for [r, g, b, alpha] in pixels {
+        let opacity = u32::from(*alpha);
+        for channel in [r, g, b] {
+            *channel = ((u32::from(*channel) * opacity + 255 * (255 - opacity)) / 255) as u8;
+        }
+        *alpha = 255;
+    }
+    rgba
+}

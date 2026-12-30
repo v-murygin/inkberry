@@ -1,0 +1,1330 @@
+//! The whole program with real jobs and real HTTP: a phone in front, wires that are not there behind.
+
+#[path = "common/panel.rs"]
+#[expect(dead_code, reason = "the tests of the board use the rest")]
+mod panel;
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::io::{Read, Write};
+use std::net::{Ipv4Addr, TcpListener, TcpStream};
+use std::os::unix::fs::symlink;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex};
+use std::thread::{self, JoinHandle, sleep};
+use std::time::{Duration, Instant};
+
+use inkberry::board::{Board, Clock, run};
+use inkberry::display::Wall;
+use inkberry::fetch::{ErrorKind, Fetch, FetchError, FetchRequest, Live, Reach};
+use inkberry::new::create;
+use inkberry::run::Message;
+use inkberry::store::Store;
+use inkberry::web::auth::Auth;
+use inkberry_core::app::Event;
+use inkberry_core::job::JobRequest;
+use inkberry_core::panel::{Description, known};
+use inkberry_core::settings::Settings;
+use jiff::{SignedDuration, Timestamp};
+use panel::{Refresh, Seen, wires};
+use serde_json::Value;
+
+const FORECAST: &str = include_str!("data/open-meteo.json");
+const PLACES: &str = include_str!("data/places.json");
+const CALENDAR: &str = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:1\r\n\
+    DTSTART:20261230T090000Z\r\nDTEND:20261230T100000Z\r\nSUMMARY:Dentist\r\nEND:VEVENT\r\n\
+    END:VCALENDAR\r\n";
+/// Five minutes after the first hour of the recorded forecast: 20:05 in Berlin.
+const START: &str = "2026-12-29T19:05:00Z";
+const LIMIT: Duration = Duration::from_secs(20);
+const HOUR: i64 = 3600;
+const BERLIN: &str = "lang = \"en\"
+
+[place]
+name = \"Berlin\"
+latitude = 52.52
+longitude = 13.41
+time_zone = \"Europe/Berlin\"
+";
+const WEATHER: &str = "
+[[screens]]
+id = \"weather\"
+plugin = \"weather\"
+";
+const CARDS: &str = "
+[[screens]]
+id = \"one\"
+plugin = \"card\"
+settings = { text = \"One\" }
+
+[[screens]]
+id = \"two\"
+plugin = \"card\"
+settings = { text = \"Two\" }
+";
+
+/// Everything outside this computer.
+#[derive(Default)]
+struct Net {
+    asked: Mutex<Vec<String>>,
+    /// Parts of addresses, and what is wrong there.
+    faults: Mutex<Vec<(&'static str, ErrorKind)>>,
+}
+
+impl Net {
+    /// The addresses that have this in them.
+    fn asked(&self, part: &str) -> Vec<String> {
+        let asked = self.asked.lock().unwrap();
+        let asked = asked.iter().filter(|url| url.contains(part));
+        asked.cloned().collect()
+    }
+
+    fn fail(&self, faults: &[(&'static str, ErrorKind)]) {
+        *self.faults.lock().unwrap() = faults.to_vec();
+    }
+}
+
+impl Fetch for Net {
+    fn fetch(&self, request: &FetchRequest) -> Result<Vec<u8>, FetchError> {
+        let url = &request.url;
+        self.asked.lock().unwrap().push(url.clone());
+        let faults = self.faults.lock().unwrap().clone();
+        let text = "the site did not help".to_owned();
+        if let Some((_, kind)) = faults.into_iter().find(|(part, _)| url.contains(part)) {
+            return Err(FetchError { kind, text });
+        }
+        let known = [
+            ("//api.open-meteo.com", FORECAST),
+            ("geocoding-api.open-meteo.com", PLACES),
+            ("//example.com/rates", "{}"),
+            ("//example.com/family.ics", CALENDAR),
+            ("//example.com/new.ics", CALENDAR),
+        ];
+        let known = known.iter().find(|(part, _)| url.contains(part));
+        let kind = ErrorKind::Status(404);
+        let content = known.map(|(_, content)| content.as_bytes().to_vec());
+        content.ok_or(FetchError { kind, text })
+    }
+}
+
+/// The way to the pages, with the cookie of one phone.
+struct Phone {
+    port: u16,
+    /// What it takes for the board's address.
+    host: Ipv4Addr,
+    token: Option<String>,
+}
+
+struct Reply {
+    status: u16,
+    head: String,
+    body: Vec<u8>,
+}
+
+impl Reply {
+    fn header(&self, name: &str) -> Option<&str> {
+        let lines = self.head.lines().filter_map(|line| line.split_once(": "));
+        let mut found = lines.filter(|(its, _)| its.eq_ignore_ascii_case(name));
+        found.next().map(|(_, value)| value)
+    }
+
+    fn text(&self) -> String {
+        String::from_utf8(self.body.clone()).unwrap()
+    }
+
+    /// Where it leads.
+    #[track_caller]
+    fn next(&self) -> &str {
+        assert_eq!(self.status, 303, "{}", said(&self.text()));
+        self.header("location").unwrap()
+    }
+}
+
+impl Phone {
+    fn ask(&self, method: &str, address: &str, body: &str) -> Reply {
+        let mut stream = TcpStream::connect(("127.0.0.1", self.port)).unwrap();
+        stream.set_read_timeout(Some(LIMIT)).unwrap();
+        let host = format!("{}:{}", self.host, self.port);
+        let cookie = self.token.as_ref();
+        let cookie = cookie.map_or(String::new(), |token| {
+            format!("Cookie: inkberry={token}\r\n")
+        });
+        let request = format!(
+            "{method} {address} HTTP/1.1\r\nHost: {host}\r\nOrigin: http://{host}\r\n{cookie}\
+             Accept: text/html\r\nContent-Length: {}\r\n\r\n{body}",
+            body.len()
+        );
+        stream.write_all(request.as_bytes()).unwrap();
+        let mut reply = Vec::new();
+        stream.read_to_end(&mut reply).unwrap();
+        let end = reply.windows(4).position(|end| end == b"\r\n\r\n");
+        let end = end.unwrap_or_else(|| panic!("no answer from {address}"));
+        let head = String::from_utf8(reply[..end].to_vec()).unwrap();
+        Reply {
+            status: head[9..12].parse().unwrap(),
+            head,
+            body: reply[end + 4..].to_vec(),
+        }
+    }
+
+    fn get(&self, address: &str) -> Reply {
+        self.ask("GET", address, "")
+    }
+
+    #[track_caller]
+    fn page(&self, address: &str) -> String {
+        let reply = self.get(address);
+        assert_eq!(reply.status, 200, "{address}");
+        reply.text()
+    }
+
+    fn post(&self, form: &Form) -> Reply {
+        self.ask("POST", &form.action, &form.body())
+    }
+
+    /// Fills in the form at this address and sends it. Gives the next address.
+    #[track_caller]
+    fn save(&self, address: &str, mark: &str, fields: &[(&str, &str)]) -> String {
+        let form = Form::of(&self.page(address), mark).with(fields);
+        self.post(&form).next().to_owned()
+    }
+
+    #[track_caller]
+    fn show(&self, screen: &str) {
+        let reply = self.ask("POST", "/input", &format!("show={screen}"));
+        assert_eq!(reply.status, 303);
+    }
+
+    /// The names of the plugins with a mark, by the shelf of the panel.
+    fn marked(&self) -> Vec<String> {
+        let page = self.page("/");
+        let (_, shelf) = page.split_once("id=\"shelf\"").unwrap();
+        let (shelf, _) = shelf.split_once("</ul>").unwrap();
+        let marked = shelf
+            .split("<li")
+            .filter(|its| its.contains("class=\"bang\""));
+        marked
+            .map(|its| between(its, "name=\"show\" value=\"", "\"").to_owned())
+            .collect()
+    }
+
+    /// What the page Problems says.
+    fn problems(&self) -> String {
+        said(&self.page("/settings/problems"))
+    }
+}
+
+/// What a browser would send.
+#[derive(Clone, Debug)]
+struct Form {
+    action: String,
+    fields: Vec<(String, String)>,
+}
+
+impl Form {
+    /// The one around the first place with this mark.
+    #[track_caller]
+    fn of(page: &str, mark: &str) -> Form {
+        let place = page.find(mark);
+        let place = place.unwrap_or_else(|| panic!("no {mark}: {}", said(page)));
+        let end = place + page[place..].find("</form>").unwrap();
+        let start = page[..end].rfind("<form").unwrap();
+        let form = &page[start..end];
+        let mut fields = Vec::new();
+        let mut select = String::new();
+        for tag in form.split('<').skip(1) {
+            let tag = tag.split_once('>').unwrap().0;
+            let value = |name| attribute(tag, name).unwrap_or_default();
+            let has = |word| tag.split_whitespace().any(|its| its == word);
+            let is_choice = ["radio", "checkbox"].contains(&&*value("type"));
+            if tag.starts_with("input") && (!is_choice || has("checked")) {
+                fields.push((value("name"), value("value")));
+            } else if tag.starts_with("select") {
+                select = value("name");
+            } else if tag.starts_with("option") && has("selected") {
+                fields.push((select.clone(), value("value")));
+            }
+        }
+        Form {
+            action: attribute(form.split_once('>').unwrap().0, "action").unwrap(),
+            fields,
+        }
+    }
+
+    /// With other values. An empty name of a button belongs to the form too.
+    fn with(mut self, fields: &[(&str, &str)]) -> Form {
+        for (name, value) in fields {
+            self.fields.retain(|(its, _)| its != name);
+            self.fields.push(((*name).to_owned(), (*value).to_owned()));
+        }
+        self
+    }
+
+    fn without(mut self, name: &str) -> Form {
+        self.fields.retain(|(its, _)| its != name);
+        self
+    }
+
+    fn body(&self) -> String {
+        let mut form = form_urlencoded::Serializer::new(String::new());
+        form.extend_pairs(&self.fields).finish()
+    }
+}
+
+fn attribute(tag: &str, name: &str) -> Option<String> {
+    let (_, rest) = tag.split_once(&format!(" {name}=\""))?;
+    Some(plain(rest.split_once('"')?.0))
+}
+
+fn plain(html: &str) -> String {
+    let marks = [
+        ("&quot;", "\""),
+        ("&#x27;", "'"),
+        ("&#x2f;", "/"),
+        ("&lt;", "<"),
+        ("&gt;", ">"),
+        ("&amp;", "&"),
+    ];
+    let text = html.to_owned();
+    marks
+        .iter()
+        .fold(text, |text, (html, mark)| text.replace(html, mark))
+}
+
+/// The words of a page.
+fn said(page: &str) -> String {
+    let body = page.split_once("<body").map_or(page, |(_, body)| body);
+    let texts = body
+        .split('<')
+        .map(|part| part.split_once('>').map_or(part, |(_, text)| text));
+    let words: Vec<_> = texts.flat_map(str::split_whitespace).collect();
+    plain(&words.join(" "))
+}
+
+#[track_caller]
+fn between<'a>(text: &'a str, start: &str, end: &str) -> &'a str {
+    let (_, rest) = text
+        .split_once(start)
+        .unwrap_or_else(|| panic!("no {start}: {text}"));
+    rest.split_once(end).unwrap().0
+}
+
+/// Tries for a while.
+#[track_caller]
+fn eventually(what: &str, mut is_so: impl FnMut() -> bool) {
+    let start = Instant::now();
+    while !is_so() {
+        assert!(start.elapsed() < LIMIT, "never: {what}");
+        sleep(Duration::from_millis(50));
+    }
+}
+
+/// A folder for the program, with a folder `settings` in it.
+struct Place(PathBuf);
+
+impl Place {
+    /// With this file, if it is not empty.
+    fn new(test: &str, settings: &str) -> Place {
+        let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("whole-{test}"));
+        let _ = fs::remove_dir_all(&folder); // an error means that there was none
+        fs::create_dir_all(folder.join("asked")).unwrap();
+        symlink(env!("CARGO_BIN_EXE_inkberry"), folder.join("inkberry")).unwrap();
+        let recorder = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/programs/recorder.sh");
+        symlink(recorder, folder.join("recorder")).unwrap();
+        let place = Place(folder);
+        if !settings.is_empty() {
+            create(&place.file("plugins/card")).unwrap();
+            place.write("settings.toml", settings);
+        }
+        place
+    }
+
+    fn file(&self, name: &str) -> PathBuf {
+        self.0.join("settings").join(name)
+    }
+
+    fn write(&self, name: &str, text: &str) {
+        let file = self.file(name);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, text).unwrap();
+    }
+
+    fn read(&self, name: &str) -> String {
+        fs::read_to_string(self.file(name)).unwrap_or_default()
+    }
+
+    fn settings(&self) -> Settings {
+        Settings::parse(&self.read("settings.toml"), &inkberry::themes::names()).unwrap()
+    }
+
+    /// Adds or repairs a plugin.
+    fn plugin(&self, id: &str, more: &str, template: &str, script: Option<&str>) {
+        let first = format!("id = \"{id}\"\napi = 0\nname = \"{id}\"\nupdate = \"1h\"\n");
+        self.write(&format!("plugins/{id}/template.html"), template);
+        let more = match script {
+            Some(script) => {
+                self.write(&format!("plugins/{id}/main.js"), script);
+                format!("script = \"main.js\"\n{more}")
+            }
+            None => more.to_owned(),
+        };
+        self.write(&format!("plugins/{id}/plugin.toml"), &(first + &more));
+    }
+
+    /// Signs a phone in before the program runs, and gives its token.
+    fn phone(&self) -> String {
+        let store = Store::open(&self.file("")).unwrap();
+        let mut auth = Auth::new(store.phones().0);
+        let code = auth.code(Duration::ZERO, true, false);
+        let from = Ipv4Addr::LOCALHOST.into();
+        let token = auth.sign_in(&code, from, "", None, Duration::ZERO, None);
+        store.save_phones(auth.phones()).unwrap();
+        token.unwrap()
+    }
+
+    /// What pictures have been asked for, the last one last.
+    fn asked(&self, plugin: &str) -> Vec<JobRequest> {
+        let files = fs::read_dir(self.0.join("asked"))
+            .unwrap()
+            .map(Result::unwrap);
+        let mut files: Vec<_> = files
+            .map(|file| (file.metadata().unwrap().modified().unwrap(), file.path()))
+            .collect();
+        files.sort();
+        let requests = files.into_iter().filter_map(|(_, path)| {
+            // Before the JSON comes its length. One may still be on its way.
+            serde_json::from_slice::<JobRequest>(fs::read(path).ok()?.get(4..)?).ok()
+        });
+        requests.filter(|its| its.plugin.id == plugin).collect()
+    }
+
+    #[track_caller]
+    fn last(&self, plugin: &str) -> JobRequest {
+        let asked = self.asked(plugin).pop();
+        asked.unwrap_or_else(|| panic!("no picture of {plugin}"))
+    }
+
+    /// The code on the last picture of `notice` or `home`.
+    #[track_caller]
+    fn code(&self, page: &str) -> String {
+        let code = self.last(page).data["door"]["code"].clone();
+        code.as_str().unwrap().replace(' ', "")
+    }
+
+    fn start(&self) -> World {
+        self.start_with(Net::default(), |_| {})
+    }
+
+    fn start_with(&self, net: Net, change: impl FnOnce(&mut Board)) -> World {
+        let (see, seen) = channel();
+        let [light, log] = [see.clone(), see.clone()];
+        let net = Arc::new(net);
+        let later = Arc::new(AtomicI64::new(0));
+        let address = Arc::new(Mutex::new(Some(Ipv4Addr::new(192, 0, 2, 10))));
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let mut board = Board {
+            description: inky(),
+            display: Box::new(Wall {
+                description: inky(),
+                wires: wires(Refresh::Short, see),
+            }),
+            light: Some(Box::new(move |on| drop(light.send(Seen::Light(on))))),
+            fetch: net.clone(),
+            clock: clock(self.0.join("clock"), later.clone()),
+            program: self.0.join("recorder"),
+            listener: Ok(listener),
+            name: "inkberry".to_owned(),
+            address: {
+                let address = address.clone();
+                Box::new(move || *address.lock().unwrap())
+            },
+            alone: None,
+            log: Box::new(move |line| {
+                let (_, text) = line.split_once(' ').unwrap();
+                let _ = log.send(Seen::Log(text.to_owned())); // the test may have ended
+            }),
+        };
+        change(&mut board);
+        let (sender, messages) = channel();
+        let (own, folder) = (sender.clone(), self.file(""));
+        World {
+            sender,
+            seen,
+            thread: thread::spawn(move || run(&folder, board, own, messages)),
+            net,
+            later,
+            address,
+            port,
+        }
+    }
+}
+
+/// It may draw again at once.
+fn inky() -> Description {
+    let mut inky = known().swap_remove(0);
+    inky.min_interval_s = 0;
+    inky
+}
+
+fn clock(folder: PathBuf, later: Arc<AtomicI64>) -> Clock {
+    let (start, first) = (Instant::now(), START.parse::<Timestamp>().unwrap());
+    Clock::with(folder, move || {
+        let passed = SignedDuration::try_from(start.elapsed()).unwrap();
+        first + passed + SignedDuration::from_secs(later.load(Ordering::SeqCst))
+    })
+}
+
+struct World {
+    sender: Sender<Message>,
+    seen: Receiver<Seen>,
+    thread: JoinHandle<Result<(), String>>,
+    net: Arc<Net>,
+    /// Seconds that the system's clock has jumped.
+    later: Arc<AtomicI64>,
+    address: Arc<Mutex<Option<Ipv4Addr>>>,
+    port: u16,
+}
+
+impl World {
+    fn phone(&self, token: &str) -> Phone {
+        Phone {
+            port: self.port,
+            host: Ipv4Addr::LOCALHOST,
+            token: Some(token.to_owned()),
+        }
+    }
+
+    fn stranger(&self) -> Phone {
+        Phone {
+            port: self.port,
+            host: Ipv4Addr::LOCALHOST,
+            token: None,
+        }
+    }
+
+    fn tell(&self, event: Event) {
+        self.sender.send(Message::Event(event)).unwrap();
+    }
+
+    fn press(&self, place: usize) {
+        for down in [true, false] {
+            self.tell(Event::Button { place, down });
+        }
+    }
+
+    /// Lets this many seconds pass on the wall.
+    fn wait(&self, seconds: i64) {
+        self.later.fetch_add(seconds, Ordering::SeqCst);
+        self.tell(Event::Tick);
+    }
+
+    #[track_caller]
+    fn until(&self, is_last: impl Fn(&Seen) -> bool) -> Vec<Seen> {
+        let mut all = Vec::new();
+        loop {
+            match self.seen.recv_timeout(LIMIT) {
+                Ok(seen) => all.push(seen),
+                Err(_) => panic!("nothing more after {:?}", log(&all)),
+            }
+            if is_last(&all[all.len() - 1]) {
+                return all;
+            }
+        }
+    }
+
+    /// The next picture on the panel: the page's name and its bytes.
+    #[track_caller]
+    fn shown(&self) -> (String, Vec<u8>) {
+        let all = self.until(is_shown);
+        let lines = log(&all);
+        let mut drawn = lines
+            .iter()
+            .filter_map(|line| line.split_once(": picture in"));
+        let (name, _) = drawn.next_back().unwrap_or_else(|| panic!("{lines:?}"));
+        let bytes = all.iter().rev().find_map(|seen| match seen {
+            Seen::Sent(0x10, data) => Some(data.clone()),
+            _ => None,
+        });
+        (name.to_owned(), bytes.unwrap())
+    }
+
+    /// The panel begins nothing for a while.
+    #[track_caller]
+    fn stays(&self) {
+        let end = Instant::now() + Duration::from_millis(700);
+        while let Ok(seen) = self.seen.recv_timeout(end - Instant::now()) {
+            assert!(!matches!(seen, Seen::Sent(..)), "the panel draws");
+            if Instant::now() >= end {
+                break;
+            }
+        }
+    }
+
+    #[track_caller]
+    fn stop(self) -> Vec<Seen> {
+        self.sender.send(Message::Stop).unwrap();
+        self.thread.join().unwrap().unwrap();
+        self.seen.try_iter().collect()
+    }
+}
+
+fn is_shown(seen: &Seen) -> bool {
+    matches!(seen, Seen::Log(line) if line.starts_with("shown"))
+}
+
+/// The lines of the log.
+fn log(seen: &[Seen]) -> Vec<&str> {
+    let lines = seen.iter().filter_map(|seen| match seen {
+        Seen::Log(line) => Some(line.as_str()),
+        _ => None,
+    });
+    lines.collect()
+}
+
+#[test]
+fn an_empty_folder_becomes_a_dashboard() {
+    let place = Place::new("empty", "");
+    let world = place.start();
+    assert_eq!(world.shown().0, "notice");
+    let notice = place.last("notice").data;
+    assert_eq!(notice["notice"], "start");
+    let address = format!("192.0.2.10:{}", world.port);
+    assert_eq!(notice["door"]["address"], *address);
+    let code = place.code("notice");
+
+    let mut phone = world.stranger();
+    assert_eq!(phone.get("/").status, 401);
+    let sign_in = |phone: &Phone| phone.ask("POST", "/sign-in", &format!("code={code}"));
+    let reply = sign_in(&phone);
+    assert_eq!(reply.next(), "/");
+    let cookie = reply.header("set-cookie").unwrap();
+    let token = between(cookie, "inkberry=", ";").to_owned();
+    phone.token = Some(token.clone());
+
+    assert_eq!(phone.get("/").next(), "/setup");
+    let next = phone.save("/setup", "class=\"hang\"", &[("lang", "en")]);
+    assert_eq!(next, "/setup");
+    let found = phone.page("/setup/place?q=Berlin");
+    let berlin = attribute(&found[found.find("name=\"place\"").unwrap() - 1..], "value");
+    let form = Form::of(&found, "name=\"place\"").with(&[("place", &berlin.unwrap())]);
+    assert_eq!(phone.post(&form).next(), "/setup");
+    assert!(
+        place.settings().screens.is_empty(),
+        "nothing before the last step"
+    );
+    let mark = "class=\"do main wide\"";
+    let next = phone.save("/setup", mark, &[]);
+    assert_eq!(next, "/setup/done");
+
+    // The notice may have been drawn in the other languages meanwhile.
+    while world.shown().0 != "today" {}
+    assert_eq!(place.last("today").locale.time_zone, "Europe/Berlin");
+    assert!(said(&phone.page("/setup/done")).contains("Today"));
+    assert_eq!(sign_in(&world.stranger()).status, 401, "its code is over");
+    world.stop();
+
+    let world = place.start();
+    assert_eq!(world.shown().0, "today");
+    let phone = world.phone(&token);
+    assert_eq!(phone.get("/").status, 200, "still signed in");
+    world.stop();
+}
+
+/// With the weather on the panel, and one phone.
+fn dashboard(test: &str, more: &str) -> (Place, World, Phone) {
+    let place = Place::new(test, &[BERLIN, WEATHER, CARDS, more].concat());
+    let token = place.phone();
+    let world = place.start();
+    assert_eq!(world.shown().0, "weather");
+    let phone = world.phone(&token);
+    (place, world, phone)
+}
+
+/// Every address on a page, and every part of it that its marks open.
+fn links(address: &str, page: &str) -> BTreeSet<(&'static str, String)> {
+    let mut links = BTreeSet::new();
+    for tag in page.split('<').skip(1) {
+        let tag = tag.split_once('>').map_or(tag, |(tag, _)| tag);
+        if let Some(target) = attribute(tag, "popovertarget") {
+            assert!(
+                page.contains(&format!(" id=\"{target}\"")),
+                "{address}: {target}"
+            );
+        }
+        let is_post = tag.contains("method=\"post\"") || tag.contains(" formaction=");
+        for (name, method) in [
+            ("href", "GET"),
+            ("src", "GET"),
+            ("action", if is_post { "POST" } else { "GET" }),
+            ("formaction", "POST"),
+        ] {
+            let Some(link) = attribute(tag, name).filter(|link| !link.starts_with("https://"))
+            else {
+                continue;
+            };
+            let (link, part) = link.split_once('#').unwrap_or((&link, ""));
+            if link.is_empty() && !part.is_empty() {
+                assert!(
+                    page.contains(&format!(" id=\"{part}\"")),
+                    "{address}: #{part}"
+                );
+                continue;
+            }
+            assert!(link.starts_with('/'), "{address}: {link}");
+            links.insert((method, link.to_owned()));
+        }
+    }
+    links
+}
+
+#[test]
+fn every_link_leads_somewhere() {
+    let (place, world, phone) = dashboard("links", "");
+    drop(world.stop());
+    place.plugin("broken", "wrong = true\n", "", None);
+    let world = place.start();
+    world.shown();
+    for (who, least) in [
+        (world.phone(phone.token.as_ref().unwrap()), 60),
+        (world.stranger(), 8),
+    ] {
+        let mut open = vec![("GET", "/".to_owned())];
+        let mut known: BTreeSet<_> = open.iter().cloned().collect();
+        while let Some((method, address)) = open.pop() {
+            // Only the forms for a place want to know which button was pressed.
+            let reply = who.ask(method, &address, "locate=on");
+            assert!(![404, 405].contains(&reply.status), "{method} {address}");
+            if !reply
+                .header("content-type")
+                .is_some_and(|kind| kind.starts_with("text/html"))
+            {
+                continue;
+            }
+            for link in links(&address, &reply.text()) {
+                if known.insert(link.clone()) {
+                    open.push(link);
+                }
+            }
+        }
+        assert!(known.len() > least, "{known:?}");
+        if who.token.is_some() {
+            for wanted in [
+                "/plugins/two",
+                "/plugins/add/card",
+                "/settings/about",
+                "/schedule",
+            ] {
+                assert!(
+                    known.contains(&("GET", wanted.to_owned())),
+                    "{wanted}: {known:?}"
+                );
+            }
+        }
+    }
+    world.stop();
+}
+
+#[test]
+fn the_right_sentence_after_saving() {
+    let (_place, world, phone) = dashboard("sentence", "");
+    let look = [("theme", "board")];
+    let next = phone.save("/plugins/weather", "id=\"edit\"", &look);
+    assert_eq!(next, "/plugins/weather?saved=draws");
+    assert!(said(&phone.page(&next)).contains("The panel is drawing"));
+    assert_eq!(world.shown().0, "weather");
+    let next = phone.save("/plugins/one", "id=\"edit\"", &look);
+    assert_eq!(next, "/plugins/one?saved=still");
+    assert!(said(&phone.page(&next)).contains("Nothing on the panel changes now"));
+    world.stays();
+    world.stop();
+}
+
+#[test]
+fn two_phones_change_one_thing() {
+    let (place, world, first) = dashboard("two", "");
+    let second = world.phone(&first.token.clone().unwrap());
+    let page = first.page("/plugins/one");
+    let form = |text| Form::of(&page, "id=\"edit\"").with(&[("settings.text", text)]);
+    first.post(&form("Anna")).next();
+    let refused = second.post(&form("Boris"));
+    assert_eq!(refused.status, 409);
+    let words = said(&refused.text());
+    assert!(words.contains("Anna") && words.contains("Boris"), "{words}");
+    let text = || place.settings().screens[1].settings["text"].clone();
+    assert_eq!(text(), "Anna");
+    second
+        .post(&Form::of(&refused.text(), "id=\"edit\""))
+        .next();
+    assert_eq!(text(), "Boris");
+
+    // Hours are one thing on two pages.
+    let schedule = Form::of(&second.page("/schedule"), "id=\"edit\"");
+    let hours = [("when", "chosen"), ("from", "09:30"), ("to", "12:00")];
+    first.save("/plugins/one", "id=\"edit\"", &hours);
+    assert_eq!(second.post(&schedule).status, 409);
+    let schedule = Form::of(&second.page("/schedule"), "id=\"edit\"");
+    let from = ("from.one".to_owned(), "09:30".to_owned());
+    assert!(schedule.fields.contains(&from), "{schedule:?}");
+    second.post(&schedule.with(&[("from.one", "10:30")])).next();
+    let plugin = Form::of(&first.page("/plugins/one"), "id=\"edit\"");
+    let from = ("from".to_owned(), "10:30".to_owned());
+    assert!(plugin.fields.contains(&from), "{plugin:?}");
+    world.stop();
+}
+
+#[test]
+fn an_old_folder_goes_on() {
+    let list = "rotation = 180\n".to_owned() + BERLIN + WEATHER;
+    let each = |theme| list.clone() + &format!("theme = \"{theme}\"\n");
+    let picture = |place: &Place| {
+        let world = place.start();
+        let (name, picture) = world.shown();
+        assert_eq!(name, "weather");
+        (world, picture)
+    };
+    let (world, today) = picture(&Place::new("old", &each("board")));
+    world.stop();
+
+    // Before, one look was for everything.
+    let place = Place::new("old", &("theme = \"board\"\n".to_owned() + &list));
+    let token = place.phone();
+    let (world, before) = picture(&place);
+    assert!(before == today);
+    let phone = world.phone(&token);
+    let next = phone.save("/settings/language", "id=\"edit\"", &[]);
+    assert_eq!(next, "/settings/language?saved=still");
+    world.stop();
+    assert_eq!(place.settings().screens[0].theme.as_deref(), Some("board"));
+    let (world, after) = picture(&place);
+    assert!(after == before);
+    world.stop();
+}
+
+#[test]
+fn rest_and_out_outlive_the_power() {
+    let (place, world, phone) = dashboard("rest", "");
+    phone.save("/schedule", "id=\"now\"", &[("rest", "weather")]);
+    world.stop();
+    let world = place.start();
+    assert_eq!(world.shown().0, "one");
+    world.wait(4 * HOUR);
+    assert_eq!(world.shown().0, "weather", "after midnight");
+    let phone = world.phone(phone.token.as_ref().unwrap());
+    phone.save("/schedule", "id=\"now\"", &[("out", "weather")]);
+    world.stop();
+
+    let world = place.start();
+    assert_eq!(world.shown().0, "one");
+    world.wait(4 * HOUR);
+    assert_eq!(world.shown().0, "one", "with the new day");
+    world.stop();
+}
+
+#[test]
+fn two_weathers_two_places() {
+    let second = "
+[[screens]]
+id = \"far\"
+plugin = \"weather\"
+name = \"Reykjavik\"
+
+[screens.place]
+name = \"Reykjavik\"
+latitude = 64.15
+longitude = -21.94
+time_zone = \"Atlantic/Reykjavik\"
+";
+    let (place, world, phone) = dashboard("places", second);
+    for latitude in ["latitude=52.52", "latitude=64.15"] {
+        assert_eq!(world.net.asked(latitude).len(), 1, "{latitude}");
+    }
+    let near = place.last("weather");
+    phone.show("far");
+    assert_eq!(world.shown().0, "far");
+    let far = place.last("weather");
+    let zone = |job: &JobRequest| job.locale.time_zone.clone();
+    assert_eq!(zone(&near), "Europe/Berlin");
+    assert_eq!(zone(&far), "Atlantic/Reykjavik");
+    world.stop();
+
+    let net = Net::default();
+    net.fail(&[("latitude=64.15", ErrorKind::NoAnswer)]);
+    let world = place.start_with(net, |_| {});
+    assert_eq!(world.shown().0, "weather");
+    let phone = world.phone(phone.token.as_ref().unwrap());
+    eventually("a mark", || phone.marked() == ["far"]);
+    world.stop();
+}
+
+#[cfg(feature = "scripts")]
+#[test]
+fn any_plugin_can_break() {
+    let list = ["hangs", "throws", "gone"]
+        .map(|id| format!("\n[[screens]]\nid = \"{id}\"\nplugin = \"{id}\"\n"));
+    let place = Place::new("break", &[BERLIN, WEATHER, &list.concat()].concat());
+    let source = "[[sources]]
+name = \"rates\"
+url = \"https://example.com/rates\"
+format = \"json\"
+every = \"1h\"
+";
+    let page = |id| format!("<h1>{id}</h1>");
+    place.plugin(
+        "hangs",
+        "",
+        &page("hangs"),
+        Some("export function run() { while (true) {} }"),
+    );
+    let throws = "export function run() { throw new Error(\"out of luck\"); }";
+    place.plugin("throws", "", &page("throws"), Some(throws));
+    place.plugin("gone", source, &page("gone"), None);
+    let token = place.phone();
+    let net = Net::default();
+    net.fail(&[("rates", ErrorKind::Status(404))]);
+    let world = place.start_with(net, |_| {});
+    assert_eq!(world.shown().0, "weather");
+    let phone = world.phone(&token);
+    eventually("a mark for the source", || phone.marked() == ["gone"]);
+    for id in ["hangs", "throws"] {
+        phone.show(id);
+        world.until(|seen| *seen == Seen::Log("three blinks".to_owned()));
+    }
+    eventually("three marks", || {
+        phone.marked() == ["hangs", "throws", "gone"]
+    });
+    let problems = phone.problems();
+    for word in ["hangs", "throws", "out of luck", "gone"] {
+        assert!(problems.contains(word), "{word}: {problems}");
+    }
+
+    let fine = Some("export function run() { return {}; }");
+    place.plugin("hangs", "", &page("hangs"), fine);
+    place.plugin("throws", "", &page("throws"), fine);
+    assert_eq!(
+        phone.ask("POST", "/plugins/again", "").next(),
+        "/plugins?again"
+    );
+    assert_eq!(
+        world.shown().0,
+        "throws",
+        "the panel still waits for the last choice"
+    );
+    let page = phone.page("/settings/problems");
+    phone
+        .post(&Form::of(&page, "Try it now<").with(&[("show", "hangs")]))
+        .next();
+    assert_eq!(world.shown().0, "hangs");
+    world.net.fail(&[]);
+    let page = phone.page("/settings/problems");
+    phone.post(&Form::of(&page, "Check again<")).next();
+    eventually("no mark", || phone.marked().is_empty());
+    assert!(phone.problems().contains("Everything works"));
+    world.stop();
+}
+
+#[cfg(feature = "scripts")]
+const COUNTER: &str = "[[action]]\nid = \"count\"\nlabel = \"Count\"\nrepeat = false\n";
+
+/// Only with a plugin that counts the presses of its button.
+#[cfg(feature = "scripts")]
+fn counter(test: &str) -> (Place, World, Phone) {
+    let list = "\n[[screens]]\nid = \"counter\"\nplugin = \"counter\"\n";
+    let place = Place::new(test, &[BERLIN, list].concat());
+    let script = "export function run(event, { state }) {
+        const n = (state.n ?? 0) + (event.type === \"action\" ? 1 : 0);
+        return { state: { n }, view: { n } };
+    }";
+    place.plugin("counter", COUNTER, "<h1>{{ result.n }}</h1>", Some(script));
+    let token = place.phone();
+    let world = place.start();
+    assert_eq!(world.shown().0, "counter");
+    world.press(1);
+    assert_eq!(world.shown().0, "counter");
+    let phone = world.phone(&token);
+    (place, world, phone)
+}
+
+/// How far it has counted, as the file says.
+#[cfg(feature = "scripts")]
+fn count(place: &Place) -> Option<i64> {
+    let states: Value = serde_json::from_str(&place.read("states.json")).ok()?;
+    states["counter"]["n"].as_i64()
+}
+
+#[cfg(feature = "scripts")]
+#[test]
+fn a_removed_plugin_leaves_nothing() {
+    let (place, world, phone) = counter("removed");
+    eventually("the count", || count(&place) == Some(1));
+    let next = phone.save("/plugins/counter", "value=\"remove\"", &[]);
+    assert!(next.starts_with("/plugins?saved"), "{next}");
+    assert!(place.settings().screens.is_empty());
+    assert_eq!(world.shown().0, "notice");
+    assert_eq!(count(&place), None);
+
+    let next = phone.save("/plugins/add/counter", "id=\"edit\"", &[]);
+    assert_eq!(next, "/plugins/counter/added?saved=draws");
+    assert_eq!(world.shown().0, "counter");
+    eventually("a new count", || count(&place) == Some(0));
+    world.press(1);
+    world.shown();
+    eventually("the first press", || count(&place) == Some(1));
+    world.stop();
+
+    // Whoever loses the settings does not lose what the plugins know.
+    place.write("settings.toml", "lang = ");
+    fs::remove_file(place.file("settings.toml.old")).unwrap();
+    let world = place.start();
+    assert_eq!(world.shown().0, "notice");
+    world.stop();
+    assert_eq!(count(&place), Some(1));
+}
+
+#[test]
+fn a_copied_plugin_is_repaired() {
+    let (place, world, phone) = dashboard("copied", "");
+    let again = || phone.ask("POST", "/plugins/again", "").next().to_owned();
+    place.plugin("tides", "wrong = true\n", "<h1>Tides</h1>", None);
+    let page = phone.page(&again());
+    assert!(
+        said(&page).contains("Tides") || said(&page).contains("tides"),
+        "{}",
+        said(&page)
+    );
+    assert!(!plain(&page).contains("/plugins/add/tides"));
+    place.plugin("tides", "", "<h1>Tides</h1>", None);
+    assert!(plain(&phone.page(&again())).contains("/plugins/add/tides"));
+    let next = phone.save("/plugins/add/tides", "id=\"edit\"", &[]);
+    assert_eq!(next, "/plugins/tides/added?saved=still");
+    phone.show("tides");
+    assert_eq!(world.shown().0, "tides");
+    world.stop();
+}
+
+#[cfg(feature = "scripts")]
+#[test]
+fn a_card_that_is_full() {
+    let (place, world, phone) = counter("full");
+    eventually("the count", || count(&place) == Some(1));
+    // Nobody can write where a folder with something in it is, not even the administrator.
+    let ways = ["settings.toml.new", "states.json.new"];
+    for way in ways {
+        place.write(&format!("{way}/something"), "");
+    }
+    let before = place.read("settings.toml");
+    let form = Form::of(&phone.page("/plugins/counter"), "id=\"edit\"");
+    let refused = phone.post(&form.with(&[("name", "Presses")]));
+    assert_eq!(refused.status, 500);
+    assert!(refused.text().contains("Presses"), "nothing typed is lost");
+    assert_eq!(place.read("settings.toml"), before);
+    assert!(!phone.page("/plugins").contains("Presses"));
+    world.stays();
+
+    world.press(1);
+    world.shown();
+    eventually("a problem", || phone.problems().contains("not saved"));
+    assert_eq!(count(&place), Some(1));
+    for way in ways {
+        fs::remove_dir_all(place.file(way)).unwrap();
+    }
+    let page = phone.page("/settings/problems");
+    phone.post(&Form::of(&page, "Check again<")).next();
+    eventually("the second press", || count(&place) == Some(2));
+    assert!(phone.problems().contains("Everything works"));
+    world.stop();
+}
+
+#[test]
+fn a_damaged_folder_starts_the_setup() {
+    let place = Place::new("damaged", "lang = ");
+    let token = place.phone();
+    let world = place.start();
+    assert_eq!(world.shown().0, "notice");
+    assert_eq!(place.last("notice").data["notice"], "start");
+    let phone = world.phone(&token);
+    assert!(!phone.problems().contains("Everything works"));
+    phone.save("/setup", "class=\"hang\"", &[("lang", "en")]);
+    assert_eq!(place.read("settings.toml.bad"), "lang = ");
+    assert!(phone.problems().contains("Everything works"));
+    world.stop();
+}
+
+#[test]
+fn a_board_without_a_clock() {
+    let place = Place::new("clock", &[BERLIN, WEATHER].concat());
+    let token = place.phone();
+    fs::create_dir(place.0.join("clock")).unwrap();
+    let world = place.start();
+    let phone = world.phone(&token);
+    phone.ask("POST", "/code", "").next();
+    assert_eq!(world.shown().0, "notice");
+    assert_eq!(place.last("notice").data["notice"], "no_clock");
+    let give = |time: &str| {
+        let time = time.parse::<Timestamp>().unwrap().as_millisecond();
+        assert_eq!(
+            phone.ask("POST", "/clock", &format!("now={time}")).status,
+            204
+        );
+    };
+    give("1970-01-02T00:00:00Z");
+    give("2200-01-01T00:00:00Z");
+    world.stays();
+    let has_clock = || !phone.page("/").contains("data-clock");
+    assert!(!has_clock());
+    assert!(!place.read("phones.json").contains("2026"));
+
+    give("2026-12-29T10:00:00Z");
+    assert_eq!(world.shown().0, "weather");
+    assert!(has_clock());
+    eventually("a day", || place.read("phones.json").contains("2026-12-29"));
+    assert!(
+        place
+            .last("weather")
+            .now
+            .to_string()
+            .starts_with("2026-12-29T10:00")
+    );
+    let problems = phone.problems();
+    assert!(problems.contains("phone"), "{problems}");
+
+    fs::write(place.0.join("clock/synchronized"), "").unwrap();
+    phone.ask("POST", "/input", "do=refresh");
+    eventually("the time of the system", || {
+        place
+            .last("weather")
+            .now
+            .to_string()
+            .starts_with("2026-12-29T19:0")
+    });
+    give("2026-12-29T10:00:00Z");
+    eventually("no problem", || {
+        phone.problems().contains("Everything works")
+    });
+    world.stop();
+}
+
+#[test]
+fn the_address_changes() {
+    let place = Place::new("address", "");
+    place.plugin("tides", "", "<h1>Tides</h1>", None);
+    let token = place.phone();
+    let world = place.start();
+    assert_eq!(world.shown().0, "notice");
+    let code = place.code("notice");
+    let move_to = |last| {
+        *world.address.lock().unwrap() = Some(Ipv4Addr::new(192, 0, 2, last));
+        world.tell(Event::Tick);
+    };
+    move_to(77);
+    assert_eq!(world.shown().0, "notice");
+    let address = |page| place.last(page).data["door"]["address"].clone();
+    assert_eq!(address("notice"), *format!("192.0.2.77:{}", world.port));
+    assert_eq!(place.code("notice"), code);
+    let phone = Phone {
+        host: Ipv4Addr::new(192, 0, 2, 77),
+        ..world.phone(&token)
+    };
+    phone.save("/plugins/add/tides", "id=\"edit\"", &[]);
+    assert_eq!(world.shown().0, "tides");
+
+    move_to(88);
+    world.stays();
+    phone.ask("POST", "/code", "").next();
+    assert_eq!(world.shown().0, "home");
+    assert_eq!(address("home"), *format!("192.0.2.88:{}", world.port));
+    world.stop();
+}
+
+#[test]
+fn a_turn_reaches_the_wires() {
+    let turned = "rotation = 90\n".to_owned() + BERLIN + WEATHER + CARDS;
+    let world = Place::new("turn", &turned).start();
+    let expected = world.shown().1;
+    world.stop();
+    let (_place, world, phone) = dashboard("turn", "");
+    let next = phone.save("/settings/panel", "id=\"edit\"", &[("rotation", "90")]);
+    assert_eq!(next, "/settings/panel?saved=draws");
+    assert!(world.shown().1 == expected);
+    world.stop();
+}
+
+#[test]
+fn the_light_can_be_switched_off() {
+    let (_place, world, phone) = dashboard("light", "");
+    world.tell(Event::Button {
+        place: 0,
+        down: true,
+    });
+    world.until(|seen| *seen == Seen::Light(true));
+    let form = Form::of(&phone.page("/settings/panel"), "id=\"edit\"");
+    phone.post(&form.without("light")).next();
+    world.until(|seen| *seen == Seen::Light(false));
+    world.tell(Event::Button {
+        place: 0,
+        down: false,
+    });
+    let mut seen = world.until(is_shown);
+    let blinks = || {
+        let status: Value = serde_json::from_slice(&phone.get("/status").body).unwrap();
+        status["blinks"].as_u64().unwrap()
+    };
+    let before = blinks();
+    phone.show("two");
+    seen.extend(world.until(is_shown));
+    world.press(3);
+    seen.extend(world.until(|seen| *seen == Seen::Log("two blinks".to_owned())));
+    assert!(blinks() > before);
+    seen.extend(world.stop());
+    assert!(!seen.contains(&Seen::Light(true)));
+}
+
+#[test]
+fn a_plugin_reads_the_board_itself() {
+    let list = "\n[[screens]]\nid = \"spy\"\nplugin = \"spy\"\n";
+    let place = Place::new("spy", &[BERLIN, CARDS, list].concat());
+    let token = place.phone();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let source = format!(
+        "[[sources]]
+name = \"page\"
+url = \"http://127.0.0.1:{port}/settings/phones\"
+format = \"text\"
+every = \"1h\"
+"
+    );
+    place.plugin("spy", &source, "{{ data.page }}", None);
+    let settings = place.read("settings.toml");
+    let world = place.start_with(Net::default(), |board| {
+        board.listener = Ok(listener);
+        board.fetch = Arc::new(Live::new(Reach::ThisComputerToo, LIMIT));
+    });
+    let refused = |seen: &Seen| matches!(seen, Seen::Log(line) if line.contains("spy") && line.contains("401"));
+    world.until(refused);
+    let mut phone = world.phone(&token);
+    phone.port = port;
+    assert_eq!(phone.marked(), ["spy"]);
+    world.stop();
+    assert_eq!(place.read("settings.toml"), settings);
+    assert_eq!(place.read("phones.json").matches("hash").count(), 1);
+}
+
+#[test]
+fn nobody_answers() {
+    let place = Place::new("offline", &[BERLIN, WEATHER, CARDS].concat());
+    let token = place.phone();
+    let net = Net::default();
+    net.fail(&[("https://", ErrorKind::NoAnswer)]);
+    let world = place.start_with(net, |_| {});
+    assert_eq!(world.shown().0, "one");
+    let phone = world.phone(&token);
+    eventually("a problem", || phone.problems().contains("internet"));
+    world.net.fail(&[]);
+    let page = phone.page("/settings/problems");
+    phone.post(&Form::of(&page, "Check again<")).next();
+    eventually("no problem", || {
+        phone.problems().contains("Everything works")
+    });
+    assert_eq!(world.shown().0, "weather");
+    world.stop();
+}
+
+#[test]
+fn a_taken_port_does_not_stop_the_panel() {
+    let place = Place::new("taken", &[BERLIN, CARDS].concat());
+    let world = place.start_with(Net::default(), |board| {
+        board.listener = Err("port 8080: in use".to_owned());
+    });
+    let seen = world.until(is_shown);
+    assert!(
+        log(&seen).contains(&"port 8080: in use"),
+        "{:?}",
+        log(&seen)
+    );
+    world.press(0);
+    world.shown();
+    world.stop();
+}
+
+#[test]
+fn a_calendar_comes_from_the_phone() {
+    let list = "\n[[screens]]\nid = \"calendar\"\nplugin = \"calendar\"\n";
+    let (place, world, phone) = dashboard("calendar", list);
+    let try_link = |phone: &Phone, address: &str, link: &str| {
+        phone.post(&Form::of(&phone.page(address), "id=\"url\"").with(&[("link", link)]))
+    };
+    let (add, mine) = (
+        "/plugins/calendar/calendars/add",
+        "/plugins/calendar/calendar?name=Family",
+    );
+    let refused = try_link(&phone, add, "https://example.com/other.ics");
+    assert!(said(&refused.text()).contains("example.com"));
+    let found = try_link(&phone, add, "https://example.com/family.ics").text();
+    assert!(said(&found).contains("Dentist"), "{}", said(&found));
+    assert!(place.settings().calendars.is_empty());
+    phone
+        .post(&Form::of(&found, "id=\"edit\"").with(&[("name", "Family")]))
+        .next();
+    assert_eq!(place.settings().calendars.len(), 1);
+    phone.show("calendar");
+    assert_eq!(world.shown().0, "calendar");
+    let has_event = |place: &Place| {
+        let data = serde_json::to_string(&place.last("calendar").data).unwrap();
+        data.contains("Dentist")
+    };
+    assert!(has_event(&place));
+    world.stop();
+
+    // The link was made anew elsewhere.
+    let net = Net::default();
+    net.fail(&[("family.ics", ErrorKind::Status(404))]);
+    let world = place.start_with(net, |_| {});
+    let phone = world.phone(phone.token.as_ref().unwrap());
+    eventually("a mark", || phone.marked() == ["calendar"]);
+    assert!(phone.problems().contains("Family"));
+    let found = try_link(&phone, mine, "https://example.com/new.ics").text();
+    phone.post(&Form::of(&found, "id=\"edit\"")).next();
+    eventually("no mark", || phone.marked().is_empty());
+    world.stop();
+    let world = place.start();
+    world.shown();
+    let phone = world.phone(phone.token.as_ref().unwrap());
+    phone.show("calendar");
+    world.shown();
+    assert!(has_event(&place));
+    world.stop();
+}
+
+#[test]
+fn the_panel_alone_is_for_this_computer() {
+    let place = Place::new("alone", &[BERLIN, WEATHER, CARDS].concat());
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let world = place.start_with(Net::default(), |board| board.alone = Some(listener));
+    assert_eq!(world.shown().0, "weather");
+    let here = Phone {
+        port,
+        ..world.stranger()
+    };
+    let page = here.page("/");
+    for (method, address) in links("/", &page.replace("data:,", "https://")) {
+        assert_eq!(here.ask(method, &address, "").status, 200, "{address}");
+    }
+    eventually("the picture", || {
+        here.get("/picture").body.starts_with(b"\x89PNG")
+    });
+    for down in [true, false] {
+        let press = format!("{{\"button\":{{\"place\":0,\"down\":{down}}}}}");
+        assert_eq!(here.ask("POST", "/input", &press).status, 204);
+    }
+    assert_eq!(world.shown().0, "one");
+    let elsewhere = Phone {
+        host: Ipv4Addr::new(192, 0, 2, 10),
+        ..here
+    };
+    assert_eq!(elsewhere.get("/").status, 403);
+    world.stop();
+}

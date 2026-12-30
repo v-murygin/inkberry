@@ -1,0 +1,28 @@
+id = "today"
+api = 0
+name = "t:name"
+about = "t:about"
+another = "t:another"
+looks = ["calendar", "colour", "board"]
+update = "30m"
+uses = ["weather", "calendars"]
+views = ["today", "tomorrow"]
+later = { view = "tomorrow", from = "18:00", setting = "evening" }
+
+[[settings]]
+key = "calendar" # empty: all of them
+label = "t:label.calendar"
+type = "calendar"
+default = []
+
+[[settings]]
+key = "evening"
+label = "t:label.evening"
+type = "bool"
+default = true
+
+[[action]]
+id = "switch"
+label = "t:views" # the view that it leads to: `views.today` or `views.tomorrow`
+does = "switch-view"
+repeat = true

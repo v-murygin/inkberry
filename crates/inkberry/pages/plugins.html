@@ -1,0 +1,34 @@
+{#- The plugins of the list, and all that there are. -#}
+{%- extends "layout.html" -%}
+{%- import "parts.html" as p -%}
+{%- set css = ["parts", "shelf", "plugin", "broken", "why"] + (["form"] if said else []) -%}
+{%- block title %}{{ t("pages.plugins") }}{% endblock -%}
+{%- block content -%}
+{{ p.head(t("pages.plugins"), t("plugins.lead")) }}
+{% if own -%}
+<section class="part"><h2>{{ t("plugins.yours") }}</h2><p class="under">{{ t("plugins.tap") }}</p><ul class="shelf big">
+{%- for its in own -%}
+<li><a class="stand" href="{{ its.address }}" tabindex="-1" aria-hidden="true">{% if its.src %}{{ p.print(its.src) }}{% else %}{{ p.bare(its.title) }}{% endif %}</a>{{ p.mark(marks.screens[its.id]) }}<div class="what"><h3><a href="{{ its.address }}">{{ its.title }}</a></h3><p class="when">{% if its.is_here %}<span class="mark">{{ t("plugins.here") }}</span> {% endif %}{{ its.when }}</p></div></li>
+{%- endfor -%}
+</ul></section>
+{% endif -%}
+<section class="part"><h2>{{ t("plugins.more") }}</h2><p class="under">{{ t("plugins.again_and_again") }}</p><ul class="offers">
+{%- for its in offers -%}
+<li><div class="pic">{% if its.src %}{{ p.print(its.src) }}{% else %}{{ p.bare(its.title) }}{% endif %}{% if its.is_refused %}{{ p.mark(marks.folders[its.id]) }}{% endif %}</div><div class="what"><h3>{{ its.title }}</h3>
+{%- if its.about %}<p>{{ its.about }}</p>{% endif -%}
+{%- if its.is_refused -%}
+<p class="has">{{ t("plugins.not_here") }}</p>
+{%- else -%}
+{%- if its.count %}<p class="has">{{ t("plugins.have") }}{% if its.count > 1 %}: {{ its.count }}{% endif %}</p>{% endif -%}
+{%- set word = t("plugins.add_another") if its.count else t("plugins.add") -%}
+<p><a class="do" href="{{ its.address }}" aria-label="{{ word }}: {{ its.title }}">{{ word }}</a></p>
+{%- endif -%}
+</div></li>
+{%- endfor -%}
+</ul></section>
+{%- endblock -%}
+{%- block popovers -%}
+{{ p.whys(marks.screens) }}{{ p.whys(marks.folders) }}
+{%- if said %}<div class="save live said" data-said role="status"><div><p>{{ said }}</p></div></div>
+{% endif -%}
+{%- endblock -%}
