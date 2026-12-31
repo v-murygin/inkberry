@@ -417,15 +417,16 @@ fn home_without_a_network_says_so() {
     }
 }
 
-/// The longest text of Home and the notices, in each language beside a full list, and also on a
-/// small panel that hangs upright.
+/// The longest text of Home and the notices, in each language beside a full list, and also on small
+/// panels that hang upright or are square.
 #[test]
 fn what_helps_without_a_network_fits_in_every_language() {
     let door = Door {
         address: None,
         ..door()
     };
-    for size in SIZES.into_iter().chain([SMALL, (SMALL.1, SMALL.0)]) {
+    let small = [SMALL, (SMALL.1, SMALL.0), (152, 152)];
+    for size in SIZES.into_iter().chain(small) {
         for (lang, _) in LOCALES {
             let mut requests = Vec::new();
             for count in [1, 5, 12] {

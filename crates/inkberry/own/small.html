@@ -1,9 +1,10 @@
 {#- Home and the notices on a panel that is less than 400 px wide: one plain look for all themes, in pixels, because
-a rem is smaller than a letter here. The code comes first, or without a network the three lines that say what helps.
-The rest gets what is left. -#}
+a rem is smaller than a letter here. The code comes first, or without a network the lines that say what helps, which
+are more on a narrow panel. The rest gets what is left. -#}
 {%- from "own.html" import key, qr -%}
 {%- set door = data.door -%}
-{%- set rows = (panel.height - (22 if door.address else 48)) // 13 -%}
+{%- set free = 22 if door.address else 48 if panel.width > 200 else 74 -%}
+{%- set rows = [(panel.height - free) // 13, 1]|max -%}
 {%- set count = tiles|length if tiles|length <= [rows, 8]|min else [rows - 1, 8]|min -%}
 <!doctype html>
 <html>
