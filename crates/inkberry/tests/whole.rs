@@ -1197,6 +1197,23 @@ fn a_turn_reaches_the_wires() {
 }
 
 #[test]
+fn a_mat_reaches_the_wires() {
+    let covered = "[margins]\ntop = 10\n".to_owned() + BERLIN + WEATHER + CARDS;
+    let world = Place::new("mat", &covered).start();
+    let expected = world.shown().1;
+    world.stop();
+    // Two white dots to a byte, in the 51 rows that 10 mm are.
+    let (edge, page) = expected.split_at(51 * 400);
+    assert!(edge.iter().all(|&byte| byte == 0x11));
+    assert!(page[..400].iter().any(|&byte| byte != 0x11));
+    let (_place, world, phone) = dashboard("mat", "");
+    let next = phone.save("/settings/panel", "id=\"edit\"", &[("margin.top", "10")]);
+    assert_eq!(next, "/settings/panel?saved=draws");
+    assert!(world.shown().1 == expected);
+    world.stop();
+}
+
+#[test]
 fn the_light_can_be_switched_off() {
     let (_place, world, phone) = dashboard("light", "");
     world.tell(Event::Button {

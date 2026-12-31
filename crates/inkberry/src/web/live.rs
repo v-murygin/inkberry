@@ -130,7 +130,7 @@ impl Live {
                 actions: Vec::new(),
                 buttons: buttons(&panel, &[]),
             },
-            picture: blank(&panel),
+            picture: blank(panel.whole(), panel.palette),
             is_photo: false,
             panel,
         }
@@ -172,12 +172,12 @@ impl Live {
 }
 
 /// White all over, a PNG file.
-pub(super) fn blank(panel: &Panel) -> Vec<u8> {
+pub(super) fn blank((width, height): (u32, u32), palette: Palette) -> Vec<u8> {
     png(&Frame {
-        width: panel.width,
-        height: panel.height,
-        palette: panel.palette,
-        pixels: vec![WHITE; (panel.width * panel.height) as usize],
+        width,
+        height,
+        palette,
+        pixels: vec![WHITE; (width * height) as usize],
     })
 }
 

@@ -3,6 +3,7 @@
 #[path = "common/layout.rs"]
 mod layout;
 
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -22,6 +23,8 @@ use inkberry_core::app::{Missing, Notice};
 use inkberry_core::data::Sample;
 use inkberry_core::image::{Palette, dither};
 use inkberry_core::job::{JobRequest, Part};
+use inkberry_core::panel::known;
+use inkberry_core::settings::{Margins, Turn};
 use layout::overlaps;
 use qrcode::{Color, EcLevel, QrCode};
 use serde_json::{Value, json};
@@ -548,6 +551,71 @@ fn the_code_can_be_scanned() {
                 module.is_some_and(|module| module >= 4),
                 "{id} {theme} {size:?}: {module:?}"
             );
+        }
+    }
+}
+
+/// What the largest margins leave of every panel that can have some, lying and upright, with one or
+/// both on two sides.
+fn behind_mats() -> BTreeSet<(u32, u32)> {
+    let mut sizes = BTreeSet::new();
+    for description in known() {
+        for turn in [Turn::None, Turn::Right] {
+            let panel = description.panel(turn);
+            let most = panel.most_margin;
+            for (beside, above) in [(most, most), (most, 0), (0, most)] {
+                let panel = panel.with_margins(&Margins {
+                    top: above,
+                    right: beside,
+                    bottom: above,
+                    left: beside,
+                });
+                if most > 0 {
+                    sizes.insert((panel.width, panel.height));
+                }
+            }
+        }
+    }
+    sizes
+}
+
+/// Nobody could sign in and take the margins back.
+#[test]
+fn no_mat_hides_the_code() {
+    let sizes = behind_mats();
+    assert!(sizes.len() > 20);
+    for size in sizes {
+        let requests = [
+            home(&many(8), "colour", "en", size, Palette::Mono),
+            notice(Notice::Start, &door(), false, "en", size),
+        ];
+        for request in requests.iter().flat_map(in_every_look) {
+            let (id, theme) = (&request.plugin.id, &request.theme);
+            let module = scan(&request);
+            assert!(
+                module.is_some_and(|module| module >= 2),
+                "{id} {theme} {size:?}: {module:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn own_pages_fit_behind_the_largest_mat() {
+    let area = |(width, height): &(u32, u32)| width * height;
+    let sizes = behind_mats();
+    let (wide, tall): (Vec<_>, Vec<_>) = sizes.into_iter().partition(|(w, h)| w > h);
+    for sizes in [wide, tall] {
+        let size = sizes.into_iter().min_by_key(area).unwrap();
+        for (lang, _) in LOCALES {
+            for parts in [parts(), many(12)] {
+                let request = home(&parts, "colour", lang, size, Palette::Mono);
+                assert_fine(&in_every_look(&request), "home");
+            }
+            for kind in NOTICES {
+                let request = notice(kind, &door(), true, lang, size);
+                assert_fine(&in_every_look(&request), "notice");
+            }
         }
     }
 }

@@ -33,7 +33,7 @@ use inkberry_core::change::{Change, Edit, Refusal};
 use inkberry_core::data::Place;
 use inkberry_core::image::Palette;
 use inkberry_core::input::{Entry, LineButton, Seen, SentLine};
-use inkberry_core::settings::{Hours, Role, Settings, Turn, Weekday};
+use inkberry_core::settings::{Hours, Margins, Role, Settings, Turn, Weekday};
 use jiff::civil::{date, time};
 use minijinja::context;
 use serde_json::{Map, Value, json};
@@ -85,11 +85,13 @@ fn every_form_becomes_its_change() {
     let order = "change=schedule&turns=1&change_every_minutes=15&by_hand_minutes=0\
         &order=weather&order=one&order=two&order=three";
     let usual = ["weather", "one", "two", "three"];
-    let panel = |rotation, fast, light| Change::Panel {
+    let hung = |rotation, fast, light, margins| Change::Panel {
         rotation,
         fast,
         light,
+        margins,
     };
+    let panel = |rotation, fast, light| hung(rotation, fast, light, None);
     let found = encoded(&place(&berlin()));
     let place = format!("change=place&place={found}");
     let weather = |when| Change::Screen {
@@ -215,6 +217,20 @@ fn every_form_becomes_its_change() {
         (
             "change=panel&rotation=0&fast=&light=&light=on",
             panel(Turn::None, Some(false), Some(true)),
+        ),
+        (
+            "change=panel&rotation=0&margin.top=3&margin.right=12&margin.bottom=&margin.left=+0+",
+            hung(
+                Turn::None,
+                None,
+                None,
+                Some(Margins {
+                    top: 3,
+                    right: 12,
+                    bottom: 0,
+                    left: 0,
+                }),
+            ),
         ),
         // The setup asks only for this.
         (
@@ -477,12 +493,16 @@ fn what_the_panel_cannot_is_not_a_change() {
     let mut mono = setup();
     mono.panel.palette = Palette::Mono;
     (mono.panel.fast, mono.panel.light) = (None, false);
+    mono.panel.most_margin = 0;
     let world = World::new(mono);
-    world.post("/change", "change=panel&rotation=180&fast=on&light=on");
+    let margins = "margin.top=1&margin.right=1&margin.bottom=1&margin.left=1";
+    let form = format!("change=panel&rotation=180&fast=on&light=on&{margins}");
+    world.post("/change", &form);
     let panel = Change::Panel {
         rotation: Turn::Half,
         fast: None,
         light: None,
+        margins: None,
     };
     world.post(
         "/change",
@@ -1453,6 +1473,13 @@ fn two_versions_differ_in_what_was_changed() {
 
     let page = change("id=weather&plugin=weather&when=always&view=hours").text();
     for text in ["What to show first", "The next days", "Today by the hour"] {
+        assert!(page.contains(text), "no {text} in {page}");
+    }
+    world.state.lock().unwrap().setup.settings.margins.top = 3;
+    let form = "margin.top=&margin.right=&margin.bottom=5&margin.left=10";
+    let form = format!("change=panel&seen=7&rotation=0&{form}");
+    let page = world.post("/change", &form).text();
+    for text in ["Space for a mat", "Top 3 mm", "Bottom 5 mm, Left 10 mm"] {
         assert!(page.contains(text), "no {text} in {page}");
     }
     let page = change("id=one&plugin=card&when=always&settings.of=Work").text();

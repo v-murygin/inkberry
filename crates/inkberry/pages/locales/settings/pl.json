@@ -128,6 +128,10 @@
         "270": "Obrót w lewo"
       },
       "turn": "Obróć ramkę na ścianie, a potem zaznacz tutaj, jak wisi.",
+      "mat": "Miejsce na passe-partout",
+      "with_mat": "miejsce na passe-partout",
+      "mat_note": "Jeśli passe-partout zakrywa brzeg obrazu, wpisz, ile milimetrów zakrywa z każdej strony. Obraz tego panelu ma około {{width}} × {{height}} mm.",
+      "mat_edge": "Brzeg pozostaje biały. Jeśli po zapisaniu passe-partout nadal coś zakrywa, wpisz tam o milimetr więcej.",
       "press": "Po naciśnięciu",
       "fast": "Rysuj szybciej",
       "fast_note": "Około {{fast}} s zamiast {{normal}} s. Producent nazywa ten sposób eksperymentalnym i nie wie, jak wpłynie na panel po latach.",

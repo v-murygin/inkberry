@@ -9,17 +9,28 @@ use std::time::Duration;
 
 use serde::Deserialize;
 
-use crate::image::{Frame, Palette};
+use crate::image::{Edge, Frame, Palette};
 use crate::manifest::explain;
-use crate::settings::Turn;
+use crate::settings::{Margins, Turn};
 
 pub use steps::{Order, Picture, Step, Wait};
+
+/// The shorter side in dots of the smallest panel that can have margins. On a smaller one the largest
+/// margins leave a square of the code on Home only a single dot, and no phone can read it.
+const SMALLEST_WITH_MAT: u32 = 340;
 
 /// What the core has to know about a panel.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Panel {
+    /// The size of a page, which is what `edge` leaves.
     pub width: u32,
     pub height: u32,
+    /// What a mat covers.
+    pub edge: Edge,
+    /// The size of a dot in thousandths of a millimetre.
+    pub dot_um: u32,
+    /// The largest margin that counts, in millimetres. 0: the panel is too small for any.
+    pub most_margin: u32,
     pub palette: Palette,
     /// The names of the buttons, in their order. The first belongs to the system.
     pub buttons: Vec<String>,
@@ -30,6 +41,37 @@ pub struct Panel {
     pub min_interval: Duration,
     /// Whether it has a light beside it.
     pub light: bool,
+}
+
+impl Panel {
+    /// The size of all of it, as it hangs.
+    pub fn whole(&self) -> (u32, u32) {
+        let Edge {
+            top,
+            right,
+            bottom,
+            left,
+        } = self.edge;
+        (left + self.width + right, top + self.height + bottom)
+    }
+
+    /// The same panel behind another mat.
+    pub fn with_margins(&self, margins: &Margins) -> Panel {
+        let (width, height) = self.whole();
+        let dots = |mm: u32| (mm.min(self.most_margin) * 1000).div_ceil(self.dot_um.max(1));
+        let edge = Edge {
+            top: dots(margins.top),
+            right: dots(margins.right),
+            bottom: dots(margins.bottom),
+            left: dots(margins.left),
+        };
+        Panel {
+            width: width - edge.left - edge.right,
+            height: height - edge.top - edge.bottom,
+            edge,
+            ..self.clone()
+        }
+    }
 }
 
 /// One step on the way to a new picture.
@@ -89,6 +131,8 @@ pub struct Description {
     /// lies on its side.
     pub width: u32,
     pub height: u32,
+    /// The diagonal of the picture. The dots are square, so it gives their size.
+    pub inches: f64,
     /// How far its own rows are turned against that.
     #[serde(default)]
     pub turn: Turn,
@@ -191,7 +235,7 @@ impl Description {
         Ok(description)
     }
 
-    /// Its size is that seen by someone in front of it.
+    /// Its size is that seen by someone in front of it, without a mat.
     pub fn panel(&self, turn: Turn) -> Panel {
         let (width, height) = turn.size(self.width, self.height);
         let buttons = self.pins.buttons.iter();
@@ -199,6 +243,9 @@ impl Description {
         Panel {
             width,
             height,
+            edge: Edge::default(),
+            dot_um: self.dot_um(),
+            most_margin: self.most_margin(),
             palette: self.palette,
             buttons: buttons.map(|button| button.name.clone()).collect(),
             normal: Duration::from_secs_f64(self.refresh.normal.seconds),
@@ -206,6 +253,21 @@ impl Description {
             min_interval: Duration::from_secs(self.min_interval_s),
             light: self.pins.light.is_some(),
         }
+    }
+
+    fn dot_um(&self) -> u32 {
+        let diagonal = f64::from(self.width).hypot(f64::from(self.height));
+        (self.inches * 25_400.0 / diagonal).round() as u32
+    }
+
+    /// A sixth of the shorter side, so two thirds of the width and of the height stay. None where Home
+    /// would then have no room for the square code: nobody could sign in and take the margins back.
+    fn most_margin(&self) -> u32 {
+        let shorter = self.width.min(self.height);
+        if shorter < SMALLEST_WITH_MAT {
+            return 0;
+        }
+        shorter * self.dot_um() / 6000
     }
 
     /// The colours for photos: as measured, or pure if nobody has measured them.
@@ -273,6 +335,9 @@ impl Description {
             .any(|(&black, white)| black >= white)
         {
             return Err("`measured`: white is not brighter than black".to_owned());
+        }
+        if !(1.0..100.0).contains(&self.inches) {
+            return Err("`inches`: the diagonal of the picture".to_owned());
         }
         self.pins.check()?;
         let Refresh {

@@ -5,6 +5,7 @@ family = "uc"
 tested = false
 width = 400
 height = 300
+inches = 4.2
 palette = "Bwry"
 # Waveshare's manuals: at least 180 s. Pimoroni names no time.
 min_interval_s = 180

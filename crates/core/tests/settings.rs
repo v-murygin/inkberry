@@ -2,7 +2,7 @@ use inkberry_core::data::Place;
 use inkberry_core::i18n::Locale;
 use inkberry_core::manifest::Manifest;
 use inkberry_core::settings::{
-    Calendar, Document, Hours, Link, Role, Screen, Secret, Settings, Turn, Weekday, look,
+    Calendar, Document, Hours, Link, Margins, Role, Screen, Secret, Settings, Turn, Weekday, look,
 };
 use jiff::civil::{date, time};
 use serde_json::json;
@@ -20,6 +20,11 @@ rotation = 90
 region = "DE"
 time_zone = "Europe/Paris"
 light = false
+
+[margins]
+top = 3
+right = 99
+left = 10
 
 [place]
 name = "Berlin"
@@ -69,6 +74,12 @@ fn new_settings_are_written_and_read() {
         light: false,
         labels: false,
         rotation: Turn::Right,
+        margins: Margins {
+            top: 3,
+            right: 99, // more than a panel uses
+            bottom: 0,
+            left: 10,
+        },
         buttons: [
             ("B".to_owned(), Role::Nothing),
             ("C".to_owned(), Role::Action(1)),
@@ -455,6 +466,7 @@ fn a_file_of_an_early_version_keeps_its_looks() {
     let first = after["screens"][0].as_table_mut().unwrap();
     assert_eq!(first.remove("theme"), Some("loud".into()));
     after.remove("light"); // is newer
+    after.remove("margins");
     after.remove("calendars");
     assert_eq!(after, before);
 }

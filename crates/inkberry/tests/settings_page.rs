@@ -19,7 +19,7 @@ use inkberry::web::pages::words::problem as in_words;
 use inkberry_core::app::{Feed, Setup};
 use inkberry_core::change::{Change, Refusal};
 use inkberry_core::data::Place;
-use inkberry_core::settings::{Role, Turn};
+use inkberry_core::settings::{Margins, Role, Turn};
 
 use common::{Call, World, setup};
 
@@ -354,6 +354,7 @@ fn a_form_shows_what_is_set() {
         rotation: Turn::Left,
         fast: Some(false),
         light: Some(true),
+        margins: Some(Margins::default()),
     };
     assert_eq!(change(&world, &page(&world, "panel")), panel);
 
@@ -475,7 +476,9 @@ fn a_refused_form_is_there_again() {
         *world.saved.lock().unwrap() = Err(refusal);
         for form in [
             "change=language&seen=7&lang=ru&units=imperial".to_owned(),
-            "change=panel&seen=7&rotation=270&fast=&light=&light=on".to_owned(),
+            "change=panel&seen=7&rotation=270&fast=&light=&light=on\
+                &margin.top=3&margin.right=12&margin.bottom=5&margin.left=10"
+                .to_owned(),
             "change=buttons&seen=7&buttons.B=refresh&buttons.C=screen.two&buttons.D=nothing"
                 .to_owned(),
             format!("change=place&seen=7&place={found}"),
@@ -492,6 +495,68 @@ fn a_refused_form_is_there_again() {
     }
 }
 
+const MARGINS: Margins = Margins {
+    top: 3,
+    right: 12,
+    bottom: 5,
+    left: 10,
+};
+
+#[test]
+fn space_for_a_mat() {
+    let mat = |world: &World| {
+        let list = page(world, "");
+        words(&list).contains("Buttons below, space for a mat")
+    };
+    let fields = |page: &str| {
+        let fields = page.split("<input").filter(|its| its.contains("\"margin."));
+        let fields = fields.map(|its| (values(its, "name")[0], values(its, "value")[0]));
+        let fields = fields.map(|(name, value)| format!("{name}={value}"));
+        fields.collect::<Vec<_>>().join(" ")
+    };
+    let world = world();
+    let none = "margin.top=0 margin.right=0 margin.bottom=0 margin.left=0";
+    assert_eq!(fields(&page(&world, "panel")), none);
+    assert!(!mat(&world));
+
+    // What the file has above the limit is shown as far as it counts, so it can be saved.
+    let world = with(|setup| {
+        setup.settings.margins = Margins {
+            left: 99,
+            ..MARGINS
+        };
+        setup.panel = setup.panel.with_margins(&setup.settings.margins);
+    });
+    let html = page(&world, "panel");
+    let set = "margin.top=3 margin.right=12 margin.bottom=5 margin.left=15";
+    assert_eq!(fields(&html), set);
+    assert!(mat(&world));
+
+    for (typed, field) in [("x", "top"), ("-1", "right"), ("1.5", "bottom")] {
+        let form = format!("change=panel&rotation=0&margin.{field}={typed}");
+        let rest = ["top", "right", "bottom", "left"].into_iter();
+        let rest = rest.filter(|side| *side != field);
+        let rest: String = rest.map(|side| format!("&margin.{side}=7")).collect();
+        let answer = world.post("/change", &(form + &rest));
+        assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY);
+        let html = answer.text();
+        let own = format!("margin.{field}={typed}");
+        assert!(fields(&html).contains(&own), "{html}");
+        assert_eq!(fields(&html).matches("=7").count(), 3, "{html}");
+        let wrong = part(&html, &format!("name=\"margin.{field}\""), ">");
+        assert!(wrong.contains("aria-invalid"), "{wrong}");
+        assert_eq!(html.matches("aria-invalid").count(), 1);
+        let sentence = "Enter a whole number of millimetres from 0 to 15.";
+        assert!(words(&html).contains(sentence), "{html}");
+        assert_eq!(world.calls().len(), 0);
+    }
+
+    // On a small panel the code to sign in would not fit any more.
+    let small = with(|setup| setup.panel.most_margin = 0);
+    let html = page(&small, "panel");
+    assert!(!html.contains("margin.") && !html.contains("Space for a mat"));
+}
+
 #[test]
 fn turned_pictures() {
     for turn in [Turn::None, Turn::Right, Turn::Half, Turn::Left] {
@@ -499,9 +564,13 @@ fn turned_pictures() {
             let panel = &mut setup.panel;
             (panel.width, panel.height) = turn.size(panel.width, panel.height);
             setup.settings.rotation = turn;
+            setup.settings.margins = MARGINS;
+            setup.panel = setup.panel.with_margins(&MARGINS);
         });
         let page = page(&world, "panel");
         assert!(page.contains("800 × 480"), "it is the same panel: {page}");
+        let (width, height) = turn.size(159, 96);
+        assert!(page.contains(&format!("{width} × {height} mm")), "{page}");
         let pictures = part(&page, "<div class=\"glass\">", "</div>");
         let pictures: Vec<_> = pictures.split("<img").skip(1).collect();
         assert_eq!(pictures.len(), 4);
@@ -522,7 +591,9 @@ fn turned_pictures() {
             let [Call::Draw { settings, .. }] = &world.calls()[..] else {
                 panic!("no picture")
             };
-            let rotation = settings.as_ref().unwrap().rotation;
+            let settings = settings.as_ref().unwrap();
+            assert_eq!(settings.margins, MARGINS);
+            let rotation = settings.rotation;
             assert_eq!(serde_json::json!(rotation), degrees);
         }
         for (degrees, keys) in [

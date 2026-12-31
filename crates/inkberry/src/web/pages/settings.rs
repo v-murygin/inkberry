@@ -7,12 +7,13 @@ use inkberry_core::app::Meaning;
 use inkberry_core::buttons::{Press, meaning};
 use inkberry_core::change::Change;
 use inkberry_core::data::Place;
+use inkberry_core::image::Edge;
 use inkberry_core::settings::{Role, Screen, Settings, Turn};
 use jiff::civil::Date;
 use minijinja::{Value, context};
 use serde_json::json;
 
-use super::form::{degrees, role};
+use super::form::{self, degrees, role};
 use super::{Visit, languages, sky};
 use crate::fetch::escape_all;
 use crate::languages::formats;
@@ -172,6 +173,7 @@ impl Visit {
             imperial => settings.imperial,
             turn => degrees(settings.rotation),
             is_tall => is_tall(settings.rotation),
+            has_mat => self.state.setup.panel.edge != Edge::default(),
             own => VERSION,
         }
     }
@@ -420,18 +422,33 @@ impl Visit {
     fn frame(&self) -> Value {
         let setup = &self.state.setup;
         let (settings, panel) = (&setup.settings, &setup.panel);
+        let (wide, high) = panel.whole();
         // It is turned already.
-        let (width, height) = settings.rotation.size(panel.width, panel.height);
+        let (width, height) = settings.rotation.size(wide, high);
+        let millimetres = |dots: u32| (dots * panel.dot_um + 500) / 1000;
+        let margins = (panel.most_margin > 0).then_some(settings.margins);
+        let sides = margins.map(|its| {
+            let sides = form::SIDES.iter().zip(form::margins(&its));
+            let sides = sides.map(|(name, margin)| {
+                // More counts no more, and could not be saved.
+                context! { name => *name, margin => margin.min(panel.most_margin) }
+            });
+            sides.collect::<Vec<_>>()
+        });
         let change = Change::Panel {
             rotation: settings.rotation,
             fast: panel.fast.map(|_| settings.fast),
             light: panel.light.then_some(settings.light),
+            margins,
         };
         context! {
             name => &self.state.panel_name,
             width,
             height,
             turns => self.turns(),
+            sides,
+            wide_mm => millimetres(wide),
+            high_mm => millimetres(high),
             buttons => &panel.buttons,
             has_plugin => setup.list().next().is_some(),
             fast_seconds => panel.fast.map(|time| time.as_secs_f64().round() as u64),

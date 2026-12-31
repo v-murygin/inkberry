@@ -45,6 +45,7 @@
     "too_many": "Liste dolu. Önce bir eklentiyi silin.",
     "out_of_range": "Bu yer haritada yok.",
     "minutes": "Dakika olarak bir sayı girin: en az {{from}}, en çok {{to}}.",
+    "millimetres": "Milimetre olarak bir tam sayı girin: en az 0, en çok {{most}}.",
     "no_day": "En az bir gün seçin.",
     "no_time": "Böyle bir saat yok. Şöyle yazın: 06:30.",
     "no_clock": "Panel henüz saati bilmiyor, bu yüzden bugünün hangi gün olduğunu da bilmiyor.",
@@ -65,6 +66,7 @@
     "look": "Görünüm",
     "panel": "Panel",
     "turn": "Panelin asılışı",
+    "margins": "Paspartu payı",
     "fast": "Düğmeye basınca daha hızlı yenileme",
     "light": "Paneldeki ışık",
     "buttons": "Düğmeler",
@@ -98,6 +100,13 @@
     "90": "{{shape}}, sağa dönük",
     "180": "{{shape}}, baş aşağı",
     "270": "{{shape}}, sola dönük"
+  },
+  "sides": {
+    "top": "Üst",
+    "right": "Sağ",
+    "bottom": "Alt",
+    "left": "Sol",
+    "mm": "mm"
   },
   "roles": {
     "offer": "Eklentinin sunduğu işlev",

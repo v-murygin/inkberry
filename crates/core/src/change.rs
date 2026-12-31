@@ -16,7 +16,7 @@ use crate::image::Palette;
 use crate::manifest::{Ability, Manifest, Setting, SettingKind};
 use crate::panel::Panel;
 use crate::rights::Rights;
-use crate::settings::{Calendar, Hours, Role, Screen, Secret, Settings, Turn};
+use crate::settings::{Calendar, Hours, Margins, Role, Screen, Secret, Settings, Turn};
 
 const MOST_SCREENS: usize = 40;
 const MOST_CALENDARS: usize = 10;
@@ -46,6 +46,8 @@ pub enum Change {
         rotation: Turn,
         fast: Option<bool>,
         light: Option<bool>,
+        /// None also on a panel that is too small for any.
+        margins: Option<Margins>,
     },
     Buttons {
         /// The role of every button that has one of its own.
@@ -179,10 +181,16 @@ impl Change {
             }
             Change::Zone(_) => json!(settings.time_zone),
             Change::Place { .. } => json!(settings.place),
-            Change::Panel { fast, light, .. } => json!([
+            Change::Panel {
+                fast,
+                light,
+                margins,
+                ..
+            } => json!([
                 settings.rotation,
                 shown(*fast, settings.fast),
-                shown(*light, settings.light)
+                shown(*light, settings.light),
+                margins.map(|_| settings.margins)
             ]),
             Change::Buttons { .. } => json!([settings.buttons, settings.labels]),
             Change::Schedule { .. } => {
@@ -234,7 +242,12 @@ impl Change {
                 rotation,
                 fast,
                 light,
+                margins,
             } => {
+                if let Some(margins) = margins {
+                    check_margins(&margins, setup.panel.most_margin)?;
+                    settings.margins = margins;
+                }
                 settings.rotation = rotation;
                 settings.fast = fast.unwrap_or(settings.fast);
                 settings.light = light.unwrap_or(settings.light);
@@ -472,6 +485,24 @@ fn choose(
 
 fn check_zone(name: &str) -> Result<(), Refusal> {
     check(i18n::zone(name).is_ok(), "time_zone", "unknown")
+}
+
+fn check_margins(margins: &Margins, most: u32) -> Result<(), Refusal> {
+    let Margins {
+        top,
+        right,
+        bottom,
+        left,
+    } = *margins;
+    for (side, margin) in [
+        ("top", top),
+        ("right", right),
+        ("bottom", bottom),
+        ("left", left),
+    ] {
+        check(margin <= most, &format!("margin.{side}"), "millimetres")?;
+    }
+    Ok(())
 }
 
 /// All seven days are kept as none, which means every day. So a form without any is refused before.

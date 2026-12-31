@@ -47,6 +47,7 @@
     "too_many": "Lista jest pełna. Najpierw usuń jakąś wtyczkę.",
     "out_of_range": "Tego miejsca nie ma na mapie.",
     "minutes": "Wpisz liczbę minut od {{from}} do {{to}}.",
+    "millimetres": "Wpisz całkowitą liczbę milimetrów od 0 do {{most}}.",
     "no_day": "Wybierz co najmniej jeden dzień.",
     "no_time": "Nie ma takiej godziny. Zapisz ją tak: 06:30.",
     "no_clock": "Panel nie zna jeszcze godziny, więc nie wie, jaki dziś dzień.",
@@ -67,6 +68,7 @@
     "look": "Wygląd",
     "panel": "Panel",
     "turn": "Jak wisi panel",
+    "margins": "Miejsce na passe-partout",
     "fast": "Szybsze odświeżanie po naciśnięciu przycisku",
     "light": "Lampka na panelu",
     "buttons": "Przyciski",
@@ -100,6 +102,13 @@
     "90": "{{shape}}, obrót w prawo",
     "180": "{{shape}}, do góry nogami",
     "270": "{{shape}}, obrót w lewo"
+  },
+  "sides": {
+    "top": "Góra",
+    "right": "Prawa",
+    "bottom": "Dół",
+    "left": "Lewa",
+    "mm": "mm"
   },
   "roles": {
     "offer": "Co oferuje wtyczka",

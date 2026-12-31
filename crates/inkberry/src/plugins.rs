@@ -14,7 +14,7 @@ use inkberry_core::Map;
 use inkberry_core::app::Notice;
 use inkberry_core::data::{PhotoFacts, Place, Sample};
 use inkberry_core::i18n::{Locale, Texts};
-use inkberry_core::image::{Look, Palette};
+use inkberry_core::image::{Edge, Look, Palette};
 use inkberry_core::job::{
     JobError, JobReply, JobRequest, Output, Part, PluginEvent, PluginText, Surface, page_lang,
 };
@@ -1180,6 +1180,7 @@ pub fn sample_request(
             height,
             palette,
         },
+        edge: Edge::default(),
         theme: theme.to_owned(),
         view: view.cloned(),
         page: 0,

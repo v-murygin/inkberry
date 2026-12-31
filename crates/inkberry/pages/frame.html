@@ -20,6 +20,17 @@
 {%- endfor -%}
 </div>{{ complaint("rotation") }}
 <p class="small quiet">{{ t("settings.panel.turn") }}</p></fieldset>
+{%- if sides %}
+{%- set field = (refused.field if refused)|default("") %}
+<fieldset class="set"><legend>{{ t("settings.panel.mat") }}</legend>
+<p class="small quiet">{{ t("settings.panel.mat_note", width=wide_mm, height=high_mm) }}</p><div class="sides">
+{%- for its in sides -%}
+{%- set name = "margin." ~ its.name -%}
+<label>{{ t("sides." ~ its.name) }} <span><input type="text" inputmode="numeric" autocomplete="off" maxlength="2" class="clock" name="{{ name }}" value="{{ value(name, its.margin) }}"{% if field == name %} aria-invalid="true" aria-describedby="wrong"{% endif %}> {{ t("sides.mm") }}</span></label>
+{%- endfor -%}
+</div>{% for its in sides %}{{ complaint("margin." ~ its.name) }}{% endfor %}
+<p class="small quiet">{{ t("settings.panel.mat_edge") }}</p></fieldset>
+{%- endif -%}
 {%- if fast_seconds or has_light %}
 <div class="set"><h2>{{ t("settings.panel.press") }}</h2><div class="pick">
 {%- if fast_seconds %}<input type="hidden" name="fast" value="">{{ p.choice("checkbox", "fast", "on", t("settings.panel.fast"), fast, t("settings.panel.fast_note", fast=fast_seconds, normal=seconds)) }}{% endif -%}

@@ -42,7 +42,8 @@
 {%- call row("language", [language, t("units." ~ units)]|join(t("list")), "change", "piece") -%}
 {{ p.print("/samples/weather") }}
 {%- endcall -%}
-{%- call row("panel", t("settings.panel." ~ ("keys." if buttons else "bare.") ~ turn), "change", "hangs") -%}
+{%- set words = t("settings.panel." ~ ("keys." if buttons else "bare.") ~ turn) -%}
+{%- call row("panel", [words, t("settings.panel.with_mat")]|join(t("list")) if has_mat else words, "change", "hangs") -%}
 <span class="panel turning" data-turn="{{ turn }}"><span class="frame">{% if buttons %}<span class="stubs n{{ buttons|length }}">{% for _ in buttons %}<i></i>{% endfor %}</span>{% endif %}<span class="glass"><img class="t{{ turn }}" src="/picture" width="{{ 480 if is_tall else 800 }}" height="{{ 800 if is_tall else 480 }}" alt=""></span></span></span>
 {%- endcall -%}
 {%- if not problems.count -%}

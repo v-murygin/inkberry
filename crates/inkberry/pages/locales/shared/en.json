@@ -45,6 +45,7 @@
     "too_many": "The list is full. Delete a plugin first.",
     "out_of_range": "This place is not on the map.",
     "minutes": "Enter a number of minutes from {{from}} to {{to}}.",
+    "millimetres": "Enter a whole number of millimetres from 0 to {{most}}.",
     "no_day": "Choose at least one day.",
     "no_time": "There is no such time. Write it like this: 06:30.",
     "no_clock": "The panel does not know the time yet, so it does not know which day is today.",
@@ -65,6 +66,7 @@
     "look": "Look",
     "panel": "Panel",
     "turn": "How the panel hangs",
+    "margins": "Space for a mat",
     "fast": "Faster refresh when a button is pressed",
     "light": "Light on the panel",
     "buttons": "Buttons",
@@ -98,6 +100,13 @@
     "90": "{{shape}}, turned to the right",
     "180": "{{shape}}, upside down",
     "270": "{{shape}}, turned to the left"
+  },
+  "sides": {
+    "top": "Top",
+    "right": "Right",
+    "bottom": "Bottom",
+    "left": "Left",
+    "mm": "mm"
   },
   "roles": {
     "offer": "What the plugin offers",

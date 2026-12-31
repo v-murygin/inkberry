@@ -12,7 +12,7 @@ use inkberry_core::app::{
 };
 
 use inkberry_core::data::{Fit, Place};
-use inkberry_core::image::Palette;
+use inkberry_core::image::{Edge, Palette};
 use inkberry_core::input::{Entry, Line, LineButton, Note};
 use inkberry_core::job::{JobError, PluginEvent};
 use inkberry_core::manifest::{InputKind, Manifest, Origin};
@@ -173,6 +173,9 @@ fn panel(buttons: usize) -> Panel {
     Panel {
         width: 800,
         height: 480,
+        edge: Edge::default(),
+        dot_um: 199,
+        most_margin: 15,
         palette: Palette::Spectra6,
         buttons: names[..buttons]
             .iter()

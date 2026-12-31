@@ -35,7 +35,7 @@ use inkberry::web::{Connection, Limits, for_phones};
 use inkberry_core::app::{Event, Now, Setup};
 use inkberry_core::change::{Edit, Refusal};
 use inkberry_core::data::{CalendarEvent, Calendars};
-use inkberry_core::image::{Frame, Palette};
+use inkberry_core::image::{Edge, Frame, Palette};
 use inkberry_core::input::{self, Entry};
 use inkberry_core::manifest::{Category, Manifest};
 use inkberry_core::panel::Panel;
@@ -206,6 +206,9 @@ pub fn setup() -> Setup {
         panel: Panel {
             width: 800,
             height: 480,
+            edge: Edge::default(),
+            dot_um: 199,
+            most_margin: 15,
             palette: Palette::Spectra6,
             buttons: ["A", "B", "C", "D"].map(str::to_owned).to_vec(),
             normal: Duration::from_secs(19),

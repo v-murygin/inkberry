@@ -127,6 +127,10 @@
         "270": "Ruotato a sinistra"
       },
       "turn": "Gira tu la cornice sulla parete, poi indica qui come è appesa.",
+      "mat": "Spazio per un passe-partout",
+      "with_mat": "spazio per un passe-partout",
+      "mat_note": "Se un passe-partout copre il bordo dell’immagine, indica quanti millimetri copre su ogni lato. L’immagine di questo pannello misura circa {{width}} × {{height}} mm.",
+      "mat_edge": "Il bordo resta bianco. Se dopo il salvataggio il passe-partout copre ancora qualcosa, indica lì un millimetro in più.",
       "press": "Dopo aver premuto",
       "fast": "Disegna più in fretta",
       "fast_note": "Circa {{fast}} secondi invece di {{normal}}. Il produttore definisce questo metodo sperimentale e non ne conosce gli effetti negli anni.",

@@ -262,6 +262,7 @@ fn hangs(visit: &Visit) -> minijinja::Value {
         rotation: setup.settings.rotation,
         fast: None,
         light: None,
+        margins: None,
     };
     context! {
         turns => visit.turns(),

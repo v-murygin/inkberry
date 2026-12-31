@@ -8,6 +8,7 @@ family = "uc"
 tested = false
 width = 600
 height = 448
+inches = 5.65
 palette = "Acep7"
 # Waveshare's manuals: at least 180 s.
 min_interval_s = 180

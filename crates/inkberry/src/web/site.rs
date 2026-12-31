@@ -836,8 +836,9 @@ fn is_untouched(entry: &Entry, note: &Note) -> bool {
 
 /// A sheet with nothing on it.
 pub(super) fn blank(state: &State) -> Response {
-    let mut blank = live::blank(&state.setup.panel);
-    soften(&mut blank, state.setup.panel.palette);
+    let panel = &state.setup.panel;
+    let mut blank = live::blank((panel.width, panel.height), panel.palette);
+    soften(&mut blank, panel.palette);
     ([(CONTENT_TYPE, "image/png")], blank).into_response()
 }
 

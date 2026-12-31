@@ -15,7 +15,7 @@ use axum::Router;
 use axum::body::Bytes;
 use inkberry_core::Map;
 use inkberry_core::app::{Blink, Event, Now, Setup};
-use inkberry_core::image::Frame;
+use inkberry_core::image::{Edge, Frame};
 use inkberry_core::job::{JobError, JobRequest, Output, PluginEvent, PluginText, Surface};
 use inkberry_core::panel::{Description, Plan, eeprom_number, known};
 use inkberry_core::settings::{Document, Link, Settings};
@@ -166,6 +166,7 @@ pub fn run(
     let settings = document.settings.clone();
     let (plugins, refused) = plugins::all(&copied, settings.language());
     let panel = board.description.panel(settings.rotation);
+    let panel = panel.with_margins(&settings.margins);
     let setup = Setup {
         settings,
         plugins: manifests(&plugins),
@@ -573,6 +574,7 @@ pub fn card(description: &Description, mode: &str) -> JobRequest {
             height: description.height,
             palette: description.palette,
         },
+        edge: Edge::default(),
         theme: THEMES[0].name.to_owned(), // the card has a look of its own
         view: None,
         page: 0,

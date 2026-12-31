@@ -10,6 +10,7 @@ family = "uc"
 tested = false
 width = 800
 height = 480
+inches = 7.3
 palette = "Spectra6"
 # For photos: see inky-impression-7.3-e673.toml.
 measured = [[38, 27, 44], [200, 200, 200], [214, 197, 1], [140, 28, 19], [33, 81, 159], [52, 101, 71]]

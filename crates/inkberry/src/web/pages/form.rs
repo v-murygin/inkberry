@@ -47,7 +47,7 @@ use inkberry_core::home::whole;
 use inkberry_core::input::{Entry, LineButton, Seen, SentLine};
 use inkberry_core::manifest::{InputKind, Manifest, Setting, SettingKind};
 use inkberry_core::schedule::hidden_by;
-use inkberry_core::settings::{Hours, Role, Secret, Settings, Turn};
+use inkberry_core::settings::{Hours, Margins, Role, Secret, Settings, Turn};
 use jiff::civil::{Date, Time};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -362,6 +362,40 @@ impl Form {
     }
 }
 
+/// As the names of the fields and of the texts have them, in the order of CSS.
+pub(super) const SIDES: [&str; 4] = ["top", "right", "bottom", "left"];
+
+/// In the order of `SIDES`.
+pub(super) fn margins(its: &Margins) -> [u32; 4] {
+    [its.top, its.right, its.bottom, its.left]
+}
+
+/// None: the form does not show them. An empty field is 0.
+fn read_margins(form: &Form) -> Result<Option<Margins>, Refusal> {
+    let mut sides = [0; 4];
+    for (name, side) in SIDES.iter().zip(&mut sides) {
+        let field = format!("margin.{name}");
+        let Some(typed) = form.get(&field) else {
+            return Ok(None);
+        };
+        let typed = typed.trim();
+        if !typed.is_empty() {
+            let wrong = |_| Refusal::Wrong {
+                field,
+                reason: "millimetres",
+            };
+            *side = typed.parse().map_err(wrong)?;
+        }
+    }
+    let [top, right, bottom, left] = sides;
+    Ok(Some(Margins {
+        top,
+        right,
+        bottom,
+        left,
+    }))
+}
+
 /// What a form wants to change. `Edit::apply` checks the rest. `today` is the day of the board; none
 /// if its clock is not set.
 pub fn read(form: &Form, state: &State, today: Option<Date>) -> Result<Edit, Refusal> {
@@ -390,6 +424,10 @@ pub fn read(form: &Form, state: &State, today: Option<Date>) -> Result<Edit, Ref
             rotation: form.read("rotation", |turn| from_json(&turn.parse::<i64>().ok()?))?,
             fast: panel.fast.and_then(|_| form.shown("fast")),
             light: form.shown("light").filter(|_| panel.light),
+            margins: match panel.most_margin {
+                0 => None,
+                _ => read_margins(form)?,
+            },
         },
         "buttons" => Change::Buttons {
             roles: roles(form)?,

@@ -46,6 +46,7 @@
     "too_many": "La liste est pleine. Supprimez d’abord un plugin.",
     "out_of_range": "Ce lieu n’est pas sur la carte.",
     "minutes": "Indiquez un nombre de minutes entre {{from}} et {{to}}.",
+    "millimetres": "Indiquez un nombre entier de millimètres entre 0 et {{most}}.",
     "no_day": "Choisissez au moins un jour.",
     "no_time": "Cette heure n’existe pas. Écrivez-la ainsi : 06:30.",
     "no_clock": "Le panneau ne connaît pas encore l’heure et ne sait donc pas quel jour nous sommes.",
@@ -66,6 +67,7 @@
     "look": "Style",
     "panel": "Panneau",
     "turn": "Position du panneau",
+    "margins": "Place pour un passe-partout",
     "fast": "Affichage plus rapide après un appui",
     "light": "Voyant du panneau",
     "buttons": "Boutons",
@@ -99,6 +101,13 @@
     "90": "{{shape}}, tourné vers la droite",
     "180": "{{shape}}, à l’envers",
     "270": "{{shape}}, tourné vers la gauche"
+  },
+  "sides": {
+    "top": "Haut",
+    "right": "Droite",
+    "bottom": "Bas",
+    "left": "Gauche",
+    "mm": "mm"
   },
   "roles": {
     "offer": "Ce que le plugin propose",

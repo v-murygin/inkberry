@@ -8,6 +8,7 @@ family = "uc"
 tested = false
 width = 800
 height = 480
+inches = 3.97
 palette = "Bwry"
 # Waveshare's manuals: at least 180 s.
 min_interval_s = 180

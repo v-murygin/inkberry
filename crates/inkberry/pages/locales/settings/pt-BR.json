@@ -127,6 +127,10 @@
         "270": "Virado para a esquerda"
       },
       "turn": "Vire a moldura na parede e depois diga aqui como ela está pendurada.",
+      "mat": "Espaço para um passe-partout",
+      "with_mat": "espaço para um passe-partout",
+      "mat_note": "Se um passe-partout cobre a borda da imagem, digite quantos milímetros ele cobre em cada lado. A imagem deste painel mede cerca de {{width}} × {{height}} mm.",
+      "mat_edge": "A borda fica branca. Se depois de salvar o passe-partout ainda cobrir algo, digite ali um milímetro a mais.",
       "press": "Ao pressionar um botão",
       "fast": "Desenhar mais rápido",
       "fast_note": "Cerca de {{fast}} segundos em vez de {{normal}}. O fabricante chama este método de experimental e não conhece o efeito dele ao longo dos anos.",

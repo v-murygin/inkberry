@@ -40,6 +40,7 @@ pub struct Settings {
     /// Whether a line says what the buttons do.
     pub labels: bool,
     pub rotation: Turn,
+    pub margins: Margins,
     /// By the button's name.
     pub buttons: BTreeMap<String, Role>,
     pub calendars: Vec<Calendar>,
@@ -60,6 +61,7 @@ impl Default for Settings {
             light: true,
             labels: true,
             rotation: Turn::None,
+            margins: Margins::default(),
             buttons: BTreeMap::new(),
             calendars: Vec::new(),
             screens: Vec::new(),
@@ -518,6 +520,17 @@ pub enum Weekday {
     Sun,
 }
 
+/// What a mat covers of the picture, in millimetres on each side as one sees it. `Panel` says how much
+/// of it counts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Margins {
+    pub top: u32,
+    pub right: u32,
+    pub bottom: u32,
+    pub left: u32,
+}
+
 /// How far the panel hangs turned clockwise. In the file: `rotation = 90`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Turn {
@@ -601,6 +614,7 @@ mod tests {
             light: true,
             labels: true,
             rotation: Turn::None,
+            margins: Margins::default(),
             buttons: BTreeMap::new(),
             calendars: Vec::new(),
             screens: Vec::new(),

@@ -9,7 +9,7 @@ use axum::body::Bytes;
 use axum::response::Html;
 use axum::routing::{get, post};
 use inkberry_core::Map;
-use inkberry_core::image::Palette;
+use inkberry_core::image::{Edge, Palette};
 use inkberry_core::input::Entry;
 use inkberry_core::panel::Panel;
 use jiff::civil::DateTime;
@@ -107,6 +107,9 @@ impl Switches {
         Panel {
             width: self.width,
             height: self.height,
+            edge: Edge::default(),
+            dot_um: 0,
+            most_margin: 0,
             palette: self.palette,
             buttons: names.map(|&name| name.to_owned()).collect(),
             normal: time(19_000),

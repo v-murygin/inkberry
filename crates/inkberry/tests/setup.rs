@@ -252,6 +252,7 @@ fn setup_leads_through() {
         rotation: Turn::Left,
         fast: None,
         light: None,
+        margins: None,
     };
     assert_eq!((change, &*next), (expected, "/setup/ready"));
 

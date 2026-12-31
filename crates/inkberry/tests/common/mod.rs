@@ -30,6 +30,7 @@ pub fn request(template: &str) -> JobRequest {
             height: 100,
             palette: Palette::Spectra6,
         },
+        edge: Default::default(),
         theme: "colour".to_owned(),
         view: None,
         page: 0,

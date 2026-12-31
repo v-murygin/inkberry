@@ -461,7 +461,7 @@ The user says once where the panel hangs and how it counts. Templates, `summary.
 | `panel.region` | the country as `"DE"`, if it is known |
 | `panel.time_zone` | such as `"Europe/Berlin"` |
 | `panel.first_weekday` | 1 for Monday to 7 for Sunday, by the region |
-| `panel.width`, `panel.height`, `panel.color` | the page, as above; `summary.txt` has no page and does not see them |
+| `panel.width`, `panel.height`, `panel.color` | the page, as above, without the edge that a mat covers; `summary.txt` has no page and does not see them |
 
 If a copy of the plugin has a place or units of its own, `panel` has those. The clock always has 24 hours: there is no setting for it. Nothing else is handed out: no links of calendars, and nothing of other plugins.
 
