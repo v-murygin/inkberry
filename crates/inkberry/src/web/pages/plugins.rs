@@ -1003,7 +1003,7 @@ fn credits(plugin: &Plugin, weather: &str, data: &str) -> Vec<Value> {
     weather.into_iter().chain(own).collect()
 }
 
-fn address(id: &str) -> String {
+pub(super) fn address(id: &str) -> String {
     format!("/plugins/{}", escape_all(id))
 }
 

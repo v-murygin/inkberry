@@ -58,7 +58,7 @@ Both are variable, cut down to Latin and Cyrillic (32 and 53 KB), under the OFL.
 | panel | frame, lamp, picture. A new picture is there as soon as the board has it and blinks for two seconds, not as long as the panel takes. Until the panel has finished, the title only says what comes, and one quiet line says that it is still drawing |
 | keys | the panel's buttons in their places. Letter and word in one line, centred under the middle of the button, without plate or frame. One without a use is quiet and not underlined |
 | print | a picture in a white mount; on a nail beside its settings, or standing on a shelf with its name. A plugin that waits for a calendar, a place or the first text or photo has its sample everywhere, and only its name if there is none. So has one whose address needs a setting, while it is being added |
-| shelf | what can be shown or added. A place whose print is on the panel stays empty and says so |
+| shelf | what can be shown or added. A place whose print is on the panel stays empty and says so. A plugin that waits for something of yours leads to its page instead of being shown; one that cannot be drawn is grey |
 | mark | an exclamation mark in a disc at the corner of a plugin's picture, 44 px to press. It opens a popover with the problem. In the line of pages it stands at Plugins for your plugins, at Settings for the panel itself |
 | slip | a piece of paper for one important thing: a trial, a question, an answer |
 | set | one group of settings with its heading |

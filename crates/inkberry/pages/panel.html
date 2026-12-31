@@ -44,7 +44,14 @@
 <p id="stays">{{ t("shelf.how", count=stays) if stays else t("shelf.how_stays") }}</p>
 <form method="post" action="/input"><ul class="shelf" id="shelf">
 {%- for its in places -%}
-<li{% if its.is_on %} class="gone"{% endif %}><button class="stand" name="show" value="{{ its.id }}"{% if its.is_stopped %} disabled{% endif %}{% if its.is_on %} aria-current="true"{% endif %}><span class="print{% if not its.src %} bare{% endif %}"{% if its.is_on %} data-gone="{{ t('shelf.gone') }}"{% endif %}>{% if its.src %}{{ p.image(its.src) }}{% else %}<b aria-hidden="true">{{ its.name }}</b>{% endif %}</span><span class="tag">{{ its.name }}{% if its.note %}<small>{{ its.note }}</small>{% endif %}</span></button>{{ p.mark(marks.screens[its.id]) }}</li>
+{%- set inner -%}<span class="print{% if not its.src %} bare{% endif %}"{% if its.is_on %} data-gone="{{ t('shelf.gone') }}"{% endif %}>{% if its.src %}{{ p.image(its.src) }}{% else %}<b aria-hidden="true">{{ its.name }}</b>{% endif %}</span><span class="tag">{{ its.name }}{% if its.note %}<small>{{ its.note }}</small>{% endif %}{% if its.address %}<small>{{ t("problems.act.settings") }}</small>{% endif %}</span>{%- endset -%}
+<li{% if its.is_on %} class="gone"{% endif %}>
+{%- if its.address -%}
+<a class="stand" href="{{ its.address }}">{{ inner }}</a>
+{%- else -%}
+<button class="stand" name="show" value="{{ its.id }}"{% if its.is_stopped %} disabled{% endif %}{% if its.is_on %} aria-current="true"{% endif %}>{{ inner }}</button>
+{%- endif -%}
+{{ p.mark(marks.screens[its.id]) }}</li>
 {%- endfor -%}
 <li class="plus"><a class="stand" href="/plugins"><span class="print"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></span><span class="tag">{{ t("shelf.more") }}</span></a></li></ul></form></section>
 </div>

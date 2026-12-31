@@ -10,6 +10,7 @@ use minijinja::{Value, context};
 use serde_json::json;
 
 use super::Visit;
+use super::plugins::address;
 use super::start::seconds;
 use crate::fetch::escape_all;
 use crate::languages::layers;
@@ -309,7 +310,9 @@ fn place(visit: &Visit, screen: &Screen) -> Value {
         name => visit.title(&screen.id),
         src,
         is_on,
-        is_stopped => is_stopped || waits,
+        is_stopped,
+        // Where one that only waits gets what it lacks.
+        address => (waits && !is_stopped).then(|| address(&screen.id)),
         note,
     }
 }
