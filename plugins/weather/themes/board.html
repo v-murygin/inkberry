@@ -21,6 +21,8 @@
 <head>
 <style>
 {% include "parts.css" %}
+/* Upright the page is 77 rem high. A shorter panel gets smaller letters. */
+@media (max-aspect-ratio: 1/1) { html { font-size: min(100vw / 48, 1.3vh); } }
 /* A line of text is as high as its capitals, .66 em, so that edges meet and spaces are what they say. */
 html { --side: 0; }
 body { padding: 1.6rem 2.4rem; line-height: .66; }

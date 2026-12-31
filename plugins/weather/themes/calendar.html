@@ -22,6 +22,8 @@
 <head>
 <style>
 {% include "parts.css" %}
+/* Upright the page is 77 rem high. A shorter panel gets smaller letters. */
+@media (max-aspect-ratio: 1/1) { html { font-size: min(100vw / 48, 1.3vh); } }
 body { position: relative; flex-direction: row; --side: 0; }
 /* `--room` is the width that the text may take, `--most` its size if it is short. */
 .fitted { font-size: clamp(1.6rem, calc(var(--room) * 1.8 / var(--letters)), var(--most)); font-weight: 700; white-space: nowrap; }
