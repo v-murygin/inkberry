@@ -19,6 +19,8 @@ boot=/boot/firmware/config.txt
 lib=/usr/local/lib/inkberry
 data=/var/lib/inkberry
 unit=/etc/systemd/system/inkberry.service
+helper=/etc/systemd/system/inkberry-system # .path and .service
+wishes=/run/inkberry
 choice=/etc/default/inkberry
 fake=/fake
 export fake address release
@@ -30,6 +32,7 @@ mkdir -p $fake/bin
 cat >$fake/bin/systemctl <<'EOF'
 #!/bin/sh
 # Units are files: active.NAME and enabled.NAME. `broken` is a program that ends at once.
+set -e
 echo "$*" >>$fake/calls
 now=
 for arg; do
@@ -43,6 +46,8 @@ case $1 in
   start | restart) rm -f "$fake/active.$2"; [ -e $fake/broken ] || touch "$fake/active.$2" ;;
   stop) rm -f "$fake/active.$2" ;;
   daemon-reload) ;;
+  poweroff | reboot) [ ! -e $fake/stays-on ] && touch $fake/stopping ;;
+  is-system-running) if [ -e $fake/stopping ]; then echo stopping; exit 1; fi; echo running ;;
   *) echo "systemctl: $1 has no stand-in" >&2; exit 1 ;;
 esac
 EOF
@@ -64,6 +69,15 @@ cat >$fake/bin/findmnt <<'EOF'
 cat $fake/root-file-system
 EOF
 printf '#!/bin/sh\n' >$fake/bin/sleep
+cat >$fake/bin/cut <<'EOF'
+#!/bin/sh
+for arg; do
+  shift
+  [ "$arg" != /proc/uptime ] || arg=$fake/uptime
+  set -- "$@" "$arg"
+done
+exec /usr/bin/cut "$@"
+EOF
 chmod +x $fake/bin/*
 
 # A release with a stand-in for the program. $2: more bytes in the archive.
@@ -87,7 +101,8 @@ case "\$*" in
 esac
 EOF
     chmod 755 $release/files/inkberry
-    cp $source/packaging/inkberry.service $release/files
+    cp $source/packaging/inkberry.service $source/packaging/inkberry-system.* \
+      $source/packaging/system.sh $release/files
     echo notices >$release/files/THIRD-PARTY.txt
     head -c "${2-0}" /dev/urandom >$release/files/more
     tar -czf $release/inkberry-$name.tar.gz -C $release/files .
@@ -105,8 +120,8 @@ cp /read-only/config.txt /root
 # A board that has never seen Inkberry, with SPI and I2C off.
 new_board() {
   test_name=$1
-  rm -rf $lib /usr/local/lib/python3 /usr/local/bin/inkberry $data $unit \
-    $choice /etc/modules-load.d/inkberry.conf /boot/firmware /run/inkberry-restart
+  rm -rf $lib /usr/local/lib/python3 /usr/local/bin/inkberry $data $unit $helper.* \
+    $choice /etc/modules-load.d/inkberry.conf /boot/firmware /run/inkberry*
   find $fake /small -mindepth 1 -maxdepth 1 ! -name bin -exec rm -rf {} +
   [ ! -L /usr/local/lib ] || rm /usr/local/lib
   mkdir -p /boot/firmware /usr/local/lib
@@ -116,6 +131,7 @@ new_board() {
   pins_off
   echo arm64 >$fake/architecture
   echo ext4 >$fake/root-file-system
+  echo 600.12 4000.34 >$fake/uptime
   chmod 777 $fake
   make_release 1.0
 }
@@ -182,6 +198,11 @@ is_complete() {
   there $lib/THIRD-PARTY.txt
   gone $lib/new
   there $unit
+  there $lib/system.sh
+  there $helper.service
+  there $helper.path
+  there $fake/enabled.inkberry-system.path
+  there $fake/active.inkberry-system.path
   is "$(cat /etc/modules-load.d/inkberry.conf)" i2c-dev
   is "$(grep -cx dtoverlay=spi0-0cs $boot)" 1
   gone $boot.new
@@ -198,6 +219,7 @@ version "1.0 arm64"
 head -n 6 $boot | cmp -s - /root/config.txt || complain "the user's own lines have changed"
 is "$(tail -n 6 $boot | xargs)" "# Inkberry [all] dtoverlay= dtparam=i2c_arm=on dtparam=spi=on dtoverlay=spi0-0cs"
 is "$(stat -c %U:%a $lib/inkberry)" root:755
+is "$(stat -c %U:%a $lib/system.sh)" root:644
 is "$(getent passwd _inkberry | cut -d: -f6,7)" "$data:/usr/sbin/nologin"
 says "sudo reboot"
 says "connect again"
@@ -440,6 +462,117 @@ says "sudo mv $lib/inkberry.old $lib/inkberry"
 mv $lib/inkberry.old $lib/inkberry
 version "2.0 arm64"
 
+running_board "an update from a version that could not switch the board off"
+rm $helper.* $lib/system.sh $fake/*.inkberry-system.path
+works
+is_complete
+
+test_name="two installers at once"
+flock --no-fork /run/inkberry.lock sh -c "touch $fake/locked; exec /usr/bin/sleep 60" &
+other=$!
+until [ -e $fake/locked ]; do :; done
+rm $fake/locked
+changes_nothing fails
+says "Another installation is running"
+kill $other
+wait $other || true
+
+# ---- What the program asks of root
+
+wish() { rm -rf $wishes; mkdir $wishes; touch $wishes/"$1"; : >$fake/calls; }
+# As the units do it.
+helps() {
+  sh $lib/system.sh >$fake/out 2>&1 || complain "the script failed"
+  sh $lib/system.sh ended >>$fake/out 2>&1 || complain "the end of the script failed"
+}
+word() { is "$(cat /run/inkberry-system)" "$1"; }
+
+for pair in off:poweroff restart:reboot; do
+  wish=${pair%:*} call=${pair#*:}
+  running_board "the wish $wish"
+  wish "$wish"
+  helps
+  is "$(grep -cx "$call" $fake/calls)" 1
+  gone "$wishes/$wish"
+  word "$wish"
+  is "$(stat -c %U:%a /run/inkberry-system)" root:644
+
+  running_board "the wish $wish, but the board has just started"
+  wish "$wish"
+  echo 599.99 1.00 >$fake/uptime
+  helps
+  not_called "$call"
+  gone "$wishes/$wish"
+  word early
+  rm $fake/uptime
+  wish "$wish"
+  helps
+  not_called "$call" # it does not know when it started
+
+  running_board "the wish $wish, but there is an installation"
+  wish "$wish"
+  flock /run/inkberry.lock sh $lib/system.sh >$fake/out 2>&1 || complain "the script failed"
+  not_called "$call"
+  gone "$wishes/$wish"
+  word "failed-$wish"
+
+  running_board "the wish $wish, but the system does not do it"
+  wish "$wish"
+  touch $fake/stays-on
+  helps
+  called "$call"
+  gone "$wishes/$wish"
+  word "failed-$wish"
+
+  running_board "the wish $wish, and the script is killed"
+  for left in other $wish; do
+    wish "$left"
+    echo "$wish" >/run/inkberry-system
+    sh $lib/system.sh ended
+    word "failed-$wish"
+    gone "$wishes/$wish"
+  done
+
+  running_board "the wish $wish is taken back in the last moment"
+  wish "$wish"
+  mkdir $fake/late
+  cat >$fake/late/rm <<EOF
+#!/bin/sh
+/usr/bin/rm -f $wishes/$wish
+exec /usr/bin/rm "\$@"
+EOF
+  chmod +x $fake/late/rm
+  PATH=$fake/late:$PATH sh $lib/system.sh >$fake/out 2>&1 || true
+  not_called "$call"
+  sh $lib/system.sh ended
+  word "failed-$wish"
+done
+
+running_board "a wish that nobody knows"
+for name in update offf "off restart" .off; do
+  wish "$name"
+  helps
+  is "$(cat $fake/calls)" ""
+  there $wishes/"$name"
+done
+gone /run/inkberry-system
+
+running_board "a wish that is something else"
+sha256sum /etc/passwd >/root/passwd.sum
+wish other
+ln -s /etc/passwd $wishes/off
+helps
+called poweroff
+gone $wishes/off
+rm $fake/stopping
+wish other
+mkdir $wishes/restart
+ln -s /etc $wishes/restart/etc
+helps
+called reboot
+gone $wishes/restart
+sha256sum --check --status /root/passwd.sum || complain "it has followed a link"
+
 # ---- What it refuses
 
 new_board "not root"
@@ -593,7 +726,7 @@ is_complete
 # Every program that the installer calls counts the calls. One call ends the installer, or fails.
 mkdir -p /counting
 for name in awk chmod cmp cp curl cut find findmnt getent grep head id ln mkdir mv rm rmdir runuser sed \
-  sha256sum sync systemctl tar touch tr useradd userdel usermod; do
+  flock sha256sum sync systemctl tar touch tr useradd userdel usermod; do
   real=$(command -v $name)
   cat >/counting/$name <<EOF
 #!/bin/sh
@@ -654,6 +787,8 @@ for signal in KILL TERM none; do # none: only the call fails
     is "$($lib/inkberry.old --version)" "inkberry 1.0 arm64"
     there $fake/active.inkberry
     gone $unit.new
+    gone $helper.path.new
+    gone $helper.service.new
     at=$((at + 1))
   done
   echo "update: $signal at each of $((at - 1)) calls"
@@ -675,6 +810,9 @@ for signal in KILL TERM none; do # none: only the call fails
     works --uninstall
     gone $lib
     gone $unit
+    gone $helper.path
+    gone $helper.service
+    gone $fake/enabled.inkberry-system.path
     cmp -s $boot /root/config.txt || complain "config.txt is not as before"
     at=$((at + 1))
   done
@@ -692,6 +830,10 @@ gone $unit
 gone /usr/local/bin/inkberry
 gone /etc/modules-load.d/inkberry.conf
 gone $fake/enabled.inkberry
+gone $helper.path
+gone $helper.service
+gone $fake/enabled.inkberry-system.path
+gone $fake/active.inkberry-system.path
 cmp -s $boot /root/config.txt || complain "config.txt is not as before"
 there $data/settings.toml
 says "$data"
@@ -763,12 +905,12 @@ fi
 
 # ---- The files themselves
 
-test_name="the unit"
-cp $source/packaging/inkberry.service /tmp
+test_name="the units"
+cp $source/packaging/inkberry.service $source/packaging/inkberry-system.* /tmp
 mkdir -p $lib
 touch $lib/inkberry
 chmod +x $lib/inkberry
-systemd-analyze verify /tmp/inkberry.service >$fake/out 2>&1 || complain "systemd does not accept it"
+systemd-analyze verify /tmp/inkberry.service /tmp/inkberry-system.* >$fake/out 2>&1 || complain "systemd does not accept it"
 [ ! -s $fake/out ] || complain "systemd has remarks"
 systemd-analyze security --offline=true --threshold=20 /tmp/inkberry.service >$fake/out 2>&1 ||
   complain "it is confined too little"
@@ -777,5 +919,5 @@ test_name="the address"
 grep -o 'https://[^ ]*install\.sh' $source/docs/install.md | sort -u >$fake/out
 is "$(cat $fake/out)" "$address/install.sh"
 
-shellcheck $install $source/packaging/test/run.sh $source/tools/installer
+shellcheck $install $source/packaging/system.sh $source/packaging/test/run.sh $source/tools/installer
 echo "installer: passed"

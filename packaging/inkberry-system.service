@@ -1,0 +1,10 @@
+[Unit]
+Description=Switch the board off or restart it for Inkberry
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /usr/local/lib/inkberry/system.sh
+ExecStopPost=/bin/sh /usr/local/lib/inkberry/system.sh ended
+TimeoutStartSec=2min
+PrivateTmp=yes
+ProtectHome=yes

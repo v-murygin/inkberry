@@ -14,11 +14,12 @@ GROUPS_OF_PINS="spi i2c gpio"
 LIB=/usr/local/lib/inkberry # the program, the one before it with .old, and the notices
 COMMAND=/usr/local/bin/inkberry
 DATA=/var/lib/inkberry
-UNIT=/etc/systemd/system/inkberry.service
+UNITS=/etc/systemd/system # with the program's own and the two that do what it asks of root
 CHOICE=/etc/default/inkberry # which panel it is, if the panel does not say so; the unit reads it
 BOOT=/boot/firmware/config.txt
 MODULES=/etc/modules-load.d/inkberry.conf
 RESTART_NEEDED=/run/inkberry-restart # /run is empty after a restart
+LOCK=/run/inkberry.lock              # system.sh takes it too
 # What goes to the end of $BOOT. The first two lines after the title end what stands above them: a
 # section for one model, and the parameters of an overlay. Inky's driver moves its chip select by
 # itself, so the kernel must leave that pin alone.
@@ -59,6 +60,8 @@ main() {
   trap 'exit 1' HUP INT TERM
   trap clean_up EXIT
   check_card
+  exec 9>$LOCK
+  flock --timeout 10 9 || fail "Another installation is running. Wait until it has ended, then repeat the command."
   case $action in
     install) install ;;
     uninstall) uninstall ;;
@@ -76,7 +79,7 @@ fail() {
 # shellcheck disable=SC2317 # the trap calls it
 clean_up() {
   code=$?
-  rm -rf "$LIB/new" "$UNIT.new" "$BOOT.new" "$CHOICE.new" 2>/dev/null || true
+  rm -rf "$LIB/new" "$UNITS"/inkberry*.new "$BOOT.new" "$CHOICE.new" 2>/dev/null || true
   rmdir "$LIB" 2>/dev/null || true # only when nothing is installed
   if [ "$code" != 0 ] && [ -z "$told" ]; then
     fail "This has stopped before its end. If a line above says why, put that right.
@@ -257,9 +260,11 @@ put_in_place() {
   if [ -e $LIB/inkberry ] && ! cmp -s $LIB/new/inkberry $LIB/inkberry; then
     ln -f $LIB/inkberry $LIB/inkberry.old
   fi
-  cp $LIB/new/inkberry.service $UNIT.new
-  sync $UNIT.new
-  mv $UNIT.new $UNIT
+  for unit in inkberry-system.service inkberry-system.path inkberry.service; do
+    cp $LIB/new/$unit $UNITS/$unit.new
+    sync $UNITS/$unit.new
+    mv $UNITS/$unit.new $UNITS/$unit
+  done
   mv -f $LIB/new/* $LIB
   ln -sfn $LIB/inkberry $COMMAND
   sync -f $LIB
@@ -273,6 +278,7 @@ newer, the 64-bit Raspberry Pi OS runs them all."
 start() {
   systemctl daemon-reload
   systemctl --quiet enable inkberry
+  systemctl --quiet enable --now inkberry-system.path
   if [ -e $RESTART_NEEDED ] || [ ! -e /dev/spidev0.0 ] || [ ! -e /dev/i2c-1 ]; then
     say "
 Now restart the board, because SPI and I2C start with it:
@@ -440,13 +446,18 @@ The way back to the version before:
 # ---- Removing
 
 uninstall() {
-  if [ -e $UNIT ]; then
+  if [ -e $UNITS/inkberry-system.path ]; then
+    systemctl --quiet disable --now inkberry-system.path
+    rm $UNITS/inkberry-system.path
+  fi
+  rm -f $UNITS/inkberry-system.service
+  if [ -e $UNITS/inkberry.service ]; then
     say "Stopping Inkberry. If the panel is being drawn, this waits for the end, up to two minutes."
     systemctl --quiet disable --now inkberry
-    rm $UNIT
+    rm $UNITS/inkberry.service
   fi
   systemctl daemon-reload
-  rm -rf $LIB $COMMAND $CHOICE $RESTART_NEEDED
+  rm -rf $LIB $COMMAND $CHOICE $RESTART_NEEDED /run/inkberry-system
   if uses_inkypi; then
     say "SPI and I2C stay on, because InkyPi needs them."
   else

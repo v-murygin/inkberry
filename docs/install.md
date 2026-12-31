@@ -110,7 +110,7 @@ It is always safe to repeat the installation, also after it was interrupted or t
 | A panel with some number is not known yet | Inkberry cannot drive this panel. Please report the number and the name of the panel. |
 | Inkberry does not keep running | `journalctl -u inkberry -n 20` shows its last messages. |
 
-Do not cut the power while the panel flashes. To switch the board off, type `sudo poweroff` and wait up to two minutes: Inkberry lets the panel finish first.
+Do not cut the power while the panel flashes. To switch the board off, open **Settings** on the phone and press "Switch the board off", or type `sudo poweroff`. Then wait up to two minutes: Inkberry lets the panel finish first. In the first ten minutes after a start the page does not switch the board off or restart it; `sudo poweroff` and `sudo reboot` always do.
 
 ## Remove
 
@@ -130,7 +130,8 @@ It explains itself while it runs, and you can read [the script](../packaging/ins
 - makes the system user `_inkberry`, who cannot sign in and may only use the pins, SPI and I2C;
 - puts the program into `/usr/local/lib/inkberry/`, with the licences of all its parts, and the command `inkberry` into `/usr/local/bin/`;
 - keeps the panel that you have chosen, if it had to ask, in `/etc/default/inkberry`;
-- adds the service `inkberry`, which starts with the board, runs as that user and can write only to its own folder, `/var/lib/inkberry`.
+- adds the service `inkberry`, which starts with the board, runs as that user and can write only to its own folder, `/var/lib/inkberry`;
+- adds `inkberry-system`, [a short script](../packaging/system.sh) that runs as root when you switch the board off or restart it on the phone, and can do nothing else.
 
 **What to know about safety**
 
