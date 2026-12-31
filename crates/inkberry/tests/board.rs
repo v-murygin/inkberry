@@ -423,6 +423,13 @@ fn the_log_has_no_words_of_a_plugin() {
     for (id, more, template, thrown, place) in [
         ("error", script, page, "new Error(all)", ", main.js:3"),
         ("text", script, page, "all", ""),
+        (
+            "python",
+            "script = \"main.py\"\n",
+            page,
+            "",
+            ", main.py, line 2",
+        ),
         ("template", setting, time, "", ", template.html, line 2"),
     ] {
         let settings = only(id) + "settings = { key = \"dentist\" }\n";
@@ -431,7 +438,10 @@ fn the_log_has_no_words_of_a_plugin() {
         let run = format!(
             "export function run() {{\nconst all = 'dentist '.repeat(7e5);\nthrow {thrown}; }}"
         );
-        fs::write(folder.join("plugins").join(id).join("main.js"), run).unwrap();
+        let own = folder.join("plugins").join(id);
+        fs::write(own.join("main.js"), run).unwrap();
+        let run = "def run(event, ctx):\n    raise ValueError('dentist ' * 700)";
+        fs::write(own.join("main.py"), run).unwrap();
         let world = World::new(&folder, Refresh::Short);
         let is_failure = |line: &str| line.starts_with(&format!("{id}: a mistake"));
         let seen = world.until(|seen| matches!(seen, Seen::Log(line) if is_failure(line)));

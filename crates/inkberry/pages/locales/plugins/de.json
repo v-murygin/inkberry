@@ -46,6 +46,13 @@
       "back": "Zurück zu {{name}} ohne anderen Ort"
     },
     "units": "Wie das ganze Panel: {{units}}",
+    "secret": {
+      "saved": "Gespeichert. Keine Seite zeigt es wieder an. Was du hier eingibst, tritt an seine Stelle.",
+      "moved": "Wenn du die Adresse änderst, gib auch das hier neu ein.",
+      "optional": "Das Plugin funktioniert auch ohne.",
+      "forget": "Gespeichertes entfernen",
+      "again": "Dein eingegebener Schlüssel oder dein Passwort ist nicht gespeichert. Gib es noch einmal ein, denn keine Seite zeigt es an."
+    },
     "name": {
       "copy": "Damit du es vom ersten unterscheiden kannst."
     },

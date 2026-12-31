@@ -80,7 +80,7 @@ pub fn look_at(
                     };
                 }
             };
-            let is_left_out = plugin.script.is_some() && !CONFINES;
+            let is_left_out = plugin.manifest.has_code() && !CONFINES;
             let verdict = pictures::check(program, plugin, !is_left_out);
             Checked {
                 verdict: match for_others {
@@ -160,6 +160,10 @@ fn details(asks: &Asks) -> String {
     let mut gets: Vec<_> = settings.map(|key| format!("`{key}`")).collect();
     gets.extend(asks.language.then(|| "the language".to_owned()));
     gets.extend(asks.units.then(|| "the units".to_owned()));
+    gets.extend(
+        asks.by_script
+            .then(|| "all else that its script knows".to_owned()),
+    );
     let every = match asks.every_minutes {
         60 => "every hour".to_owned(),
         minutes if minutes.is_multiple_of(60) => format!("every {} hours", minutes / 60),

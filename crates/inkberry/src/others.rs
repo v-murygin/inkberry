@@ -34,6 +34,7 @@ use self::archive::Problem;
 pub use self::author::check_link;
 use self::disk::Aside;
 use crate::fetch::{Fetch, escape_all};
+use crate::job::script::runs;
 use crate::job::{self, confine::CONFINES};
 use crate::plugins::{self, Plugin};
 use crate::run::{of_sample, png};
@@ -164,6 +165,19 @@ pub struct Source {
     /// Its files are those of an entry in the list.
     pub listed: bool,
     pub from: From,
+}
+
+impl Source {
+    /// Whether whoever trusts files from here can trust those from `other` as well, and what comes
+    /// from there later. A file can come from anybody.
+    pub fn is_as_trusted(&self, other: &Source) -> bool {
+        let is_same_place = match (&self.from, &other.from) {
+            (From::Link { place, .. }, From::Link { place: new, .. }) => place.is_same(new),
+            (_, From::File { .. }) => self.sha256 == other.sha256,
+            _ => false,
+        };
+        is_same_place || self.listed && other.listed
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -640,13 +654,20 @@ fn judge(
         text,
         author: reach(source, None),
     })?;
-    if !cfg!(feature = "scripts") && plugin.script.is_some() {
+    if !runs(&plugin.manifest) {
         return Err(Fault::NeedsScripts);
     }
     source.sha256 = disk::hash(folder).map_err(|error| disk::fault(&error))?;
     let list = &around.news.list;
     let mut entries = list.entries.iter();
-    source.listed = entries.any(|entry| entry.sha256 == source.sha256);
+    // Anybody can copy the files of the list, and bring others from the same place later.
+    source.listed = entries.any(|entry| {
+        let is_there = match &source.from {
+            From::Link { place, .. } => place.is_same(&entry.place),
+            From::File { .. } => true,
+        };
+        is_there && entry.sha256 == source.sha256
+    });
     if let Some(why) = list.against(Some(source), &source.sha256) {
         return Err(Fault::Withdrawn(why));
     }
@@ -699,7 +720,7 @@ pub fn draw(
 ) -> Result<Option<Bytes>, Fault> {
     let plugin = offer.plugin.as_ref().map_err(Fault::clone)?;
     let picture = offer.picture.get_or_init(|| {
-        if plugin.samples.is_empty() || plugin.script.is_some() && !CONFINES {
+        if plugin.samples.is_empty() || plugin.manifest.has_code() && !CONFINES {
             return Ok(None);
         }
         let mistake = |text| Fault::Mistake {

@@ -1,18 +1,19 @@
 # Task: write a plugin for Inkberry
 
-Inkberry is a dashboard for e-ink panels on a Raspberry Pi. A plugin is a folder with a manifest, a page in HTML and CSS, texts and sample data. Inkberry fetches the data, fills in the page, draws one still picture from it, handles the buttons and makes the page on the phone where the user sets the plugin up. There is no browser and no page JavaScript.
+Inkberry is a dashboard for e-ink panels on a Raspberry Pi. A plugin is a folder with a manifest, a page in HTML and CSS, texts and sample data. Inkberry fetches the data, if need be as a short script of the plugin asks for them, fills in the page, draws one still picture from it, handles the buttons and makes the page on the phone where the user sets the plugin up. There is no browser and no page JavaScript.
 
 This text is complete. Use only what it describes. Do not guess keys, filters, parts or commands. Tell the user if the wish cannot be fulfilled with it.
 
 ## How to work
 
-1. **Clarify.** You need: what is the one fact to see first; the address of the data, which answers a plain GET with JSON or text without special headers; what the user wants to choose. Ask if something is missing. Never invent an address or the shape of an answer: fetch it once, or ask the user for a real answer.
+1. **Clarify.** You need: what is the one fact to see first; where the data are, and whether the service wants a key; what the user wants to choose. Ask if something is missing. Never invent an address or the shape of an answer: fetch it once, read the documentation of the service, or ask the user for a real answer. Never ask for a key itself. One plain GET, also with a key in the address, is a source with `url`. For everything else, see [Scripts that ask](#scripts-that-ask).
 2. **Write** all files; `inkberry new NAME` makes a first set. If you cannot write files yourself, give each file completely, with its path above it.
-3. **Check:** `inkberry check NAME`. Repeat until it says `no problems` and gives no line with `hint:`. `--json` gives the same as JSON: `plugin`, `ok`, `pictures`, `problems` with `picture` and `text`, `hints`, and `home`. Read its lines `Home, SAMPLE, LANGUAGE: …`: that is what `summary.txt` gives.
-4. **Render:** `inkberry render NAME --out pictures`. The files are called `NAME-SAMPLE-THEME-SIZE-COLOURS-LANGUAGE.png`, with `-VIEW` at the end if there are views.
-5. **Look** at the pictures, at least for each theme: 800x480 in colour and English, 480x800 mono in the other language with the longest texts, and every view. If you cannot see pictures, ask the user to send them or to describe them. Ask yourself: Is the main fact the largest thing? Is anything cut, crowded, or lost in a large empty space? Is every text easy to read from two metres? Do both languages fit? `check` does not see small letters, grey, letters that touch the line above, or titles and labels that end in "…".
-6. **Correct** and go back to 3. End when check has no problems **and** you have found nothing to improve in the pictures. Say plainly what you could not try, such as the live data or the buttons.
-7. **For others:** `inkberry check NAME --publish` also names what the plugin lacks before other people can install it, see [For others](#for-others).
+3. **Load,** if there are sources: `inkberry load NAME --sample day` asks the services once, prints each request and the data, and writes them into `samples/day.json`, see [Trying the data](#trying-the-data).
+4. **Check:** `inkberry check NAME`. Repeat until it says `no problems` and gives no line with `hint:`. `--json` gives the same as JSON: `plugin`, `ok`, `pictures`, `problems` with `picture` and `text`, `hints`, and `home`. Read its lines `Home, SAMPLE, LANGUAGE: …`: that is what `summary.txt` gives.
+5. **Render:** `inkberry render NAME --out pictures`. The files are called `NAME-SAMPLE-THEME-SIZE-COLOURS-LANGUAGE.png`, with `-VIEW` at the end if there are views.
+6. **Look** at the pictures, at least for each theme: 800x480 in colour and English, 480x800 mono in the other language with the longest texts, and every view. If you cannot see pictures, ask the user to send them or to describe them. Ask yourself: Is the main fact the largest thing? Is anything cut, crowded, or lost in a large empty space? Is every text easy to read from two metres? Do both languages fit? `check` does not see small letters, grey, letters that touch the line above, or titles and labels that end in "…".
+7. **Correct** and go back to 3, and to `load` only if the data were wrong. End when check has no problems **and** you have found nothing to improve in the pictures. Say plainly what you could not try, such as the live data or the buttons.
+8. **For others:** `inkberry check NAME --publish` also names what the plugin lacks before other people can install it, see [For others](#for-others).
 
 The user tries it with `inkberry dev NAME` at <http://localhost:8080>: buttons, themes, languages, and live data with the switch Data. If 8080 is taken: `--port 8123`. The settings there are those of the sample. `dev` asks the sources again at each start and each switch to Live, and many free services allow only a few requests an hour. `inkberry COMMAND --help` lists the options of a command.
 
@@ -28,10 +29,11 @@ NAME/locales/en.json        English texts
 NAME/locales/ru.json        Russian texts; any other language in the same way, by its code: de, pt-BR, zh-Hans
 NAME/summary.txt            optional, one or two lines for Home, the overview
 NAME/themes/THEME.html      optional, takes the place of template.html in one theme
-NAME/main.js                optional, a script
+NAME/main.js                optional, a script that calculates or remembers; or main.py
+NAME/load.js                optional, a script that asks a web service; or load.py
 ```
 
-The name of the folder is the id. Names of plugins, settings, options, sources, views and actions have 1 to 32 characters of `a-z`, `0-9`, `-`, `_`. Not allowed as a plugin: `today`, `weather`, `calendar`, `photos`, `tasks`, `note`, `home`, `notice`. Other files are not read, and nothing in the folder may be a link to a file elsewhere.
+The name of the folder is the id. Names of plugins, settings, options, sources, views and actions have 1 to 32 characters of `a-z`, `0-9`, `-`, `_`. Not allowed as a plugin: `today`, `weather`, `calendar`, `photos`, `tasks`, `note`, `home`, `notice`. Other files are not read, apart from pictures that a sample names, and nothing in the folder may be a link to a file elsewhere.
 
 At most: 100 files and 1 MB for the whole plugin, 256 KB for one text file, 32 KB for `plugin.toml` with 50 settings and 100 options for each, 64 KB for the texts of one language, 4 KB for `summary.txt`.
 
@@ -52,7 +54,7 @@ version = "1.0.0"         # for others: three numbers; an update is offered only
 author = "Mila Brandt"    # for others: who made it, one line, at most 40 letters
 licence = "MIT"           # for others: its short name, as at spdx.org, at most 40 letters; the text is in a file LICENSE
 # homepage = "https://…"  # optional: a page about the plugin, if there is a better one than its repository
-# inkberry = "0.1.0"      # optional: the oldest Inkberry that can use it; needed only with keys that came later
+# inkberry = "0.2.0"      # the oldest Inkberry that can use it; required with sites, load, and settings of the type secret or address
 looks = ["calendar", "colour", "board"]  # wanted: the themes that it is made for; all three if the page is made of the parts
 update = "1h"             # required; draws again in steps from midnight; 1m to 7d, units m, h, d
 uses = ["weather"]        # optional shared data: "weather", "calendars", "place", "photos"; name only what the page needs
@@ -63,6 +65,8 @@ views = ["days", "hours"] # optional; the first one is shown first
 later = { view = "hours", from = "18:00" }  # optional: from then until midnight this view comes first
                           # setting = "evening" in it: only while this setting, a bool, is true
 script = "main.js"        # optional
+sites = ["api.example.com"]  # only with load below: the hosts that its scripts may ask, at most 20; "*.example.com" is every
+                          # host below it, but not itself; "api.example.com:8443" another port; no https://, no path, none at home
 
 [credit]                  # wanted with [[sources]]: whom the licence of the data wants to be named
 name = "Example"          # required in it
@@ -72,17 +76,20 @@ licence = "CC BY 4.0"     # optional, like licence_url = "https://…"
 [[settings]]              # what the user can choose
 key = "city"              # required
 label = "t:label.city"    # wanted; without it the user reads the key
-type = "text"             # required: "text", "bool", "choice", "date" or "calendar"; there is no number
-default = "Berlin"        # required, of that type; always [] for a calendar; never "t:…", because it is not translated
+type = "text"             # required: "text", "bool", "choice", "date", "calendar", "secret" (a key or password)
+                          # or "address" (a whole address that the user types); there is no number
+default = "Berlin"        # required, of that type, but never for a secret or an address; always [] for a calendar; never "t:…", because it is not translated
 # options = ["a", "b"]    # required for a choice only; their names are the texts KEY.OPTION
 # pictures = true         # optional, for a choice only: the user sees each option as a picture of the page
-# needs = "color"         # optional: only for panels with colours
+# needs = "color"         # optional: only for panels with colours; not for a secret or an address
+# optional = true         # only for a secret or an address: the plugin has something to show without it
 
 [[sources]]               # what Inkberry fetches, at most eight
 name = "rates"            # required; the page sees data.rates; not weather, calendars, photos, place
 url = "https://api.example.com/latest?in={{city}}"  # {{key}} is a setting, escaped for you
 format = "json"           # required: "json", "text", or "calendar" for an iCal file
 every = "6h"              # required, a time as in update
+# load = "load.js"        # in the place of url and format: a script that asks
 
 [[input]]                 # optional, at most one: what people write on the phone; it lies in state.KEY
 key = "message"           # required
@@ -102,7 +109,8 @@ repeat = true             # required; false for what must not happen twice
 - `[credit]`, `[[settings]]`, `[[sources]]`, `[[input]]` and `[[action]]` can all be left out.
 - A setting of the type `date` is a day like `"2027-06-19"`, or `""` while none is chosen: test `{% if settings.day %}`. The phone shows a calendar for it.
 - Most panels show one or two actions on buttons. In the pictures button A is Inkberry's own, and your actions begin at B. The page must make sense without them. Never write the name of a button into the page. A label has room for about 15 letters.
-- Addresses: `https://`. `http://` only for a device at home: a private address such as `192.168.1.20`, a name without a dot, or one that ends in `.local`, `.lan`, `.home`, `.home.arpa` or `.internal`. Only GET, no headers, 1 MiB, 20 seconds, at most 30,000 values in the answers to all sources together, where an object counts as ten. An address has at most 300 letters, only visible ones of ASCII; write others with `%`. The answer must say that it is JSON or text. Only settings can stand in an address, and `{{panel.language}}` and `{{panel.units}}`: no date, no place, and no setting of the type `calendar`. While such a setting is empty, the plugin does not appear, and the page leads the user to it: give it a `default` if there is a good one.
+- A setting of the type `secret` can stand in a `url` after the host: `https://api.example.com/latest?key={{key}}`. The page, `run` and `summary.txt` never see it, and the phone shows only whether there is one. An `address` cannot stand in a `url`: only a script can ask it. Without a secret or an address that is not `optional`, the plugin does not appear, and the phone leads the user to it. An optional one is an empty text then.
+- Addresses in `url`: `https://`. `http://` only for a device at home: a private address such as `192.168.1.20`, a name without a dot, or one that ends in `.local`, `.lan`, `.home`, `.home.arpa` or `.internal`. Only GET, no headers (a source with `load` can have them), 1 MiB, 20 seconds, at most 30,000 values in the answers to all sources together, where an object counts as ten. An address has at most 300 letters, only visible ones of ASCII; write others with `%`. The answer must say that it is JSON or text. Only settings can stand in an address, and `{{panel.language}}` and `{{panel.units}}`: no date, no place, and no setting of the type `calendar`. While such a setting is empty, the plugin does not appear, and the page leads the user to it: give it a `default` if there is a good one.
 - The host of an address is written out, in `a-z`, `0-9`, `.` and `-`, or it is one setting as a whole: `http://{{host}}/x` or `http://{{host}}:8080/x`. That setting is a `text` with `default = ""` and without `needs`, because only the user may name a device at home. Give an example in its label. A redirect leads only to hosts that also stand in a source, and never from `https` to `http`.
 - The user can add the plugin more than once, each with settings of its own. The page on the phone comes from the manifest: write nothing for it. Problems, such as a source that does not answer, are told there by Inkberry: write no page for them either.
 - With `"weather"` or `"place"` in `uses` that page also offers a place, and with `"weather"` units: write no settings for them. `degrees` and `speed` follow the units. Without a place, or a calendar for `"calendars"`, the plugin does not appear until the user has given it, and the page says so.
@@ -124,7 +132,7 @@ repeat = true             # required; false for what must not happen twice
 }
 ```
 
-`now`, `time_zone` and `data` are required. `data` has one entry for each source, or is `{}` without any, and for `weather`, `calendars` and `place` if they are used. Make one ordinary sample with the longest realistic texts and some missing values, and one that is empty. The user sees samples too, on the phone, as long as the plugin has no data: the one whose `settings` are most like the choice. So make one for each option that changes the page much, with data that suit it. `words` is optional: texts of `data` and `state` in other languages. Put nothing private into them.
+`now`, `time_zone` and `data` are required. `data` has one entry for each source, or is `{}` without any, and for `weather`, `calendars` and `place` if they are used. Make one ordinary sample with the longest realistic texts and some missing values, and one that is empty. The user sees samples too, on the phone, as long as the plugin has no data: the one whose `settings` are most like the choice. So make one for each option that changes the page much, with data that suit it. `words` is optional: texts of `data` and `state` in other languages. Put nothing private into them. A picture that `load` fetches is a file beside the sample there: `"picture": "picture:day.jpg"`.
 
 ## template.html
 
@@ -221,13 +229,13 @@ The page must work at 800×480 **and** 480×800, in colour and in black and whit
 - Use `rem` only: 1rem is 10 px at 800×480 and 480×800, and grows with the panel. So the page has 80 × 45 rem at 800×480 and 48 × 77 rem at 480×800.
 - Upright: `panel.height > panel.width` in the template, `@media (max-aspect-ratio: 1/1)` in CSS.
 - Rows that fill the height: `.row { flex: 1; max-height: 9rem; }`. Show up to 7 of them at 800×480 and 9 upright, fewer below a large number.
-- Several lines of text, then "…": `display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden`. Long words: `overflow-wrap: anywhere`. One line that must fit: `white-space: nowrap; text-fit: shrink`.
+- Several lines of text, then "…": `display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-height: 1.3; overflow: hidden`; without the `line-height` the lower part of g and y is cut off. Long words: `overflow-wrap: anywhere`. One line that must fit: `white-space: nowrap; text-fit: shrink`.
 
 ## The drawing engine
 
 **Works:** flexbox, grid, tables, lists, `position: absolute`, variables, `calc()`, `clamp()`, `@media`, `::before`, borders, rounded corners, gradients, `transform`, SVG inside the page, pictures as `data:` addresses in PNG, JPEG or SVG.
 
-**Does not work:** `<script>`, animations, transitions, `writing-mode`, `columns`, web fonts, `@font-face`, `<link>`, pictures from the network or the folder, `foreignObject`, automatic hyphens.
+**Does not work:** `<script>`, animations, transitions, `writing-mode`, `columns`, web fonts, `@font-face`, `<link>`, pictures from the network or the folder except those of `load`, `foreignObject`, automatic hyphens.
 
 **Characters:** Latin, Cyrillic, Greek, simplified Chinese and common signs such as ← → ↑ ↓ ° · – — … № €. No emoji, no Japanese, Korean, Arabic or Hebrew. In data they are left out or become "…"; in your own files use none.
 
@@ -263,14 +271,109 @@ export function run(event, ctx) {
 ```
 
 - `view` is `result` in the page. `state` is kept for the next time. `items` holds, for each action, the item that it means in this picture; it comes back as `event.item` when the button is pressed. All three are optional.
-- `run` is not `async`. There is no `fetch`, `import`, `require`, `console`, `setTimeout`, `Intl` or `URL`. Data comes only from the sources.
+- `run` is not `async`. There is no `fetch`, `import`, `require`, `console`, `setTimeout`, `Intl` or `URL`. Data comes only from the sources, and no secret is in `ctx.settings`.
 - The clock stands still at `ctx.now`, a text like `now` in the page; `new Date()` gives the same moment in the user's time zone. Format numbers and dates in the page, not here.
 - Change `state` only after an action. Limits: 5 seconds, 16 MiB, 64 KB for `state`, 256 KB for all that it returns.
 - `check` does not press actions: ask the user to try them with `inkberry dev`.
 
+## Scripts that ask
+
+A source with `load` in the place of `url` and `format`. Take it only for what a `url` cannot do: a header, a POST, several requests, a picture, an address that the user types as a whole. In `plugin.toml`, beside the rest:
+
+```toml
+inkberry = "0.2.0"
+sites = ["api.example.com", "images.example.com"]
+
+[[settings]]
+key = "api-key"
+label = "t:label.key"
+type = "secret"
+
+[[sources]]
+name = "works"
+load = "load.js"
+every = "6h"
+```
+
+`load.js`, a search with POST and a key in a header, and then a picture:
+
+```js
+export async function load({ settings }) {
+  const answer = await fetch("https://api.example.com/search", {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${settings["api-key"]}` },
+    body: JSON.stringify({ sort: "newest", limit: 1 }),
+  });
+  if (!answer.ok) throw new Error(`the service answered ${answer.status}`);
+  const [work] = (await answer.json()).works;
+  if (!work) return { title: null, picture: null };
+  const file = await fetch(work.image);
+  return { title: work.title, picture: file.ok ? await file.picture() : null };
+}
+```
+
+In the page: `{% if data.works.picture %}<img src="{{ data.works.picture }}">{% endif %}`. What `load` returns is `data.NAME` of the source, here `data.works`. Return only what the page needs, and give times as `new Date(…).toISOString()`, for the filters.
+
+- **`ctx`** has `source` (its name), `now`, `settings` (with secrets and addresses, without those of the type `calendar`) and `panel` (`width`, `height`, `color`, `language`, `units`, `region`, `time_zone`, `first_weekday`). It has no place, calendars, photos or `state`. If the service wants coordinates, let the user type a town and ask a service for its place first.
+- **The script runs again from the start for each answer that it waits for,** with all answers so far; no request is sent twice for that. So keep nothing between runs, ask the same each time, and put requests that do not depend on each other into `Promise.all`, or into `Promise.allSettled` if the page has something to show without one of them. The clock stands still, and `Math.random()` repeats itself.
+- **Requests:** `fetch(url, { method, headers, body })`, where `body` is a text, bytes or `URLSearchParams`. The program sets `Host`, `Content-Length`, `Connection`, `Accept-Encoding` and the like itself, and refuses a request that has them.
+- **The answer:** `ok`, `status`, `url`, `headers.get(name)`, and with `await` `text()`, `json()`, `arrayBuffer()`, `bytes()`, `picture()`. A status like 404 is no error: test `ok` and throw. `fetch` itself throws if nobody answers or the host is not allowed.
+- **Also there:** `Headers`, `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder`, `btoa`, `atob`, `console.log`. **Not there:** `import`, `require`, `setTimeout`, `Intl`, `crypto`, `DOMParser`, `FormData`, `AbortController`, cookies. Read XML and HTML with regular expressions.
+- **Whom it may ask:** the hosts of `sites`, with `https` only, and the host and port of each setting of the type `address`, which may be at home and there have `http`. A redirect must lead to one of these too, so name the host to which a service leads, often for pictures. Headers with a key do not go along to another host, and a request with a body is refused there: write the final address of a service into the script.
+- **An address that the user types:** `fetch(new URL("/api/status", settings.address))` for a device, `fetch(settings.address)` for a feed. Give an example in its label. It needs no entry in `sites`. It is not hidden: a key belongs into a `secret`. When the user changes its host, the secrets are removed and have to be entered again.
+- **Pictures:** only JPEG and PNG. `picture()` gives a name for `<img src>`; the program makes the picture smaller and draws it like a photo. Take a smaller version if the service has several: a large interlaced PNG or progressive JPEG is refused. If the page is mostly the picture: `body { height: 100vh; display: flex; flex-direction: column; background: #fff; } img { flex: 1; min-height: 0; width: 100%; object-fit: cover; }`, without `parts.css`.
+- **At most:** 20 requests in 60 seconds, 20 seconds for each; 1 MiB for an answer, 4 MiB for all, 10 MiB for a picture, 20 MiB for all; 8 KB for the address of a request, 16 KB for its headers, 64 KB for its body; 5 seconds and 16 MiB for each run of the script, 15 seconds for all runs; 30,000 values in the data; 100 lines of 1000 letters from `console.log`.
+- If `load` throws, the last good data stay and the phone names the problem. Never put a key into an error, `console.log` or the data. The program replaces a key that it finds there with "…", but not one that is cut or changed.
+
+## Python instead of JavaScript
+
+Only if the user prefers it. `script = "main.py"` with `def run(event, ctx)`, or `load = "load.py"` with `def load(ctx)`; one plugin can mix both languages. Everything above holds, with these differences:
+
+```python
+def load(ctx):
+    settings = ctx["settings"]
+    answer = fetch("https://api.example.com/search", json={"sort": "newest", "limit": 1},
+                   headers={"authorization": f"Bearer {settings['api-key']}"})
+    if not answer.ok:
+        raise ValueError(f"the service answered {answer.status}")
+    works = answer.json()["works"]
+    if not works:
+        return {"title": None, "picture": None}
+    file = fetch(works[0]["image"])
+    return {"title": works[0]["title"], "picture": file.picture() if file.ok else None}
+```
+
+- `fetch(url, method=, headers=, params=, json=, data=)` waits by itself: no `async`, no `await`. `params` is a dict for the address. With `json` or `data` (a dict for a form, a text or bytes) it is a POST, unless `method` says otherwise. If nobody answers it raises `OSError`. Each request is one more run of the script.
+- An answer has `ok`, `status` (not `status_code`), `url`, `text`, `content`, `headers`, `json()` and `picture()`. `ctx`, `event` and what the function returns are dicts.
+- There are functions, classes, `@dataclass` without `asdict`, generators, `match`, f-strings, `with`, `try`, and the modules `base64`, `collections`, `csv`, `datetime`, `decimal`, `functools`, `hashlib`, `hmac`, `html.parser`, `itertools`, `json`, `math`, `random`, `re`, `statistics`, `time`, `urllib.parse`.
+- There is no `requests` or other package, no `abc`, `calendar`, `contextlib`, `email`, `enum`, `secrets`, `uuid`, `xml`, `zoneinfo`, no exception class of your own, no file, process or environment variable, and no `fetch`, `.text` or `.json()` within a `key=` or a generator for `sum`, `any`, `join` and the like: put them into a list first.
+- Give times as `datetime.now(timezone.utc).isoformat()`, with a zone. A `datetime` itself cannot be returned.
+- In `main.py` there is no `fetch`, and nobody sees what `print` writes. In `load.py`, `inkberry load` shows it.
+- Lines below `if __name__ == "__main__":` do not run here.
+- Try it with `inkberry load`, never with the `python` of your computer, which has more.
+
+## Trying the data
+
+`inkberry load NAME` asks for real and prints each request, what `console.log` or `print` wrote, and the data. `--set KEY=VALUE` changes a setting, an address with its `http://` or `https://`. `--sample day` writes data and pictures into `samples/`. The settings are those of the sample of that name, if there is one, otherwise those of the first.
+
+The script gets a panel of 800×480 with colours and English. If the service answers in the language of the panel, look at the others in `inkberry dev` with **Data** on **Live**, and put their texts into `words` of the sample.
+
+A key comes only from the environment, `INKBERRY_SECRET_` and the key of the setting in capitals with `_` for `-`: `INKBERRY_SECRET_API_KEY` for `api-key`. The user sets it, in a terminal that you do not read:
+
+```sh
+read -rs INKBERRY_SECRET_API_KEY; export INKBERRY_SECRET_API_KEY     # paste the key, press Enter
+inkberry load NAME --sample day
+```
+
+`inkberry dev NAME`, started in the same terminal, uses it for live data. Never write a key into a file, a sample or a command.
+
+Then look through the sample: take out private names and addresses, and check that no part of a key is in it. Pictures are written as PNG, and a photo can take more than half of the 1 MB that the whole plugin may have: then save it as a JPEG, change its name in the sample and delete the PNG.
+
+If it says ``not one of the plugin's `sites` ``, add that host to `sites`. If it says `the answer is no JSON` or `no JPEG or PNG`, look at the status and at the documentation of the service.
+
 ## For others
 
-Skip this for a plugin that only the user will have. Otherwise others install it by the link of its Git repository or as a ZIP file, and see before what it may do: every site and device that it asks, what it learns of the panel, and whether it has a script. Nobody declares that, Inkberry reads it from the manifest.
+Skip this for a plugin that only the user will have. Otherwise others install it by the link of its Git repository or as a ZIP file, and see before what it may do: every site and device that it asks, what it learns of the panel, whether it has a script, and with `load` that this can send on all settings. An address that they type needs a tick. Nobody declares that, Inkberry reads it from the manifest.
 
 - `inkberry check NAME --publish` says `for others:` for what every plugin needs: `version`, `author`, an English name and `about`, a sample, and an id that no built-in plugin has. It says `for the list:` for what the list of plugins on the board wants as well: `category`, `licence` with a file `LICENSE`, and `[credit]` with `[[sources]]`. `--json` has them as `lacks`, with `text` and `weight`.
 - People can have only one plugin with an id. Take one that nobody else will take: `rates-frankfurter`, not `rates`.

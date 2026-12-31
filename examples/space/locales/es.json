@@ -1,0 +1,6 @@
+{
+  "name": "Imagen del espacio",
+  "about": "La imagen astronómica del día de la NASA, con su título.",
+  "key": "Clave de api.nasa.gov",
+  "refresh": "Actualizar"
+}

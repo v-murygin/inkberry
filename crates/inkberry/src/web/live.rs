@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 
 use super::pages::form::Form;
 use crate::display::{Display, png};
-use crate::plugins::{PHOTOS, Plugin, action_label};
+use crate::plugins::{Plugin, action_label, has_photos};
 use crate::problems::Topic;
 use crate::run::Report;
 
@@ -167,7 +167,7 @@ impl Live {
             .collect();
         self.status.screen = page.screen().map(str::to_owned);
         self.page = Some(page.clone());
-        self.is_photo = request.data.contains_key(PHOTOS);
+        self.is_photo = has_photos(&plugin.manifest, &request.data);
     }
 }
 

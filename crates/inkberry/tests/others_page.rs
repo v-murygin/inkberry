@@ -475,14 +475,14 @@ fn every_fault_has_its_sentence() {
                 name: "Rates".to_owned(),
                 needs: version,
             },
-            "“Rates” needs a newer InkberryIt needs at least version 0.3.0, and the panel has 0.1.0.",
+            "“Rates” needs a newer InkberryIt needs at least version 0.3.0, and the panel has 0.2.0.",
         ),
         (
             Fault::Newer {
                 name: "Rates".to_owned(),
                 needs: None,
             },
-            "It is made for a later version than 0.1.0.",
+            "It is made for a later version than 0.2.0.",
         ),
         (
             Fault::BuiltIn {
@@ -1700,4 +1700,125 @@ fn the_script_stops_only_an_empty_field() {
     let link = "git@github.com:mila-example/inkberry-rates.git";
     let (_, html) = follow(&world, &paste(&world, link));
     assert!(html.contains("<h1>Install “Rates”?</h1>"));
+}
+
+/// Its script asks a site and all below another, and knows a key.
+const FEEDS: &str = "script = \"main.js\"\nsites = [\"api.example.com\", \"*.example.org\"]\n
+[[settings]]\nkey = \"token\"\nlabel = \"Token\"\ntype = \"secret\"\n
+[[sources]]\nname = \"feeds\"\nload = \"load.js\"\nevery = \"1h\"\n";
+const TYPED: &str = "\n[[settings]]\nkey = \"feed\"\nlabel = \"Feed\"\ntype = \"address\"\n";
+
+#[test]
+fn the_page_says_whom_a_script_asks() {
+    let world = world();
+    let say = |lines: &str| {
+        let html = seen_before(
+            &world,
+            offer(&made(lines), from_link(RATES_PLACE, "1a")),
+            true,
+        );
+        (words(&html), html)
+    };
+    let (said, html) = say(FEEDS);
+    for part in [
+        "Asks api.example.com",
+        "Asks every site that ends in .example.org",
+        "This happens every hour. The site sees the internet address of your home. \
+         The plugin’s own program asks there.",
+        "Can send on what you enter",
+        "it can send what you enter under “Token”, and also the language, units, country, \
+         time zone and size of the panel.",
+        "Has a small program of its own",
+        "your calendars, your photos, your place, devices in your home and every other site.",
+    ] {
+        assert!(said.contains(part), "{part} in {said}");
+    }
+    assert_eq!(said.matches("Can send on what you enter").count(), 1);
+    assert!(!said.contains("*.") && !html.contains("name=\"home\""));
+
+    // An address that a person types can be at home, and needs the tick.
+    let (said, html) = say(&format!("{FEEDS}{TYPED}"));
+    for part in [
+        "Asks an address that you enter",
+        "Only the one that you enter under “Feed”, every hour. The plugin’s own program asks there.",
+        "This plugin may ask the address that I enter under “Feed”, also in my home",
+        "what you enter under “Token” and “Feed”,",
+        "your calendars, your photos, your place and every other site.",
+    ] {
+        assert!(said.contains(part), "{part} in {said}");
+    }
+    assert!(!said.contains("{{") && !said.contains("devices in your home and"));
+    assert_eq!(html.matches("name=\"home\"").count(), 1);
+
+    // Without settings it can still say something about the panel.
+    let bare = "sites = [\"api.example.com\"]\n
+[[sources]]\nname = \"feeds\"\nload = \"load.js\"\nevery = \"1h\"\n";
+    let (said, _) = say(bare);
+    assert!(said.contains("Can send details of the panel"), "{said}");
+    assert!(!said.contains("what you enter"), "{said}");
+}
+
+#[test]
+fn a_script_is_named_in_every_language() {
+    let world = world();
+    let lines = format!("{FEEDS}{TYPED}");
+    let offers = vec![offer(&made(&lines), from_link(RATES_PLACE, "1a"))];
+    let found = check(&world, offers);
+    for lang in common::langs() {
+        let mut visit = world.visit("install/0a/0");
+        visit.lang = lang.to_owned();
+        let its = Before {
+            check: &found,
+            offer: 0,
+            drawn: Ok(true),
+            refused: None,
+            confines: true,
+        };
+        let said = words(&before(&visit, &its));
+        for part in ["api.example.com", ".example.org", "Token", "Feed"] {
+            assert!(said.contains(part), "{lang}: {part} in {said}");
+        }
+        for part in ["{{", "others.may", "*."] {
+            assert!(!said.contains(part), "{lang}: {part} in {said}");
+        }
+    }
+}
+
+#[test]
+fn a_new_site_of_a_script_stands_first() {
+    let world = world();
+    let old = from_link(RATES_PLACE, "1a");
+    let next = |lines: &str| {
+        let html = seen_before(
+            &world,
+            offer(&made(lines), from_link(RATES_PLACE, "2b")),
+            true,
+        );
+        (words(&html), html)
+    };
+    have(&world, plugin(&made(FEEDS), &[]), Some(old.clone()));
+    let more = FEEDS.replace("sites = [", "sites = [\"news.example.net\", ");
+    let (said, _) = next(&more);
+    assert!(said.contains("“Made” wants to do more"), "{said}");
+    let (new, before) = said.split_once("As before").unwrap();
+    assert!(new.contains("Asks news.example.net") && !new.contains("api.example.com"));
+    assert!(before.contains("Asks api.example.com") && before.contains("ends in .example.org"));
+
+    // So does an address that a person types, with its tick.
+    let (said, html) = next(&format!("{FEEDS}{TYPED}"));
+    let (new, _) = said.split_once("As before").unwrap();
+    assert!(new.contains("Asks an address that you enter"), "{said}");
+    assert!(html.contains("name=\"home\""));
+
+    // The same again is nothing new.
+    let (said, _) = next(FEEDS);
+    assert!(said.contains("The same as before:"), "{said}");
+
+    // The page of the installed one says it, too, and has no key.
+    let visit = world.visit("origin/made");
+    let said = words(&origin(&visit, "made", None, true).unwrap());
+    assert!(
+        said.contains("Asks every site that ends in .example.org"),
+        "{said}"
+    );
 }

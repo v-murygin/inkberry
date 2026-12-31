@@ -10,7 +10,9 @@ use inkberry_core::data::Place;
 use inkberry_core::image::Palette;
 use inkberry_core::manifest::Manifest;
 use inkberry_core::panel::known;
-use inkberry_core::settings::{Calendar, Hours, Link, Role, Screen, Settings, Turn, Weekday};
+use inkberry_core::settings::{
+    Calendar, Hours, Link, Role, Screen, Secret, Settings, Turn, Weekday,
+};
 use jiff::civil::time;
 use serde_json::json;
 
@@ -91,6 +93,7 @@ fn edit_of(id: &str, settings: serde_json::Value) -> Change {
         theme: None,
         place: None,
         imperial: None,
+        secrets: BTreeMap::new(),
         settings: map(settings),
     }
 }
@@ -106,6 +109,7 @@ fn add(plugin: &str) -> Change {
         theme: None,
         place: None,
         imperial: None,
+        secrets: BTreeMap::new(),
         settings: Map::new(),
     }
 }
@@ -149,6 +153,7 @@ fn new_with(
         theme: theme.map(str::to_owned),
         place: place.map(Some),
         imperial: None,
+        secrets: BTreeMap::new(),
         settings: Map::new(),
     }
 }
@@ -627,6 +632,7 @@ fn a_change_does_what_it_says() {
         theme: Some("loud".to_owned()),
         place: Some(place),
         imperial: None,
+        secrets: BTreeMap::new(),
         settings: Map::new(),
     };
     let all = after(&start, named("Mine", Some(hours.clone()), Some(berlin())));
@@ -1161,4 +1167,134 @@ fn names_of_calendars_are_free_and_short() {
     let edit = form(&full, connect("11", "x", &[]));
     assert_eq!(apply(&full, edit), Err(many));
     after(&full, new_link("10", "y"));
+}
+
+/// A plugin with a secret and an address that a person types.
+fn setup_with_keys() -> Setup {
+    let mut setup = setup();
+    let text = r#"
+id = "news"
+api = 1
+name = "News"
+update = "1h"
+
+[[settings]]
+key = "key"
+type = "secret"
+
+[[settings]]
+key = "feed"
+type = "address"
+
+[[sources]]
+name = "news"
+load = "load.js"
+every = "1h"
+"#;
+    let manifest = Arc::new(Manifest::parse(text).unwrap());
+    setup.plugins.insert("news".to_owned(), manifest);
+    setup.settings.screens.push(Screen {
+        id: "news".to_owned(),
+        plugin: "news".to_owned(),
+        ..Screen::default()
+    });
+    setup
+}
+
+fn keys(feed: &str, given: &[(&str, Option<&str>)]) -> Change {
+    let mut change = edit_of("news", json!({ "feed": feed }));
+    if let Change::Screen {
+        plugin, secrets, ..
+    } = &mut change
+    {
+        *plugin = "news".to_owned();
+        *secrets = given
+            .iter()
+            .map(|(key, secret)| {
+                let secret = secret.map(|secret| Secret::new(secret).unwrap());
+                (key.to_string(), secret)
+            })
+            .collect();
+    }
+    change
+}
+
+#[test]
+fn a_secret_is_set_kept_and_taken_away() {
+    let mut setup = setup_with_keys();
+    let mut make = |change: Change| {
+        let seen = change.seen(&setup.settings);
+        let made = Edit { change, seen }.apply(&setup, &LANGS, &THEMES);
+        setup.settings = made?;
+        let screen = setup.settings.screens.last().unwrap();
+        let secret = screen.secrets.get("key").map(|its| its.reveal().to_owned());
+        Ok::<_, Refusal>((secret, screen.settings.clone()))
+    };
+    let feed = "https://a.example/feed";
+    let settings = map(json!({ "feed": feed }));
+    let first = Some("first".to_owned());
+    let with = |secret| keys(feed, &[("key", secret)]);
+    assert_eq!(
+        make(with(Some("first"))),
+        Ok((first.clone(), settings.clone()))
+    );
+    assert_eq!(make(keys(feed, &[])), Ok((first, settings.clone())));
+    let second = Some("second".to_owned());
+    assert_eq!(make(with(Some("second"))), Ok((second, settings.clone())));
+    assert_eq!(make(with(None)), Ok((None, settings)));
+
+    // Whoever changes the address could otherwise send the secret to a site of their own.
+    assert!(make(with(Some("mine"))).is_ok());
+    let kept = |made: Result<(Option<String>, Map), Refusal>| made.unwrap().0;
+    let path = "https://A.example/other?a=1";
+    assert_eq!(kept(make(keys(path, &[]))), Some("mine".to_owned()));
+    for elsewhere in [
+        "https://b.example/feed",
+        "http://b.example/feed",
+        "https://b.example:444/feed",
+        "",
+    ] {
+        assert_eq!(kept(make(keys(elsewhere, &[]))), None, "{elsewhere}");
+        let again = keys(elsewhere, &[("key", Some("mine"))]);
+        assert_eq!(kept(make(again)), Some("mine".to_owned()));
+    }
+
+    // An older version of the plugin had it as a text, which pages show.
+    let mut old = setup_with_keys();
+    let screen = old.settings.screens.last_mut().unwrap();
+    screen.settings.insert("key".to_owned(), json!("old"));
+    let change = with(Some("new"));
+    let seen = change.seen(&old.settings);
+    let made = Edit { change, seen }.apply(&old, &LANGS, &THEMES).unwrap();
+    assert!(!made.screens.last().unwrap().settings.contains_key("key"));
+
+    let unknown = make(keys(feed, &[("feed", Some("x"))])).unwrap_err();
+    let expected = Refusal::Wrong {
+        field: "secret.feed".to_owned(),
+        reason: "unknown",
+    };
+    assert_eq!(unknown, expected);
+    let no_address = make(keys("nothing", &[])).unwrap_err();
+    let expected = Refusal::Wrong {
+        field: "settings.feed".to_owned(),
+        reason: "no_address",
+    };
+    assert_eq!(no_address, expected);
+}
+
+/// Every page carries this number, so nobody can try secrets on it.
+#[test]
+fn what_a_page_has_seen_says_nothing_of_a_secret() {
+    let seen = |secret: Option<&str>| {
+        let mut setup = setup_with_keys();
+        let screen = setup.settings.screens.last_mut().unwrap();
+        let secret = secret.map(|secret| Secret::new(secret).unwrap());
+        screen.secrets = secret
+            .map(|its| ("key".to_owned(), its))
+            .into_iter()
+            .collect();
+        keys("", &[]).seen(&setup.settings)
+    };
+    assert_eq!(seen(Some("one")), seen(Some("two")));
+    assert_ne!(seen(Some("one")), seen(None));
 }

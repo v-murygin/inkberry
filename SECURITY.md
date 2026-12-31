@@ -14,22 +14,24 @@ It is made for a network at home in which you trust the people, and not for the 
 
 - **The pages need a sign-in.** Its code stands on the panel, counts once and for a short time, and ends after a few wrong tries. You see all signed-in phones and computers under Settings, and can remove them.
 - **Other websites cannot use it through your browser.** The board answers only under its own names and addresses, and takes changes only from its own pages.
-- **Calendar links** are not shown again once they are saved.
-- **A plugin does only what stands on its page.** Before you install one by somebody else, the page names every site and every device at home that it asks and what it learns of you. A device at home needs a tick of its own. An update that wants more has to be allowed, and nothing updates by itself.
+- **Calendar links and keys for plugins** are not shown again once they are saved. Inkberry writes no key into logs or pages, and does not give it to the part of a plugin that draws. If somebody changes the address that you have entered for a plugin to another site, its keys are removed, so that they cannot be sent there.
+- **A plugin does only what stands on its page.** Before you install one by somebody else, the page names every site and every device at home that it asks and what it learns of you. A device at home needs a tick of its own, and so does an address that you enter. An update that wants more has to be allowed, and nothing updates by itself.
 - **Pages and scripts of plugins are shut in.** They run in a short process of their own, with limits on time and memory. On a Raspberry Pi with a 64-bit system the kernel keeps this process from files, the network and other programs. The program for the old Zero W has no such filter, but it runs no scripts.
-- **Data from outside is not trusted.** What Inkberry fetches is limited in size, comes only from the sites that the plugin names, and without encryption only from devices at home. A site cannot lead a request into your home or to the board itself. Of an archive with a plugin only files with known names are taken, and no path in it is ever written.
+- **A script never has a network.** One that asks a web service only names its requests. The program sends them, and only to the sites that the page names and to the addresses that you have entered. A device at home is asked only if you have entered its address or the page names it.
+- **Data from outside is not trusted.** What Inkberry fetches is limited in size, comes only from the sites that the plugin names or you have entered, and without encryption only from devices at home. A picture is read in a process that is shut in as well. A site cannot lead a request to the board itself, and into your home only through an address with `http://` that you have entered, see below. Of an archive with a plugin only files with known names are taken, and no path in it is ever written.
 - **The service of the installer** runs without root. It can write only to its own folder and reach only the devices of the panel.
 
 ## What it does not protect
 
 - **Traffic at home is not encrypted.** Whoever listens in your Wi-Fi can read what is sent and take over a sign-in.
 - **Whoever is signed in can change everything.**
-- **What you allow a plugin, it has.** A site that it asks learns when it is asked, the internet address of your home and the settings in the address, also a key that you have typed there. The site can change what it sends, and a picture can say what is not true or show a code that leads elsewhere. If you do not like a plugin, delete it.
+- **What you allow a plugin, it has.** A site that it asks learns when it is asked, the internet address of your home and the settings in the address, also a key that you have typed there. A script that asks can send everything that it gets from its settings, keys included, to each of the sites that the page names, whether the service needs it or not. Text that comes back can contain it, too: the program takes a key out of the data only where it finds it whole and unchanged. The site can change what it sends, and a picture can say what is not true or show a code that leads elsewhere. If you do not like a plugin, delete it.
 - **The list "More plugins" is no promise.** People have read each version in it, and can have missed something. A link or a file from elsewhere nobody has read.
 - **On other computers nothing shuts a plugin in**, such as a Mac on which you try one. The pages say so there.
 - **A plugin that somebody copies to the board by hand** counts as allowed, without a question.
 - **Other programs on the same board** can get the sign-in when you open them in the same browser.
-- **The memory card is not encrypted.** Whoever has it has the calendar links and all settings.
+- **An address with `http://` is not proven.** If you enter one with a public name for a plugin, no certificate shows who answers, and whoever owns that name could lead the request to a device in your home. With `https://` that is not possible. So enter `http://` only for your own devices.
+- **The memory card is not encrypted.** Whoever has it has the calendar links, the keys for plugins and all settings. They lie readable in the settings file, which on the running board only root and the user of the program can open.
 - **The checksum of a download** finds damage, not a forgery: it comes from the same page as the file.
 
 [docs/phone.md](docs/phone.md#what-to-know-about-safety) says more about the pages, and whom the board asks. What stands in this list is known. A way around what is protected is a hole: please report it.

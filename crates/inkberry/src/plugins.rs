@@ -1,10 +1,10 @@
 //! Built-in plugins, plugins in folders, and requests for pictures of their samples.
 
 use std::borrow::Cow;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::fs;
-use std::io::{self, Cursor, ErrorKind};
+use std::io::{self, Cursor, ErrorKind, Read};
 use std::path::{Path, PathBuf};
 use std::slice;
 use std::sync::Arc;
@@ -18,14 +18,18 @@ use inkberry_core::image::{Look, Palette};
 use inkberry_core::job::{
     JobError, JobReply, JobRequest, Output, Part, PluginEvent, PluginText, Surface, page_lang,
 };
-use inkberry_core::manifest::{Action, Credit, Head, Manifest, Ready};
+use inkberry_core::load::PICTURE;
+use inkberry_core::manifest::{Action, Credit, Head, Manifest, Origin, Ready};
 use inkberry_core::panel::known;
 use inkberry_core::settings::{Screen, look};
 use qrcode::{Color, EcLevel, QrCode};
 use serde_json::{Value, json};
 
-use crate::job::{Photo, run_job, run_job_with};
+use crate::job::script::runs;
+use crate::job::{self, Fetched, Shown};
 use crate::languages::{self, LOCALES, own_layers, texts};
+use crate::photos::intake;
+use crate::pictures;
 use crate::problems::{Cause, Kind};
 use crate::run::Door;
 use crate::themes;
@@ -74,6 +78,7 @@ impl Plugin {
             file,
             template: template.clone(),
             script: self.script.clone(),
+            script_file: self.manifest.script.clone(),
             texts: languages::layers(&self.texts, lang),
         }
     }
@@ -627,7 +632,7 @@ fn glimpse(manifest: &str, key: &str) -> Option<String> {
 }
 
 /// The built-in plugins and those in `folder`, and why others were refused. A program without
-/// scripts refuses every plugin that has one. Those in `folder` are `light`, for a panel in this
+/// scripts, or without those in Python, refuses every plugin that has one. Those in `folder` are `light`, for a panel in this
 /// language.
 pub fn all(folder: &Path, lang: &str) -> (Plugins, Vec<Refused>) {
     let built_in = built_in().into_iter();
@@ -649,11 +654,8 @@ pub fn all(folder: &Path, lang: &str) -> (Plugins, Vec<Refused>) {
             Err(reason) => refused.push(Refused::new(&folder, reason, lang)),
         }
     }
-    if !cfg!(feature = "scripts") {
-        let needy = plugins.extract_if(.., |_, plugin| plugin.script.is_some());
-        refused
-            .extend(needy.map(|(_, plugin)| Refused::needs_scripts(Arc::unwrap_or_clone(plugin))));
-    }
+    let needy = plugins.extract_if(.., |_, plugin| !runs(&plugin.manifest));
+    refused.extend(needy.map(|(_, plugin)| Refused::needs_scripts(Arc::unwrap_or_clone(plugin))));
     (plugins, refused)
 }
 
@@ -722,13 +724,24 @@ pub(crate) fn is_built_in(id: &str) -> bool {
 /// Opens the folder of a plugin.
 pub fn read(folder: &Path) -> Result<Plugin, String> {
     let path = folder.join("plugin.toml");
-    let manifest = Manifest::parse(&read_file(&path, LARGEST_MANIFEST)?)
+    let mut manifest = Manifest::parse(&read_file(&path, LARGEST_MANIFEST)?)
         .map_err(|error| format!("{}, {error}", path.display()))?;
-    let script = manifest.script.as_ref();
-    if let Some(name) = script.filter(|name| !is_plain(name)) {
-        return Err(format!("{}, `script`: `{name}`: {PLAIN}", path.display()));
+    if let Some(name) = manifest.code_files().iter().find(|name| !is_plain(name)) {
+        let key = if manifest.script.as_deref() == Some(name) {
+            "script"
+        } else {
+            "load"
+        };
+        return Err(format!("{}, `{key}`: `{name}`: {PLAIN}", path.display()));
     }
     files(folder)?;
+    let asks = manifest.loads().next().is_some();
+    for source in &mut manifest.sources {
+        if let Origin::Script(load) = &mut source.from {
+            load.code = read_file(&folder.join(&load.file), LARGEST_TEXT)?.into();
+        }
+    }
+    let script = manifest.script.as_ref();
     let samples = read_files(folder, "samples")?;
     Ok(Plugin {
         template: read_file(&folder.join("template.html"), LARGEST_TEXT)?,
@@ -738,7 +751,7 @@ pub fn read(folder: &Path) -> Result<Plugin, String> {
             .transpose()?,
         summary: read_optional(&folder.join("summary.txt"))?,
         texts: read_files(folder, "locales")?,
-        pictures: read_pictures(&folder.join("samples"), &samples)?,
+        pictures: read_pictures(&folder.join("samples"), &samples, asks)?,
         folder: None,
         is_ours: false,
         samples,
@@ -763,10 +776,10 @@ pub const LARGEST_TOGETHER: u64 = 8 << 20;
 /// Whether a plugin consists of files like this, besides the photos that its samples name. `path`
 /// begins in its folder. This list belongs to format 1 and to every hash: a kind of file that comes
 /// later stands in `manifest::LATER` and counts only for plugins that need such an Inkberry.
-pub(crate) fn is_wanted(path: &str, script: Option<&str>) -> bool {
+pub(crate) fn is_wanted(path: &str, scripts: &[String]) -> bool {
     const FIXED: [&str; 4] = ["plugin.toml", "template.html", "summary.txt", "LICENSE"];
     match path.split_once('/') {
-        None => is_plain(path) && (FIXED.contains(&path) || script == Some(path)),
+        None => is_plain(path) && (FIXED.contains(&path) || scripts.iter().any(|its| its == path)),
         Some(("themes", name)) => is_plain(name) && name.ends_with(".html"),
         Some(("locales" | "samples", name)) => is_plain(name) && name.ends_with(".json"),
         Some(_) => false,
@@ -804,11 +817,27 @@ pub(crate) fn too_large(most: u64) -> String {
     }
 }
 
-/// The script that a manifest names. None also if it or its name cannot be read, which refuses the
-/// plugin.
-pub(crate) fn script_of(manifest: &str) -> Option<String> {
-    let script = Manifest::parse(manifest).ok()?.script;
-    script.filter(|name| is_plain(name))
+/// The scripts that a manifest names.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Scripts {
+    /// None also if the manifest or a name cannot be read, which refuses the plugin.
+    pub files: Vec<String>,
+    /// One of them asks by itself. Only then samples can name pictures in their data.
+    pub ask: bool,
+}
+
+pub(crate) fn scripts_of(manifest: &str) -> Scripts {
+    let Ok(manifest) = Manifest::parse(manifest) else {
+        return Scripts::default();
+    };
+    let files = manifest.code_files().into_iter();
+    Scripts {
+        files: files
+            .filter(|name| is_plain(name))
+            .map(str::to_owned)
+            .collect(),
+        ask: manifest.loads().next().is_some(),
+    }
 }
 
 /// The photo that a sample names, if it can lie beside it. It is found in every sample that is
@@ -819,22 +848,46 @@ pub(crate) fn photo_of(sample: &str) -> Option<String> {
     is_plain(photo).then(|| photo.to_owned())
 }
 
+/// The files of the pictures that the data of a sample name.
+pub(crate) fn pictures_of(sample: &str) -> Vec<String> {
+    let Ok(sample) = serde_json::from_str::<Value>(sample) else {
+        return Vec::new();
+    };
+    let names = pictures::names(&sample["data"]).into_iter();
+    let files = names.map(|name| &name[PICTURE.len()..]);
+    files
+        .filter(|name| is_plain(name))
+        .map(str::to_owned)
+        .collect()
+}
+
 /// The files that the plugin in this folder consists of, by their paths, with their sizes. An error
 /// if they break one of the limits.
 pub(crate) fn files(folder: &Path) -> Result<BTreeMap<String, u64>, String> {
     let manifest = read_file(&folder.join("plugin.toml"), LARGEST_MANIFEST)?;
-    let script = script_of(&manifest);
+    let scripts = scripts_of(&manifest);
     let mut paths = names(folder, "")?;
     for part in ["themes", "locales", "samples"] {
         let names = names(folder, part)?.into_iter();
         paths.extend(names.map(|name| format!("{part}/{name}")));
     }
-    paths.retain(|path| is_wanted(path, script.as_deref()));
+    paths.retain(|path| is_wanted(path, &scripts.files));
     let mut files = BTreeMap::new();
     measure(folder, paths, &mut files)?;
     let samples = read_files(folder, "samples")?;
-    let photos = samples.iter().filter_map(|(_, sample)| photo_of(sample));
-    let photos = photos.map(|photo| format!("samples/{photo}")).collect();
+    let photos = samples.iter().flat_map(|(_, sample)| {
+        let pictures = if scripts.ask {
+            pictures_of(sample)
+        } else {
+            Vec::new()
+        };
+        photo_of(sample).into_iter().chain(pictures)
+    });
+    let photos: BTreeSet<_> = photos.collect();
+    let photos = photos
+        .into_iter()
+        .map(|photo| format!("samples/{photo}"))
+        .collect();
     measure(folder, photos, &mut files)?;
     Ok(files)
 }
@@ -904,8 +957,12 @@ fn size(path: &Path, largest: u64) -> Result<u64, String> {
     Ok(file.len())
 }
 
-/// The photos that the samples name.
-fn read_pictures(folder: &Path, samples: &[(String, String)]) -> Result<Vec<Picture>, String> {
+/// The photos that the samples name, and with a script that `asks` the pictures in their data.
+fn read_pictures(
+    folder: &Path,
+    samples: &[(String, String)],
+    asks: bool,
+) -> Result<Vec<Picture>, String> {
     let mut pictures = BTreeMap::new();
     for (sample, json) in samples {
         // One that cannot be read is named when it is drawn.
@@ -920,6 +977,15 @@ fn read_pictures(folder: &Path, samples: &[(String, String)]) -> Result<Vec<Pict
         if png_size(&picture).is_none() {
             return Err(format!("{}: not a PNG", path.display()));
         }
+        pictures.insert(name, Bytes::from(picture));
+    }
+    if !asks {
+        return Ok(pictures.into_iter().collect());
+    }
+    for name in samples.iter().flat_map(|(_, json)| pictures_of(json)) {
+        let path = folder.join(&name);
+        let picture = read_bytes(&path, LARGEST_WHOLE)?;
+        intake::size(&picture).map_err(|refusal| format!("{}: {refusal}", path.display()))?;
         pictures.insert(name, Bytes::from(picture));
     }
     Ok(pictures.into_iter().collect())
@@ -949,7 +1015,7 @@ fn read_files(folder: &Path, part: &str) -> Result<Vec<(String, String)>, String
     let mut files = Vec::new();
     for name in names(folder, part)? {
         let path = format!("{part}/{name}");
-        if is_wanted(&path, None)
+        if is_wanted(&path, &[])
             && let Some((stem, _)) = name.rsplit_once('.')
         {
             let content = read_file(&folder.join(&path), largest(&path))?;
@@ -1175,26 +1241,50 @@ fn translate(value: &mut Value, words: &BTreeMap<String, String>) {
 /// What templates call the photo's facts.
 pub(crate) const PHOTOS: &str = "photos";
 
+/// Whether it shows a photo or a picture from the network, which only a script can fetch.
+pub(crate) fn has_photos(manifest: &Manifest, data: &Map) -> bool {
+    let mut values = data.values();
+    data.contains_key(PHOTOS)
+        || manifest.loads().next().is_some()
+            && values.any(|value| !pictures::names(value).is_empty())
+}
+
 /// Has `program` draw a request from `sample_request`, a photo in the colours of the Inky Impression 7.3".
 pub fn draw_sample(
     program: &Path,
     plugin: &Plugin,
     request: &JobRequest,
 ) -> Result<(JobReply, Vec<u8>), JobError> {
-    match sample_photo(plugin, request, known()[0].colors()) {
-        Some(photo) => run_job_with(program, request, photo),
-        None => run_job(program, request),
-    }
+    job::run(
+        program,
+        request,
+        sample_shown(plugin, request, known()[0].colors()),
+    )
 }
 
-/// The photo of a request from `sample_request`; none if the sample names none. `colors` are those of
-/// the panel for photos.
-pub fn sample_photo(plugin: &Plugin, request: &JobRequest, colors: &[[u8; 3]]) -> Option<Photo> {
-    let name = request.data.get(PHOTOS)?.get("name")?;
-    let (_, file) = plugin.picture(name.as_str()?)?;
-    Some(Photo {
-        file: Box::new(Cursor::new(file)),
+/// The photo and the pictures of a request from `sample_request`; none if the sample names none.
+/// `colors` are those of the panel for photos.
+pub fn sample_shown(plugin: &Plugin, request: &JobRequest, colors: &[[u8; 3]]) -> Option<Shown> {
+    let photo = request.data.get(PHOTOS).and_then(|photos| {
+        let (_, file) = plugin.picture(photos.get("name")?.as_str()?)?;
+        Some(Box::new(Cursor::new(file)) as Box<dyn Read + Send>)
+    });
+    let names = request.data.values().flat_map(pictures::names);
+    let names: BTreeSet<_> = names.collect();
+    let pictures = names.into_iter().filter_map(|name| {
+        let mut files = plugin.pictures.iter();
+        let (_, file) = files.find(|(its, _)| *its == name[PICTURE.len()..])?;
+        Some(Fetched {
+            name: name.to_owned(),
+            bytes: file.len() as u64,
+            file: Box::new(Cursor::new(file.clone())),
+        })
+    });
+    let pictures: Vec<_> = pictures.collect();
+    (photo.is_some() || !pictures.is_empty()).then(|| Shown {
         look: photo_look(&plugin.manifest, request, colors),
+        photo,
+        pictures,
     })
 }
 

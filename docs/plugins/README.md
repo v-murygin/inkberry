@@ -1,16 +1,26 @@
 # Plugins
 
-A plugin is a folder. It says what data it needs and how its page looks; Inkberry fetches the data, draws the page and handles the buttons. Most plugins are HTML and CSS with a small manifest and no code. You can write and try one on a Mac or Linux, without a Raspberry Pi and without a panel.
+A plugin is a folder. It says what data it needs and how its page looks; Inkberry fetches the data, draws the page and handles the buttons. Most plugins are HTML and CSS with a small manifest and no code. A short script in JavaScript or Python can ask any web service, also with a key. You can write and try one on a Mac or Linux, without a Raspberry Pi and without a panel.
 
 ## Write one
 
 - **By yourself:** [your first plugin](first-plugin.md), step by step
 - **With an AI assistant:** [install the skill](assistants.md) and say what you want to see
-- **From an example:** [countdown](../../examples/countdown/) has no data, [launches](../../examples/launches/) has a source and two views
+- **From an example:**
+
+  | | |
+  |---|---|
+  | [countdown](../../examples/countdown/) | no data |
+  | [launches](../../examples/launches/) | a source with an address, and two views |
+  | [feed](../../examples/feed/) | a script that reads the feed that the user names |
+  | [space](../../examples/space/) | a script with a key, and a picture from the network |
+  | [home-assistant](../../examples/home-assistant/) | a script that asks a device at home |
+  | [departures](../../examples/departures/) | a script in Python with two requests in a row |
 
 To look something up:
 
 - [Reference](reference.md): the manifest, data, the page, texts, scripts
+- [Ask a web service](web.md): keys, several requests, pictures, devices at home, each with an example
 - [Themes](themes.md): the three looks, with every part, colour and icon
 - [Design for e-ink](first-plugin.md#design-for-e-ink): what is easy to read on a wall
 - [What `check` finds](first-plugin.md#what-check-finds-and-what-it-does-not): its messages, and what to do

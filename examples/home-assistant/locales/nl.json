@@ -1,0 +1,12 @@
+{
+  "name": "Home Assistant",
+  "about": "De toestand van je apparaten uit je eigen Home Assistant.",
+  "another": "Andere apparaten",
+  "home": "Thuis",
+  "address": "Adres, zoals http://homeassistant.local:8123",
+  "token": "Toegangstoken",
+  "entities": "Entiteiten, met komma’s ertussen",
+  "on": "aan",
+  "off": "uit",
+  "refresh": "Vernieuwen"
+}

@@ -21,8 +21,8 @@ if ! echo "$attributes" | grep -A 3 'TagName: CPU_arch$' | grep -Eq 'Description
 fi
 
 tree=$(cargo tree --locked -p inkberry --no-default-features --target $armv6)
-if echo "$tree" | grep -q rquickjs; then
-  echo "build: the ARMv6 file contains QuickJS" >&2
+if echo "$tree" | grep -Eq 'rquickjs|monty'; then
+  echo "build: the ARMv6 file contains QuickJS or Monty" >&2
   exit 1
 fi
 

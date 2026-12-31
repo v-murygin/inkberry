@@ -573,9 +573,9 @@ fn https(address: &str) -> Option<&str> {
         .filter(|rest| !rest.is_empty())
 }
 
-/// Of a device whose address a person types with `https`: it can be anywhere.
+/// Of an address that a person types whole, or with `https`: it can be anywhere.
 fn is_anywhere(asks: &Asks) -> bool {
-    asks.host_from.is_some() && https(&asks.whom).is_some()
+    asks.host_from.is_some() && (asks.by_script || https(&asks.whom).is_some())
 }
 
 impl Visit {
@@ -827,7 +827,7 @@ impl Visit {
 
     /// Its address, or why there is none.
     fn picture(&self, plugin: &Plugin, its: &Before) -> Value {
-        let reason = if plugin.manifest.script.is_some() && !its.confines {
+        let reason = if plugin.manifest.has_code() && !its.confines {
             "others.see.no_picture"
         } else if plugin.samples.is_empty() {
             "others.see.no_sample"
@@ -843,7 +843,8 @@ impl Visit {
     fn rights(&self, plugin: &Plugin, rights: &Rights, confines: bool) -> Value {
         let uses = |shared| rights.uses.contains(&shared);
         let asks_sites = !rights.sites.is_empty() || rights.home.iter().any(is_anywhere);
-        let has_device = rights.home.iter().any(|its| !is_anywhere(its));
+        let mut home = rights.home.iter();
+        let has_device = home.any(|its| its.by_script || !is_anywhere(its));
         let has_place = uses(Shared::Place) || uses(Shared::Weather);
         let closed = [
             (!uses(Shared::Calendars), "calendars"),
@@ -874,7 +875,11 @@ impl Visit {
         let note = |key: &str| Some(self.text(&format!("others.may.{key}")));
         let mut may = Vec::new();
         for asks in &rights.sites {
-            let title = self.text_with("others.may.asks", json!({ "host": &asks.whom }));
+            let (key, host) = match asks.whom.strip_prefix("*.") {
+                Some(host) => ("asks_below", host),
+                None => ("asks", &*asks.whom),
+            };
+            let title = self.text_with(&format!("others.may.{key}"), json!({ "host": host }));
             may.push(context! { title, note => self.learns(plugin, asks) });
         }
         for asks in &rights.home {
@@ -884,6 +889,15 @@ impl Visit {
                 "home"
             };
             may.push(line(key, Some(self.reaches(plugin, asks))));
+        }
+        let mut by_script = rights.sites.iter().chain(&rights.home);
+        if let Some(asks) = by_script.find(|its| its.by_script) {
+            let key = if asks.settings.is_empty() {
+                "tells"
+            } else {
+                "sends"
+            };
+            may.push(line(key, Some(self.sends(plugin, asks))));
         }
         let uses = |shared| rights.uses.contains(&shared);
         if uses(Shared::Calendars) {
@@ -917,6 +931,10 @@ impl Visit {
     /// How often it asks a site, and what the site sees.
     fn learns(&self, plugin: &Plugin, asks: &Asks) -> String {
         let every = self.every(asks.every_minutes);
+        if asks.by_script {
+            let learns = self.text_with("others.may.learns", json!({ "every": every }));
+            return self.sentences(&learns, &self.text("others.may.by_script"));
+        }
         let mut things = Vec::new();
         if !asks.settings.is_empty() {
             let labels = json!({ "labels": self.labels(plugin, &asks.settings) });
@@ -952,6 +970,9 @@ impl Visit {
                 self.text_with("others.may.home_which", vars)
             }
         };
+        if asks.by_script {
+            return self.sentences(&which, &self.text("others.may.by_script"));
+        }
         let rest = asks.settings.iter();
         let rest: Vec<_> = rest
             .filter(|key| asks.host_from.as_ref() != Some(key))
@@ -961,6 +982,15 @@ impl Visit {
         }
         let labels = json!({ "labels": self.labels(plugin, rest) });
         self.sentences(&which, &self.text_with("others.may.home_learns", labels))
+    }
+
+    /// What a script can send to all whom it asks.
+    fn sends(&self, plugin: &Plugin, asks: &Asks) -> String {
+        if asks.settings.is_empty() {
+            return self.text("others.may.tells_note");
+        }
+        let labels = json!({ "labels": self.labels(plugin, &asks.settings) });
+        self.text_with("others.may.sends_note", labels)
     }
 
     fn every(&self, minutes: u32) -> String {

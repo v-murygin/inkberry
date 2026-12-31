@@ -18,7 +18,7 @@ use crate::data::Shared;
 use crate::i18n;
 use crate::input::{self, Entry, FITS, Note};
 use crate::job::{JobError, PluginEvent};
-use crate::manifest::{Action, Format, Input, InputKind, Manifest, Ready, Source};
+use crate::manifest::{Action, Address, Input, InputKind, Manifest, Ready, Source};
 use crate::panel::Panel;
 use crate::schedule::{Fetching, MINUTE, Step, part_of_days};
 use crate::settings::{FIRST_LOOK, Screen, Settings, look};
@@ -643,8 +643,18 @@ pub fn same_data(feed: &Feed, old: &Setup, new: &Setup) -> bool {
             both.is_some_and(|((before, its), (screen, manifest))| {
                 // The days of its events are those of a zone.
                 let source = manifest.sources.iter().find(|its| its.name == *name);
-                let is_calendar = source.is_some_and(|its| its.format == Format::Calendar);
+                let is_calendar = source.is_some_and(Source::is_calendar);
+                let is_script = source.is_some_and(|its| its.load().is_some());
+                let reads_panel = source
+                    .and_then(Source::address)
+                    .is_some_and(Address::reads_panel);
                 let is_same_zone = || old.zone_of(before, its) == new.zone_of(screen, manifest);
+                // What only scripts know.
+                let of_script = |setup: &Setup| {
+                    let panel = &setup.panel;
+                    let region = setup.settings.region.clone();
+                    (panel.width, panel.height, panel.palette, region)
+                };
                 let of_panel = |setup: &Setup, screen, manifest| {
                     let locale = setup.settings.locale_of(screen, manifest);
                     (locale.lang, locale.imperial)
@@ -652,9 +662,11 @@ pub fn same_data(feed: &Feed, old: &Setup, new: &Setup) -> bool {
                 let is_same_panel =
                     || of_panel(old, before, its) == of_panel(new, screen, manifest);
                 before.plugin == screen.plugin
-                    && (!is_calendar || is_same_zone())
-                    && (!source.is_some_and(Source::reads_panel) || is_same_panel())
-                    && its.sources == manifest.sources
+                    && (!(is_calendar || is_script) || is_same_zone())
+                    && (!(reads_panel || is_script) || is_same_panel())
+                    && (!is_script || of_script(old) == of_script(new))
+                    && (&its.sources, &its.sites) == (&manifest.sources, &manifest.sites)
+                    && before.secrets == screen.secrets
                     && its.settings_with(&before.settings)
                         == manifest.settings_with(&screen.settings)
             })

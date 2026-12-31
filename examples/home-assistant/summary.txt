@@ -1,0 +1,3 @@
+{%- for its in data.home.states[:2] if data.home -%}
+{{ its.name }} {% if its.value is none %}–{% elif its.value in ["on", "off"] %}{{ t(its.value) }}{% else %}{{ its.value }}{{ " " + its.unit if its.unit }}{% endif %}
+{% endfor -%}

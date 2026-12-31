@@ -1,0 +1,12 @@
+{
+  "name": "Home Assistant",
+  "about": "Kendi Home Assistant’ınızdaki cihazlarınızın durumu.",
+  "another": "Diğer cihazlar",
+  "home": "Evde",
+  "address": "Adres, örneğin http://homeassistant.local:8123",
+  "token": "Erişim anahtarı",
+  "entities": "Varlıklar, virgülle ayrılmış",
+  "on": "açık",
+  "off": "kapalı",
+  "refresh": "Yenile"
+}

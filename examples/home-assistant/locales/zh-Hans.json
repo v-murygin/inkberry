@@ -1,0 +1,12 @@
+{
+  "name": "Home Assistant",
+  "about": "来自你自己的Home Assistant的设备状态。",
+  "another": "其他设备",
+  "home": "家中",
+  "address": "地址，例如http://homeassistant.local:8123",
+  "token": "访问令牌",
+  "entities": "实体，用逗号分隔",
+  "on": "开",
+  "off": "关",
+  "refresh": "刷新"
+}

@@ -18,7 +18,7 @@ Inkberry turns an e-ink panel and a Raspberry Pi into a quiet picture on the wal
 - **Three looks and [11 languages](docs/translating.md),** on a panel that hangs lying or upright.
 - **Quick:** a Raspberry Pi Zero 2 W prepares a picture in about 0.2 seconds. The panel then needs 10 to 20 seconds to show it.
 - **Keeps going:** without the internet the last data stay, and one broken plugin does not stop the others.
-- **Private:** what you enter stays on the board. It asks only [the services that you use](docs/phone.md#whom-the-board-asks).
+- **Private:** the board asks only [the services that you use](docs/phone.md#whom-the-board-asks). Before you install a plugin by somebody else, you see which sites it can send your entries to.
 
 ## From any phone or computer
 
@@ -102,7 +102,7 @@ cargo run -p inkberry -- dev crates/inkberry/starter/list.toml   # then open htt
 
 - [Install](docs/install.md): the card, the installer, updates, problems
 - [Use it from the phone](docs/phone.md): plugins, hours, photos, privacy
-- [Plugins](docs/plugins/): write one, try it, share it, with two [examples](examples/)
+- [Plugins](docs/plugins/): write one, try it, share it, with [examples](examples/)
 - [Translate](docs/translating.md): improve a text or add a language, without programming
 - [How it works](docs/design.md): the parts of the program and why they are so
 

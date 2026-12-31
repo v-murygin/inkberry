@@ -8,7 +8,7 @@ The download of a release is only for the boards, so build the program for your 
 
 ```sh
 rustup toolchain install 1.101.0 --profile minimal
-cargo +1.101.0 install --locked --git https://github.com/v-murygin/inkberry --tag v0.1.0 inkberry
+cargo +1.101.0 install --locked --git https://github.com/v-murygin/inkberry --tag v0.2.0 inkberry
 ```
 
 From a copy of this repository, `cargo build -p inkberry` and `alias inkberry="$PWD/target/debug/inkberry"` do the same, the second in every terminal that you use for this. Windows has not been tried.
@@ -137,6 +137,10 @@ inkberry render rates   # writes the pictures to the folder pictures/
 
 `check` ends with `rates: 18 pictures, no problems`: one sample in 3 themes, 3 sizes and 2 palettes. A plugin has as many for each of its languages and views.
 
+## If one address is not enough
+
+This plugin has a source with a `url`, the simplest way to data. A service that wants a key in a header, a POST or several requests, or that has pictures for the page, is asked by a short script in JavaScript or Python. [Ask a web service](web.md) has an example of each, and `inkberry load` tries it.
+
 ## See it as its user does
 
 Try it on a virtual panel, together with the page on the phone that Inkberry makes from the manifest. Stop `dev` first, because both use port 8080. The settings are kept in a new folder `home`:
@@ -160,6 +164,7 @@ A change in `rates` does not come here by itself: copy the folder again and rest
 | `inkberry dev <plugin or list.toml>` | `--port 8090` |
 | `inkberry check <plugin>` | `--publish` to give it to others, `--json` for programs |
 | `inkberry check <link>` | `--publish`; the same for a plugin on GitHub, GitLab or Codeberg |
+| `inkberry load <plugin>` | asks its sources once and shows the data. `--set KEY=VALUE` for a setting, `--sample day` to write them into a sample |
 | `inkberry render <plugin>` | `--theme board` for one theme, `--out folder` |
 | `inkberry run <folder> --virtual` | `--port 9000`; the panel is one port higher. `--slow` for the time that a real panel takes |
 
@@ -206,10 +211,14 @@ The panel hangs on a wall, takes 10 to 20 seconds for a picture and flashes mean
 | `template.html, line 4: …` | a mistake in the template |
 | `took longer than 5 s`, `needed too much memory`, `the template does too much work` | do less |
 | ``source `rates`: the host is a setting, …`` | give this setting the type `text` and an empty `default`, and take `needs` away |
+| ``load.js must export a function called `load` `` | write `export` in front of it. For Python it says ``load.py has no function called `load` `` |
+| ``setting `key`: it has no default: a person types it`` | leave out `default` for a `secret` and an `address` |
+| `` `sites` are for a source with `load`, and there is none `` | a source with a `url` needs no `sites`; leave them out |
+| `samples/day.png: No such file or directory` | the sample names a picture that is not beside it |
 | `this build cannot run scripts` | `./verify lint` leaves such a program in `target/debug`: repeat `cargo build -p inkberry` |
 
-Lines that begin with `hint:` are no mistakes: `check` still ends with success. They name what the page on the phone lacks: `about`, `looks`, a `[credit]` for data of your own sources, and names that the page will cut. They also name plural forms that a language needs and your texts do not have. With `--publish`, lines that begin with `for others:` and `for the list:` say what is missing before you can [give it to others](share.md#give-it-to-others).
+Lines that begin with `hint:` are no mistakes: `check` still ends with success. They name what the page on the phone lacks: `about`, `looks`, a `[credit]` for data of your own sources, and names that the page will cut. They name a host that stands in a script and not in `sites`. They also name plural forms that a language needs and your texts do not have. With `--publish`, lines that begin with `for others:` and `for the list:` say what is missing before you can [give it to others](share.md#give-it-to-others).
 
 Lines that begin with `Home,` show what [summary.txt](themes.md#a-line-on-home) makes of each sample.
 
-It does **not** notice texts that were cut with "…", parts that lie over each other, colours that become dots, letters that are too small, a text that exists in English only, or sources that do not answer. So always look at the pictures of `render`, at least these: each theme at 800×480 in colour and at 480×800 in black and white, in every language that the plugin has.
+It does **not** notice texts that were cut with "…", parts that lie over each other, colours that become dots, letters that are too small, a text that exists in English only, or sources that do not answer: `inkberry load` tries those. So always look at the pictures of `render`, at least these: each theme at 800×480 in colour and at 480×800 in black and white, in every language that the plugin has.

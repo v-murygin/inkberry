@@ -1,0 +1,12 @@
+{
+  "name": "Home Assistant",
+  "about": "States of your devices from your own Home Assistant.",
+  "another": "Other devices",
+  "home": "At home",
+  "address": "Address, such as http://homeassistant.local:8123",
+  "token": "Access token",
+  "entities": "Entities, with commas between them",
+  "on": "on",
+  "off": "off",
+  "refresh": "Refresh"
+}

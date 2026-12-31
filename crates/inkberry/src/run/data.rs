@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use inkberry_core::Map;
 use inkberry_core::app::{CALENDAR_MINUTES, Feed, Setup, feeds, weather_of};
 use inkberry_core::data::{Calendars, Shared, Weather};
-use inkberry_core::manifest::{Format, Manifest};
+use inkberry_core::manifest::Manifest;
 use inkberry_core::schedule::Step;
 use inkberry_core::settings::{Screen, Settings};
 use jiff::tz::TimeZone;
@@ -14,6 +14,7 @@ use serde_json::{Error, Value};
 
 use super::json;
 use crate::fetch::ical::SHOWN_DAYS;
+use crate::pictures::Kept;
 use crate::problems::{Cause, Kind};
 
 /// The most values that the sources of a screen may have together. They stay in the memory, where each
@@ -44,6 +45,8 @@ pub(super) struct Data {
     /// When each calendar arrived last, by its name.
     pub calendars_fetched: BTreeMap<String, Timestamp>,
     pub sources: BTreeMap<Feed, Value>,
+    /// Those that `sources` name.
+    pub pictures: BTreeMap<Feed, Vec<Kept>>,
     /// When they arrived.
     pub fetched: BTreeMap<Feed, Timestamp>,
 }
@@ -87,9 +90,26 @@ impl Data {
         Ok(())
     }
 
+    /// With the pictures that the value names. Those of the last value go.
+    pub fn keep_with(
+        &mut self,
+        feed: &Feed,
+        value: Value,
+        pictures: Vec<Kept>,
+        now: Option<Timestamp>,
+    ) -> Result<(), Cause> {
+        self.keep(feed, value, now)?;
+        match pictures.is_empty() {
+            true => drop(self.pictures.remove(feed)),
+            false => drop(self.pictures.insert(feed.clone(), pictures)),
+        }
+        Ok(())
+    }
+
     /// Drops the others; they can be large.
     pub fn retain(&mut self, is_needed: impl Fn(&Feed) -> bool) {
         self.sources.retain(|feed, _| is_needed(feed));
+        self.pictures.retain(|feed, _| is_needed(feed));
         self.weather.retain(|feed, _| is_needed(feed));
         if !is_needed(&Feed::Calendars) {
             self.calendars = None;
@@ -122,6 +142,9 @@ impl Data {
                 let source = other.sources.get(feed);
                 self.sources
                     .extend(source.map(|source| (feed.clone(), source.clone())));
+                let pictures = other.pictures.get(feed);
+                self.pictures
+                    .extend(pictures.map(|its| (feed.clone(), its.clone())));
             }
         }
         let fetched = other.fetched.get(feed);
@@ -164,13 +187,24 @@ impl Data {
             let Some(value) = self.sources.get(&feed) else {
                 continue;
             };
-            let value = match source.format {
-                Format::Calendar => coming(value, now, &zone),
-                Format::Json | Format::Text => value.clone(),
+            let value = match source.is_calendar() {
+                true => coming(value, now, &zone),
+                false => value.clone(),
             };
             data.insert(source.name.clone(), value);
         }
         data
+    }
+
+    /// Those that the data of a screen name, each once.
+    pub fn pictures_of(&self, screen: &str) -> Vec<Kept> {
+        let of_screen =
+            |feed: &Feed| matches!(feed, Feed::Source { screen: its, .. } if its == screen);
+        let all = self.pictures.iter().filter(|(feed, _)| of_screen(feed));
+        let mut all: Vec<_> = all.flat_map(|(_, its)| its).cloned().collect();
+        all.sort_by(|a, b| a.name.cmp(&b.name));
+        all.dedup();
+        all
     }
 
     /// The calendars without what is over, if that is known.

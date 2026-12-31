@@ -1,0 +1,22 @@
+{%- set states = data.home.states or [] -%}
+{%- if states -%}
+<!doctype html>
+<html>
+<head>
+<style>
+{% include "parts.css" %}
+.row { flex: 1; max-height: 9rem; }
+</style>
+</head>
+<body>
+<header class="header"><b>{{ t("home") }}</b><span>{{ now|date("short") }}</span></header>
+<section class="sheet">
+  {%- for its in states %}
+  <div class="row"><span>{{ its.name }}</span><em>
+    {%- if its.value is none %}–{% elif its.value in ["on", "off"] %}{{ t(its.value) }}{% else %}{{ its.value }}{{ " " + its.unit if its.unit }}{% endif -%}
+  </em></div>
+  {%- endfor %}
+</section>
+</body>
+</html>
+{%- endif -%}

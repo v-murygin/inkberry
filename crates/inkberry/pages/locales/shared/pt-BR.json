@@ -41,6 +41,8 @@
   "wrong": {
     "unknown": "Isso não é possível aqui. Escolha outra coisa.",
     "too_long": "É longo demais. O máximo são {{count}} caracteres.",
+    "no_address": "Isso não é um endereço completo. Escreva assim: https://example.com/feed",
+    "no_secret": "Isso não pode ser uma chave nem uma senha. Precisa ser uma única linha com no máximo {{count}} caracteres.",
     "too_many": "A lista está cheia. Exclua um plugin antes.",
     "out_of_range": "Este local não está no mapa.",
     "minutes": "Digite um número de minutos entre {{from}} e {{to}}.",
@@ -139,8 +141,10 @@
     "source": "A fonte",
     "title": {
       "took_too_long": "{{names}}: demora demais para desenhar",
+      "slow_data": "{{names}}: demora demais para carregar",
       "too_much_memory": "{{names}}: precisa de memória demais",
       "stopped": "{{names}}: erro no plugin",
+      "stopped_data": "{{names}}: o carregamento foi interrompido",
       "mistake": "{{names}}: erro no plugin",
       "setting": "{{names}}: falta um ajuste",
       "misfit": "{{names}}: um ajuste não é válido",
@@ -155,8 +159,10 @@
     },
     "what": {
       "took_too_long": "A imagem não ficou pronta a tempo.",
+      "slow_data": "Os dados não ficaram prontos a tempo.",
       "too_much_memory": "Ele queria mais memória do que um plugin pode ter.",
       "stopped": "O plugin parou e não desenhou nenhuma imagem.",
+      "stopped_data": "O carregamento parou antes de os dados chegarem.",
       "mistake": "Há um erro no plugin. O autor dele pode corrigir.",
       "setting": "Não preenchido ou preenchido de forma errada: “{{setting}}”.",
       "misfit": "“{{setting}}” tem um valor que não pode ter.",
@@ -164,6 +170,8 @@
       "needs_scripts": "O computador atrás da moldura é antigo demais para este plugin.",
       "gone": "{{host}} diz que não há mais nada neste endereço.",
       "forbidden": "{{host}} não dá acesso ao painel.",
+      "wrong_key": "{{host}} não dá acesso ao painel. Confira {{settings}}.",
+      "no_key": "{{host}} não dá acesso ao painel. Não há nada escrito em {{settings}}.",
       "unreadable": "{{host}} não envia o que o plugin precisa.",
       "no_answer": "{{host}} não responde.",
       "plain": "Não é possível carregar os dados dele agora."

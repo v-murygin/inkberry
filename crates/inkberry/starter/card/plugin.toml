@@ -36,13 +36,17 @@ needs = "color"  # hides the setting on a panel in black and white
 
 # What Inkberry fetches for the plugin. The template sees this one as `data.rates`. An address may
 # contain settings, like {{text}}, but not as a part of the host. It begins with https://, or with
-# http:// for a device in the home network; this computer itself is refused. While you try it out, put the same data into the sample.
+# http:// for a device in the home network; this computer itself is refused. While you try it out,
+# `inkberry load` with the name of this folder and `--sample example` writes the data into the sample.
 #
 # [[sources]]
 # name = "rates"
 # url = "https://api.example.com/latest"
 # format = "json"  # or "text"
 # every = "6h"
+#
+# For a key in a header, a POST, several requests or a picture, a small script takes the place of
+# `url` and `format`: https://github.com/v-murygin/inkberry/blob/main/docs/plugins/web.md
 #
 # Whom the licence of these data wants to be named. The last two lines are for a licence with a name.
 #

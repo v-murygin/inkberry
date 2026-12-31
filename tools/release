@@ -24,16 +24,26 @@ BUILDS = {
 }
 # What may be part of the program. Another licence is a question for a person.
 KNOWN_LICENCES = {
-    "0BSD", "Apache-2.0", "BSD-3-Clause", "BSL-1.0", "CDLA-Permissive-2.0", "ISC", "MIT",
-    "MPL-2.0", "Unicode-3.0", "Unlicense", "Zlib",
+    "0BSD", "Apache-2.0", "BlueOak-1.0.0", "BSD-2-Clause", "BSD-3-Clause", "BSL-1.0",
+    "CDLA-Permissive-2.0", "ISC", "MIT", "MPL-2.0", "Python-2.0.1", "Unicode-3.0",
+    "Unicode-DFS-2016", "Unlicense", "Zlib",
 }
 LICENCE_FILE = re.compile(r"(licen[cs]e|copying|notice|patents|unlicense)([-_.].*)?", re.IGNORECASE)
 CODE = {".rs", ".c", ".h", ".js", ".py"}
 # Crates without a file of their own share the one of their project.
 SUPPLIED = {
     "gpiocdev-uapi": "gpiocdev",
+    "monty-types": "monty",
     "rquickjs-core": "rquickjs",
     "rquickjs-sys": "rquickjs",
+    "ruff_python_ast": "ruff",
+    "ruff_python_codegen": "ruff",
+    "ruff_python_literal": "ruff",
+    "ruff_python_parser": "ruff",
+    "ruff_python_stdlib": "ruff",
+    "ruff_python_trivia": "ruff",
+    "ruff_source_file": "ruff",
+    "ruff_text_size": "ruff",
 }
 # What does not come as a crate: its line in the list, and the file with its licence.
 OTHERS = {

@@ -12,6 +12,7 @@ use axum::body::{Body, to_bytes};
 use axum::extract::connect_info::MockConnectInfo;
 use axum::http::header::{
     ACCEPT, ACCEPT_LANGUAGE, CONTENT_TYPE, COOKIE, HOST, HeaderMap, HeaderName, LOCATION, ORIGIN,
+    REFERER,
 };
 use axum::http::{Request, StatusCode};
 use inkberry::display::png;
@@ -691,6 +692,7 @@ impl World {
             .uri(address)
             .header(HOST, "192.0.2.10:8080")
             .header(ORIGIN, &self.origin)
+            .header(REFERER, format!("{}/", self.origin))
             .header(ACCEPT, &self.kind)
             .header(ACCEPT_LANGUAGE, &self.accepts)
             .header(COOKIE, cookies)

@@ -2,7 +2,7 @@ use inkberry_core::data::Place;
 use inkberry_core::i18n::Locale;
 use inkberry_core::manifest::Manifest;
 use inkberry_core::settings::{
-    Calendar, Document, Hours, Link, Role, Screen, Settings, Turn, Weekday, look,
+    Calendar, Document, Hours, Link, Role, Screen, Secret, Settings, Turn, Weekday, look,
 };
 use jiff::civil::{date, time};
 use serde_json::json;
@@ -98,6 +98,7 @@ fn new_settings_are_written_and_read() {
             imperial: Some(false),
             rests_on: Some(date(2026, 12, 29)),
             out: true,
+            secrets: Default::default(),
             settings: serde_json::from_value(json!({ "text": "Hello", "large": true })).unwrap(),
         }],
     };
@@ -620,4 +621,22 @@ fn a_link_is_never_printed() {
 
     let written = toml::to_string(&settings).unwrap();
     assert_eq!(document(&written).settings, settings);
+}
+
+#[test]
+fn a_secret_never_prints_itself() {
+    let text = "[[screens]]\nid = \"a\"\nplugin = \"a\"\n[screens.secrets]\nkey = \" abc-123 \"\n";
+    let settings: Settings = toml::from_str(text).unwrap();
+    let secret = &settings.screens[0].secrets["key"];
+    assert_eq!(secret.reveal(), "abc-123");
+    assert!(!format!("{settings:?}").contains("abc"));
+    let written = toml::to_string(&settings).unwrap();
+    assert!(written.contains("key = \"abc-123\""), "{written}");
+    for wrong in ["", "  ", "a\nb"] {
+        let error = Secret::new(wrong).unwrap_err();
+        assert!(error.contains("one line"), "{error}");
+    }
+    let wrong = text.replace("\" abc-123 \"", "[\"abc\"]");
+    let error = toml::from_str::<Settings>(&wrong).unwrap_err();
+    assert!(!error.message().contains("abc"), "{error}");
 }

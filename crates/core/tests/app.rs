@@ -15,9 +15,9 @@ use inkberry_core::data::{Fit, Place};
 use inkberry_core::image::Palette;
 use inkberry_core::input::{Entry, Line, LineButton, Note};
 use inkberry_core::job::{JobError, PluginEvent};
-use inkberry_core::manifest::{InputKind, Manifest};
+use inkberry_core::manifest::{InputKind, Manifest, Origin};
 use inkberry_core::panel::Panel;
-use inkberry_core::settings::{Calendar, Hours, Link, Role, Screen, Settings};
+use inkberry_core::settings::{Calendar, Hours, Link, Role, Screen, Secret, Settings};
 use jiff::Timestamp;
 use jiff::civil::{Date, time};
 use jiff::tz::TimeZone;
@@ -2189,6 +2189,49 @@ fn an_address_follows_the_settings_of_the_panel() {
     let german = |its: &mut Settings| its.lang = Some("de".to_owned());
     assert_eq!(same(&german), [false, false, true]);
     assert_eq!(same(&|its| its.imperial = true), [false, false, true]);
+}
+
+/// A script knows more than an address does.
+#[test]
+fn what_a_script_has_asked_follows_all_that_it_knows() {
+    let mut setup = setup();
+    let source = "sites = [\"a.example\"]\n[[settings]]\nkey = \"key\"\ntype = \"secret\"\n[[sources]]\nname = \"news\"\nload = \"load.js\"\nevery = \"1h\"\n";
+    let (id, manifest) = plugin("a", source);
+    setup.plugins.insert(id, manifest.clone());
+    let same = |change: &dyn Fn(&mut Setup)| {
+        let mut other = setup.clone();
+        change(&mut other);
+        let (screen, name) = ("a".to_owned(), "news".to_owned());
+        same_data(&Feed::Source { screen, name }, &setup, &other)
+    };
+    assert!(same(&|its| its.settings.fast = !its.settings.fast));
+    assert!(!same(&|its| its.settings.lang = Some("de".to_owned())));
+    assert!(!same(&|its| its.settings.place = Some(tokyo())));
+    assert!(!same(&|its| its.panel.width += 1));
+    assert!(!same(&|its| {
+        let secret = Secret::new("abc").unwrap();
+        its.settings.screens[0]
+            .secrets
+            .insert("key".to_owned(), secret);
+    }));
+    let changed = |change: &dyn Fn(&mut Manifest)| {
+        let mut manifest = (*manifest).clone();
+        change(&mut manifest);
+        same(&|its| {
+            drop(
+                its.plugins
+                    .insert("a".to_owned(), Arc::new(manifest.clone())),
+            )
+        })
+    };
+    assert!(changed(&|_| ()));
+    assert!(!changed(&|its| its.sites.clear()));
+    assert!(!changed(&|its| {
+        let Origin::Script(load) = &mut its.sources[0].from else {
+            panic!("no script")
+        };
+        load.code = "new".into();
+    }));
 }
 
 fn tokyo() -> Place {

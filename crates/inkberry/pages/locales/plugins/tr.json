@@ -46,6 +46,13 @@
       "back": "Başka konum seçmeden {{name}} eklentisine dön"
     },
     "units": "Bütün panelle aynı: {{units}}",
+    "secret": {
+      "saved": "Kaydedildi. Hiçbir sayfa bunu yeniden göstermez. Buraya girdiğiniz onun yerine geçer.",
+      "moved": "Adresi değiştirirseniz bunu da yeniden girin.",
+      "optional": "Eklenti bu olmadan da çalışır.",
+      "forget": "Kaydedileni kaldır",
+      "again": "Yazdığınız anahtar veya parola kaydedilmedi. Yeniden girin, çünkü hiçbir sayfa onu göstermez."
+    },
     "name": {
       "copy": "İlkinden ayırt edebilmeniz için."
     },

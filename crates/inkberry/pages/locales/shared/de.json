@@ -40,6 +40,8 @@
   "wrong": {
     "unknown": "Das geht hier nicht. Wähle etwas anderes.",
     "too_long": "Das ist zu lang. Höchstens {{count}} Zeichen sind möglich.",
+    "no_address": "Das ist keine vollständige Adresse. Schreib sie so: https://example.com/feed",
+    "no_secret": "Das kann kein Schlüssel oder Passwort sein. Es muss eine Zeile mit höchstens {{count}} Zeichen sein.",
     "too_many": "Die Liste ist voll. Lösche zuerst ein Plugin.",
     "out_of_range": "Dieser Ort liegt nicht auf der Karte.",
     "minutes": "Gib {{from}} bis {{to}} Minuten ein.",
@@ -136,8 +138,10 @@
     "source": "Die Quelle",
     "title": {
       "took_too_long": "{{names}}: Zeichnen dauert zu lange",
+      "slow_data": "{{names}}: Laden dauert zu lange",
       "too_much_memory": "{{names}}: braucht zu viel Speicher",
       "stopped": "{{names}}: ein Fehler im Plugin",
+      "stopped_data": "{{names}}: Laden abgebrochen",
       "mistake": "{{names}}: ein Fehler im Plugin",
       "setting": "{{names}}: Eine Einstellung fehlt",
       "misfit": "{{names}}: Eine Einstellung passt nicht",
@@ -152,8 +156,10 @@
     },
     "what": {
       "took_too_long": "Das Bild war nicht rechtzeitig fertig.",
+      "slow_data": "Die Daten waren nicht rechtzeitig da.",
       "too_much_memory": "Es wollte mehr Speicher, als ein Plugin haben darf.",
       "stopped": "Das Plugin ist stehen geblieben und hat kein Bild gezeichnet.",
+      "stopped_data": "Das Laden ist stehen geblieben, bevor die Daten da waren.",
       "mistake": "Im Plugin steckt ein Fehler. Wer es geschrieben hat, kann ihn beheben.",
       "setting": "Nicht oder nicht richtig ausgefüllt: „{{setting}}“.",
       "misfit": "„{{setting}}“ hat einen Wert, der nicht möglich ist.",
@@ -161,6 +167,8 @@
       "needs_scripts": "Der Computer hinter dem Rahmen ist zu alt für dieses Plugin.",
       "gone": "{{host}} meldet, dass es unter dieser Adresse nichts mehr gibt.",
       "forbidden": "{{host}} gibt dem Panel keinen Zugang.",
+      "wrong_key": "{{host}} gibt dem Panel keinen Zugang. Prüfe {{settings}}.",
+      "no_key": "{{host}} gibt dem Panel keinen Zugang. Unter {{settings}} ist nichts eingetragen.",
       "unreadable": "{{host}} schickt etwas anderes, als das Plugin braucht.",
       "no_answer": "{{host}} antwortet nicht.",
       "plain": "Seine Daten lassen sich gerade nicht laden."

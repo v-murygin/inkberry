@@ -424,6 +424,48 @@ impl<'de> Deserialize<'de> for Link {
     }
 }
 
+/// A key or password that a plugin needs for a service. It never prints itself, and nothing that draws
+/// or shows gets it: only the request that needs it.
+#[derive(Clone, PartialEq, Eq, Serialize)]
+pub struct Secret(String);
+
+impl Secret {
+    const EXPECTED: &str = "a text of 1 to 2000 letters on one line";
+
+    /// Without the spaces that come with copied text. An error does not repeat the text.
+    pub fn new(text: &str) -> Result<Secret, String> {
+        let text = text.trim();
+        let is_right = (1..=2000).contains(&text.chars().count());
+        match is_right && !text.contains(char::is_control) {
+            true => Ok(Secret(text.to_owned())),
+            false => Err(format!("not {}", Secret::EXPECTED)),
+        }
+    }
+
+    pub fn reveal(&self) -> &str {
+        &self.0
+    }
+
+    /// Says that there is one, and not which.
+    pub(crate) fn hidden() -> Secret {
+        Secret("…".to_owned())
+    }
+}
+
+impl fmt::Debug for Secret {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str("…")
+    }
+}
+
+impl<'de> Deserialize<'de> for Secret {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Secret, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        Secret::new(&text)
+            .map_err(|_| D::Error::invalid_value(Unexpected::Other("text"), &Secret::EXPECTED))
+    }
+}
+
 /// A plugin with its settings.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Screen {
@@ -449,6 +491,9 @@ pub struct Screen {
     pub out: bool,
     #[serde(default)]
     pub settings: Map,
+    /// Those of the type `secret`, by their keys. They are never among `settings`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub secrets: BTreeMap<String, Secret>,
 }
 
 /// From `from` up to `to`, past midnight if `to` is earlier, all day if they are equal.

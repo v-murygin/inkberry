@@ -28,7 +28,7 @@ What you write and the photos stay on the memory card of the board. Nothing of i
 **Plugins** has two ways to more of them. Under **More plugins** stands the list of those that the makers of Inkberry have looked through, with a search and categories; it is not there as long as nothing is in it. Under **From a link or a file** you give the panel the address of a plugin's page on GitHub, GitLab or Codeberg, or a ZIP file.
 
 1. The panel loads the plugin, which usually takes a few seconds. You can leave the page meanwhile.
-2. It shows a picture and says what the plugin may do: which sites it asks and what they learn, whether it reads your calendars or knows your place, and whether it reaches a device in your home. Such a device needs a tick, because some do something as soon as they are asked.
+2. It shows a picture and says what the plugin may do: which sites it asks and what they learn, whether it reads your calendars or knows your place, and whether it reaches a device in your home or an address that you enter. Such a device or address needs a tick, because some do something as soon as they are asked.
 3. After **Install** you choose its look and its hours, as for every other plugin.
 
 "Looked through" means that people have read this version. It is no promise that the plugin is safe. All others nobody has read; they too can do only what stands there.
@@ -41,6 +41,8 @@ If the makers advise against a plugin that you have, it gets a mark that says wh
 
 The panel keeps at most 40 plugins by others. A plugin with a program of its own does not run on a Zero W or another board of the first generation.
 
+**A key for a service.** Some plugins need a key, a token or a password of yours. You get it from the service, and paste it on the page of the plugin. It is not shown again: the page says only whether there is one, and you can replace or remove it. The plugin can send it to every site that stands on its page, so give it only a key for the service that it is about, and one that may only read, if there is a choice. If you change the address of the service or device on that page to another one, the key is removed, so that nobody can have it sent elsewhere: enter it again.
+
 ## If the address has changed
 
 The router may give the board another address, and a saved page then leads nowhere. Hold the first button: the panel shows the present one. The phone signs in again there, because a browser keeps a sign-in for each address by itself. The name beside the address, like `inkberry.local`, stays the same, but not every phone finds it.
@@ -49,11 +51,11 @@ Under names that the board does not know as its own, it shows no pages. This kee
 
 ## What to know about safety
 
-- **Traffic at home is not encrypted.** The pages come over HTTP, because no public authority certifies an address at home. Whoever listens in your Wi-Fi can read what is sent, also the link of a calendar while you paste it, and can take over the sign-in of a phone. "Remove all but this one" ends every such sign-in except your own; to end that one too, sign out and come in with a new code.
+- **Traffic at home is not encrypted.** The pages come over HTTP, because no public authority certifies an address at home. Whoever listens in your Wi-Fi can read what is sent, also the link of a calendar or a key while you paste it, and can take over the sign-in of a phone. "Remove all but this one" ends every such sign-in except your own; to end that one too, sign out and come in with a new code.
 - Whoever is signed in can change everything. There are no guests with fewer rights.
 - The sign-in is a cookie, and a cookie does not tell the ports of an address apart. Other programs on the same board, on another port, get it too when you open them. Run only such programs beside Inkberry that you trust.
 - Do not make the pages reachable from the internet. They are made for a network at home.
-- Links of calendars are kept on the board and never shown again. Whoever has the board's memory card has them too.
+- Links of calendars and keys for plugins are kept on the board and never shown again. They are not encrypted there: whoever has the board's memory card, or is root on the board, has them too. An address that you enter for a plugin is an ordinary setting, which everybody who is signed in can read.
 
 ## Whom the board asks
 
@@ -62,7 +64,8 @@ Under names that the board does not know as its own, it shows no pages. This kee
 | a plugin with weather is in use | Open-Meteo | the coordinates of your place |
 | you search for a town | Open-Meteo | what you have typed |
 | you connect a calendar | the address in its link | nothing more than the link |
-| a plugin has a source of its own | that address | what its author has written into it, perhaps settings of yours |
+| a plugin has a source of its own | that address | what its author has written into it, perhaps settings of yours or a key |
+| a plugin has a script that asks | the sites that its page names, and the addresses that you have entered for it | whatever the script sends: it can be all settings of this plugin with its keys, the language, units, country, time zone and size of the panel. It does not know your place, calendars, photos and what you have written |
 | you check a link, or install or update a plugin by somebody else | GitHub, GitLab or Codeberg, wherever it lies | which plugin you want |
 | you open **Plugins**, about once a day; again after an hour if nobody has answered | GitHub for the list "More plugins", and the host of every plugin that you have installed by its link | that someone looks for a new version of it |
 | you press "Look for a new version" or "Try again" there | the same, at most once a minute | the same |

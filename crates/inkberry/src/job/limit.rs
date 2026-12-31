@@ -6,9 +6,14 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::ptr;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
 
+// Monty reads there how much a script takes. Its limit does nothing if nobody counts.
+#[cfg(feature = "python")]
+use monty_types::LIVE_MEMORY as LIVE;
+
 #[global_allocator]
 static ALLOCATOR: Limited = Limited;
 
+#[cfg(not(feature = "python"))]
 static LIVE: AtomicUsize = AtomicUsize::new(0);
 static LIMIT: AtomicUsize = AtomicUsize::new(usize::MAX);
 static HIT: AtomicBool = AtomicBool::new(false);

@@ -12,6 +12,7 @@ pub fn request(template: &str) -> JobRequest {
             file: "template.html".to_owned(),
             template: template.to_owned(),
             script: None,
+            script_file: None,
             texts: Vec::new(),
         },
         title: "Test".to_owned(),

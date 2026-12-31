@@ -40,6 +40,8 @@
   "wrong": {
     "unknown": "This is not possible here. Choose something else.",
     "too_long": "This is too long. The most is {{count}} characters.",
+    "no_address": "This is not a full address. Write it like this: https://example.com/feed",
+    "no_secret": "This cannot be a key or password. It has to be one line of at most {{count}} characters.",
     "too_many": "The list is full. Delete a plugin first.",
     "out_of_range": "This place is not on the map.",
     "minutes": "Enter a number of minutes from {{from}} to {{to}}.",
@@ -136,8 +138,10 @@
     "source": "The source",
     "title": {
       "took_too_long": "{{names}}: takes too long to draw",
+      "slow_data": "{{names}}: takes too long to load",
       "too_much_memory": "{{names}}: needs too much memory",
       "stopped": "{{names}}: an error in the plugin",
+      "stopped_data": "{{names}}: loading broke off",
       "mistake": "{{names}}: an error in the plugin",
       "setting": "{{names}}: a setting is missing",
       "misfit": "{{names}}: a setting does not fit",
@@ -152,8 +156,10 @@
     },
     "what": {
       "took_too_long": "The picture was not ready in time.",
+      "slow_data": "Its data were not ready in time.",
       "too_much_memory": "It wanted more memory than a plugin may have.",
       "stopped": "The plugin stopped and drew no picture.",
+      "stopped_data": "Something stopped before its data were there.",
       "mistake": "There is a mistake in the plugin. Its author can correct it.",
       "setting": "Not filled in, or not in the right way: “{{setting}}”.",
       "misfit": "“{{setting}}” has a value that it cannot have.",
@@ -161,6 +167,8 @@
       "needs_scripts": "The computer behind the frame is too old for this plugin.",
       "gone": "{{host}} says that there is nothing at this address any more.",
       "forbidden": "{{host}} does not give the panel access.",
+      "wrong_key": "{{host}} does not give the panel access. Check {{settings}}.",
+      "no_key": "{{host}} does not give the panel access. Nothing is entered under {{settings}}.",
       "unreadable": "{{host}} sends something other than what the plugin needs.",
       "no_answer": "{{host}} does not answer.",
       "plain": "Its data cannot be loaded now."

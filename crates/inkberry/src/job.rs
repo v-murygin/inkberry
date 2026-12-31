@@ -5,13 +5,16 @@ pub mod confine;
 pub mod draw;
 pub mod limit;
 pub mod line;
+pub mod load;
+#[cfg(feature = "python")]
+mod python;
 pub mod script;
 pub mod summary;
 pub mod template;
 
 use std::io::{self, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{self, Child, Command, ExitCode, Stdio};
+use std::process::{self, Child, ChildStdin, ChildStdout, Command, ExitCode, Stdio};
 use std::sync::{Mutex, MutexGuard, PoisonError, mpsc};
 use std::thread;
 use std::time::Duration;
@@ -20,8 +23,8 @@ use inkberry_core::Map;
 use inkberry_core::i18n::{Locale, first_weekday};
 use inkberry_core::image::{Look, Palette, dither, dither_photo};
 use inkberry_core::job::{JobError, JobReply, JobRequest, Output, Surface};
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::plugins::{cut, is_own};
@@ -52,6 +55,31 @@ pub struct Photo {
     pub look: Look,
 }
 
+/// All pictures that a page shows besides those in its template.
+pub struct Shown {
+    pub look: Look,
+    /// For `<img src="photo">`.
+    pub photo: Option<Box<dyn Read + Send>>,
+    pub pictures: Vec<Fetched>,
+}
+
+/// One from the network. What it covers is reduced like a photo, and all around it like a page.
+pub struct Fetched {
+    /// What stands for it in `<img src>`.
+    pub name: String,
+    pub bytes: u64,
+    pub file: Box<dyn Read + Send>,
+}
+
+/// Follows the request; then come the pictures, and last the photo.
+#[derive(Serialize, Deserialize)]
+struct Following {
+    look: Look,
+    /// Their names and sizes.
+    pictures: Vec<(String, u64)>,
+    has_photo: bool,
+}
+
 /// Has `program` make the picture. The reply comes with the bytes of the picture: one palette
 /// index per pixel for `Output::Frame`, RGBA for `Output::Rgba`.
 pub fn run_job(program: &Path, request: &JobRequest) -> Result<Picture, JobError> {
@@ -62,49 +90,83 @@ pub fn run_job(program: &Path, request: &JobRequest) -> Result<Picture, JobError
 pub fn run_job_with(
     program: &Path,
     request: &JobRequest,
-    photo: Photo,
+    Photo { file, look }: Photo,
 ) -> Result<Picture, JobError> {
-    run(program, request, Some(photo))
+    let shown = Shown {
+        look,
+        photo: Some(file),
+        pictures: Vec::new(),
+    };
+    run(program, request, Some(shown))
 }
 
-pub(crate) fn run(
+pub fn run(
     program: &Path,
     request: &JobRequest,
-    photo: Option<Photo>,
+    shown: Option<Shown>,
 ) -> Result<Picture, JobError> {
     let mut input = message(request);
-    let what = if photo.is_some() { "photo-job" } else { "job" };
-    let file = photo.map(|Photo { file, look }| {
-        input.extend(message(&look));
-        file
-    });
-    let mut job = start(program, what, &request.locale.time_zone)
+    let what = if shown.is_some() { "photo-job" } else { "job" };
+    let mut files = Vec::new();
+    if let Some(Shown {
+        look,
+        photo,
+        pictures,
+    }) = shown
+    {
+        let names = pictures.iter().map(|its| (its.name.clone(), its.bytes));
+        input.extend(message(&Following {
+            look,
+            pictures: names.collect(),
+            has_photo: photo.is_some(),
+        }));
+        files.extend(pictures.into_iter().map(|its| its.file).chain(photo));
+    }
+    let write = move |mut stdin: ChildStdin| {
+        stdin.write_all(&input)?;
+        // From the files into the pipe, so that they take no memory here.
+        for mut file in files {
+            io::copy(&mut file, &mut stdin)?;
+        }
+        Ok(())
+    };
+    let largest_picture = picture_size(request);
+    let read = move |output| read_reply(output, largest_picture);
+    let picture = ask(program, what, &request.locale.time_zone, write, read)??;
+    match fits(&picture, request) {
+        true => Ok(picture),
+        false => Err(JobError::Crashed),
+    }
+}
+
+/// Starts `program` with the hidden command `what`, writes the request and reads the reply. `read`
+/// fails if what came is no reply; then the last words of the process say why it has ended.
+fn ask<T: Send + 'static>(
+    program: &Path,
+    what: &str,
+    time_zone: &str,
+    write: impl FnOnce(ChildStdin) -> io::Result<()> + Send + 'static,
+    read_reply: impl FnOnce(ChildStdout) -> io::Result<T> + Send + 'static,
+) -> Result<T, JobError> {
+    let mut job = start(program, what, time_zone)
         .map_err(|error| JobError::NotStarted(format!("{}: {error}", program.display())))?;
-    let mut stdin = job.stdin.take().expect("stdin is piped");
+    let stdin = job.stdin.take().expect("stdin is piped");
     let stdout = job.stdout.take().expect("stdout is piped");
     let stderr = job.stderr.take().expect("stderr is piped");
 
-    let largest_picture = picture_size(request);
     let (sender, receiver) = mpsc::channel();
     // An error here is no failure: the job may have ended early, and its reply says why.
+    thread::spawn(move || write(stdin));
     thread::spawn(move || {
-        stdin.write_all(&input)?;
-        // From the file into the pipe, so that a photo takes no memory here.
-        file.map_or(Ok(0), |mut file| io::copy(&mut file, &mut stdin))
-    });
-    thread::spawn(move || {
-        let _ = sender.send(read_reply(stdout, largest_picture)); // after the time limit nobody waits for it
+        let _ = sender.send(read_reply(stdout)); // after the time limit nobody waits for it
     });
     let stderr = thread::spawn(move || read(stderr));
     let reply = receiver.recv_timeout(TIME_LIMIT);
     let _ = job.kill(); // an error means that it has ended already
     let _ = job.wait();
 
-    match reply.map_err(|_| JobError::TimedOut)? {
-        Ok(Ok(picture)) if fits(&picture, request) => Ok(picture),
-        Ok(Err(error)) => Err(error),
-        _ => Err(cause_of_death(&stderr.join().unwrap_or_default())),
-    }
+    let reply = reply.map_err(|_| JobError::TimedOut)?;
+    reply.map_err(|_| cause_of_death(&stderr.join().unwrap_or_default()))
 }
 
 fn start(program: &Path, what: &str, time_zone: &str) -> io::Result<Child> {
@@ -142,8 +204,8 @@ pub fn own_program() -> PathBuf {
 }
 
 /// The hidden command `inkberry job`: reads a request from stdin and writes the reply to stdout.
-/// `with_photo` is for `inkberry photo-job`: the look and the file of a photo follow the request.
-pub fn child(with_photo: bool) -> ExitCode {
+/// `with_pictures` is for `inkberry photo-job`: `Following` and the files follow the request.
+pub fn child(with_pictures: bool) -> ExitCode {
     let is_open = CONFINES && confine().is_err();
     set_limits();
     let work = move || {
@@ -153,8 +215,8 @@ pub fn child(with_photo: bool) -> ExitCode {
         if is_open && !request.plugin.is_ours && request.plugin.script.is_some() {
             return Err(JobError::NotConfined);
         }
-        let photo = with_photo.then(|| read_photo(input));
-        make(request, photo.transpose().map_err(failed)?)
+        let files = with_pictures.then(|| read_files(input));
+        make(request, files.transpose().map_err(failed)?)
     };
     let mut result = thread::Builder::new()
         .stack_size(STACK)
@@ -181,17 +243,33 @@ pub(crate) fn set_limits() {
     limit::set(MEMORY_LIMIT);
 }
 
-/// The look and the file of a photo.
-type PhotoFile = (Look, Vec<u8>);
-
-fn read_photo(input: &mut impl Read) -> io::Result<PhotoFile> {
-    let look = read_message(input, usize::MAX)?;
-    let mut file = Vec::new();
-    input.read_to_end(&mut file)?;
-    Ok((look, file))
+/// What `Shown` becomes in the process.
+struct Files {
+    look: Look,
+    images: draw::Files,
 }
 
-fn make(mut request: JobRequest, photo: Option<PhotoFile>) -> Result<Picture, JobError> {
+fn read_files(input: &mut impl Read) -> io::Result<Files> {
+    let Following {
+        look,
+        pictures,
+        has_photo,
+    } = read_message(input, usize::MAX)?;
+    let mut images = draw::Files::default();
+    for (name, bytes) in pictures {
+        let length = u32::try_from(bytes).map_err(|_| ErrorKind::FileTooLarge)?;
+        let file = read_exactly(input, length, usize::MAX)?;
+        images.pictures.push((name, file));
+    }
+    if has_photo {
+        let mut file = Vec::new();
+        input.read_to_end(&mut file)?;
+        images.photo = Some(file);
+    }
+    Ok(Files { look, images })
+}
+
+fn make(mut request: JobRequest, files: Option<Files>) -> Result<Picture, JobError> {
     let (mut view, mut items) = (Value::Null, Map::new());
     if let Some(source) = request.plugin.script.take() {
         let result = script::run(&source, &request)?;
@@ -204,19 +282,35 @@ fn make(mut request: JobRequest, photo: Option<PhotoFile>) -> Result<Picture, Jo
     let (mut page, mut pages) = (0, 1);
     // A page of white space means that there is nothing to show.
     if !filled.html.trim().is_empty() {
-        let (look, file) = photo.unzip();
-        let drawn = draw_panel(&filled.html, &request, file).map_err(failed)?;
+        let (look, images) = files.map(|its| (its.look, its.images)).unzip();
+        let images = images.unwrap_or_default();
+        let has_photo = images.photo.is_some();
+        let drawn = draw_panel(&filled.html, &request, images).map_err(failed)?;
         problems.extend(drawn.problems);
         (page, pages) = (filled.page, filled.pages);
         (width, height) = (request.surface.width, request.surface.height);
         picture = match request.output {
             Output::Frame => {
                 let palette = request.surface.palette;
-                let frame = match look {
-                    Some(look) => dither_photo(&drawn.rgba, width, palette, &look),
-                    None => dither(&drawn.rgba, width, palette),
-                };
-                frame.pixels
+                match look {
+                    Some(look) if has_photo => {
+                        dither_photo(&drawn.rgba, width, palette, &look).pixels
+                    }
+                    Some(look) if !drawn.covered.is_empty() => {
+                        let like_photo = dither_photo(&drawn.rgba, width, palette, &look).pixels;
+                        let mut pixels = dither(&drawn.rgba, width, palette).pixels;
+                        // The line at the bottom is not in `covered`.
+                        for ((pixel, photo), covered) in
+                            pixels.iter_mut().zip(like_photo).zip(&drawn.covered)
+                        {
+                            if *covered {
+                                *pixel = photo;
+                            }
+                        }
+                        pixels
+                    }
+                    _ => dither(&drawn.rgba, width, palette).pixels,
+                }
             }
             Output::Rgba => drawn.rgba,
         };
@@ -248,10 +342,10 @@ fn make(mut request: JobRequest, photo: Option<PhotoFile>) -> Result<Picture, Jo
 fn draw_panel(
     html: &str,
     request: &JobRequest,
-    photo: Option<Vec<u8>>,
+    images: draw::Files,
 ) -> Result<draw::Picture, String> {
     let surface = page_surface(request);
-    let mut picture = draw::draw_with(html, &surface, request.page_lang(), request.check, photo)?;
+    let mut picture = draw::draw_files(html, &surface, request.page_lang(), request.check, images)?;
     if has_line(request) {
         let line = line::draw(request).map_err(|error| format!("labels: {error}"))?;
         picture.rgba.reserve_exact(line.rgba.len()); // or it would double a large page

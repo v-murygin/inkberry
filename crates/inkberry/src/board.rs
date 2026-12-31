@@ -32,11 +32,11 @@ use crate::job::run_job;
 use crate::keeper::{Keeper, Order, all, manifests, titles};
 use crate::light::{self, Signal};
 use crate::others::{self, Around, Look, Offer, Wanted, catalog, disk, look};
-use crate::photos::Photos;
+use crate::photos::{MOST_PIXELS, Photos};
 use crate::plugins::{self, Refused, cut};
 use crate::problems::{self, Cause, Kind, Topic};
 use crate::release::{PROJECT, newest, own_version};
-use crate::run::{self, Message, Outside, Report};
+use crate::run::{self, Message, Outside, Report, Workshop};
 use crate::store::Store;
 use crate::themes::THEMES;
 use crate::web::auth::Auth;
@@ -282,13 +282,18 @@ pub fn run(
         // it is, and the keeper saves what the loop tells it.
         let signals = signals;
         let _last = Last(orders.clone());
+        let workshop = Workshop {
+            program: board.program.clone(),
+            folder: folder.to_owned(),
+            pixels: MOST_PIXELS,
+        };
         let outside = Outside {
             program: board.program,
             display: Box::new(Mirror {
                 display: board.display,
                 live: shared.live.clone(),
             }),
-            supply: run::live(board.fetch),
+            supply: run::live(board.fetch, workshop),
             clock: Box::new(move || {
                 clock.look_at_clock();
                 clock.clock.now()
@@ -556,6 +561,7 @@ pub fn card(description: &Description, mode: &str) -> JobRequest {
             file: "test-card.html".to_owned(),
             template: include_str!("../templates/test-card.html").to_owned(),
             script: None,
+            script_file: None,
             texts: Vec::new(),
         },
         title: String::new(),
@@ -785,8 +791,10 @@ fn in_short(error: &JobError) -> String {
         .iter()
         .map(|theme| format!("themes/{}.html", theme.name));
     let templates = ["template.html".to_owned()].into_iter().chain(looks);
-    let mut files = templates.map(|file| file + ", line ");
-    let place = line("main.js:".to_owned()).or_else(|| files.find_map(line));
+    let files = templates.map(|file| file + ", line ");
+    let scripts = ["main.js:", "main.py, line "].map(str::to_owned);
+    let mut files = scripts.into_iter().chain(files);
+    let place = files.find_map(line);
     format!("a mistake in the plugin{}", place.unwrap_or_default())
 }
 

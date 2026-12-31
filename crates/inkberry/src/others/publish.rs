@@ -203,7 +203,7 @@ fn add_one(
 
 /// What keeps a plugin out of the list.
 fn lacks(program: &Path, plugin: &Plugin, folder: &Path) -> Vec<String> {
-    if plugin.script.is_some() && !CONFINES {
+    if plugin.manifest.has_code() && !CONFINES {
         return vec!["nothing shuts its script in on this computer: use tools/catalog".to_owned()];
     }
     let verdict = pictures::check(program, plugin, true).with_lacks(plugin, folder);
@@ -274,7 +274,7 @@ fn line(
         name: in_all(&manifest.name),
         about: in_all(manifest.about.as_ref()?),
         sites: whom.map(|asks| asks.whom).collect(),
-        script: plugin.script.is_some(),
+        script: manifest.has_code(),
         picture,
     })
 }

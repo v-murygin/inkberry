@@ -41,6 +41,8 @@
   "wrong": {
     "unknown": "Qui non è possibile. Scegli qualcos’altro.",
     "too_long": "È troppo lungo. Il massimo è {{count}} caratteri.",
+    "no_address": "Questo non è un indirizzo completo. Scrivilo così: https://example.com/feed",
+    "no_secret": "Questa non può essere una chiave o una password. Deve essere una sola riga di {{count}} caratteri al massimo.",
     "too_many": "L’elenco è pieno. Prima elimina un plugin.",
     "out_of_range": "Questo luogo non è sulla mappa.",
     "minutes": "Inserisci un numero di minuti da {{from}} a {{to}}.",
@@ -139,8 +141,10 @@
     "source": "La fonte",
     "title": {
       "took_too_long": "{{names}}: troppo lento a disegnare",
+      "slow_data": "{{names}}: troppo lento a caricare",
       "too_much_memory": "{{names}}: serve troppa memoria",
       "stopped": "{{names}}: un errore nel plugin",
+      "stopped_data": "{{names}}: caricamento interrotto",
       "mistake": "{{names}}: un errore nel plugin",
       "setting": "{{names}}: manca un’impostazione",
       "misfit": "{{names}}: un’impostazione non va bene",
@@ -155,8 +159,10 @@
     },
     "what": {
       "took_too_long": "L’immagine non era pronta in tempo.",
+      "slow_data": "I dati non erano pronti in tempo.",
       "too_much_memory": "Voleva più memoria di quanta un plugin può averne.",
       "stopped": "Il plugin si è fermato e non ha disegnato nessuna immagine.",
+      "stopped_data": "Il caricamento si è fermato prima che arrivassero i dati.",
       "mistake": "C’è un errore nel plugin. Può correggerlo chi l’ha creato.",
       "setting": "Non compilato, o compilato in modo sbagliato: «{{setting}}».",
       "misfit": "«{{setting}}» ha un valore che non può avere.",
@@ -164,6 +170,8 @@
       "needs_scripts": "Il computer dietro la cornice è troppo vecchio per questo plugin.",
       "gone": "{{host}} risponde che a questo indirizzo non c’è più nulla.",
       "forbidden": "{{host}} non dà accesso al pannello.",
+      "wrong_key": "{{host}} non dà accesso al pannello. Controlla {{settings}}.",
+      "no_key": "{{host}} non dà accesso al pannello. In {{settings}} non c’è scritto nulla.",
       "unreadable": "{{host}} invia qualcosa di diverso da ciò che serve al plugin.",
       "no_answer": "{{host}} non risponde.",
       "plain": "Per ora non è possibile caricare i suoi dati."
