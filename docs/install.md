@@ -1,13 +1,11 @@
 # Install Inkberry
 
-> Not published yet: until the first release, the address below leads nowhere. [Before the first release](#before-the-first-release) says how to try it.
-
 It takes about 20 minutes, most of it waiting. You type or paste three commands and need no other knowledge of Linux.
 
 ## What you need
 
 - A Raspberry Pi with Wi-Fi: a Zero 2 W or newer. The old Zero W should work too, but nobody has tried it yet, and plugins that contain code do not run on it.
-- An Inky Impression 7.3" with Spectra 6 colours, which has been tried, or one of the two panels by Waveshare that the [README](../README.md#boards-and-panels) names. Those are **untested**: nobody has tried them on a real board yet. Push the panel firmly onto all 40 pins while the board is without power.
+- An Inky Impression 7.3" with Spectra 6 colours, which has been tried, or one of the two panels by Waveshare that the [README](../README.md#hardware) names. Those are **untested**: nobody has tried them on a real board yet. Push the panel firmly onto all 40 pins while the board is without power.
 - A memory card of 8 GB or more, and a computer that can write to it.
 
 ## 1. Prepare the card
@@ -137,7 +135,7 @@ It explains itself while it runs, and you can read [the script](../packaging/ins
 - The checksum finds a damaged download. That the files are the real ones rests on the encrypted connection to the project's page: both come from there.
 - What your phone and the board tell each other at home is not encrypted. Do not open port 8080 of the board to the internet.
 
-## Before the first release
+## With files of your own
 
 `tools/release` makes the files of a release in `target/release-files/` on a computer with the tools for building. Copy the folder to the board and install from it:
 

@@ -45,3 +45,16 @@ html:not(.js) .take :is(.do, .drop) { display: none; }
 .pages { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem; margin-top: 2rem; }
 .sees .first { margin-top: 0; }
 @media (min-width: 45em) { .kinds { mask: none; } .kinds ul { flex-wrap: wrap; padding-right: 0; } }
+
+/* While a plugin is on its way: a bar that runs, and lines where its rights will stand. */
+.load p { overflow-wrap: anywhere; } .load p > b { display: block; font: 700 1.375rem/1.25 var(--sign); }
+.bar { display: block; height: .5rem; margin-top: .9rem; background: var(--line); border-radius: .25rem; overflow: hidden; }
+.bar::before { content: ""; display: block; width: 35%; height: 100%; background: var(--berry); border-radius: inherit; }
+.soon { margin-top: 2.25rem; } .soon h2 { font-size: 1.625rem; color: var(--quiet); }
+.soon i { display: block; height: 1.1rem; margin-top: 1.1rem; background: var(--line); border-radius: .2rem; } .soon i:nth-of-type(2) { width: 80%; } .soon i:nth-of-type(3) { width: 55%; }
+.blank { display: block; aspect-ratio: 5 / 3; background: #e3e6e3; }
+.late { margin-top: 1.75rem; animation: late .3s 12s backwards; } @keyframes late { from { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .bar::before { animation: run 1.3s ease-in-out infinite; } @keyframes run { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+  .soon i, .blank { animation: wait 1.3s ease-in-out infinite alternate; } .soon i:nth-of-type(2) { animation-delay: .2s; } .soon i:nth-of-type(3) { animation-delay: .4s; } @keyframes wait { to { opacity: .45; } }
+}

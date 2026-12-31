@@ -473,7 +473,8 @@ async fn checked(Of(site): Of<Arc<Site>>, asking: Asking, Path(token): Path<Stri
     let fault = match &its.step {
         Step::Reading => {
             let visit = asking.visit(&site);
-            return Html(pages::reading(&visit, &its.from, &its.address())).into_response();
+            let own = its.own.as_ref();
+            return Html(pages::reading(&visit, own, &its.from, &its.address())).into_response();
         }
         Step::Failed(fault) => fault,
         Step::Ready(staged) => match &staged.offers[..] {

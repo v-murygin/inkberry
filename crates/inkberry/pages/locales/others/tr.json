@@ -68,8 +68,8 @@
       "go_on": "Neler yapabileceğine bak"
     },
     "reading": {
-      "title": "Panel eklentiyi okuyor",
-      "from": "Geldiği yer: {{host}}. İnternet yavaşsa bu birkaç dakika sürer.",
+      "title": "Eklenti yükleniyor",
+      "from": "Kaynak: {{host}}",
       "stay": "Bu sayfadan ayrılabilirsiniz. 10 dakika boyunca “Bağlantıdan veya dosyadan” bölümünden geri dönebilirsiniz."
     },
     "several": {

@@ -68,8 +68,8 @@
       "go_on": "Ansehen, was es darf"
     },
     "reading": {
-      "title": "Das Panel liest das Plugin",
-      "from": "Es kommt von {{host}}. Bei langsamem Internet dauert das ein paar Minuten.",
+      "title": "Das Plugin wird geladen",
+      "from": "Von {{host}}",
       "stay": "Du kannst diese Seite verlassen. 10 Minuten lang führt unter „Per Link oder Datei“ ein Weg zurück."
     },
     "several": {

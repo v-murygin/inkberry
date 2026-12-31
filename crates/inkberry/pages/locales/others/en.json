@@ -68,8 +68,8 @@
       "go_on": "See what it may do"
     },
     "reading": {
-      "title": "The panel is reading the plugin",
-      "from": "It comes from {{host}}. On a slow line this takes a few minutes.",
+      "title": "Loading the plugin",
+      "from": "From {{host}}",
       "stay": "You can leave this page. For 10 minutes the way back stands under “From a link or a file”."
     },
     "several": {

@@ -16,7 +16,7 @@ cargo run -p inkberry -- check weather   # after a change to a plugin: its name 
 cargo run -p inkberry -- dev crates/inkberry/starter/list.toml   # try it on a virtual panel in the browser
 tools/build   # the program for the boards, arm64 and ARMv6
 tools/pictures check    # ./verify on Linux in a container, which also compares pictures; needs Docker
-tools/pictures update   # makes the reference pictures in tests/pictures/ and docs/plugins.png anew
+tools/pictures update   # makes the reference pictures in tests/pictures/ and docs/images/ anew
 tools/memory            # the memory of what tools/build made, at rest and after use; needs Docker
 tools/installer         # tries packaging/install.sh in a container without a network; needs Docker
 tools/release           # the files of a release in target/release-files/, with all licences; publishes nothing
@@ -29,6 +29,6 @@ To write a plugin, follow the skill in [skills/inkberry-plugin](skills/inkberry-
 
 Before changing a page for the phone, read [docs/pages.md](docs/pages.md). To look at the pages with a made-up board: `cargo test -p inkberry --test site -- --ignored --nocapture look_at_the_pages`. When the program asks a new address, add it to [docs/phone.md](docs/phone.md).
 
-After a change to `packaging/`, run `tools/installer`; after `tools/release` it also tries the real program. A new part that is not a crate, such as a font, belongs into the third-party lists of the README and of `tools/release`.
+After a change to `packaging/`, run `tools/installer`; after `tools/release` it also tries the real program. A new part that is not a crate, such as a font, belongs into [docs/attribution.md](docs/attribution.md) and into the list of `tools/release`.
 
 Do not use Homebrew's `rust` package: it ignores the version pinned in `rust-toolchain.toml`.

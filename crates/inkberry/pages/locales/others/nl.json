@@ -68,8 +68,8 @@
       "go_on": "Bekijken wat hij mag"
     },
     "reading": {
-      "title": "Het paneel leest de plug-in",
-      "from": "Hij komt van {{host}}. Met traag internet duurt dit een paar minuten.",
+      "title": "De plug-in wordt geladen",
+      "from": "Van {{host}}",
       "stay": "Je kunt deze pagina verlaten. 10 minuten lang vind je de weg terug onder “Via link of bestand”."
     },
     "several": {

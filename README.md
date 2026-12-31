@@ -1,97 +1,117 @@
 # Inkberry
 
-A light dashboard for e-ink panels on a Raspberry Pi. One program on the board fetches the data, draws the picture, drives the panel and serves the pages on which you set it up from a phone.
+[![Checks](https://github.com/v-murygin/inkberry/actions/workflows/verify.yml/badge.svg)](https://github.com/v-murygin/inkberry/actions/workflows/verify.yml)
+[![MIT licence](https://img.shields.io/badge/licence-MIT-2b5fb8)](LICENSE)
+[![Sponsor](https://img.shields.io/badge/sponsor-%E2%9D%A4-a32217)](https://github.com/sponsors/v-murygin)
 
-![Ten pictures for a panel, each lying and below it upright: the day in the morning, the day in the evening, the weather in Berlin, a list of events, a month, two notes, a list of tasks and two photos](docs/plugins.png)
+![An e-ink panel in a dark frame on a wall. It shows the date, rain from 12:00 to 20:00, and the appointments of today and tomorrow](docs/images/today.png)
 
-The program has drawn these pictures itself, from its samples. `tools/pictures update` makes the file anew. The photos have the colours of the inks as others have measured them; the rest has pure colours, which are softer on a real panel.
+## About Inkberry
 
-**Status:** early development, not released yet. You can already [try it in a browser](#try-it-without-a-board) or [on a board](docs/install.md#before-the-first-release).
+Inkberry turns an e-ink panel and a Raspberry Pi into a quiet picture on the wall: your day, the weather, the family calendar, photos. You set it up from your phone. It is open source, small and quick, and needs no account and no cloud.
 
-## What it does
+**Features**
 
-- **Today, Weather and Calendar:** the rest of the day, the next hours and days, a list or a month of events. Calendars come from the iCal links of Google, Apple, Outlook and others.
-- **Photos, Tasks and Note:** photos from the phone, which you can move and scale in a frame with the shape of the panel; a list to tick off, on the phone or with a button; and a message that is on the panel at once.
-- **Plugins by other people:** paste a link to GitHub, GitLab or Codeberg, take a ZIP file, or choose one from the list. You see what a plugin may do before you install it, and update or delete it in the same place.
-- **Three looks and eleven languages**, on a panel that hangs lying or upright.
-- **Set up from a phone:** open the code on the panel, then choose plugins, their order and their hours. No account and no app.
-- **Buttons:** the first one goes on to the next plugin, the others do what the plugin offers, such as "Tomorrow". The light answers at once. Without buttons, the phone has them all.
-- **Light enough for a small board:** a Raspberry Pi Zero 2 W prepares a picture in about 0.2 seconds. The panel itself then needs 10 to 19 seconds to show it.
-- **Keeps going:** without the internet the last data stay, and a plugin that hangs or fails does not stop the others.
+- **Easy on the eyes:** like paper, without a glow, a sound or a notification.
+- **Set up from a phone:** point the camera at the code on the panel, then choose plugins and their hours. There is no app to install.
+- **Buttons that answer:** go to the next plugin, look at tomorrow or tick off a task on the frame itself. A panel without buttons is operated from the phone.
+- **Three looks and [11 languages](docs/translating.md),** on a panel that hangs lying or upright.
+- **Quick:** a Raspberry Pi Zero 2 W prepares a picture in about 0.2 seconds. The panel then needs 10 to 20 seconds to show it.
+- **Keeps going:** without the internet the last data stay, and one broken plugin does not stop the others.
+- **Private:** what you enter stays on the board. It asks only [the services that you use](docs/phone.md#whom-the-board-asks).
 
-## Boards and panels
+## From any phone or computer
 
-| Board | |
+![Three phones side by side: the panel with its buttons, the settings of the weather, and the schedule of a day](docs/images/site-phones.jpg)
+
+Inkberry has no app: its pages open in the browser of an iPhone, an Android phone, a tablet or a computer in your Wi-Fi. Several people can use it at the same time, and each phone signs in once.
+
+| The panel, live and with its buttons | The plugins on their shelf |
 |---|---|
-| Raspberry Pi Zero 2 W, 64-bit system | tried |
-| Newer boards | should work, not tried |
-| The old Zero W | not tried; plugins with code do not run on it |
+| ![The start page: the panel in its frame, with the four buttons below it](docs/images/site-panel.jpg) | ![The page Plugins: pictures of Today, Weather and Calendar on a shelf](docs/images/site-plugins.jpg) |
 
-| Panel | Buttons | |
-|---|---|---|
-| Inky Impression 7.3", Spectra 6 | 4 | tried; it is found by itself |
-| Waveshare 7.3" E, Spectra 6 | none | not tried |
-| Waveshare 7.5" V2, black and white | none | not tried |
+## Plugins
 
-The Waveshare panels follow the maker's own driver, but nobody has tried them on a real one yet. If you have one, or another board, please open an issue "Report on a panel" and say how it went.
+- **Today:** the date, the weather until the evening and what comes next
+- **Weather:** the temperature now, when rain comes, and the next days
+- **Calendar:** a list or a month, from Google, Apple, Outlook or any iCal link
+- **Photos:** your own, moved and scaled on the phone until they fit the frame
+- **Tasks:** a list that everybody at home can edit, ticked off with a button
+- **Note:** a few words that are on the panel as soon as you send them
 
-## Install
+<details>
+<summary><b>See the plugins</b> (scroll sideways)</summary>
+<br>
+<pre><img src="docs/images/evening.png" width="560" alt="Today in the evening, in the look Colour fields"> <img src="docs/images/weather.png" width="560" alt="The weather hour by hour, in the look Departure board"> <img src="docs/images/calendar.png" width="560" alt="A list of events, in the look Tear-off calendar"> <img src="docs/images/month.png" width="560" alt="A month with its events"> <img src="docs/images/photo.png" width="560" alt="A photo of a hot spring in the six colours of the panel"> <img src="docs/images/tasks.png" width="560" alt="A list of tasks, the first one written large"> <img src="docs/images/note.png" width="560" alt="A note: Soup is in the fridge. Back at eight!"></pre>
+</details>
 
-[docs/install.md](docs/install.md) goes from an empty memory card to the first picture. The installer is ready but **not released yet**; the same page says how to try it before.
+Plugins by other people are installed on the phone, too: from the list, by a link to GitHub, GitLab or Codeberg, or from a ZIP file. You see what a plugin may do before you install it.
 
-## Try it without a board
+> [!TIP]
+> **Inkberry is open to your plugins.** All you need is HTML and CSS, and you can try everything on a computer, without a panel.
+>
+> - [Write a plugin](docs/plugins.md), step by step
+> - [Let an AI assistant write it](docs/plugins-for-assistants.md), with a ready skill
+> - [Add it to the list](CONTRIBUTING.md#add-a-plugin-to-the-list) that every Inkberry shows
 
-On a Mac or Linux with [rustup](https://rustup.rs/) and a C compiler:
+## Hardware
+
+- **Raspberry Pi:** 5, 4, 3 or Zero 2 W, with the 64-bit Raspberry Pi OS. Inkberry is developed on a Zero 2 W.
+- **E-ink panel:** [Inky Impression 7.3"](https://shop.pimoroni.com/products/inky-impression) by Pimoroni, with six colours (Spectra 6) and four buttons
+- **MicroSD card** of 8 GB or more
+- A picture frame, if you like
+
+**Not tested yet**
+
+- Raspberry Pi Zero W, the first one. Plugins with a script do not run on it.
+- Waveshare 7.3" E, six colours
+- Waveshare 7.5" V2, black and white
+- The pages on a real Android phone
+
+Do you have one of these? Please [tell us how it went](https://github.com/v-murygin/inkberry/issues/new/choose).
+
+## Installation
+
+> [!NOTE]
+> Inkberry is a beta. It runs every day on the panel of its author, and you may be among the first to install it. Please [say](https://github.com/v-murygin/inkberry/issues/new/choose) what went well and what did not.
+
+1. Write **Raspberry Pi OS Lite (64-bit)** to the card with [Raspberry Pi Imager](https://www.raspberrypi.com/software/). In its settings, enter your Wi-Fi and turn on SSH.
+2. Connect to the board. Put your user name for `me` and the name of the board for `inkberry`:
+    ```sh
+    ssh me@inkberry.local
+    ```
+3. Install Inkberry:
+    ```sh
+    curl -fsSL https://github.com/v-murygin/inkberry/releases/latest/download/install.sh | sudo sh
+    ```
+4. Restart when it asks for it, then point the camera of your phone at the code on the panel.
+
+**To update,** repeat step 3: your settings stay. **To remove it,** see [docs/install.md](docs/install.md#remove), which also explains each step and helps when something fails.
+
+**Without a Raspberry Pi** you can try it in a browser, with a virtual panel and its buttons:
 
 ```sh
 cargo run -p inkberry -- dev crates/inkberry/starter/list.toml   # then open http://localhost:8080
 ```
 
-The page shows a virtual panel with its buttons, and switches for its size, colours, look, language, time and data. For your own calendars, copy the list and the folder `card` beside it to a place outside this repository and add their iCal links, as the comment in the list shows. Whoever has such a link can read the calendar.
+## Documentation
 
-## Write a plugin
+- [Install](docs/install.md): the card, the installer, updates, problems
+- [Use it from the phone](docs/phone.md): plugins, hours, photos, privacy
+- [Write a plugin](docs/plugins.md): from the first file to the list of plugins, with two [examples](examples/)
+- [Translate](docs/translating.md): improve a text or add a language, without programming
+- [How it works](docs/design.md): the parts of the program and why they are so
 
-A plugin is a folder with a `plugin.toml` and a template in HTML and CSS; a script in JavaScript is optional. With `inkberry` for `cargo run -p inkberry --`:
+## Contributing
 
-```sh
-inkberry new rates      # makes the folder of a small plugin that works
-inkberry dev rates      # shows it in the browser; a saved file is redrawn within about a second
-inkberry check rates    # draws it in its looks, in every size, palette and language, and lists what is wrong
-inkberry render rates   # writes the same pictures to pictures/
-```
+Ideas, corrections, translations and new plugins are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) says how to begin. Please report a security hole privately, as [SECURITY.md](SECURITY.md) says.
 
-[docs/plugins.md](docs/plugins.md) goes from the first plugin to scripts and to the board, and [docs/themes.md](docs/themes.md) lists the parts that follow the look the user has chosen. The folder [examples](examples/) has two finished ones. For AI assistants there is a skill that ends with a plugin that others can install: [docs/plugins-for-assistants.md](docs/plugins-for-assistants.md) says how to get it.
+## Sponsoring
 
-Others install your plugin by the link of its Git repository, and [it can get into the list](docs/plugins.md#give-it-to-others) that every Inkberry shows. A plugin can do only what its page says before it is installed; [SECURITY.md](SECURITY.md) says what this holds back and what not.
+Inkberry is free. If it hangs on your wall and you like it, please consider supporting its development:
 
-## Languages
-
-English, German, Spanish, French, Italian, Dutch, Polish, Portuguese (Brazil), Russian, Turkish and Chinese (simplified), on the panel and on the phone. All but English and Russian are new and have not been read by somebody who speaks them every day, so corrections are very welcome. [docs/translating.md](docs/translating.md) says how to improve a text or add a language; you need no Rust.
-
-## Privacy
-
-What you enter stays on the board: there is no account, no server of ours and no statistics. The board asks only the services that you use, such as Open-Meteo for the weather or GitHub for a plugin, and [docs/phone.md](docs/phone.md#whom-the-board-asks) lists them all with what each one learns.
-
-## Contribute
-
-[CONTRIBUTING.md](CONTRIBUTING.md) says how to set up, test and send a change, add a language or a panel. Report a security hole privately, as [SECURITY.md](SECURITY.md) says. How the program works, and why, stands in [docs/design.md](docs/design.md), and how a release is made in [docs/release.md](docs/release.md).
+[**Sponsor Inkberry on GitHub**](https://github.com/sponsors/v-murygin)
 
 ## Licence
 
-[MIT](LICENSE). The parts below keep their own licences.
-
-## Third-party parts
-
-- The font [Inter](https://rsms.me/inter/) 4.001 is part of the program, under the SIL Open Font License 1.1: see [fonts/OFL.txt](fonts/OFL.txt).
-- The fonts [Rubik](https://github.com/googlefonts/rubik) 2.300, [Bitter](https://github.com/solmatas/BitterPro) 3.021 and [Sofia Sans Extra Condensed](https://github.com/lettersoup/Sofia-Sans) 4.101, one for each theme, under the same licence: see [OFL-Rubik.txt](fonts/OFL-Rubik.txt), [OFL-Bitter.txt](fonts/OFL-Bitter.txt) and [OFL-SofiaSansExtraCondensed.txt](fonts/OFL-SofiaSansExtraCondensed.txt).
-- The font [Noto Sans SC](https://github.com/notofonts/noto-cjk) 2.004, cut down to simplified Chinese, under the same licence: see [OFL-NotoSansSC.txt](fonts/OFL-NotoSansSC.txt).
-- The fonts [Onest](https://github.com/googlefonts/onest) and [Sofia Sans](https://github.com/lettersoup/Sofia-Sans) for the phone pages, cut down to Latin and Cyrillic, under the same licence: see [onest-license.txt](crates/inkberry/pages/fonts/onest-license.txt) and [sofia-license.txt](crates/inkberry/pages/fonts/sofia-license.txt).
-- Weather data by [Open-Meteo.com](https://open-meteo.com/), also in the recorded sample. Its search for places, and the recorded answer in the tests, use names of [GeoNames](https://www.geonames.org/). Both are under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-- Only when someone presses "Find my place", the board asks [GeoJS](https://www.geojs.io/) where its address in the internet is. This product includes GeoLite Data created by MaxMind, available from https://www.maxmind.com.
-- The commands in [panels/inky-impression-7.3-e673.toml](panels/inky-impression-7.3-e673.toml), their order, the traces of this panel in [tests/traces/](tests/traces/) and the colours for the photo profile "Light, pale" come from Pimoroni's [inky](https://github.com/pimoroni/inky) 2.8.0, MIT licence, copyright (c) 2018 Pimoroni Ltd.
-- The measured colours of the Spectra 6 panels are the mean of measurements by others, all under the MIT licence: two from OpenDisplay's [epaper-dithering](https://github.com/OpenDisplay/epaper-dithering), copyright (c) 2026 OpenDisplay.org, and one from [esp32-photoframe](https://github.com/aitjcize/esp32-photoframe), copyright (c) 2025 Wei-Ning Huang (AZ). See [epaper-dithering.txt](packaging/licences/epaper-dithering.txt) and [esp32-photoframe.txt](packaging/licences/esp32-photoframe.txt).
-- The commands for the two Waveshare panels, their order and their traces come from the Python drivers in Waveshare's [e-Paper](https://github.com/waveshareteam/e-Paper), by the Waveshare team, with the text of the MIT licence in the files: see [waveshare.txt](packaging/licences/waveshare.txt).
-- The names that Windows gives to time zones, and the day on which a week begins in each region, come from [Unicode CLDR](https://cldr.unicode.org/) 48, under the Unicode licence: see [unicode.txt](packaging/licences/unicode.txt).
-- The [IANA time zone database](https://www.iana.org/time-zones), in the public domain, is part of the program through the crate `jiff-tzdb`.
-- The two sample photos of the plugin Photos, both in the public domain and made smaller: [Grand Prismatic Spring](https://www.flickr.com/photos/yellowstonenps/55461797223/) by the National Park Service, Jacob W. Frank, and a part of [Hot Air Balloon Jubilee Festival, Decatur, Alabama](https://www.loc.gov/item/2010640756/) from Carol M. Highsmith's America, Library of Congress. See [sources.txt](plugins/photos/samples/sources.txt).
-- The Rust crates in `Cargo.lock`. `tools/release` writes the list of those in the program, with their licences, into `THIRD-PARTY.txt` of each release.
+[MIT](LICENSE). Fonts, sample photos and other parts by third parties have their own licences: see [Attribution](docs/attribution.md).

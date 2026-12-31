@@ -833,7 +833,7 @@ The panel hangs on a wall, takes 10 to 20 seconds for a picture and flashes mean
 | `template.html, line 4: …` | a mistake in the template |
 | `took longer than 5 s`, `needed too much memory`, `the template does too much work` | do less |
 | ``source `rates`: the host is a setting, …`` | give this setting the type `text` and an empty `default`, and take `needs` away |
-| `this build cannot run scripts` | `./verify` leaves such a program in `target/debug`: repeat `cargo build -p inkberry` |
+| `this build cannot run scripts` | `./verify lint` leaves such a program in `target/debug`: repeat `cargo build -p inkberry` |
 
 Lines that begin with `hint:` are no mistakes: `check` still ends with success. They name what the page on the phone lacks: `about`, `looks`, a `[credit]` for data of your own sources, and names that the page will cut. They also name plural forms that a language needs and your texts do not have. With `--publish`, lines that begin with `for others:` and `for the list:` say what is missing before you can [give it to others](#give-it-to-others).
 

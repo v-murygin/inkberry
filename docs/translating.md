@@ -2,6 +2,8 @@
 
 English is the main language. The person who sets the panel up chooses another one on the phone, first in the setup and later under **Settings, Language**. That choice holds for the panel, the phone pages and every plugin.
 
+All but English and Russian have not been read yet by somebody who speaks them every day, so corrections are very welcome.
+
 You need no Rust. To improve a text, change it where it stands and open a pull request. To see it first, [set up](../CONTRIBUTING.md#set-up) the project.
 
 ## Where the texts are

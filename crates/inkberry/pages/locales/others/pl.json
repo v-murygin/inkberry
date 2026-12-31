@@ -70,8 +70,8 @@
       "go_on": "Zobacz, co może robić"
     },
     "reading": {
-      "title": "Panel czyta wtyczkę",
-      "from": "Pochodzi z {{host}}. Przy wolnym internecie potrwa to kilka minut.",
+      "title": "Wczytywanie wtyczki",
+      "from": "Źródło: {{host}}",
       "stay": "Możesz opuścić tę stronę. Przez 10 minut możesz do niej wrócić z części „Z linku lub pliku”."
     },
     "several": {

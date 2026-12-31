@@ -31,8 +31,6 @@ Windows has not been tried.
 
 It checks the formatting, the lints and all tests, and has to end with `verify: passed`. On a Mac without cargo-zigbuild it says that code for Linux was not checked; that is fine, because the checks of the pull request do it.
 
-`./verify` leaves a program without scripts in `target/debug`. Before you use that file again, run `cargo build -p inkberry`.
-
 - Keep a change small and about one thing. A mistake that you repair gets a test that fails without the repair.
 - `crates/core` is logic only: no hardware, network, files or web. What touches those is in `crates/inkberry`.
 - Write commits like the others: `feat: …`, `fix: …`, `docs: …`, `test: …`, `refactor: …`, in one plain sentence.
@@ -47,7 +45,7 @@ The folder `tests/pictures/` holds how every built-in page has to look. The pict
 
 ```sh
 tools/pictures check    # ./verify in the container, with the comparison
-tools/pictures update   # makes the pictures anew, also the one in the README
+tools/pictures update   # makes the pictures anew, also those in the README
 ```
 
 After a change that alters pictures:
@@ -55,6 +53,8 @@ After a change that alters pictures:
 1. Run `tools/pictures update` and look at every picture that changed, not only at the one that you meant.
 2. Run `tools/pictures check`. Pictures that still differ are in `target/pictures/`.
 3. Commit the pictures together with the change.
+
+The pictures of the pages in the README, `docs/images/site-*.jpg`, are captures made by hand.
 
 The first run of the container fetches and builds everything and takes a while.
 
@@ -124,4 +124,6 @@ A new built-in plugin never gets an id that is in the list, because people have 
 
 ## Pull requests
 
-Say what is different for the user, how you tested it, and what you could not test. For a change that can be seen, add a picture before and after. The same `./verify` runs for every pull request, together with the builds for the boards and a trial of the installer.
+Fork the repository, begin at the branch `develop` and open the pull request against `develop`, not `main`. `main` has only what is released. Nothing gets in before the maintainer has read and approved it, and the checks of a first pull request start only after that, too.
+
+Say what is different for the user, how you tested it, and what you could not test. For a change that can be seen, add a picture before and after. The same `./verify` runs for every pull request, in parts side by side. The builds for the boards and a trial of the installer follow once, before a release.

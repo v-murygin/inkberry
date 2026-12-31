@@ -2,9 +2,6 @@ name: catalog
 
 # Looks at the plugins that a change of the list adds or replaces. Started by hand, at all of them.
 on:
-  push:
-    branches: [main]
-    paths: [catalog/**]
   pull_request:
     paths: [catalog/**]
   workflow_dispatch:
@@ -26,7 +23,7 @@ jobs:
         run: tools/catalog check
       - if: github.event_name != 'workflow_dispatch'
         env:
-          BEFORE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
+          BEFORE: HEAD^1
         run: |
           mkdir -p target
           # Without a list before, every entry is new.
