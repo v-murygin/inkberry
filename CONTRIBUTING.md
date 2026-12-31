@@ -2,7 +2,7 @@
 
 You do not need a Raspberry Pi. Almost everything can be written, seen and tested on a Mac or Linux.
 
-Good first steps: write a [plugin](docs/plugins.md), [add a language](#add-a-language), [add a panel](#add-a-panel) or report how your panel behaves. For anything larger, open an issue first, so that nobody works in vain. How the program works, and why, stands in [docs/design.md](docs/design.md).
+Good first steps: write a [plugin](docs/plugins/), [add a language](#add-a-language), [add a panel](#add-a-panel) or report how your panel behaves. For anything larger, open an issue first, so that nobody works in vain. How the program works, and why, stands in [docs/design.md](docs/design.md).
 
 ## Set up
 
@@ -38,6 +38,14 @@ It checks the formatting, the lints and all tests, and has to end with `verify: 
 - Never report a security hole in an issue or a pull request: [SECURITY.md](SECURITY.md) says how.
 - English is the main language. Every text that people read is in a `locales/` folder, in English and in all languages of `crates/inkberry/src/languages.rs`. If you do not speak one of them, say so in the pull request.
 - Nothing private in files, samples, pictures and commit messages: no addresses, names of hosts, keys or links to calendars. The city in examples is Berlin.
+
+**Some changes need more**
+
+- `packaging/`: run `tools/installer`, which tries the installer in a container without a network.
+- The pages for phone and computer: read [docs/pages.md](docs/pages.md) first. `cargo test -p inkberry --test site -- --ignored --nocapture look_at_the_pages` shows them with a made-up board.
+- What the program keeps in memory: run `tools/build` and then `tools/memory`.
+- A new address that the program asks: add it to [docs/phone.md](docs/phone.md).
+- A new part that is not a crate, such as a font: add it to [docs/attribution.md](docs/attribution.md) and to the list in `tools/release`.
 
 ## Pictures
 
@@ -89,7 +97,7 @@ A controller of another family needs a planner like `crates/core/src/panel/spect
 
 ## Add a plugin to the list
 
-For those who keep the list `catalog/plugins.json`, which every Inkberry shows under "More plugins". An author fills in the form for a plugin, as [docs/plugins.md](docs/plugins.md#give-it-to-others) says; nobody makes entries by hand. You need Docker.
+For those who keep the list `catalog/plugins.json`, which every Inkberry shows under "More plugins". An author fills in the form for a plugin, as [docs/plugins/share.md](docs/plugins/share.md#into-the-list-more-plugins) says; nobody makes entries by hand. [plugin.yml](.github/workflows/plugin.yml) checks the link and tells the author what is missing. Begin when the issue has the label `ready to read`. You need Docker.
 
 ```sh
 tools/catalog add https://github.com/mila-example/inkberry-rates
