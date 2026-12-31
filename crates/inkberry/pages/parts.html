@@ -28,7 +28,7 @@
 <div class="panel"><div class="lamp"></div><div class="cast"></div><div class="frame"><div class="glass{% if draws %} drawing{% endif %}">{{ image(src, alt, id) }}<div class="sheen"></div></div></div>{% if caller %}{{ caller() }}{% endif %}</div>
 {%- endmacro -%}
 
-{#- parts.css. One way to hang the frame, `its` of `Visit::turns`: a drawing and its words. -#}
+{#- ways.css. One way to hang the frame, `its` of `Visit::turns`: a drawing and its words. -#}
 {%- macro hanging(its, buttons) -%}
 <svg viewBox="0 0 60 60" aria-hidden="true"><g transform="rotate({{ its.degrees }} 30 30)"><rect x="6" y="14" width="48" height="31" rx="1.5" fill="currentColor"/><rect x="9" y="17" width="42" height="25" fill="#f0f1ee"/>{% if buttons %}<path d="M11 45v3.5h6V45m5 0v3.5h6V45m5 0v3.5h6V45m5 0v3.5h6V45" fill="currentColor"/>{% endif %}</g><path d="{{ 'M22 14h16v5H22zM22 23h16M22 28h16M22 33h11' if its.is_tall else 'M13 21h11v5H13zM28 23h18M28 28h18M28 33h11' }}" fill="#b8343a" stroke="#1e1f21" stroke-width="1.6"/></svg><span>{{ t("settings.panel." ~ ("keys." if buttons else "bare.") ~ its.degrees) }}</span>
 {%- endmacro -%}
