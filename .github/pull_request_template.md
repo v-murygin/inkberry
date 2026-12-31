@@ -1,4 +1,4 @@
-<!-- Base branch: dev, not main. CONTRIBUTING.md says more. -->
+<!-- Base branch: develop, not main. CONTRIBUTING.md says more. -->
 
 **What is different for the user**
 

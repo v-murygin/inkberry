@@ -1,19 +1,65 @@
 #!/bin/sh
-# Everything a change must pass.
+# Everything a change must pass. On GitHub its parts run side by side: `lint`, and `tests` 1 to 3.
 set -eu
 cd "$(dirname "$0")"
 PATH="$PATH:${CARGO_HOME:-$HOME/.cargo}/bin" # Homebrew's rustup leaves out what cargo installs
-cargo fmt --all --check
-cargo clippy --workspace --all-targets --locked -- -D warnings
-cargo clippy -p inkberry --no-default-features --all-targets --locked -- -D warnings
-cargo test --workspace --locked
-cargo test -p inkberry --no-default-features --locked --test scripts --test whole
-if [ "$(uname)" != Linux ]; then
-  if command -v cargo-zigbuild >/dev/null; then
-    cargo-zigbuild clippy -p inkberry --all-targets --locked --target aarch64-unknown-linux-gnu.2.36 -- -D warnings
-  else
-    echo "Linux-only code not checked: cargo-zigbuild is not installed"
-  fi
-  echo "pictures not compared: Linux only"
-fi
+
+# The slowest tests, in two parts that take equally long. The third part is everything else.
+FIRST="weather home check"
+SECOND="today others_ready calendar whole"
+
+lint() {
+  cargo fmt --all --check
+  cargo clippy --workspace --all-targets --locked -- -D warnings
+  cargo clippy -p inkberry --no-default-features --all-targets --locked -- -D warnings
+  cargo test -p inkberry --no-default-features --locked --test scripts --test whole
+}
+
+# Runs the tests with these names, after the other arguments for cargo.
+named() {
+  for name in $1; do
+    set -- "$@" --test "$name"
+  done
+  shift
+  cargo test --workspace --locked "$@"
+}
+
+tests() {
+  case $1 in
+    1) named "$FIRST" ;;
+    2) named "$SECOND" ;;
+    3)
+      rest=
+      for file in crates/*/tests/*.rs crates/*/tests/*/main.rs; do
+        name=${file#crates/*/tests/}
+        name=${name%/main.rs}
+        name=${name%.rs}
+        case " $FIRST $SECOND $rest " in *" $name "*) ;; *) rest="$rest $name" ;; esac
+      done
+      named "$rest" --lib --bins
+      cargo test --workspace --locked --doc
+      ;;
+  esac
+}
+
+case "${1-all} ${2-}" in
+  "lint ") lint ;;
+  "tests "[123]) tests "$2" ;;
+  "all ")
+    lint
+    cargo test --workspace --locked
+    if [ "$(uname)" != Linux ]; then
+      if command -v cargo-zigbuild >/dev/null; then
+        cargo-zigbuild clippy -p inkberry --all-targets --locked --target aarch64-unknown-linux-gnu.2.36 -- -D warnings
+      else
+        echo "Linux-only code not checked: cargo-zigbuild is not installed"
+      fi
+      echo "pictures not compared: Linux only"
+    fi
+    ;;
+  *)
+    echo "usage: ./verify [lint | tests 1|2|3]" >&2
+    exit 2
+    ;;
+esac
 echo "verify: passed"

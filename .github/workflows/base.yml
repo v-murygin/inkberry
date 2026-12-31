@@ -1,6 +1,6 @@
 name: base
 
-# Changes go to `dev`. Only `dev` itself goes to `main`, for a release.
+# Changes go to `develop`. Only `develop` itself goes to `main`, for a release.
 on:
   pull_request:
     types: [opened, synchronize, reopened, edited]
@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 5
     steps:
-      - if: github.base_ref == 'main' && (github.head_ref != 'dev' || github.event.pull_request.head.repo.full_name != github.repository)
+      - if: github.base_ref == 'main' && (github.head_ref != 'develop' || github.event.pull_request.head.repo.full_name != github.repository)
         run: |
-          echo "::error::Please choose dev as the base of this pull request: press Edit beside its title."
+          echo "::error::Please choose develop as the base of this pull request: press Edit beside its title."
           exit 1
