@@ -146,6 +146,10 @@
         "270": "Girado a la izquierda"
       },
       "turn": "Gira tú el marco en la pared y luego indica aquí cómo está colgado.",
+      "mat": "Espacio para un paspartú",
+      "with_mat": "espacio para un paspartú",
+      "mat_note": "Si un paspartú tapa el borde de la imagen, escribe cuántos milímetros tapa en cada lado. La imagen de este panel mide unos {{width}} × {{height}} mm.",
+      "mat_edge": "El borde queda en blanco. Si después de guardar el paspartú aún tapa algo, escribe ahí un milímetro más.",
       "press": "Al presionar un botón",
       "fast": "Dibujar más rápido",
       "fast_note": "Unos {{fast}} segundos en lugar de {{normal}}. El fabricante llama experimental a este método y no conoce su efecto con los años.",

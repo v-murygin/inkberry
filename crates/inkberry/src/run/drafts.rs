@@ -7,7 +7,7 @@ use std::path::Path;
 
 use inkberry_core::app::{Feed, Setup, feeds, lacks_data, missing, same_data};
 use inkberry_core::data::Shared;
-use inkberry_core::image::Frame;
+use inkberry_core::image::{Edge, Frame};
 use inkberry_core::input::{Entry, enter};
 use inkberry_core::job::{JobReply, JobRequest, PluginEvent};
 use inkberry_core::schedule::Step;
@@ -368,13 +368,15 @@ impl Loop {
     }
 }
 
-/// The setup with other settings, which can turn the panel.
+/// The setup with other settings, which can turn the panel and put it behind another mat.
 fn with(setup: &Setup, settings: Option<&Settings>) -> Setup {
     let mut setup = setup.clone();
     if let Some(settings) = settings {
-        let (width, height) = (setup.panel.width, setup.panel.height);
+        let (width, height) = setup.panel.whole();
         let (width, height) = setup.settings.rotation.size(width, height);
         (setup.panel.width, setup.panel.height) = settings.rotation.size(width, height);
+        setup.panel.edge = Edge::default();
+        setup.panel = setup.panel.with_margins(&settings.margins);
         setup.settings = settings.clone();
     }
     setup

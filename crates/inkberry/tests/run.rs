@@ -32,12 +32,12 @@ use inkberry_core::Map;
 use inkberry_core::app::{Blink, Command, Event, Feed, Now, Setup};
 use inkberry_core::change::Refusal;
 use inkberry_core::data::{CalendarEvent, Calendars, Fit, Place, Weather};
-use inkberry_core::image::{Frame, Palette};
+use inkberry_core::image::{Edge, Frame, Palette};
 use inkberry_core::input::Entry;
-use inkberry_core::job::{JobReply, JobRequest};
+use inkberry_core::job::{JobReply, JobRequest, Surface};
 use inkberry_core::manifest::Manifest;
 use inkberry_core::panel::{Panel, known};
-use inkberry_core::settings::{Calendar, Link, Role, Screen, Settings, Turn};
+use inkberry_core::settings::{Calendar, Link, Margins, Role, Screen, Settings, Turn};
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp, ToSpan};
@@ -577,6 +577,9 @@ fn panel(buttons: usize) -> Panel {
     Panel {
         width: 800,
         height: 480,
+        edge: Edge::default(),
+        dot_um: 199,
+        most_margin: 15,
         palette: Palette::Spectra6,
         buttons: names.map(str::to_owned).collect(),
         normal: Duration::from_secs(19),
@@ -2173,6 +2176,61 @@ fn a_picture_keeps_its_turn() {
     world.seen.extend(seen);
     expect(&mut world, Turn::None);
     expect(&mut world, Turn::Right);
+}
+
+#[test]
+fn a_mat_covers_only_white() {
+    let plugins = Plugins::from([field_plugin("blue", "", "'#00f'")]);
+    let behind = |rotation: Turn, left, right| {
+        let mut setup = setup(list(&plugins, &["blue"]), &plugins, 4);
+        setup.settings.rotation = rotation;
+        setup.settings.labels = false;
+        setup.settings.margins = Margins {
+            top: 3,
+            right,
+            bottom: 5,
+            left,
+        };
+        let panel = &mut setup.panel;
+        (panel.width, panel.height) = rotation.size(panel.width, panel.height);
+        setup.panel = setup.panel.with_margins(&setup.settings.margins);
+        setup
+    };
+    // Everything is blue but the edge: nothing is cut, and nothing is from another mat.
+    let expect = |world: &mut World, left: u32, right: u32| {
+        let seen = world.until_picture();
+        let frame = frame(&seen);
+        assert_eq!((frame.width, frame.height), (800, 480));
+        for (at, pixel) in (0..).zip(&frame.pixels) {
+            let (x, y) = (at % 800, at / 800);
+            let is_page = (left..800 - right).contains(&x) && (16..480 - 26).contains(&y);
+            assert_eq!(*pixel, if is_page { BLUE } else { 1 }, "{x} {y}");
+        }
+    };
+    let start = behind(Turn::None, 10, 12);
+    let mut world = World::new(start.clone(), plugins.clone(), nothing());
+    let request = world.until_drawn();
+    let Surface { width, height, .. } = request.surface;
+    assert_eq!((width, height), (800 - 51 - 61, 480 - 16 - 26));
+    expect(&mut world, 51, 61);
+    // The page is the same, and only its place is another.
+    let moved = behind(Turn::None, 12, 10);
+    assert_eq!(world.change(1.0, &moved, &plugins), Some(true));
+    expect(&mut world, 61, 51);
+    // Another mat while the picture for this one is drawn.
+    world.press(2.0, 0);
+    world.setup(2.0, &start, &plugins);
+    expect(&mut world, 51, 61);
+
+    // A preview has no edge, and the size that the page has after saving.
+    let turned = behind(Turn::Right, 15, 0);
+    let png = answer(&world.draft("blue", Some(turned.settings.clone()))).unwrap();
+    let Ok(ImageSource::Bitmap(picture)) = ImageSource::from_bytes(&png) else {
+        panic!("no picture")
+    };
+    let size = (picture.width(), picture.height());
+    assert_eq!(size, (480 - 76, 800 - 16 - 26));
+    assert_eq!(size, (turned.panel.width, turned.panel.height));
 }
 
 #[test]

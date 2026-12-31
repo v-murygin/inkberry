@@ -145,6 +145,10 @@
         "270": "Sola dönük"
       },
       "turn": "Çerçeveyi duvarda kendiniz çevirin, sonra burada nasıl asılı olduğunu belirtin.",
+      "mat": "Paspartu payı",
+      "with_mat": "paspartu payı",
+      "mat_note": "Bir paspartu görüntünün kenarını örtüyorsa her kenarda kaç milimetre örttüğünü girin. Bu panelin görüntüsü yaklaşık {{width}} × {{height}} mm.",
+      "mat_edge": "Kenar beyaz kalır. Kaydettikten sonra paspartu hâlâ bir şeyi örtüyorsa o kenara bir milimetre fazla girin.",
       "press": "Düğmeye basınca",
       "fast": "Daha hızlı çiz",
       "fast_note": "{{normal}} saniye yerine yaklaşık {{fast}} saniye. Üretici bu yönteme deneysel diyor ve yıllar içindeki etkisini bilmiyor.",

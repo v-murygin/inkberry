@@ -8,7 +8,7 @@
     "bad_one": "{{count}} problema",
     "bad_many": "{{count}} de problemas",
     "bad_other": "{{count}} problemas",
-    "steps": "Três passos da configuração"
+    "steps": "Passos da configuração"
   },
   "missing": {
     "title": "Esta página não existe",
@@ -46,6 +46,7 @@
     "too_many": "A lista está cheia. Exclua um plugin antes.",
     "out_of_range": "Este local não está no mapa.",
     "minutes": "Digite um número de minutos entre {{from}} e {{to}}.",
+    "millimetres": "Digite um número inteiro de milímetros entre 0 e {{most}}.",
     "no_day": "Escolha pelo menos um dia.",
     "no_time": "Essa hora não existe. Escreva assim: 06:30.",
     "no_clock": "O painel ainda não sabe que horas são, então também não sabe que dia é hoje.",
@@ -66,6 +67,7 @@
     "look": "Visual",
     "panel": "Painel",
     "turn": "Como o painel está pendurado",
+    "margins": "Espaço para um passe-partout",
     "fast": "Atualização mais rápida após um toque",
     "light": "Luz do painel",
     "buttons": "Botões",
@@ -99,6 +101,13 @@
     "90": "{{shape}}, virado para a direita",
     "180": "{{shape}}, de cabeça para baixo",
     "270": "{{shape}}, virado para a esquerda"
+  },
+  "sides": {
+    "top": "Em cima",
+    "right": "Direita",
+    "bottom": "Embaixo",
+    "left": "Esquerda",
+    "mm": "mm"
   },
   "roles": {
     "offer": "O que o plugin oferece",

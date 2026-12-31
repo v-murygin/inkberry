@@ -145,6 +145,10 @@
         "270": "Naar links gedraaid"
       },
       "turn": "Draai het frame zelf aan de muur en geef dan hier aan hoe het hangt.",
+      "mat": "Ruimte voor een passe-partout",
+      "with_mat": "ruimte voor een passe-partout",
+      "mat_note": "Bedekt een passe-partout de rand van het beeld? Vul dan per kant in hoeveel millimeter het bedekt. Het beeld van dit paneel is ongeveer {{width}} × {{height}} mm.",
+      "mat_edge": "De rand blijft wit. Bedekt het passe-partout na het opslaan nog iets, vul daar dan een millimeter meer in.",
       "press": "Na een druk op een knop",
       "fast": "Sneller tekenen",
       "fast_note": "Ongeveer {{fast}} seconden in plaats van {{normal}}. De fabrikant noemt deze methode experimenteel en weet niet wat het effect over de jaren is.",

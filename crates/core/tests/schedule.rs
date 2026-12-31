@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use inkberry_core::app::Setup;
 use inkberry_core::data::Place;
-use inkberry_core::image::Palette;
+use inkberry_core::image::{Edge, Palette};
 use inkberry_core::manifest::Manifest;
 use inkberry_core::panel::Panel;
 use inkberry_core::schedule::{hidden_by, stretches, until};
@@ -93,6 +93,9 @@ fn list(change_every: u32, screens: &[(&str, &str)]) -> Setup {
         panel: Panel {
             width: 800,
             height: 480,
+            edge: Edge::default(),
+            dot_um: 199,
+            most_margin: 15,
             palette: Palette::Mono,
             buttons: Vec::new(),
             normal: Duration::from_secs(19),

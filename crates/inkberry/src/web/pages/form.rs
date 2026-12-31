@@ -4,7 +4,8 @@
 //! - `language`: `lang`; `units`, `metric` or `imperial`, if it shows them
 //! - `zone`: `time_zone`
 //! - `place`: `place`, as `place` gives it
-//! - `panel`: `rotation` in degrees; the boxes `fast` and `light` if the panel has them
+//! - `panel`: `rotation` in degrees; if the form shows them the boxes `fast` and `light`, each also
+//!   once empty, so that one that is off is not missing
 //! - `buttons`: `buttons.B` and so on, as `role` gives it, or `offer` for what the screen offers; the
 //!   box `labels`
 //! - `schedule`: `order` for each screen, in order; for each of them `when.ID`, `always`, `chosen` or
@@ -46,7 +47,7 @@ use inkberry_core::home::whole;
 use inkberry_core::input::{Entry, LineButton, Seen, SentLine};
 use inkberry_core::manifest::{InputKind, Manifest, Setting, SettingKind};
 use inkberry_core::schedule::hidden_by;
-use inkberry_core::settings::{Hours, Role, Secret, Settings, Turn};
+use inkberry_core::settings::{Hours, Margins, Role, Secret, Settings, Turn};
 use jiff::civil::{Date, Time};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -203,6 +204,7 @@ impl Form {
         if self.get("setup").is_some() {
             return match kind {
                 "language" => "setup/language",
+                "panel" => "setup/hangs",
                 "start" => "setup/ready",
                 _ => "setup/place",
             }
@@ -242,6 +244,7 @@ impl Form {
         let is_setup = self.get("setup").is_some();
         let page = match (change, &saved.screen) {
             (Change::Start, _) => return "/setup/done".to_owned(),
+            (Change::Panel { .. }, _) if is_setup => return "/setup/ready".to_owned(),
             // It knows the next step.
             _ if is_setup => return "/setup".to_owned(),
             (Change::Screen { id: None, .. }, Some(id)) => {
@@ -351,6 +354,46 @@ impl Form {
     fn has(&self, name: &str) -> bool {
         self.get(name).is_some()
     }
+
+    /// Whether a box is on. None: the form does not show it.
+    fn shown(&self, name: &str) -> Option<bool> {
+        self.has(name)
+            .then(|| self.all(name).any(|value| value == "on"))
+    }
+}
+
+/// As the names of the fields and of the texts have them, in the order of CSS.
+pub(super) const SIDES: [&str; 4] = ["top", "right", "bottom", "left"];
+
+/// In the order of `SIDES`.
+pub(super) fn margins(its: &Margins) -> [u32; 4] {
+    [its.top, its.right, its.bottom, its.left]
+}
+
+/// None: the form does not show them. An empty field is 0.
+fn read_margins(form: &Form) -> Result<Option<Margins>, Refusal> {
+    let mut sides = [0; 4];
+    for (name, side) in SIDES.iter().zip(&mut sides) {
+        let field = format!("margin.{name}");
+        let Some(typed) = form.get(&field) else {
+            return Ok(None);
+        };
+        let typed = typed.trim();
+        if !typed.is_empty() {
+            let wrong = |_| Refusal::Wrong {
+                field,
+                reason: "millimetres",
+            };
+            *side = typed.parse().map_err(wrong)?;
+        }
+    }
+    let [top, right, bottom, left] = sides;
+    Ok(Some(Margins {
+        top,
+        right,
+        bottom,
+        left,
+    }))
 }
 
 /// What a form wants to change. `Edit::apply` checks the rest. `today` is the day of the board; none
@@ -379,8 +422,12 @@ pub fn read(form: &Form, state: &State, today: Option<Date>) -> Result<Edit, Ref
         }
         "panel" => Change::Panel {
             rotation: form.read("rotation", |turn| from_json(&turn.parse::<i64>().ok()?))?,
-            fast: panel.fast.map(|_| form.has("fast")),
-            light: panel.light.then(|| form.has("light")),
+            fast: panel.fast.and_then(|_| form.shown("fast")),
+            light: form.shown("light").filter(|_| panel.light),
+            margins: match panel.most_margin {
+                0 => None,
+                _ => read_margins(form)?,
+            },
         },
         "buttons" => Change::Buttons {
             roles: roles(form)?,

@@ -1,7 +1,7 @@
-{#- The three steps, `step`; `done` after them, and `empty` after somebody has removed all plugins. -#}
+{#- The four steps, `step`; `done` after them, and `empty` after somebody has removed all plugins. -#}
 {%- extends "layout.html" -%}
 {%- import "parts.html" as p -%}
-{%- set css = ["shelf", "panel", "home", "in", "broken"] if step == "empty" else ["form", "parts", "shelf", "panel", "in", "broken"] -%}
+{%- set css = ["shelf", "panel", "home", "in", "broken"] if step == "empty" else ["form", "parts", "shelf", "panel", "ways", "in", "broken"] -%}
 {%- set js = ["in"] -%}
 {%- block title %}{{ t("pages.panel") if step == "empty" else t("setup." ~ step) }}{% endblock -%}
 {%- block content -%}
@@ -18,6 +18,13 @@
 <p>{{ t("setup.without") }}</p><noscript><p class="small">{{ t("setup.no_zone") }}</p></noscript><form class="gap" method="post" action="/change">{{ p.fields(hidden_zone) }}<input type="hidden" name="time_zone" value="UTC"><button class="do">{{ t("setup.without_do") }}</button></form>
 {%- endcall -%}
 </div></div>
+{%- elif step == "hangs" -%}
+{{ p.head(t("setup.hangs_title"), t("setup.hangs_lead")) }}
+<form method="post" action="/change">{{ p.fields(hidden) }}<div class="ways large">
+{%- for its in turns -%}
+<button name="rotation" value="{{ its.degrees }}"{% if its.is_on %} aria-current="true"{% endif %}>{{ p.hanging(its, buttons) }}</button>
+{%- endfor -%}
+</div></form>
 {%- elif step == "ready" -%}
 <div class="in">
 {{ p.head(t("setup.ready_title", name=first), t("plugins.sample") ~ t("space") ~ t("setup.ready_sample") if is_sample else "") }}

@@ -242,6 +242,7 @@ impl Keeper {
         let _ = self.save(now); // the problems say why not
 
         let panel = self.description.panel(settings.rotation);
+        let panel = panel.with_margins(&settings.margins);
         let setup = Setup {
             settings,
             panel,

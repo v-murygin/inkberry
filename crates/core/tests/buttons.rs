@@ -3,7 +3,7 @@ use std::time::Duration;
 use inkberry_core::app::Meaning::{self, Action, Home, Next, Nothing, Refresh};
 use inkberry_core::buttons::Press::{self, Hold, Short};
 use inkberry_core::buttons::{Buttons, meaning};
-use inkberry_core::image::Palette;
+use inkberry_core::image::{Edge, Palette};
 use inkberry_core::panel::Panel;
 use inkberry_core::settings::Settings;
 
@@ -15,6 +15,9 @@ fn panel(buttons: usize) -> Panel {
     Panel {
         width: 800,
         height: 480,
+        edge: Edge::default(),
+        dot_um: 199,
+        most_margin: 15,
         palette: Palette::Mono,
         buttons: names[..buttons]
             .iter()

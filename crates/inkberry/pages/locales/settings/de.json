@@ -145,6 +145,10 @@
         "270": "Nach links gedreht"
       },
       "turn": "Dreh den Rahmen an der Wand selbst und gib dann hier an, wie er hängt.",
+      "mat": "Platz für ein Passepartout",
+      "with_mat": "Platz für ein Passepartout",
+      "mat_note": "Wenn ein Passepartout den Rand des Bildes verdeckt, gib für jede Seite an, wie viele Millimeter es verdeckt. Das Bild dieses Panels misst etwa {{width}} × {{height}} mm.",
+      "mat_edge": "Der Rand bleibt weiß. Fehlt nach dem Speichern noch etwas vom Bild, gib dort einen Millimeter mehr ein.",
       "press": "Nach einem Tastendruck",
       "fast": "Schneller zeichnen",
       "fast_note": "Etwa {{fast}} statt {{normal}} Sekunden. Der Hersteller nennt dieses Verfahren experimentell und weiß nicht, wie es sich über die Jahre auswirkt.",

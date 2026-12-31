@@ -7,7 +7,7 @@
     "settings": "Einstellungen",
     "bad_one": "ein Problem",
     "bad_other": "{{count}} Probleme",
-    "steps": "Drei Schritte der Einrichtung"
+    "steps": "Schritte der Einrichtung"
   },
   "missing": {
     "title": "Diese Seite gibt es nicht",
@@ -45,6 +45,7 @@
     "too_many": "Die Liste ist voll. Lösche zuerst ein Plugin.",
     "out_of_range": "Dieser Ort liegt nicht auf der Karte.",
     "minutes": "Gib {{from}} bis {{to}} Minuten ein.",
+    "millimetres": "Gib eine ganze Zahl von 0 bis {{most}} Millimeter ein.",
     "no_day": "Wähle mindestens einen Tag.",
     "no_time": "Diese Uhrzeit gibt es nicht. Schreib sie so: 06:30.",
     "no_clock": "Das Panel weiß noch nicht, wie spät es ist, und deshalb auch nicht, welcher Tag heute ist.",
@@ -65,6 +66,7 @@
     "look": "Stil",
     "panel": "Panel",
     "turn": "Wie das Panel hängt",
+    "margins": "Platz für ein Passepartout",
     "fast": "Schneller zeichnen nach einem Druck",
     "light": "Lämpchen am Panel",
     "buttons": "Tasten",
@@ -98,6 +100,13 @@
     "90": "{{shape}}, nach rechts gedreht",
     "180": "{{shape}}, auf dem Kopf",
     "270": "{{shape}}, nach links gedreht"
+  },
+  "sides": {
+    "top": "Oben",
+    "right": "Rechts",
+    "bottom": "Unten",
+    "left": "Links",
+    "mm": "mm"
   },
   "roles": {
     "offer": "Was das Plugin anbietet",

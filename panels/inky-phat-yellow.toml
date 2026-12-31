@@ -5,6 +5,7 @@ family = "ssd"
 tested = false
 width = 212
 height = 104
+inches = 2.13
 turn = 270
 palette = "Bwy"
 # Waveshare's manuals: at least 180 s. Pimoroni names no time.

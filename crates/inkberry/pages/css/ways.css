@@ -1,0 +1,3 @@
+/* The four ways to hang the frame, as round buttons or as buttons that send. */
+.ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(4.4rem, 1fr)); gap: .5rem; margin-top: .75rem; } .ways > * { position: relative; display: flex; flex-direction: column; align-items: center; padding: .6rem .2rem; border: 0; background: none; text-align: center; font-size: .875rem; line-height: 1.25; cursor: pointer; }
+.ways svg { width: 3.6rem; height: 3.6rem; margin-bottom: .4rem; } .ways > :is([aria-current], :has(:checked)) { background: var(--paper); box-shadow: inset 0 0 0 3px var(--berry); font-weight: 600; }

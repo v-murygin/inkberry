@@ -632,12 +632,14 @@ fn set_up(place: &Place, world: &World, phone: &Phone) {
     let berlin = attribute(&found[found.find("name=\"place\"").unwrap() - 1..], "value");
     let form = Form::of(&found, "name=\"place\"").with(&[("place", &berlin.unwrap())]);
     assert_eq!(phone.post(&form).next(), "/setup");
+    let next = phone.save("/setup", "name=\"rotation\"", &[("rotation", "0")]);
+    assert_eq!(next, "/setup/ready");
     assert!(
         place.settings().screens.is_empty(),
         "nothing before the last step"
     );
     let mark = "class=\"do main wide\"";
-    let next = phone.save("/setup", mark, &[]);
+    let next = phone.save("/setup/ready", mark, &[]);
     assert_eq!(next, "/setup/done");
     // The notice may have been drawn in the other languages meanwhile.
     while world.shown().0 != "today" {}
@@ -1289,6 +1291,23 @@ fn a_turn_reaches_the_wires() {
 }
 
 #[test]
+fn a_mat_reaches_the_wires() {
+    let covered = "[margins]\ntop = 10\n".to_owned() + BERLIN + WEATHER + CARDS;
+    let world = Place::new("mat", &covered).start();
+    let expected = world.shown().1;
+    world.stop();
+    // Two white dots to a byte, in the 51 rows that 10 mm are.
+    let (edge, page) = expected.split_at(51 * 400);
+    assert!(edge.iter().all(|&byte| byte == 0x11));
+    assert!(page[..400].iter().any(|&byte| byte != 0x11));
+    let (_place, world, phone) = dashboard("mat", "");
+    let next = phone.save("/settings/panel", "id=\"edit\"", &[("margin.top", "10")]);
+    assert_eq!(next, "/settings/panel?saved=draws");
+    assert!(world.shown().1 == expected);
+    world.stop();
+}
+
+#[test]
 fn the_light_can_be_switched_off() {
     let (_place, world, phone) = dashboard("light", "");
     world.tell(Event::Button {
@@ -1297,7 +1316,7 @@ fn the_light_can_be_switched_off() {
     });
     world.until(|seen| *seen == Seen::Light(true));
     let form = Form::of(&phone.page("/settings/panel"), "id=\"edit\"");
-    phone.post(&form.without("light")).next();
+    phone.post(&form.with(&[("light", "")])).next();
     world.until(|seen| *seen == Seen::Light(false));
     world.tell(Event::Button {
         place: 0,

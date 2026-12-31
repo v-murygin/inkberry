@@ -39,7 +39,7 @@ This closes the connection. After about two minutes connect again as you did bef
 
 ## 3. Go on with the phone
 
-In a minute the panel shows a code. Point the camera of your phone at it; the phone has to be in the same Wi-Fi. The phone asks for the language, your place and, if you want, your calendars.
+In a minute the panel shows a code. Point the camera of your phone at it; the phone has to be in the same Wi-Fi. The phone asks for the language, your place, how the frame hangs and, if you want, your calendars.
 
 If the panel stays as it was, connect again and repeat the line from step 2. It then tests the panel and says what is wrong.
 
@@ -170,10 +170,14 @@ A panel that is not found by itself needs its name at the end of both commands: 
 
 With an empty folder the panel shows an address and a code: [docs/phone.md](phone.md) says how to go on. The pages are at port 8080, or at that of `--port`. `inkberry run data --virtual` does the same on any computer, with the panel on a page of its own; add `--slow` and it takes as long as a real one.
 
-The folder holds `settings.toml`, which looks like [this list](../crates/inkberry/starter/list.toml), and your own plugins in `plugins/`, each in a folder with the name of its id. The list uses `card`, which is such a plugin: `inkberry new data/plugins/card` makes it. In each of `[[screens]]`, `theme` says how it looks: `calendar`, which it is without that line, `colour` or `board`, if its plugin is made for that. Two settings that the list does not have:
+The folder holds `settings.toml`, which looks like [this list](../crates/inkberry/starter/list.toml), and your own plugins in `plugins/`, each in a folder with the name of its id. The list uses `card`, which is such a plugin: `inkberry new data/plugins/card` makes it. In each of `[[screens]]`, `theme` says how it looks: `calendar`, which it is without that line, `colour` or `board`, if its plugin is made for that. Some settings that the list does not have:
 
 ```toml
 rotation = 90                # how far the panel hangs turned clockwise: 0, 90, 180 or 270; above [place]
+
+[margins]                    # what a mat covers of the picture, in millimetres
+left = 10
+right = 10
 
 [buttons]
 D = { screen = "three" }     # the last button opens this screen, and goes back

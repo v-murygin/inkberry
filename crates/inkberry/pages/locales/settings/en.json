@@ -145,6 +145,10 @@
         "270": "Turned left"
       },
       "turn": "Turn the frame on the wall yourself, then say here how it hangs.",
+      "mat": "Space for a mat",
+      "with_mat": "space for a mat",
+      "mat_note": "If a mat covers the edge of the picture, enter how many millimetres it covers on each side. The picture of this panel measures about {{width}} × {{height}} mm.",
+      "mat_edge": "The edge stays white. If the mat still hides something after saving, enter one millimetre more there.",
       "press": "After a press",
       "fast": "Draw faster",
       "fast_note": "About {{fast}} seconds instead of {{normal}}. The manufacturer calls this method experimental and does not know its effect over the years.",

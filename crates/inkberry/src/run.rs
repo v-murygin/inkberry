@@ -790,11 +790,14 @@ impl Loop {
         for problem in &reply.problems {
             (self.report)(Report::Problem(format!("{name}: {problem}")));
         }
-        self.frame = (!pixels.is_empty()).then_some(Frame {
-            width: reply.width,
-            height: reply.height,
-            palette: request.surface.palette,
-            pixels,
+        self.frame = (!pixels.is_empty()).then(|| {
+            let page = Frame {
+                width: reply.width,
+                height: reply.height,
+                palette: request.surface.palette,
+                pixels,
+            };
+            page.with_edge(request.edge)
         });
         if self.frame.is_none() {
             (self.report)(Report::Empty(format!("{name}: nothing to show")));
@@ -1254,7 +1257,7 @@ mod tests {
     use std::process::Command;
 
     use inkberry_core::data::{Place, Shared};
-    use inkberry_core::image::Palette;
+    use inkberry_core::image::{Edge, Palette};
     use inkberry_core::panel::Panel;
     use inkberry_core::settings::{Calendar, Link};
     use serde_json::json;
@@ -1282,6 +1285,9 @@ mod tests {
             panel: Panel {
                 width: 800,
                 height: 480,
+                edge: Edge::default(),
+                dot_um: 199,
+                most_margin: 15,
                 palette: Palette::Mono,
                 buttons: Vec::new(),
                 normal: Duration::ZERO,

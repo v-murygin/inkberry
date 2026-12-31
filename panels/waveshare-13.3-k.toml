@@ -7,6 +7,7 @@ family = "ssd"
 tested = false
 width = 960
 height = 680
+inches = 13.3
 palette = "Mono"
 # Waveshare's manuals: at least 180 s.
 min_interval_s = 180

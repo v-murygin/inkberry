@@ -6,6 +6,7 @@ family = "uc"
 tested = true
 width = 800
 height = 480
+inches = 7.3
 palette = "Spectra6"
 # For photos: the mean light of three measurements of 7.3" panels of this kind, each beside its own
 # white. OpenDisplay's epaper-dithering (MIT), examples/palettes: spectra_7_3_6color_cr30 with a

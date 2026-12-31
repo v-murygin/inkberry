@@ -8,6 +8,7 @@ family = "uc"
 tested = false
 width = 296
 height = 128
+inches = 2.9
 turn = 90
 palette = "Bwry"
 # Waveshare's manuals: at least 180 s.

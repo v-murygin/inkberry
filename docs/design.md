@@ -228,6 +228,7 @@ A plugin comes from its link, from a ZIP file or from the list, and all three go
 ## Phone pages
 
 - The language is chosen in the first step of the setup and under Settings, and nowhere else. No page and no notice speaks two languages at once.
+- **The setup** asks for the language, the place and how the frame hangs, and then shows the first plugin. How it hangs comes before that, so that the first picture is the right way up.
 - Every page works without script, except for adding photos.
 - **A form is one change.** It is compared with what its page showed, so that two phones do not overwrite each other. One thread applies the changes in order, saves them, and then tells the main loop.
 - **Settings follow the panel.** Its description says what it can do, and the pages show only what applies. No code asks for a model by name. Settings that no longer fit are kept but hidden, so that going back loses nothing.
@@ -259,13 +260,14 @@ A plugin comes from its link, from a ZIP file or from the list, and all three go
 
 ## Panels
 
-Each panel is a file in `panels/` with its size, palette, pins, buttons, light, times and the steps of a refresh. A **family** is the way in which a controller switches the high voltage, not a model. `crates/core/src/panel/steps.rs` turns the steps into a plan and refuses a file that breaks the rules of its family. [CONTRIBUTING.md](../CONTRIBUTING.md#add-a-panel) says how to add one.
+Each panel is a file in `panels/` with its size in dots and inches, palette, pins, buttons, light, times and the steps of a refresh. A **family** is the way in which a controller switches the high voltage, not a model. `crates/core/src/panel/steps.rs` turns the steps into a plan and refuses a file that breaks the rules of its family. [CONTRIBUTING.md](../CONTRIBUTING.md#add-a-panel) says how to add one.
 
 - A plan is a list of operations for one picture: reset, command with data, pause, wait until ready. The list can be tested without hardware.
 - A plan has a start, a refresh, which begins by switching the high voltage on, and closing operations. **After the start, the closing ones always run,** whatever has failed, because the voltage must not stay on.
 - The program waits up to 40 seconds for a refresh, or longer if the file says so, since the cold makes it slower. A panel that never says that it is busy gets this time in full.
 - Only the pins that the file names are touched. Buttons are not taken for granted: on some boards the same pin means something else.
 - `tested = true` is only for a panel that somebody has seen working.
+- **A mat** can cover the edge of the picture. A page is then as large as what the mat leaves, so everything that is drawn or cropped for the panel fits by itself, and `run` puts a white edge around the finished picture, before it is compared with the last one and shown on the phone. The sides are those that one sees and do not turn with the panel. Small panels have no margins: the code on Home would become too small to read, and nobody could sign in and take them back.
 - When the program is stopped, it lets a refresh finish first.
 
 ## Tests
@@ -275,4 +277,4 @@ Each panel is a file in `panels/` with its size, palette, pins, buttons, light, 
 - Pages are compared with reference pictures, with a small tolerance. They are made on Linux in a container only, because each system draws a little differently. Dithering is compared exactly.
 - The plan of every panel is compared with a trace of the maker's own driver, in `tests/traces/`. A list in the test names the few places where Inkberry departs from it.
 - There are plugins that hang, crash and eat memory, damaged files and archives, and sites and redirects that are not allowed. A test cuts the power at every step of an update.
-- The reference pictures show 800×480 and 480×800, every look, colour and black and white, and more than one language. 1600×1200 is only checked for errors. Home and the notices also have a layout for 250×122. Weather is also checked for errors at 480×600 and 300×400. On other sizes the pages shrink or grow, and nobody looks at them.
+- The reference pictures show 800×480 and 480×800, every look, colour and black and white, and more than one language. 1600×1200 is only checked for errors. Home and the notices also have a layout for 250×122. Weather is also checked for errors at 480×600 and 300×400, and Home and the notices in what the largest margins leave of the smallest panel that can have them. On other sizes the pages shrink or grow, and nobody looks at them.

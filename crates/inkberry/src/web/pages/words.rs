@@ -1,12 +1,13 @@
 //! Settings in words, as they stand in rows and beside another version of them.
 
 use std::collections::BTreeMap;
+use std::iter;
 
 use inkberry_core::Map;
 use inkberry_core::app::{Feed, Setup, feeds, missing};
 use inkberry_core::change::{Change, Refusal, offered};
 use inkberry_core::manifest::SettingKind;
-use inkberry_core::settings::{Hours, Role, Screen, Settings, Turn, Weekday, look};
+use inkberry_core::settings::{Hours, Margins, Role, Screen, Settings, Turn, Weekday, look};
 use jiff::Timestamp;
 use jiff::civil::Time;
 use minijinja::{Value, context};
@@ -200,12 +201,29 @@ impl Visit {
     pub(super) fn turn(&self, turn: Turn) -> String {
         let panel = &self.state.setup.panel;
         let now = self.state.setup.settings.rotation;
-        let (width, height) = now.size(panel.width, panel.height);
+        let (width, height) = panel.whole();
+        let (width, height) = now.size(width, height);
         let (width, height) = turn.size(width, height);
         let shape = if width < height { "tall" } else { "wide" };
         let shape = self.text(&format!("turns.{shape}"));
         let key = format!("turns.{}", form::degrees(turn));
         self.text_with(&key, json!({ "shape": shape }))
+    }
+
+    /// "Top 3 mm, Right 10 mm".
+    fn margins(&self, margins: &Margins) -> String {
+        let sides = form::SIDES.iter().zip(form::margins(margins));
+        let sides = sides.filter(|(_, margin)| *margin > 0);
+        let sides: Vec<_> = sides
+            .map(|(side, margin)| {
+                let side = self.text(&format!("sides.{side}"));
+                format!("{side} {margin} {}", self.text("sides.mm"))
+            })
+            .collect();
+        match sides.is_empty() {
+            true => format!("0 {}", self.text("sides.mm")),
+            false => self.list(sides),
+        }
     }
 
     /// The title of a screen, or its id if it has gone.
@@ -322,6 +340,10 @@ impl Visit {
                 let least = self.state.setup.panel.min_interval.as_secs().div_ceil(60);
                 ("minutes", json!({ "from": least.max(1), "to": 720 }))
             }
+            ("millimetres", _) => (
+                reason,
+                json!({ "most": self.state.setup.panel.most_margin }),
+            ),
             ("out_of_range", "by_hand_minutes") => ("minutes", json!({ "from": 0, "to": 1440 })),
             _ => (reason, json!({})),
         };
@@ -353,11 +375,18 @@ impl Visit {
                     place.unwrap_or_else(|| self.text("settings.place.none")),
                 )]
             }
-            Change::Panel { fast, light, .. } => {
+            Change::Panel {
+                fast,
+                light,
+                margins,
+                ..
+            } => {
+                let margins = margins.map(|_| line("margins", self.margins(&settings.margins)));
                 let fast = fast.map(|_| line("fast", self.yes(settings.fast)));
                 let light = light.map(|_| line("light", self.yes(settings.light)));
                 let turn = line("turn", self.turn(settings.rotation));
-                [turn].into_iter().chain(fast).chain(light).collect()
+                let more = margins.into_iter().chain(fast).chain(light);
+                iter::once(turn).chain(more).collect()
             }
             Change::Buttons { .. } => {
                 let buttons = self.state.setup.panel.buttons.iter().skip(1);

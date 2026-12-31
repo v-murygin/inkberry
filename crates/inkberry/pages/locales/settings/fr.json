@@ -146,6 +146,10 @@
         "270": "Tourné à gauche"
       },
       "turn": "Tournez vous-même le cadre au mur, puis indiquez ici sa position.",
+      "mat": "Place pour un passe-partout",
+      "with_mat": "place pour un passe-partout",
+      "mat_note": "Si un passe-partout couvre le bord de l’image, indiquez combien de millimètres il couvre de chaque côté. L’image de ce panneau mesure environ {{width}} × {{height}} mm.",
+      "mat_edge": "Le bord reste blanc. Si le passe-partout cache encore quelque chose après l’enregistrement, ajoutez-y un millimètre.",
       "press": "Après un appui",
       "fast": "Dessiner plus vite",
       "fast_note": "Environ {{fast}} secondes au lieu de {{normal}}. Le fabricant qualifie cette méthode d’expérimentale et n’en connaît pas l’effet au fil des années.",
