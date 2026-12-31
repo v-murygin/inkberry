@@ -472,6 +472,8 @@ flock --no-fork /run/inkberry.lock sh -c "touch $fake/locked; exec /usr/bin/slee
 other=$!
 until [ -e $fake/locked ]; do :; done
 rm $fake/locked
+mkdir $lib/new
+touch $lib/new/inkberry $boot.new $choice.new $helper.path.new # what the other one is at
 changes_nothing fails
 says "Another installation is running"
 kill $other
