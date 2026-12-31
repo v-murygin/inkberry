@@ -23,6 +23,25 @@
       "let": "Autorizza, rimuovi",
       "solve": "Cosa fare"
     },
+    "board": {
+      "title": "La scheda",
+      "early": "La scheda si è appena avviata. Potrai spegnerla o riavviarla dieci minuti dopo l’avvio.",
+      "failed": "La scheda non ha reagito. Riprova oppure scrivi questo su un computer: {{command}}",
+      "restart": {
+        "word": "Riavvia la scheda",
+        "title": "Riavviare la scheda?",
+        "text": "Il pannello finisce prima la sua immagine. Tra circa due minuti tutto torna a funzionare.",
+        "doing": "La scheda si sta riavviando",
+        "wait": "Ci vogliono circa due minuti. Questa pagina torna da sola. Se non torna, aprila di nuovo."
+      },
+      "off": {
+        "word": "Spegni la scheda",
+        "title": "Spegnere la scheda?",
+        "text": "L’immagine resta sul pannello, ma non cambia più, e queste pagine non si possono aprire. Per riaccendere la scheda, qualcuno deve staccare la spina e reinserirla.",
+        "doing": "La scheda si sta spegnendo",
+        "wait": "Aspetta che la luce verde sulla scheda resti spenta, oppure due minuti. Poi puoi staccare la spina. Per riaccendere la scheda, reinseriscila."
+      }
+    },
     "problems": {
       "one": "Uno solo. Tutto il resto funziona.",
       "more": "{{count}} in tutto. Tutto il resto funziona.",

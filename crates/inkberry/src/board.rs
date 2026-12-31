@@ -38,6 +38,7 @@ use crate::problems::{self, Cause, Kind, Topic};
 use crate::release::{PROJECT, newest, own_version};
 use crate::run::{self, Message, Outside, Report, Workshop};
 use crate::store::Store;
+use crate::system::System;
 use crate::themes::THEMES;
 use crate::web::auth::Auth;
 use crate::web::live::{self, Input, Live, Mirror, lock, panel_alone};
@@ -67,6 +68,8 @@ pub struct Board {
     pub address: Box<dyn FnMut() -> Option<Ipv4Addr> + Send>,
     /// For the page with the panel alone, on this computer.
     pub alone: Option<TcpListener>,
+    /// If the board can be switched off from the pages.
+    pub system: Option<System>,
     pub log: Write,
 }
 
@@ -192,6 +195,7 @@ pub fn run(
             due: BTreeMap::new(),
             taken_over: None,
             data: folder.to_owned(),
+            system: board.system,
         })),
         clock: Arc::new(board.clock),
         log,

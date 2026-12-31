@@ -24,6 +24,25 @@
       "let": "Wpuść, usuń",
       "solve": "Co zrobić"
     },
+    "board": {
+      "title": "Płytka",
+      "early": "Płytka dopiero co się uruchomiła. Wyłączyć lub uruchomić ją ponownie można dziesięć minut po starcie.",
+      "failed": "Płytka nie zareagowała. Spróbuj ponownie albo wpisz na komputerze: {{command}}",
+      "restart": {
+        "word": "Uruchom płytkę ponownie",
+        "title": "Uruchomić płytkę ponownie?",
+        "text": "Panel najpierw dokończy obraz. Za około dwie minuty wszystko wróci.",
+        "doing": "Płytka uruchamia się ponownie",
+        "wait": "Potrwa to około dwóch minut. Ta strona wróci sama. Jeśli nie, otwórz ją jeszcze raz."
+      },
+      "off": {
+        "word": "Wyłącz płytkę",
+        "title": "Wyłączyć płytkę?",
+        "text": "Obraz zostanie na panelu, ale nie będzie się już zmieniać, a tych stron nie da się otworzyć. Żeby znowu włączyć płytkę, trzeba wyjąć wtyczkę z gniazdka i włożyć ją z powrotem.",
+        "doing": "Płytka się wyłącza",
+        "wait": "Poczekaj, aż zielona lampka na płytce zgaśnie na dobre, albo dwie minuty. Potem możesz wyjąć wtyczkę z gniazdka. Żeby znowu włączyć płytkę, włóż ją z powrotem."
+      }
+    },
     "problems": {
       "one": "Jeden. Wszystko inne działa.",
       "more": "Razem: {{count}}. Wszystko inne działa.",

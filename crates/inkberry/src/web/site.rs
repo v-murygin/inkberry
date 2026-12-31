@@ -27,7 +27,7 @@ use jiff::Timestamp;
 use jiff::civil::Date;
 use serde_json::json;
 use tokio::sync::{Semaphore, oneshot};
-use tokio::time::timeout;
+use tokio::time::{sleep, timeout};
 
 use super::auth::{Auth, Phone};
 use super::live::{self, Inks, Input, Live, lock, soften};
@@ -44,6 +44,7 @@ use crate::plugins::{Plugins, Refused};
 use crate::problems::{Kind, Problem, Topic};
 use crate::release::Version;
 use crate::run::{Draft, Subject};
+use crate::system::{PATIENCE, System, Wish};
 
 /// Pairs of address and content, as they stand below `pages`.
 macro_rules! files {
@@ -121,6 +122,8 @@ pub struct State {
     pub taken_over: Option<(String, Timestamp)>,
     /// The folder with the photos, for `Photos::new`.
     pub data: PathBuf,
+    /// If the board can be switched off from here.
+    pub system: Option<System>,
 }
 
 impl State {
@@ -276,6 +279,7 @@ pub fn router(
         .route("/problems/again", post(check_again))
         .route("/phones/remove", post(remove_phone))
         .route("/phones/remove-others", post(remove_other_phones))
+        .route("/system", post(ask_system))
         .merge(pages::routes())
         .merge(uploads::routes())
         .merge(others::routes())
@@ -605,6 +609,28 @@ async fn remove_other_phones(
 ) -> Redirect {
     site.change_phones(|auth| auth.remove_others(own.id));
     Redirect::to(pages::PHONES)
+}
+
+/// `do`: the name of a `Wish`.
+async fn ask_system(Of(site): Of<Arc<Site>>, body: Bytes) -> Response {
+    let form = Form::parse(&body);
+    let now = (site.links.now)().steady;
+    let wish = form.get("do").and_then(Wish::named);
+    match (wish, &mut lock(&site.state).system) {
+        (Some(wish), Some(system)) => system.ask(wish, now),
+        _ => return StatusCode::BAD_REQUEST.into_response(),
+    }
+    tokio::spawn(take_back(site.clone()));
+    Redirect::to("/settings").into_response()
+}
+
+/// Has a wish end when nobody waits for it any more, also if no phone looks.
+async fn take_back(site: Arc<Site>) {
+    sleep(PATIENCE).await;
+    let now = (site.links.now)().steady;
+    if let Some(system) = &mut lock(&site.state).system {
+        system.take_back(now);
+    }
 }
 
 impl Site {

@@ -22,6 +22,7 @@ pub mod problems;
 pub mod release;
 pub mod run;
 pub mod store;
+pub mod system;
 pub mod themes;
 pub mod trial;
 pub mod watch;

@@ -478,6 +478,7 @@ impl Place {
                 Box::new(move || *address.lock().unwrap())
             },
             alone: None,
+            system: None,
             log: Box::new(move |line| {
                 let (_, text) = line.split_once(' ').unwrap();
                 let _ = log.send(Seen::Log(text.to_owned())); // the test may have ended

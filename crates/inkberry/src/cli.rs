@@ -1,3 +1,4 @@
+use std::env;
 use std::fs;
 use std::io::{self, Write};
 use std::net::{Ipv4Addr, TcpListener};
@@ -23,6 +24,7 @@ use crate::others::{self, Host};
 use crate::photos;
 use crate::plugins::{self, Plugin, draw_sample, has_photos, sample_requests, visible};
 use crate::run::Message;
+use crate::system::System;
 use crate::themes;
 use crate::trial;
 use crate::web::live::soften;
@@ -443,6 +445,7 @@ fn on_this_computer(
         name: board::host_name(),
         address: Box::new(board::address),
         alone: None,
+        system: System::of_service(env::var_os("RUNTIME_DIRECTORY").as_deref()),
         log: Box::new(|line| {
             let _ = writeln!(io::stderr(), "{line}"); // the terminal may be gone
         }),

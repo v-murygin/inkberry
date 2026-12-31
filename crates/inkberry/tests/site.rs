@@ -40,7 +40,7 @@ use serde_json::{Map, Value, json};
 
 use common::{
     ADDRESSES, Answer, Call, RATES, RATES_PLACE, RATES_TEXTS, World, from_file, from_link, have,
-    listed, picture, plugin, setup, trial, with_calendars, with_inputs,
+    listed, picture, plugin, setup, trial, with_calendars, with_inputs, with_system,
 };
 
 const PAGES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/pages");
@@ -1738,7 +1738,32 @@ fn all_pages(world: &World) -> Vec<(String, String)> {
     ask_made_up(world, &mut pages);
     ask_calendars(&mut pages);
     ask_others(&mut pages);
+    ask_system(&mut pages);
     pages
+}
+
+/// Settings on a board that can be switched off, and what stands there while it goes off.
+fn ask_system(pages: &mut Vec<(String, String)>) {
+    let world = World::new(setup());
+    for (form, word) in [
+        ("do=off", "off"),
+        ("do=restart", "restart"),
+        ("do=off", "early"),
+        ("do=off", "failed-off"),
+    ] {
+        let (wishes, its_word) = with_system(&world);
+        let mut ask = |step| {
+            let answer = world.get("/settings");
+            assert_eq!(answer.status, StatusCode::OK, "{form} {step}");
+            pages.push((format!("{form} {step}"), answer.text()));
+        };
+        ask("before");
+        world.post("/system", form);
+        ask("asked");
+        fs::write(its_word, word).unwrap();
+        fs::remove_dir_all(wishes).unwrap();
+        ask(word);
+    }
 }
 
 /// The pages for plugins by other people.
@@ -2371,7 +2396,7 @@ fn a_place_is_a_question() {
 
 /// Serves the site with a made-up board, to look at it: `cargo test -p inkberry --test site -- --ignored
 /// --nocapture look_at_the_pages`. `PORT` names the port, `STATE` what is wrong: `problems`, `refused`,
-/// `located`, `calendars`, and `LANGUAGE` the language.
+/// `located`, `calendars`, `system` for a board that can be switched off, and `LANGUAGE` the language.
 #[test]
 #[ignore = "serves the pages until it is stopped"]
 fn look_at_the_pages() {
@@ -2381,6 +2406,10 @@ fn look_at_the_pages() {
         "calendars" => with_calendars(),
         _ => World::new(setup()),
     };
+    if state == "system" {
+        let (wishes, word) = with_system(&world);
+        println!("{} and {}", wishes.display(), word.display());
+    }
     if state == "refused" {
         *world.saved.lock().unwrap() = Err(Refusal::Changed);
     }
@@ -2438,6 +2467,7 @@ fn a_get_changes_nothing() {
         "/calendars/again?from=calendar&name=Work",
         "/phones/remove?phone=1",
         "/phones/remove-others",
+        "/system?do=off",
         "/status",
         "/picture",
         "/input",
@@ -2501,6 +2531,7 @@ fn the_cookie_comes_first() {
             ("POST", "/clock"),
             ("POST", "/phones/remove"),
             ("POST", "/phones/remove-others"),
+            ("POST", "/system"),
             ("DELETE", "/change"),
         ] {
             let answer = world.ask(method, address, cookies, "change=language&lang=ru");
@@ -2661,6 +2692,57 @@ fn phones_are_signed_out() {
     let gone = "inkberry=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0";
     assert_eq!(answer.header(SET_COOKIE), gone);
     assert_eq!(world.get("/status").status, StatusCode::UNAUTHORIZED);
+}
+
+#[test]
+fn the_board_is_asked_to_go_off() {
+    let world = World::new(setup());
+    for form in ["do=off", "do=restart"] {
+        let answer = world.post("/system", form);
+        assert_eq!(answer.status, StatusCode::BAD_REQUEST, "it cannot");
+    }
+    for (form, name) in [("do=off", "off"), ("do=restart", "restart")] {
+        let (wishes, _) = with_system(&world);
+        let there = || fs::read_dir(&wishes).unwrap().count();
+        for wrong in ["", "do=", "do=update", "do=../off", "off"] {
+            let answer = world.post("/system", wrong);
+            assert_eq!(answer.status, StatusCode::BAD_REQUEST, "{wrong}");
+        }
+        for (method, cookies) in [("POST", ""), ("GET", &*format!("inkberry={}", world.token))] {
+            let answer = world.ask(method, "/system?do=off", cookies, form);
+            assert!(answer.status.is_client_error(), "{method}");
+        }
+        assert_eq!(there(), 0);
+        assert_eq!(world.post("/system", form).next(), "/settings");
+        assert_eq!(fs::read(wishes.join(name)).unwrap(), b"");
+        for other in ["do=off", "do=restart"] {
+            assert_eq!(world.post("/system", other).next(), "/settings");
+            assert_eq!(there(), 1, "it is under way already");
+        }
+    }
+
+    let mut world = World::new(setup());
+    let (wishes, _) = with_system(&world);
+    world.origin = "http://example.com".to_owned();
+    assert_eq!(
+        world.post("/system", "do=off").status,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(fs::read_dir(&wishes).unwrap().count(), 0);
+}
+
+/// Also if no phone looks any more, and whatever the wall clock does.
+#[tokio::test(start_paused = true)]
+async fn a_wish_that_nobody_takes_goes() {
+    let world = World::new(setup());
+    let (wishes, _) = with_system(&world);
+    world.send("POST", "/system", "do=off").await;
+    world.now.lock().unwrap().wall = Some("2027-02-01T07:15:00Z".parse().unwrap());
+    tokio::time::sleep(Duration::from_secs(14)).await;
+    assert!(wishes.join("off").exists());
+    world.now.lock().unwrap().steady = Duration::from_secs(15);
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert!(!wishes.join("off").exists());
 }
 
 #[test]

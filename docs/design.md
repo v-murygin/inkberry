@@ -68,11 +68,13 @@ crates/inkberry/  the program
   keeper  store   changes and saves settings; files that survive a loss of power
   hw              the only code that touches pins (Linux)
   board  dev      the program on a board; the virtual panel for authors of plugins
+  system          leaves the wish to switch the board off or restart it
   web             server, sign-in, pages
   own/  pages/    Home and notices; templates, styles and scripts of the phone pages
 panels/  plugins/  themes/  locales/  fonts/
 examples/         plugins that others install by their link
 catalog/          the list of plugins that every board reads
+packaging/        the installer, the services, and system.sh, all that root does for the program
 skills/           how an AI assistant makes a plugin
 ```
 
@@ -231,6 +233,8 @@ A plugin comes from its link, from a ZIP file or from the list, and all three go
 - **Settings follow the panel.** Its description says what it can do, and the pages show only what applies. No code asks for a model by name. Settings that no longer fit are kept but hidden, so that going back loses nothing.
 - **Nobody comes in without the panel.** Its code counts once and for 10 minutes. On a notice it counts as long as the picture stands, because a new one every ten minutes would flash all night.
 - **Changes come only from signed-in devices and from our own pages,** and no GET changes anything. Host names that are not the board's are refused. Otherwise other websites could reach it through the browser, and a plugin through its sources.
+- **The program has no rights over the system.** To switch the board off or restart it, it leaves an empty file in `/run/inkberry`. systemd sees it and starts `packaging/system.sh` as root, which knows these two names and reads nothing else. It answers with a word in `/run/inkberry-system`: what it does, or that it has failed at this wish. A wish that nobody takes within 15 seconds is taken back, so that no board goes off when nobody expects it any more.
+- **In its first ten minutes a board refuses to go off.** The script checks this, not the page. Otherwise a stolen sign-in could switch it off after every start, before its owner can remove that phone.
 - The port is 8080, because the program runs as an ordinary user, who may not open port 80.
 - Traffic at home is not encrypted: no public authority certifies an address there. [phone.md](phone.md#what-to-know-about-safety) tells the user what follows from it.
 - "Find my place" asks a service on the internet, because browsers tell a place only to pages over HTTPS. It asks only when someone presses the button, and sets nothing without a yes.

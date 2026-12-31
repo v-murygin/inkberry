@@ -1,6 +1,6 @@
 {%- extends "layout.html" -%}
 {%- import "parts.html" as p -%}
-{%- set css = ["panel", "keys", "settings", "broken", "why", "glance"] -%}
+{%- set css = ["panel", "keys", "settings", "broken", "why", "ask", "glance"] -%}
 {#- One row. The call gives its small picture, which shows the same as the words beside it. -#}
 {%- macro row(name, value, does, kind, is_wide=false, mood="") -%}
 <li{% if is_wide %} class="wide"{% endif %}><a href="/settings/{{ name }}"><span class="niche {{ kind }}" aria-hidden="true">{{ caller() }}</span><span class="say"><b>{{ t("settings.names." ~ name) }}</b> <span{% if mood %} class="{{ mood }}"{% endif %}>{{ value }}</span> <i>{{ t("settings.list." ~ does) }}</i></span></a></li>
@@ -54,4 +54,23 @@
 <span class="sign"><b>Inkberry</b><span>{{ own }}</span></span>
 {%- endcall -%}
 </ul>
+{%- if board -%}
+<section class="part"><h2>{{ t("settings.board.title") }}</h2><p class="gap dos">
+{%- for wish in ["restart", "off"] %}{{ p.asks("ask-" ~ wish, t("settings.board." ~ wish ~ ".word")) }}{% endfor -%}
+</p>
+{#- The focus brings it into view: whoever has pressed comes back to the head of the page. -#}
+{%- if board.command %}<p class="gap" role="alert" tabindex="-1" autofocus>{{ p.bold(t("settings.board.failed"), {"command": board.command}) }}</p>
+{%- elif board.is_early %}<p class="gap" role="alert" tabindex="-1" autofocus>{{ t("settings.board.early") }}</p>{% endif -%}
+</section>
+{%- endif -%}
+{%- endblock -%}
+{%- block popovers -%}
+{%- if board -%}
+{%- for wish in ["restart", "off"] -%}
+{%- set text = "settings.board." ~ wish -%}
+{%- call p.ask("ask-" ~ wish, t(text ~ ".title"), "/system", t(text ~ ".word"), name="do", value=wish) -%}
+<p>{{ t(text ~ ".text") }}</p>
+{%- endcall %}
+{% endfor -%}
+{%- endif -%}
 {%- endblock -%}
