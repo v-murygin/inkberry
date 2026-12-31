@@ -1,6 +1,6 @@
 # How Inkberry works, and why
 
-This page is for people who change the program. It says how the parts work together, which rules they keep and what the rules are good for. [plugins.md](plugins.md), [themes.md](themes.md) and [pages.md](pages.md) hold the rules for plugins, looks and the phone pages.
+This page is for people who change the program. It says how the parts work together, which rules they keep and what the rules are good for. [plugins/reference.md](plugins/reference.md), [plugins/themes.md](plugins/themes.md) and [pages.md](pages.md) hold the rules for plugins, looks and the phone pages.
 
 - [What it is for](#what-it-is-for)
 - [Choices](#choices)
@@ -144,7 +144,7 @@ Built-in plugins are folders like all others and have no private powers. What th
 
 ## Plugins by other people
 
-A plugin comes from its link, from a ZIP file or from the list, and all three go the same way. [plugins.md](plugins.md#give-it-to-others) says what authors have to do.
+A plugin comes from its link, from a ZIP file or from the list, and all three go the same way. [plugins/share.md](plugins/share.md#give-it-to-others) says what authors have to do.
 
 **Taking one in**
 

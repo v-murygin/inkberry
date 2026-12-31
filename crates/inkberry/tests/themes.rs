@@ -10,7 +10,7 @@ use inkberry_core::image::Palette;
 use inkberry_core::job::JobRequest;
 use serde_json::Value;
 
-const DOCS: &str = include_str!("../../../docs/themes.md");
+const DOCS: &str = include_str!("../../../docs/plugins/themes.md");
 
 /// Fills and draws the page and gives everything that went wrong.
 fn problems(request: &JobRequest) -> Vec<String> {

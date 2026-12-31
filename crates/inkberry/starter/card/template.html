@@ -13,7 +13,7 @@
 <html>
 <head>
 <style>
-/* The parts have the look of the chosen theme. docs/themes.md names them all. */
+/* The parts have the look of the chosen theme. docs/plugins/themes.md names them all. */
 {% include "parts.css" %}
 {%- if panel.color and settings.color in colors %}
 body { --field: {{ colors[settings.color] }}; --on-field: {{ "#000" if settings.color == "yellow" else "#fff" }}; }

@@ -97,7 +97,7 @@ fn it_names_the_version_that_it_describes() {
         .lines()
         .find_map(|line| line.strip_prefix("channel = "));
     let rust = rust.unwrap().trim_matches('"');
-    let guide = fs::read_to_string(Path::new(TOP).join("docs/plugins.md")).unwrap();
+    let guide = fs::read_to_string(Path::new(TOP).join("docs/plugins/first-plugin.md")).unwrap();
     for text in [SKILL, &guide] {
         assert!(text.contains(&format!("rustup toolchain install {rust} ")));
         assert!(text.contains(&format!("cargo +{rust} install --locked --git https://")));
@@ -107,11 +107,9 @@ fn it_names_the_version_that_it_describes() {
 
 #[test]
 fn its_links_lead_somewhere() {
-    // The README is a form: its links lead to files of the plugin that is made with it.
-    let mut texts = files(&skill(), "md");
-    texts.retain(|path| !path.ends_with("assets/README.md"));
+    let texts = files(&skill(), "md");
     assert_eq!(texts.len(), 2);
-    let page = Path::new(TOP).join("docs/plugins-for-assistants.md");
+    let page = Path::new(TOP).join("docs/plugins/assistants.md");
     let mut count = 0;
     for path in texts.iter().chain([&page]) {
         let text = fs::read_to_string(path).unwrap();
@@ -218,7 +216,7 @@ fn the_format_is_complete() {
         );
     }
 
-    let themes = fs::read_to_string(Path::new(TOP).join("docs/themes.md")).unwrap();
+    let themes = fs::read_to_string(Path::new(TOP).join("docs/plugins/themes.md")).unwrap();
     for (chapter, some) in [("## Parts\n", "headline"), ("## Colours\n", "--on-field")] {
         let (_, text) = themes.split_once(chapter).unwrap();
         let text = text.split("\n## ").next().unwrap();

@@ -4,7 +4,7 @@ For the maintainers. A release makes itself: when a pull request brings a new ve
 
 ## The steps
 
-1. On `develop`, raise `version` in `Cargo.toml` and run `cargo check` so that `Cargo.lock` follows. The version also stands in `docs/plugins.md` and in `skills/inkberry-plugin/SKILL.md`; `./verify` finds a place that was forgotten. Not for the very first release.
+1. On `develop`, raise `version` in `Cargo.toml` and run `cargo check` so that `Cargo.lock` follows. The version also stands in `docs/plugins/first-plugin.md` and in `skills/inkberry-plugin/SKILL.md`; `./verify` finds a place that was forgotten. Not for the very first release.
 2. Write in [CHANGELOG.md](../CHANGELOG.md), below `## ` and the version, what is new and what has not been tried. This becomes the text of the release.
 3. Try the files on a board: `INKBERRY_PROJECT=https://github.com/v-murygin/inkberry tools/release`, then as [With files of your own](install.md#with-files-of-your-own) says. The panel draws, a phone can sign in, and "About" names the version.
 4. Open a pull request from `develop` to `main` and merge it with a merge commit when it is green, within 7 days: the checked files are kept so long.

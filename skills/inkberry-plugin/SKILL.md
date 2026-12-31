@@ -90,7 +90,7 @@ Skip this and the next steps if the plugin is only for the user.
 
 1. In `plugin.toml`: `version = "1.0.0"`, `author`, `licence`, `category`, and `[credit]` if there are sources.
 2. A file `LICENSE` with the text of that licence.
-3. A `README.md`, made from [assets/README.md](assets/README.md): one picture, what it shows, whom it asks and what people can set. Replace every part in capitals; `check` does not look into this file. Copy a good picture of `render` beside it as `picture.png`.
+3. A `README.md`, made from the form [assets/readme.txt](assets/readme.txt): one picture, what it shows, whom it asks and what people can set. Replace every part in capitals; `check` does not look into this file. Copy a good picture of `render` beside it as `picture.png`.
 4. [assets/gitignore](assets/gitignore) as `.gitignore`.
 5. `inkberry check NAME --publish`, until no line begins with `for others:` or `for the list:`.
 
