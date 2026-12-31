@@ -263,6 +263,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "filetime"
+version = "0.2.30"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e1255e7a9f1902190d4c10a75f2f7f495d3d3ce13e9ba26e6c48683a0f4dbed7"
+dependencies = [
+ "cfg-if",
+ "libc",
+]
+
+[[package]]
 name = "find-msvc-tools"
 version = "0.1.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -676,14 +686,17 @@ name = "inkberry"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "flate2",
  "form_urlencoded",
  "gpiocdev",
  "i2cdev",
  "inkberry-core",
  "jiff",
+ "libc",
  "minijinja",
  "png",
  "qrcode",
+ "rawzip",
  "ring",
  "rquickjs",
  "rustls",
@@ -692,6 +705,7 @@ dependencies = [
  "signal-hook",
  "spidev",
  "takumi",
+ "tar",
  "tokio",
  "tower",
  "ureq",
@@ -1067,6 +1081,12 @@ name = "r-efi"
 version = "7.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
+
+[[package]]
+name = "rawzip"
+version = "0.5.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ebe3170012078772481d436f07d89252ed3334a1173de1ea99247459a2931313"
 
 [[package]]
 name = "read-fonts"
@@ -1488,6 +1508,16 @@ dependencies = [
  "takumi-core",
  "typed-builder",
  "xxhash-rust",
+]
+
+[[package]]
+name = "tar"
+version = "0.4.47"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "371538b942cd836601a670383ddda29bd103594ebfeec5b0aa66e3de8365287c"
+dependencies = [
+ "filetime",
+ "libc",
 ]
 
 [[package]]

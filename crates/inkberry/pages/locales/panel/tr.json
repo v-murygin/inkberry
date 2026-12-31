@@ -26,7 +26,7 @@
     "asked_time": "Bu yaklaşık {{seconds}} saniye sürer. Panel yanıp söner, bu normaldir.",
     "shown": "Kod panelde",
     "shown_until": "Geçerlilik bitişi: {{time}}. Karenin altındaki 8 rakamı yazın.",
-    "shown_how": "Karenin yanındaki 8 rakamı yazın.",
+    "shown_how": "Paneldeki 8 rakamı yazın.",
     "wait_one": "Az önce bir kod gösterildi. {{count}} dakika sonra yeniden isteyebilirsiniz.",
     "wait_other": "Az önce bir kod gösterildi. {{count}} dakika sonra yeniden isteyebilirsiniz.",
     "wait_not": "Beklemek istemiyor musunuz? Çerçevedeki {{button}} düğmesini yaklaşık bir saniye basılı tutun: bu her zaman çalışır.",

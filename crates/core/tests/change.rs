@@ -1,6 +1,7 @@
 //! Changes of the settings: two phones at once, and forms that do not show everything.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use inkberry_core::Map;
 use inkberry_core::app::Setup;
@@ -17,7 +18,7 @@ const LANGS: [&str; 2] = ["en", "ru"];
 const THEMES: [&str; 2] = ["plain", "loud"];
 
 /// `card` has looks, views and the weather, `weather` and `today` have the weather.
-fn manifest(id: &str) -> Manifest {
+fn manifest(id: &str) -> Arc<Manifest> {
     let more = match id {
         "card" => {
             "uses = [\"weather\"]\nviews = [\"days\", \"hours\"]\n\
@@ -32,7 +33,7 @@ fn manifest(id: &str) -> Manifest {
         [[settings]]\nkey = \"size\"\ntype = \"choice\"\noptions = [\"s\", \"l\"]\ndefault = \"s\"\n\
         [[settings]]\nkey = \"color\"\ntype = \"bool\"\ndefault = false\nneeds = \"color\"\n"
     );
-    Manifest::parse(&text).unwrap()
+    Arc::new(Manifest::parse(&text).unwrap())
 }
 
 fn map(value: serde_json::Value) -> Map {
@@ -454,6 +455,39 @@ fn a_removed_screen_stays_removed() {
 }
 
 #[test]
+fn uninstalling_takes_every_copy_and_its_buttons() {
+    let mut start = setup();
+    start.settings.screens[1].plugin = "weather".to_owned();
+    let start = after(
+        &start,
+        buttons(&[("B", opens("a")), ("C", opens("b")), ("D", Role::Refresh)]),
+    );
+    let card = || Change::Uninstall {
+        plugin: "card".to_owned(),
+    };
+    let gone = after(&start, card());
+    assert_eq!(ids(&gone.settings), ["b"]);
+    let left = [("C", opens("b")), ("D", Role::Refresh)];
+    let left = left.map(|(name, role)| (name.to_owned(), role));
+    assert_eq!(gone.settings.buttons, left.into());
+    // Twice is no conflict, and neither is a screen that somebody has added meanwhile.
+    assert_eq!(after(&gone, card()).settings, gone.settings);
+    let more = after(&start, add("card"));
+    let late = apply(&more, form(&start, card())).unwrap();
+    assert_eq!(ids(&late), ["b"]);
+}
+
+#[test]
+fn uninstalling_what_nobody_uses_changes_nothing() {
+    let start = after(&setup(), buttons(&[("B", opens("a"))]));
+    for plugin in ["weather", "gone", ""] {
+        let plugin = plugin.to_owned();
+        let same = after(&start, Change::Uninstall { plugin });
+        assert_eq!(same.settings, start.settings);
+    }
+}
+
+#[test]
 fn what_a_form_does_not_show_stays() {
     let mut start = setup();
     let settings = &mut start.settings;
@@ -564,7 +598,7 @@ fn units_of_ones_own() {
 
     let mut start = start;
     for plugin in start.plugins.values_mut() {
-        plugin.uses.clear();
+        Arc::make_mut(plugin).uses.clear();
     }
     let edit = |change: Change| Edit {
         seen: change.seen(&start.settings),
@@ -947,7 +981,7 @@ fn with_calendars() -> Setup {
         [[settings]]\nkey = \"text\"\ntype = \"text\"\ndefault = \"\"\n\
         [[settings]]\nkey = \"which\"\ntype = \"calendar\"\ndefault = \"\"\n";
     let mut setup = setup();
-    let manifest = Manifest::parse(manifest).unwrap();
+    let manifest = Arc::new(Manifest::parse(manifest).unwrap());
     setup.plugins.insert("agenda".to_owned(), manifest);
     setup.settings.calendars = vec![calendar("Home", "1"), calendar("Work", "2")];
     let screens = [

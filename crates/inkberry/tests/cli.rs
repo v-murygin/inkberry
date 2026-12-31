@@ -69,6 +69,8 @@ fn options_that_do_not_fit_show_the_usage() {
         &["panel", "test", "--slow"],
         &["panel", "test", "--fast", "--partial"],
         &["panel", "test", "--panel"],
+        &["check", "weather", "--fast"],
+        &["check", "github.com/mila-example/rates", "--json"],
     ] {
         let mut inkberry = Command::new(env!("CARGO_BIN_EXE_inkberry"));
         let output = inkberry.args(command).output().unwrap();

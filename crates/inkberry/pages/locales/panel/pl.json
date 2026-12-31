@@ -26,7 +26,7 @@
     "asked_time": "Potrwa to około {{seconds}} s. Panel mruga i to normalne.",
     "shown": "Kod jest na panelu",
     "shown_until": "Jest ważny do {{time}}. Wpisz 8 cyfr spod kwadratu.",
-    "shown_how": "Wpisz 8 cyfr widocznych obok kwadratu.",
+    "shown_how": "Wpisz 8 cyfr widocznych na panelu.",
     "wait_one": "Kod pokazano przed chwilą. Możesz poprosić ponownie za {{count}} minutę.",
     "wait_few": "Kod pokazano przed chwilą. Możesz poprosić ponownie za {{count}} minuty.",
     "wait_many": "Kod pokazano przed chwilą. Możesz poprosić ponownie za {{count}} minut.",

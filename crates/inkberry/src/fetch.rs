@@ -5,21 +5,23 @@ pub mod open_meteo;
 pub mod places;
 pub mod whereabouts;
 
-use std::net::{IpAddr, Ipv4Addr};
+use std::io::{self, Read, Write};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use inkberry_core::Map;
+use inkberry_core::home::is_home;
 use inkberry_core::i18n::Locale;
 use inkberry_core::manifest::{Format, Manifest, Source};
 use rustls::crypto::{CryptoProvider, ring};
 use ureq::config::Config;
-use ureq::http::header::LOCATION;
+use ureq::http::header::{ACCEPT_ENCODING, LOCATION, RETRY_AFTER};
 use ureq::http::{Response, Uri};
 use ureq::tls::TlsConfig;
 use ureq::unversioned::resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver};
 use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
-use ureq::{Agent, Body, Error};
+use ureq::{Agent, Body, Error, RequestBuilder, Timeout};
 
 use crate::job::units;
 use crate::problems::{Cause, Kind};
@@ -68,6 +70,8 @@ pub struct FetchRequest {
     pub url: String,
     /// Those that may be asked, also after a redirect.
     pub sites: Vec<Site>,
+    /// Those of `sites` that may lead to a device at home.
+    pub at_home: Vec<Site>,
     pub format: Format,
     /// In bytes.
     pub largest: usize,
@@ -78,6 +82,32 @@ pub struct FetchError {
     pub kind: ErrorKind,
     /// Names the site at most, never the rest of the address, which can hold a secret.
     pub text: String,
+    /// How long the site asks to be left alone.
+    pub retry_after: Option<Duration>,
+    /// Its name is not known here, or no way leads to it. If the site exists, there is no internet.
+    pub is_unreachable: bool,
+}
+
+/// A file that does not go through the memory.
+pub struct Download<'a> {
+    pub url: &'a str,
+    /// Those that may be asked, also after a redirect. None of them may be at home.
+    pub sites: &'a [Site],
+    /// With a body it is a POST.
+    pub body: Option<&'a [u8]>,
+    pub headers: &'a [(&'a str, &'a str)],
+    /// If not, a redirect is reported and not followed.
+    pub follow: bool,
+    /// In bytes.
+    pub largest: u64,
+    pub end: Instant,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Received {
+    pub bytes: u64,
+    /// The address of a redirect that was not followed.
+    pub leads_to: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -89,19 +119,40 @@ pub enum ErrorKind {
     TooLarge,
     /// A redirect to a site that is not allowed.
     OtherSite,
+    /// A download was cut off.
+    BeforeTheEnd,
+    /// A download was still coming when its time was over.
+    TooSlow,
+    /// What came could not be written.
+    NotSaved,
     /// All the rest.
     NoAnswer,
 }
 
 impl From<String> for FetchError {
     fn from(text: String) -> FetchError {
-        let kind = ErrorKind::NoAnswer;
-        FetchError { kind, text }
+        FetchError::new(ErrorKind::NoAnswer, text)
+    }
+}
+
+impl FetchError {
+    pub fn new(kind: ErrorKind, text: impl Into<String>) -> FetchError {
+        FetchError {
+            kind,
+            text: text.into(),
+            retry_after: None,
+            is_unreachable: false,
+        }
     }
 }
 
 pub trait Fetch: Send + Sync {
     fn fetch(&self, request: &FetchRequest) -> Result<Vec<u8>, FetchError>;
+
+    /// Writes what comes into `into`, as it comes.
+    fn download(&self, _: &Download, _into: &mut dyn Write) -> Result<Received, FetchError> {
+        Err("there are no downloads here".to_owned().into())
+    }
 }
 
 /// Which addresses a site may have.
@@ -112,20 +163,66 @@ pub enum Reach {
     ThisComputerToo,
 }
 
-/// Plain `http` stays in the home network; with `https` the certificate proves the host.
-pub fn may_connect(https: bool, address: IpAddr, reach: Reach) -> bool {
+/// Where an address leads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Where {
+    Nowhere,
+    /// To this computer itself.
+    Here,
+    Home,
+    Internet,
+}
+
+/// `own`: the address from which this computer would ask, see `own_for`.
+pub fn where_is(address: IpAddr, own: Option<IpAddr>) -> Where {
     let address = address.to_canonical();
-    if address.is_loopback() {
-        return reach == Reach::ThisComputerToo;
+    let own = own.map(|own| own.to_canonical());
+    if address.is_loopback() || own == Some(address) {
+        return Where::Here;
     }
-    let nowhere = address.is_unspecified()
+    if address.is_unspecified()
         || address.is_multicast()
-        || address == IpAddr::V4(Ipv4Addr::BROADCAST);
-    let home = match address {
-        IpAddr::V4(v4) => v4.is_private() || v4.is_link_local(),
-        IpAddr::V6(v6) => v6.is_unique_local() || v6.is_unicast_link_local(),
+        || address == IpAddr::V4(Ipv4Addr::BROADCAST)
+    {
+        return Where::Nowhere;
+    }
+    let is_beside = match (address, own) {
+        // All devices of a network share the first half, also with addresses in the internet.
+        (IpAddr::V6(v6), Some(IpAddr::V6(own))) => v6.segments()[..4] == own.segments()[..4],
+        _ => false,
     };
-    !nowhere && (https || home)
+    let host = match address {
+        IpAddr::V4(v4) => v4.to_string(),
+        IpAddr::V6(v6) => format!("[{v6}]"),
+    };
+    match is_beside || is_home(&host) {
+        true => Where::Home,
+        false => Where::Internet,
+    }
+}
+
+/// The address from which this computer would ask another one: for one of its own the same. Nothing
+/// is sent.
+fn own_for(to: SocketAddr) -> Option<IpAddr> {
+    let any: IpAddr = match to {
+        SocketAddr::V4(_) => Ipv4Addr::UNSPECIFIED.into(),
+        SocketAddr::V6(_) => Ipv6Addr::UNSPECIFIED.into(),
+    };
+    let socket = UdpSocket::bind((any, 0)).ok()?;
+    socket.connect(to).ok()?;
+    Some(socket.local_addr().ok()?.ip())
+}
+
+/// Plain `http` stays in the home network; with `https` the certificate proves the host. A device at
+/// home is asked only if the site is in `FetchRequest::at_home`: otherwise its owner could lead the
+/// name to any of them.
+pub fn may_connect(https: bool, at_home: bool, place: Where, reach: Reach) -> bool {
+    match place {
+        Where::Nowhere => false,
+        Where::Here => reach == Reach::ThisComputerToo,
+        Where::Home => at_home,
+        Where::Internet => https,
+    }
 }
 
 /// Leaves only addresses that `may_connect` allows. `ureq` asks it for every request and connects
@@ -133,6 +230,7 @@ pub fn may_connect(https: bool, address: IpAddr, reach: Reach) -> bool {
 #[derive(Debug)]
 struct Guard {
     reach: Reach,
+    at_home: bool,
     resolver: DefaultResolver,
 }
 
@@ -145,13 +243,27 @@ impl Resolver for Guard {
     ) -> Result<ResolvedSocketAddrs, Error> {
         let https = uri.scheme_str() == Some("https");
         let mut allowed = self.empty();
-        for address in self.resolver.resolve(uri, config, timeout)?.iter() {
-            if may_connect(https, address.ip(), self.reach) {
-                allowed.push(*address);
+        let mut refused = Where::Nowhere;
+        let found = self.resolver.resolve(uri, config, timeout);
+        let found = found.map_err(|error| match error {
+            Error::Io(_) => Error::HostNotFound, // each system has its own words for it
+            error => error,
+        })?;
+        for address in found.iter() {
+            let place = where_is(address.ip(), own_for(*address));
+            match may_connect(https, self.at_home, place, self.reach) {
+                true => allowed.push(*address),
+                false => refused = place,
             }
         }
         if allowed.is_empty() {
-            let reason = "not a public https site or a device in the home network";
+            let reason = match refused {
+                Where::Here => "leads to this computer itself, not to a device in the home network",
+                Where::Home => {
+                    "leads to a device in the home network, which only a person may name"
+                }
+                _ => "not a public https site or a device in the home network",
+            };
             return Err(Error::Other(reason.into()));
         }
         Ok(allowed)
@@ -160,39 +272,116 @@ impl Resolver for Guard {
 
 /// Fetches from the network.
 pub struct Live {
-    agent: Agent,
+    /// For sites, and for what may be at home.
+    internet: Agent,
+    home: Agent,
     limit: Duration,
 }
 
+/// What a site has answered at the end of all redirects.
+struct Answer {
+    url: String,
+    host: String,
+    response: Response<Body>,
+}
+
 impl Live {
-    /// `limit` is for one fetch with all its redirects.
+    /// `limit` is for one fetch with all its redirects, and in a download for each time that nothing
+    /// arrives.
     pub fn new(reach: Reach, limit: Duration) -> Live {
         let tls = TlsConfig::builder().unversioned_rustls_crypto_provider(Arc::new(crypto()));
         let config = Agent::config_builder()
             .tls_config(tls.build())
             .user_agent(concat!("inkberry/", env!("CARGO_PKG_VERSION")))
-            .max_redirects(0) // `fetch` follows them itself
+            .max_redirects(0) // `follow` does it
             .http_status_as_error(false)
             .proxy(None) // a proxy from the environment would go around `Guard`
             .max_idle_connections(0)
             .input_buffer_size(BUFFER)
             .output_buffer_size(BUFFER)
             .build();
-        let guard = Guard {
-            reach,
-            resolver: DefaultResolver::default(),
+        let agent = |at_home| {
+            let guard = Guard {
+                reach,
+                at_home,
+                resolver: DefaultResolver::default(),
+            };
+            Agent::with_parts(config.clone(), DefaultConnector::default(), guard)
         };
         Live {
-            agent: Agent::with_parts(config, DefaultConnector::default(), guard),
+            internet: agent(false),
+            home: agent(true),
             limit,
         }
     }
+}
 
-    fn get(&self, url: &str, end: Instant) -> Result<Response<Body>, Error> {
-        let left = end.saturating_duration_since(Instant::now());
-        let request = self.agent.get(url).config().timeout_global(Some(left));
-        request.build().call()
+/// Asks `url` and follows at most `most` redirects, see `redirected`. With 0 a redirect is an answer.
+fn follow(
+    url: &str,
+    sites: &[Site],
+    at_home: &[Site],
+    most: usize,
+    ask: impl Fn(&str, &Site) -> Result<Response<Body>, Error>,
+) -> Result<Answer, FetchError> {
+    let mut url = url.to_owned();
+    let mut left = most;
+    loop {
+        let site = allowed(&url, sites)?;
+        let response = ask(&url, &site).map_err(|error| at(&site.host, reason(error)))?;
+        let Some(location) = location(&response).filter(|_| most > 0) else {
+            let host = site.host;
+            return Ok(Answer {
+                url,
+                host,
+                response,
+            });
+        };
+        if left == 0 {
+            return Err(at(&site.host, "too many redirects".to_owned().into()));
+        }
+        left -= 1;
+        let next = redirected(&url, location, sites, at_home);
+        url = next.map_err(|error| at(&site.host, error))?;
     }
+}
+
+fn at(host: &str, error: FetchError) -> FetchError {
+    FetchError {
+        text: format!("{host}: {}", error.text),
+        ..error
+    }
+}
+
+fn allowed(url: &str, sites: &[Site]) -> Result<Site, FetchError> {
+    let site = Site::of(url)?;
+    match sites.contains(&site) {
+        true => Ok(site),
+        false => {
+            let text = format!("{}: not one of the allowed sites", site.host);
+            Err(FetchError::new(ErrorKind::OtherSite, text))
+        }
+    }
+}
+
+/// Where a redirect leads, if that is allowed. A site cannot send us to a device at home, although
+/// the plugin may ask both: some devices do something as soon as they are asked.
+pub fn redirected(
+    from: &str,
+    location: &str,
+    sites: &[Site],
+    at_home: &[Site],
+) -> Result<String, FetchError> {
+    let url = join(from, location)?;
+    let (from, to) = (Site::of(from)?, allowed(&url, sites)?);
+    let text = if from.https && !to.https {
+        "a redirect from https to http"
+    } else if at_home.contains(&to) && !at_home.contains(&from) {
+        "a redirect to a device in the home network"
+    } else {
+        return Ok(url);
+    };
+    Err(FetchError::new(ErrorKind::OtherSite, text))
 }
 
 #[expect(
@@ -206,31 +395,98 @@ fn crypto() -> CryptoProvider {
 impl Fetch for Live {
     fn fetch(&self, request: &FetchRequest) -> Result<Vec<u8>, FetchError> {
         let end = Instant::now() + self.limit;
-        let mut url = request.url.clone();
-        let mut host = String::new();
-        for _ in 0..=REDIRECTS {
-            let site = Site::of(&url)?;
-            host = site.host.clone();
-            let explain = |error: FetchError| FetchError {
-                text: format!("{host}: {}", error.text),
-                ..error
+        let ask = |url: &str, site: &Site| {
+            let agent = match request.at_home.contains(site) {
+                true => &self.home,
+                false => &self.internet,
             };
-            if !request.sites.contains(&site) {
-                return Err(explain(FetchError {
-                    kind: ErrorKind::OtherSite,
-                    text: "not one of the allowed sites".to_owned(),
-                }));
-            }
-            let response = self.get(&url, end).map_err(|e| explain(reason(e)))?;
-            match location(&response) {
-                Some(location) => {
-                    url = join(&url, location).map_err(|text| explain(text.into()))?;
-                }
-                None => return content(response, request).map_err(explain),
-            }
-        }
-        Err(format!("{host}: too many redirects").into())
+            let left = end.saturating_duration_since(Instant::now());
+            let request = agent.get(url).config().timeout_global(Some(left));
+            request.build().call()
+        };
+        let (url, sites) = (&request.url, &request.sites);
+        let answer = follow(url, sites, &request.at_home, REDIRECTS, ask)?;
+        content(answer.response, request).map_err(|error| at(&answer.host, error))
     }
+
+    fn download(&self, asked: &Download, into: &mut dyn Write) -> Result<Received, FetchError> {
+        self.load(asked, into).map_err(|error| match error.kind {
+            ErrorKind::NoAnswer if Instant::now() >= asked.end => FetchError {
+                kind: ErrorKind::TooSlow,
+                ..error
+            },
+            _ => error,
+        })
+    }
+}
+
+impl Live {
+    fn load(&self, asked: &Download, into: &mut dyn Write) -> Result<Received, FetchError> {
+        let ask = |url: &str, _: &Site| match asked.body {
+            None => self.prepare(self.internet.get(url), asked).call(),
+            Some(body) => self.prepare(self.internet.post(url), asked).send(body),
+        };
+        let most = if asked.follow { REDIRECTS } else { 0 };
+        let answer = follow(asked.url, asked.sites, &[], most, ask)?;
+        let received = match location(&answer.response) {
+            Some(location) => join(&answer.url, location)
+                .map_err(FetchError::from)
+                .map(|url| Received {
+                    bytes: 0,
+                    leads_to: Some(url),
+                }),
+            None => save(answer.response, asked.largest, into),
+        };
+        received.map_err(|error| at(&answer.host, error))
+    }
+
+    fn prepare<B>(&self, request: RequestBuilder<B>, asked: &Download) -> RequestBuilder<B> {
+        // A packed file is wanted as it is.
+        let mut request = request.header(ACCEPT_ENCODING, "identity");
+        for (name, value) in asked.headers {
+            request = request.header(*name, *value);
+        }
+        let left = asked.end.saturating_duration_since(Instant::now());
+        let request = request.config().timeout_global(Some(left));
+        let request = request
+            .timeout_resolve(Some(self.limit))
+            .timeout_connect(Some(self.limit))
+            .timeout_per_read(Some(self.limit));
+        request.build()
+    }
+}
+
+/// Counts what comes, whatever length the site has named.
+fn save(
+    mut response: Response<Body>,
+    largest: u64,
+    into: &mut dyn Write,
+) -> Result<Received, FetchError> {
+    refusal(&response)?;
+    let mut reader = response.body_mut().as_reader();
+    let mut buffer = vec![0; BUFFER];
+    let mut bytes = 0;
+    loop {
+        let read = match reader.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(read) => &buffer[..read],
+            Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => {
+                let text = "the reply was cut off";
+                return Err(FetchError::new(ErrorKind::BeforeTheEnd, text));
+            }
+            Err(error) => return Err(reason(error.into())),
+        };
+        bytes += read.len() as u64;
+        if bytes > largest {
+            return Err(reason(Error::BodyExceedsLimit(largest)));
+        }
+        let saved = into.write_all(read);
+        saved.map_err(|error| FetchError::new(ErrorKind::NotSaved, error.to_string()))?;
+    }
+    Ok(Received {
+        bytes,
+        leads_to: None,
+    })
 }
 
 fn location(response: &Response<Body>) -> Option<&str> {
@@ -239,23 +495,30 @@ fn location(response: &Response<Body>) -> Option<&str> {
     str::from_utf8(location.as_bytes()).ok()
 }
 
-fn content(mut response: Response<Body>, request: &FetchRequest) -> Result<Vec<u8>, FetchError> {
-    if !response.status().is_success() {
-        let status = response.status().as_u16();
-        return Err(FetchError {
-            kind: ErrorKind::Status(status),
-            text: format!("status {status}"),
-        });
+/// Anything but a success is one.
+fn refusal(response: &Response<Body>) -> Result<(), FetchError> {
+    if response.status().is_success() {
+        return Ok(());
     }
+    let status = response.status().as_u16();
+    let pause = response.headers().get(RETRY_AFTER);
+    // It can also be a date, which none of our hosts sends.
+    let pause = pause.and_then(|pause| pause.to_str().ok()?.parse().ok());
+    Err(FetchError {
+        retry_after: pause.map(Duration::from_secs),
+        ..FetchError::new(ErrorKind::Status(status), format!("status {status}"))
+    })
+}
+
+fn content(mut response: Response<Body>, request: &FetchRequest) -> Result<Vec<u8>, FetchError> {
+    refusal(&response)?;
     let body = response.body_mut();
     if !body
         .mime_type()
         .is_none_or(|kind| fits(request.format, kind))
     {
-        return Err(FetchError {
-            kind: ErrorKind::OtherType,
-            text: "a reply of another type than expected".to_owned(),
-        });
+        let text = "a reply of another type than expected";
+        return Err(FetchError::new(ErrorKind::OtherType, text));
     }
     let body = body.with_config().limit(request.largest as u64);
     body.read_to_vec().map_err(reason)
@@ -274,14 +537,22 @@ fn fits(format: Format, kind: &str) -> bool {
 }
 
 fn reason(error: Error) -> FetchError {
+    use io::ErrorKind::{HostUnreachable, NetworkDown, NetworkUnreachable};
+    let mut kind = ErrorKind::NoAnswer;
+    let is_unreachable = match &error {
+        Error::HostNotFound | Error::Timeout(Timeout::Resolve) => true,
+        Error::Io(error) => matches!(
+            error.kind(),
+            HostUnreachable | NetworkDown | NetworkUnreachable
+        ),
+        _ => false,
+    };
     let text = match error {
         Error::Timeout(_) => "took too long".to_owned(),
         Error::HostNotFound => "not found".to_owned(),
         Error::BodyExceedsLimit(limit) => {
-            return FetchError {
-                kind: ErrorKind::TooLarge,
-                text: format!("the reply is larger than {limit} bytes"),
-            };
+            kind = ErrorKind::TooLarge;
+            format!("the reply is larger than {limit} bytes")
         }
         Error::Io(error) => error.to_string(),
         Error::Rustls(error) => error.to_string(),
@@ -289,7 +560,10 @@ fn reason(error: Error) -> FetchError {
         // Some of these quote the address.
         _ => "not a proper reply".to_owned(),
     };
-    text.into()
+    FetchError {
+        is_unreachable,
+        ..FetchError::new(kind, text)
+    }
 }
 
 /// The address that a redirect from `base` to `location` means, without its fragment.
@@ -373,12 +647,12 @@ pub fn for_source(
         Cause::new(Kind::Setting, text)
     })?;
     // Another source may have no address yet, because its setting is empty.
-    let filled = sources
-        .iter()
-        .flat_map(|other| address(other, &settings, locale));
+    let site = |other| Site::of(&address(other, &settings, locale).ok()?).ok();
+    let at_home = sources.iter().filter(|other| other.is_at_home());
     Ok(FetchRequest {
         url,
-        sites: filled.flat_map(|url| Site::of(&url)).collect(),
+        sites: sources.iter().filter_map(site).collect(),
+        at_home: at_home.filter_map(site).collect(),
         format: source.format,
         largest: LARGEST,
     })

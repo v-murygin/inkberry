@@ -1,11 +1,13 @@
 //! Built-in plugins, plugins in folders, and requests for pictures of their samples.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::fs;
 use std::io::{self, Cursor, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::slice;
+use std::sync::Arc;
 
 use axum::body::Bytes;
 use inkberry_core::Map;
@@ -16,7 +18,7 @@ use inkberry_core::image::{Look, Palette};
 use inkberry_core::job::{
     JobError, JobReply, JobRequest, Output, Part, PluginEvent, PluginText, Surface, page_lang,
 };
-use inkberry_core::manifest::{Action, Credit, Manifest, Ready};
+use inkberry_core::manifest::{Action, Credit, Head, Manifest, Ready};
 use inkberry_core::panel::known;
 use inkberry_core::settings::{Screen, look};
 use qrcode::{Color, EcLevel, QrCode};
@@ -28,9 +30,15 @@ use crate::problems::{Cause, Kind};
 use crate::run::Door;
 use crate::themes;
 
+/// By their ids. The loop, the keeper and the pages share one copy of each.
+pub type Plugins = BTreeMap<String, Arc<Plugin>>;
+
 #[derive(Clone)]
 pub struct Plugin {
-    pub manifest: Manifest,
+    /// `Setup` has the same one.
+    pub manifest: Arc<Manifest>,
+    /// It comes with the program.
+    pub is_ours: bool,
     pub template: String,
     /// Pairs of theme and the template that takes the place of `template` in it.
     pub layouts: Vec<(String, String)>,
@@ -43,6 +51,8 @@ pub struct Plugin {
     pub samples: Vec<(String, String)>,
     /// The photos that the samples name.
     pub pictures: Vec<Picture>,
+    /// Where all of it lies, if this is only what `light` has left.
+    pub folder: Option<PathBuf>,
 }
 
 /// A name and a file.
@@ -60,10 +70,31 @@ impl Plugin {
         };
         PluginText {
             id: self.manifest.id.clone(),
+            is_ours: self.is_ours,
             file,
             template: template.clone(),
             script: self.script.clone(),
             texts: languages::layers(&self.texts, lang),
+        }
+    }
+
+    /// Without what a panel in this language does not need all the time: other languages than its own
+    /// and English, and of the samples all but the names. The rest stays in `folder`.
+    pub(crate) fn light(mut self, folder: &Path, lang: &str) -> Plugin {
+        languages::leave_out(&mut self.texts, lang);
+        for (_, json) in &mut self.samples {
+            *json = String::new();
+        }
+        self.pictures = Vec::new();
+        self.folder = Some(folder.to_owned());
+        self
+    }
+
+    /// With what `light` has left out, for as long as somebody needs it.
+    pub fn whole(&self) -> Result<Cow<'_, Plugin>, String> {
+        match &self.folder {
+            Some(folder) => read(folder).map(Cow::Owned),
+            None => Ok(Cow::Borrowed(self)),
         }
     }
 
@@ -122,17 +153,55 @@ impl Plugin {
     }
 }
 
+/// Whether nobody sees this letter, or it turns the order of others around.
+pub(crate) fn is_hidden(letter: char) -> bool {
+    letter.is_control() && letter != '\t'
+        || matches!(
+            letter,
+            '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}'
+                | '\u{180b}'..='\u{180f}'
+                | '\u{200b}'..='\u{200f}'
+                | '\u{2028}'..='\u{202e}'
+                | '\u{2060}'..='\u{206f}'
+                | '\u{2800}'
+                | '\u{3164}'
+                | '\u{fe00}'..='\u{fe0f}'
+                | '\u{feff}'
+                | '\u{ffa0}'
+                | '\u{fff0}'..='\u{fffb}'
+                | '\u{e0000}'..='\u{e0fff}'
+        )
+}
+
+/// For a line on a terminal: what a stranger has written cannot command it, turn anything around or
+/// begin a line of its own.
+pub(crate) fn visible(text: &str) -> String {
+    let mut line = String::new();
+    for letter in text.chars() {
+        match is_hidden(letter) {
+            true => line.extend(letter.escape_unicode()),
+            false => line.push(letter),
+        }
+    }
+    line
+}
+
 /// On one line, without the signs that turn the direction of all that follows. None if there is
 /// nothing to see.
 pub(crate) fn tidy(text: &str) -> Option<String> {
+    if text
+        .chars()
+        .all(|letter| letter.is_whitespace() || is_hidden(letter))
+    {
+        return None; // inside of words some languages need such letters
+    }
     let is_gap = |letter: char| {
         letter.is_whitespace()
             || letter.is_control()
             || matches!(letter, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
     };
     let words = text.split(is_gap).filter(|word| !word.is_empty());
-    let words: Vec<_> = words.collect();
-    (!words.is_empty()).then(|| words.join(" "))
+    Some(words.collect::<Vec<_>>().join(" "))
 }
 
 /// With the dots it is no longer than `most`.
@@ -176,8 +245,8 @@ pub const SMALL: (u32, u32) = (250, 122);
 
 pub fn built_in() -> Vec<Plugin> {
     let today = Plugin {
-        manifest: Manifest::parse(include_str!("../../../plugins/today/plugin.toml"))
-            .expect("the manifest of a built-in plugin is tested"),
+        manifest: own_manifest(include_str!("../../../plugins/today/plugin.toml")),
+        is_ours: true,
         template: include_str!("../../../plugins/today/template.html").to_owned(),
         layouts: owned(&[
             (
@@ -193,6 +262,7 @@ pub fn built_in() -> Vec<Plugin> {
         summary: Some(include_str!("../../../plugins/today/summary.txt").to_owned()),
         texts: owned(texts!("plugins/today/locales")),
         pictures: Vec::new(),
+        folder: None,
         samples: owned(&[
             (
                 "morning",
@@ -205,8 +275,8 @@ pub fn built_in() -> Vec<Plugin> {
         ]),
     };
     let weather = Plugin {
-        manifest: Manifest::parse(include_str!("../../../plugins/weather/plugin.toml"))
-            .expect("the manifest of a built-in plugin is tested"),
+        manifest: own_manifest(include_str!("../../../plugins/weather/plugin.toml")),
+        is_ours: true,
         template: include_str!("../../../plugins/weather/template.html").to_owned(),
         layouts: owned(&[
             (
@@ -222,14 +292,15 @@ pub fn built_in() -> Vec<Plugin> {
         summary: Some(include_str!("../../../plugins/weather/summary.txt").to_owned()),
         texts: owned(texts!("plugins/weather/locales")),
         pictures: Vec::new(),
+        folder: None,
         samples: owned(&[(
             "berlin",
             include_str!("../../../plugins/weather/samples/berlin.json"),
         )]),
     };
     let calendar = Plugin {
-        manifest: Manifest::parse(include_str!("../../../plugins/calendar/plugin.toml"))
-            .expect("the manifest of a built-in plugin is tested"),
+        manifest: own_manifest(include_str!("../../../plugins/calendar/plugin.toml")),
+        is_ours: true,
         template: include_str!("../../../plugins/calendar/template.html").to_owned(),
         layouts: owned(&[
             (
@@ -245,6 +316,7 @@ pub fn built_in() -> Vec<Plugin> {
         summary: Some(include_str!("../../../plugins/calendar/summary.txt").to_owned()),
         texts: owned(texts!("plugins/calendar/locales")),
         pictures: Vec::new(),
+        folder: None,
         samples: owned(&[
             (
                 "agenda",
@@ -257,14 +329,15 @@ pub fn built_in() -> Vec<Plugin> {
         ]),
     };
     let note = Plugin {
-        manifest: Manifest::parse(include_str!("../../../plugins/note/plugin.toml"))
-            .expect("the manifest of a built-in plugin is tested"),
+        manifest: own_manifest(include_str!("../../../plugins/note/plugin.toml")),
+        is_ours: true,
         template: include_str!("../../../plugins/note/template.html").to_owned(),
         layouts: Vec::new(),
         script: None,
         summary: Some(include_str!("../../../plugins/note/summary.txt").to_owned()),
         texts: owned(texts!("plugins/note/locales")),
         pictures: Vec::new(),
+        folder: None,
         samples: owned(&[
             (
                 "short",
@@ -277,14 +350,15 @@ pub fn built_in() -> Vec<Plugin> {
         ]),
     };
     let tasks = Plugin {
-        manifest: Manifest::parse(include_str!("../../../plugins/tasks/plugin.toml"))
-            .expect("the manifest of a built-in plugin is tested"),
+        manifest: own_manifest(include_str!("../../../plugins/tasks/plugin.toml")),
+        is_ours: true,
         template: include_str!("../../../plugins/tasks/template.html").to_owned(),
         layouts: Vec::new(),
         script: Some(include_str!("../../../plugins/tasks/main.js").to_owned()),
         summary: Some(include_str!("../../../plugins/tasks/summary.txt").to_owned()),
         texts: owned(texts!("plugins/tasks/locales")),
         pictures: Vec::new(),
+        folder: None,
         samples: owned(&[
             (
                 "home",
@@ -297,8 +371,8 @@ pub fn built_in() -> Vec<Plugin> {
         ]),
     };
     let photos = Plugin {
-        manifest: Manifest::parse(include_str!("../../../plugins/photos/plugin.toml"))
-            .expect("the manifest of a built-in plugin is tested"),
+        manifest: own_manifest(include_str!("../../../plugins/photos/plugin.toml")),
+        is_ours: true,
         template: include_str!("../../../plugins/photos/template.html").to_owned(),
         layouts: Vec::new(),
         script: None,
@@ -316,6 +390,7 @@ pub fn built_in() -> Vec<Plugin> {
                 )),
             ),
         ],
+        folder: None,
         samples: owned(&[
             (
                 "wide",
@@ -330,6 +405,11 @@ pub fn built_in() -> Vec<Plugin> {
     vec![today, weather, calendar, note, tasks, photos]
 }
 
+fn own_manifest(text: &str) -> Arc<Manifest> {
+    let manifest = Manifest::parse(text);
+    Arc::new(manifest.expect("the manifest of a built-in plugin is tested"))
+}
+
 fn owned(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
     let pairs = pairs.iter();
     pairs
@@ -340,8 +420,8 @@ fn owned(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
 /// Home and the notices, which are like plugins but cannot be put into the list.
 pub fn own() -> Vec<Plugin> {
     let home = Plugin {
-        manifest: Manifest::parse(include_str!("../own/home/plugin.toml"))
-            .expect("the manifest of Home is tested"),
+        manifest: own_manifest(include_str!("../own/home/plugin.toml")),
+        is_ours: true,
         template: include_str!("../own/home/template.html").to_owned(),
         layouts: owned(&[
             ("calendar", include_str!("../own/home/themes/calendar.html")),
@@ -351,17 +431,19 @@ pub fn own() -> Vec<Plugin> {
         summary: None,
         texts: owned(texts!("crates/inkberry/own/home/locales")),
         pictures: Vec::new(),
+        folder: None,
         samples: owned(&[("day", include_str!("../own/home/samples/day.json"))]),
     };
     let notice = Plugin {
-        manifest: Manifest::parse(include_str!("../own/notice/plugin.toml"))
-            .expect("the manifest of the notices is tested"),
+        manifest: own_manifest(include_str!("../own/notice/plugin.toml")),
+        is_ours: true,
         template: include_str!("../own/notice/template.html").to_owned(),
         layouts: Vec::new(),
         script: None,
         summary: None,
         texts: owned(texts!("crates/inkberry/own/notice/locales")),
         pictures: Vec::new(),
+        folder: None,
         samples: owned(&[
             ("start", include_str!("../own/notice/samples/start.json")),
             ("broken", include_str!("../own/notice/samples/broken.json")),
@@ -477,15 +559,19 @@ pub struct Refused {
 }
 
 impl Refused {
-    fn new(folder: &Path, reason: String) -> Refused {
+    fn new(folder: &Path, reason: String, lang: &str) -> Refused {
         let id = folder.file_name().unwrap_or_default();
-        let manifest = read_file(&folder.join("plugin.toml")).unwrap_or_default();
+        let manifest = read_file(&folder.join("plugin.toml"), LARGEST_MANIFEST).unwrap_or_default();
+        // They stay in the memory, so not those of a folder that is too large.
+        let texts = files(folder).and_then(|_| read_files(folder, "locales"));
+        let mut texts = texts.unwrap_or_default();
+        languages::leave_out(&mut texts, lang);
         Refused {
             id: id.to_string_lossy().into_owned(),
             cause: Cause::new(Kind::Refused, reason),
             name: glimpse(&manifest, "name"),
             about: glimpse(&manifest, "about"),
-            texts: read_files(&folder.join("locales"), "json").unwrap_or_default(),
+            texts,
         }
     }
 
@@ -493,7 +579,7 @@ impl Refused {
     fn needs_scripts(plugin: Plugin) -> Refused {
         let Manifest {
             id, name, about, ..
-        } = plugin.manifest;
+        } = Arc::unwrap_or_clone(plugin.manifest);
         let text = format!("{id}: has a script, and this program runs none");
         Refused {
             cause: Cause::new(Kind::NeedsScripts, text),
@@ -541,36 +627,39 @@ fn glimpse(manifest: &str, key: &str) -> Option<String> {
 }
 
 /// The built-in plugins and those in `folder`, and why others were refused. A program without
-/// scripts refuses every plugin that has one.
-pub fn all(folder: &Path) -> (BTreeMap<String, Plugin>, Vec<Refused>) {
+/// scripts refuses every plugin that has one. Those in `folder` are `light`, for a panel in this
+/// language.
+pub fn all(folder: &Path, lang: &str) -> (Plugins, Vec<Refused>) {
     let built_in = built_in().into_iter();
-    let mut plugins: BTreeMap<_, _> = built_in
-        .map(|plugin| (plugin.manifest.id.clone(), plugin))
+    let mut plugins: Plugins = built_in
+        .map(|plugin| (plugin.manifest.id.clone(), Arc::new(plugin)))
         .collect();
     let mut refused = Vec::new();
     let folders = subfolders(folder).unwrap_or_else(|error| {
         let reason = format!("{}: {error}", folder.display());
-        refused.push(Refused::new(folder, reason));
+        refused.push(Refused::new(folder, reason, lang));
         Vec::new()
     });
     for folder in folders {
         match read_copied(&folder, &plugins) {
             Ok(plugin) => {
-                plugins.insert(plugin.manifest.id.clone(), plugin);
+                let plugin = plugin.light(&folder, lang);
+                plugins.insert(plugin.manifest.id.clone(), Arc::new(plugin));
             }
-            Err(reason) => refused.push(Refused::new(&folder, reason)),
+            Err(reason) => refused.push(Refused::new(&folder, reason, lang)),
         }
     }
     if !cfg!(feature = "scripts") {
         let needy = plugins.extract_if(.., |_, plugin| plugin.script.is_some());
-        refused.extend(needy.map(|(_, plugin)| Refused::needs_scripts(plugin)));
+        refused
+            .extend(needy.map(|(_, plugin)| Refused::needs_scripts(Arc::unwrap_or_clone(plugin))));
     }
     (plugins, refused)
 }
 
 /// Sorted. There are none if `folder` does not exist. Leaves out hidden ones and what macOS puts
 /// into archives.
-fn subfolders(folder: &Path) -> io::Result<Vec<PathBuf>> {
+pub(crate) fn subfolders(folder: &Path) -> io::Result<Vec<PathBuf>> {
     let entries = match fs::read_dir(folder) {
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
         entries => entries?,
@@ -589,7 +678,7 @@ fn subfolders(folder: &Path) -> io::Result<Vec<PathBuf>> {
 }
 
 /// Because the folder must have the name of the plugin, only a built-in one can be there before.
-fn read_copied(folder: &Path, plugins: &BTreeMap<String, Plugin>) -> Result<Plugin, String> {
+fn read_copied(folder: &Path, plugins: &Plugins) -> Result<Plugin, String> {
     let plugin = read(folder)?;
     let id = &plugin.manifest.id;
     let refuse = |reason| Err(format!("{}: {reason}", folder.display()));
@@ -599,53 +688,220 @@ fn read_copied(folder: &Path, plugins: &BTreeMap<String, Plugin>) -> Result<Plug
     if plugins.contains_key(id) || is_own(id) {
         return refuse(format!("`{id}` is the name of a built-in plugin"));
     }
-    if written(&plugin.texts, &plugin.manifest.name, "en").is_none() {
-        return refuse("the plugin has no name in any language".to_owned());
+    with_name(plugin, folder)
+}
+
+/// Opens a plugin that has to have a name for people.
+pub(crate) fn read_by_others(folder: &Path) -> Result<Plugin, String> {
+    with_name(read(folder)?, folder)
+}
+
+fn with_name(plugin: Plugin, folder: &Path) -> Result<Plugin, String> {
+    match written(&plugin.texts, &plugin.manifest.name, "en") {
+        Some(_) => Ok(plugin),
+        None => Err(format!(
+            "{}: the plugin has no name in any language",
+            folder.display()
+        )),
     }
-    Ok(plugin)
+}
+
+/// The name of a plugin of which only the head can be read, or its id.
+pub(crate) fn name_in(folder: &Path, head: &Head, lang: &str) -> String {
+    let texts = read_files(folder, "locales").unwrap_or_default();
+    let name = head.name.as_ref();
+    let name = name.and_then(|name| written(&texts, name, lang));
+    cut(name.as_ref().unwrap_or(&head.id), LONGEST_NAME)
+}
+
+/// Whether a plugin with this id comes with the program.
+pub(crate) fn is_built_in(id: &str) -> bool {
+    is_own(id) || built_in().iter().any(|plugin| plugin.manifest.id == id)
 }
 
 /// Opens the folder of a plugin.
 pub fn read(folder: &Path) -> Result<Plugin, String> {
     let path = folder.join("plugin.toml");
-    let manifest = Manifest::parse(&read_file(&path)?)
+    let manifest = Manifest::parse(&read_file(&path, LARGEST_MANIFEST)?)
         .map_err(|error| format!("{}, {error}", path.display()))?;
     let script = manifest.script.as_ref();
-    let samples = read_files(&folder.join("samples"), "json")?;
+    if let Some(name) = script.filter(|name| !is_plain(name)) {
+        return Err(format!("{}, `script`: `{name}`: {PLAIN}", path.display()));
+    }
+    files(folder)?;
+    let samples = read_files(folder, "samples")?;
     Ok(Plugin {
-        template: read_file(&folder.join("template.html"))?,
-        layouts: read_files(&folder.join("themes"), "html")?,
+        template: read_file(&folder.join("template.html"), LARGEST_TEXT)?,
+        layouts: read_files(folder, "themes")?,
         script: script
-            .map(|name| read_file(&folder.join(name)))
+            .map(|name| read_file(&folder.join(name), LARGEST_TEXT))
             .transpose()?,
         summary: read_optional(&folder.join("summary.txt"))?,
-        texts: read_files(&folder.join("locales"), "json")?,
+        texts: read_files(folder, "locales")?,
         pictures: read_pictures(&folder.join("samples"), &samples)?,
+        folder: None,
+        is_ours: false,
         samples,
-        manifest,
+        manifest: Arc::new(manifest),
     })
 }
 
-/// Much more than a file of a plugin needs, and little for the smallest board.
-const LARGEST_FILE: u64 = 4 << 20;
-/// The photo of a sample stays in the memory.
-const LARGEST_PICTURE: u64 = 1 << 20;
+/// What one plugin may have at most. What `light` leaves of each stays in the memory of the smallest
+/// board, and a sample needs all of one.
+pub const LARGEST_TEXT: u64 = 256 << 10;
+/// Of `plugin.toml`, which takes several times as much when it is read.
+pub const LARGEST_MANIFEST: u64 = 32 << 10;
+pub const LARGEST_SUMMARY: u64 = 4 << 10;
+/// The texts of one language.
+pub const LARGEST_LANGUAGE: u64 = 64 << 10;
+pub const LARGEST_WHOLE: u64 = 1 << 20;
+pub const MOST_FILES: usize = 100;
+/// What all plugins by others may have together.
+pub const MOST_PLUGINS: usize = 40;
+pub const LARGEST_TOGETHER: u64 = 8 << 20;
 
-fn read_file(path: &Path) -> Result<String, String> {
-    let bytes = read_bytes(path, LARGEST_FILE)?;
+/// Whether a plugin consists of files like this, besides the photos that its samples name. `path`
+/// begins in its folder. This list belongs to format 1 and to every hash: a kind of file that comes
+/// later stands in `manifest::LATER` and counts only for plugins that need such an Inkberry.
+pub(crate) fn is_wanted(path: &str, script: Option<&str>) -> bool {
+    const FIXED: [&str; 4] = ["plugin.toml", "template.html", "summary.txt", "LICENSE"];
+    match path.split_once('/') {
+        None => is_plain(path) && (FIXED.contains(&path) || script == Some(path)),
+        Some(("themes", name)) => is_plain(name) && name.ends_with(".html"),
+        Some(("locales" | "samples", name)) => is_plain(name) && name.ends_with(".json"),
+        Some(_) => false,
+    }
+}
+
+/// Whether a file with this name can go to the card and into a hash.
+pub(crate) fn is_plain(name: &str) -> bool {
+    let is_fine = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-');
+    (1..=LONGEST_FILE_NAME).contains(&name.len())
+        && !name.starts_with('.')
+        && name.bytes().all(is_fine)
+}
+
+/// An archive can name many files that it does not have.
+const LONGEST_FILE_NAME: usize = 100;
+const PLAIN: &str = "the name of a file can only have A-Z a-z 0-9 . _ -, at most 100 of them, and no \
+                     dot in front";
+
+/// The most bytes of such a file.
+pub(crate) fn largest(path: &str) -> u64 {
+    match path.split_once('/') {
+        None if path == "plugin.toml" => LARGEST_MANIFEST,
+        None if path == "summary.txt" => LARGEST_SUMMARY,
+        Some(("locales", _)) => LARGEST_LANGUAGE,
+        Some(("samples", name)) if !name.ends_with(".json") => LARGEST_WHOLE,
+        _ => LARGEST_TEXT,
+    }
+}
+
+pub(crate) fn too_large(most: u64) -> String {
+    match most >> 20 {
+        0 => format!("larger than {} KB", most >> 10),
+        most => format!("larger than {most} MB"),
+    }
+}
+
+/// The script that a manifest names. None also if it or its name cannot be read, which refuses the
+/// plugin.
+pub(crate) fn script_of(manifest: &str) -> Option<String> {
+    let script = Manifest::parse(manifest).ok()?.script;
+    script.filter(|name| is_plain(name))
+}
+
+/// The photo that a sample names, if it can lie beside it. It is found in every sample that is
+/// JSON, so that all versions of Inkberry find the same.
+pub(crate) fn photo_of(sample: &str) -> Option<String> {
+    let sample: Value = serde_json::from_str(sample).ok()?;
+    let photo = sample.get("photo")?.as_str()?;
+    is_plain(photo).then(|| photo.to_owned())
+}
+
+/// The files that the plugin in this folder consists of, by their paths, with their sizes. An error
+/// if they break one of the limits.
+pub(crate) fn files(folder: &Path) -> Result<BTreeMap<String, u64>, String> {
+    let manifest = read_file(&folder.join("plugin.toml"), LARGEST_MANIFEST)?;
+    let script = script_of(&manifest);
+    let mut paths = names(folder, "")?;
+    for part in ["themes", "locales", "samples"] {
+        let names = names(folder, part)?.into_iter();
+        paths.extend(names.map(|name| format!("{part}/{name}")));
+    }
+    paths.retain(|path| is_wanted(path, script.as_deref()));
+    let mut files = BTreeMap::new();
+    measure(folder, paths, &mut files)?;
+    let samples = read_files(folder, "samples")?;
+    let photos = samples.iter().filter_map(|(_, sample)| photo_of(sample));
+    let photos = photos.map(|photo| format!("samples/{photo}")).collect();
+    measure(folder, photos, &mut files)?;
+    Ok(files)
+}
+
+fn measure(
+    folder: &Path,
+    mut paths: Vec<String>,
+    files: &mut BTreeMap<String, u64>,
+) -> Result<(), String> {
+    paths.sort(); // so that the first reason is always the same
+    for path in paths {
+        let size = size(&folder.join(&path), largest(&path))?;
+        files.insert(path, size);
+        let reason = match files.values().sum::<u64>() {
+            _ if files.len() > MOST_FILES => format!("more than {MOST_FILES} files"),
+            whole if whole > LARGEST_WHOLE => format!("together {}", too_large(LARGEST_WHOLE)),
+            _ => continue,
+        };
+        return Err(format!("{}: {reason}", folder.display()));
+    }
+    Ok(())
+}
+
+/// What is in a part of a plugin's folder; nothing if there is no such part. The folder itself, for
+/// which `part` is empty, can be a link.
+fn names(folder: &Path, part: &str) -> Result<Vec<String>, String> {
+    let path = folder.join(part);
+    let explain = |error| format!("{}: {error}", path.display());
+    if !part.is_empty() && path.is_symlink() {
+        return Err(explain(LINK.to_owned()));
+    }
+    let entries = match fs::read_dir(&path) {
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+        entries => entries.map_err(|error| explain(error.to_string()))?,
+    };
+    let names = entries.map(|entry| Ok(entry?.file_name().to_string_lossy().into_owned()));
+    let names = names.collect::<io::Result<_>>();
+    names.map_err(|error| explain(error.to_string()))
+}
+
+/// It could lead to any file of the board.
+pub(crate) const LINK: &str = "a link";
+
+fn read_file(path: &Path, largest: u64) -> Result<String, String> {
+    let bytes = read_bytes(path, largest)?;
     String::from_utf8(bytes).map_err(|error| format!("{}: {error}", path.display()))
 }
 
-fn read_bytes(path: &Path, largest: u64) -> Result<Vec<u8>, String> {
+pub(crate) fn read_bytes(path: &Path, largest: u64) -> Result<Vec<u8>, String> {
+    size(path, largest)?;
+    fs::read(path).map_err(|error| format!("{}: {error}", path.display()))
+}
+
+/// The bytes of a file that can be read.
+fn size(path: &Path, largest: u64) -> Result<u64, String> {
     let explain = |error| format!("{}: {error}", path.display());
-    let file = fs::metadata(path).map_err(|error| explain(error.to_string()))?;
+    let file = fs::symlink_metadata(path).map_err(|error| explain(error.to_string()))?;
+    if file.is_symlink() {
+        return Err(explain(LINK.to_owned()));
+    }
     if !file.is_file() {
         return Err(explain("not a file".to_owned())); // a pipe would never end
     }
     if file.len() > largest {
-        return Err(explain(format!("larger than {} MB", largest >> 20)));
+        return Err(explain(too_large(largest)));
     }
-    fs::read(path).map_err(|error| explain(error.to_string()))
+    Ok(file.len())
 }
 
 /// The photos that the samples name.
@@ -656,11 +912,11 @@ fn read_pictures(folder: &Path, samples: &[(String, String)]) -> Result<Vec<Pict
         let Some(name) = read_sample(sample, json).ok().and_then(|its| its.photo) else {
             continue;
         };
-        if Path::new(&name).file_name() != Some(OsStr::new(&name)) {
-            return Err(format!("sample `{sample}`: `{name}` is not beside it"));
+        if !is_plain(&name) {
+            return Err(format!("sample `{sample}`: `{name}`: {PLAIN}"));
         }
         let path = folder.join(&name);
-        let picture = read_bytes(&path, LARGEST_PICTURE)?;
+        let picture = read_bytes(&path, LARGEST_WHOLE)?;
         if png_size(&picture).is_none() {
             return Err(format!("{}: not a PNG", path.display()));
         }
@@ -669,38 +925,35 @@ fn read_pictures(folder: &Path, samples: &[(String, String)]) -> Result<Vec<Pict
     Ok(pictures.into_iter().collect())
 }
 
-/// Every PNG has it at the same place.
+/// Every PNG has it at the same place. One without any dots is none.
 fn png_size(file: &[u8]) -> Option<Size> {
     let sizes = file.strip_prefix(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR")?;
     let (sizes, _) = sizes.as_chunks::<4>();
     let (width, height) = (sizes.first()?, sizes.get(1)?);
-    Some((u32::from_be_bytes(*width), u32::from_be_bytes(*height)))
+    let size = (u32::from_be_bytes(*width), u32::from_be_bytes(*height));
+    (size.0 > 0 && size.1 > 0).then_some(size)
 }
 
 /// None if there is no such file.
 fn read_optional(path: &Path) -> Result<Option<String>, String> {
     match path.exists() {
-        true => read_file(path).map(Some),
+        true => read_file(path, LARGEST_SUMMARY).map(Some),
         false => Ok(None),
     }
 }
 
-/// Pairs of name and content, sorted. There are none if the folder does not exist. Hidden files are
-/// left out: macOS adds some when it copies or packs a folder.
-fn read_files(folder: &Path, ending: &str) -> Result<Vec<(String, String)>, String> {
-    let explain = |error| format!("{}: {error}", folder.display());
-    let entries = match fs::read_dir(folder) {
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
-        entries => entries.map_err(explain)?,
-    };
+/// Pairs of name and content of the files in `part` that belong to the plugin, sorted. There are
+/// none if `part` does not exist. Hidden files are left out: macOS adds some when it copies or
+/// packs a folder.
+fn read_files(folder: &Path, part: &str) -> Result<Vec<(String, String)>, String> {
     let mut files = Vec::new();
-    for entry in entries {
-        let path = entry.map_err(explain)?.path();
-        if path.extension().is_some_and(|its| its == ending)
-            && let Some(name) = path.file_stem().map(OsStr::to_string_lossy)
-            && !name.starts_with('.')
+    for name in names(folder, part)? {
+        let path = format!("{part}/{name}");
+        if is_wanted(&path, None)
+            && let Some((stem, _)) = name.rsplit_once('.')
         {
-            files.push((name.into_owned(), read_file(&path)?));
+            let content = read_file(&folder.join(&path), largest(&path))?;
+            files.push((stem.to_owned(), content));
         }
     }
     files.sort();

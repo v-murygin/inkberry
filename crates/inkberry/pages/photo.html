@@ -4,6 +4,7 @@
 {%- import "parts.html" as p -%}
 {%- set css = ["form", "parts", "ask", "why", "panel", "place"] -%}
 {%- set js = ["form", "place"] -%}
+{%- set leave = true -%}
 
 {%- macro icon(path, size=20) -%}
 <svg viewBox="0 0 {{ size }} {{ size }}" aria-hidden="true"><path d="{{ path }}"/></svg>

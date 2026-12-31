@@ -11,18 +11,66 @@ use serde_json::{Value, json};
 
 use crate::Map;
 use crate::data::Shared;
+use crate::home::{Host, host_of, is_home};
 use crate::image::Profile;
 use crate::input::FITS;
 use crate::settings::Screen;
+use crate::version::Version;
+
+/// The newest format that this program reads.
+pub const FORMAT: u32 = 1;
+/// Keys and files that came after format 1, each with its version of Inkberry. A key has its tables
+/// in front, like `sources.method`; a file or folder begins with a slash, like `/fonts`. None yet.
+pub const LATER: &[(&str, Version)] = &[];
+
+/// What is read before the rest, with unknown keys passed over: a plugin for a newer Inkberry can
+/// have some.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Head {
+    pub id: String,
+    pub name: Option<String>,
+    #[serde(deserialize_with = "any_api")]
+    pub api: u32,
+    #[serde(default, deserialize_with = "inkberry")]
+    pub inkberry: Option<Version>,
+    /// None also if it is no version.
+    #[serde(default, deserialize_with = "any_version")]
+    pub version: Option<Version>,
+}
+
+impl Head {
+    pub fn read(text: &str) -> Result<Head, String> {
+        toml::from_str(text).map_err(|error| explain(error, text))
+    }
+
+    pub fn is_newer_than(&self, program: Version) -> bool {
+        self.api > FORMAT || self.inkberry.is_some_and(|needs| needs > program)
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Manifest {
     #[serde(deserialize_with = "name")]
     pub id: String,
+    /// The number of the format; 0 means the same as 1.
     #[serde(deserialize_with = "api")]
     pub api: u32,
     pub name: String,
+    #[serde(default, deserialize_with = "version")]
+    pub version: Option<Version>,
+    #[serde(default, deserialize_with = "author")]
+    pub author: Option<String>,
+    /// By its SPDX name, like `MIT`.
+    #[serde(default, deserialize_with = "licence")]
+    pub licence: Option<String>,
+    #[serde(default, deserialize_with = "homepage")]
+    pub homepage: Option<String>,
+    /// The oldest one that can use the plugin.
+    #[serde(default, deserialize_with = "inkberry")]
+    pub inkberry: Option<Version>,
+    /// Absent: `Category::Other`, see `category()`.
+    pub category: Option<Category>,
     /// One sentence: what it shows.
     pub about: Option<String>,
     /// The name that is proposed for a further copy.
@@ -56,6 +104,62 @@ pub struct Manifest {
     pub credit: Option<Credit>,
     #[serde(default, rename = "action")]
     pub actions: Vec<Action>,
+}
+
+/// What a plugin is about, for the list. Its name is a text of the program.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Category {
+    Calendar,
+    Weather,
+    News,
+    Work,
+    Finance,
+    Travel,
+    Sport,
+    Entertainment,
+    Photos,
+    Home,
+    #[default]
+    Other,
+}
+
+impl Category {
+    /// In the order of the pages.
+    pub const ALL: [Category; 11] = [
+        Category::Calendar,
+        Category::Weather,
+        Category::News,
+        Category::Work,
+        Category::Finance,
+        Category::Travel,
+        Category::Sport,
+        Category::Entertainment,
+        Category::Photos,
+        Category::Home,
+        Category::Other,
+    ];
+
+    /// As `plugin.toml` and the list have it.
+    pub fn word(self) -> &'static str {
+        match self {
+            Category::Calendar => "calendar",
+            Category::Weather => "weather",
+            Category::News => "news",
+            Category::Work => "work",
+            Category::Finance => "finance",
+            Category::Travel => "travel",
+            Category::Sport => "sport",
+            Category::Entertainment => "entertainment",
+            Category::Photos => "photos",
+            Category::Home => "home",
+            Category::Other => "other",
+        }
+    }
+
+    pub fn of(word: &str) -> Option<Category> {
+        Category::ALL.into_iter().find(|its| its.word() == word)
+    }
 }
 
 /// From this hour until midnight, `view` is the first one.
@@ -112,6 +216,13 @@ pub struct PhotoKeys {
     pub profile: Option<String>,
 }
 
+const MOST_SOURCES: usize = 8;
+/// All manifests stay in the memory.
+const MOST_SETTINGS: usize = 50;
+const MOST_OPTIONS: usize = 100;
+/// So a page can show the whole of it.
+const LONGEST_ADDRESS: usize = 300;
+const LONGEST_LICENCE: usize = 40;
 const EVERY: [&str; 4] = ["never", "1h", "3h", "1d"];
 
 impl PhotoKeys {
@@ -188,11 +299,17 @@ impl Setting {
 
     /// Checks what concerns more than one value.
     fn check(&self) -> Result<(), String> {
-        let explain = |problem| Err(format!("setting `{}`: {problem}", self.key));
+        let explain = |problem: &str| Err(format!("setting `{}`: {problem}", self.key));
         match (self.kind, self.options.is_empty()) {
             (SettingKind::Choice, true) => return explain("a choice needs options"),
             (SettingKind::Choice, false) | (_, true) => {}
             (_, false) => return explain("only a choice has options"),
+        }
+        if self.options.len() > MOST_OPTIONS {
+            let count = self.options.len();
+            return explain(&format!(
+                "{count} options, at most {MOST_OPTIONS} are possible"
+            ));
         }
         if !self.fits(&self.default) {
             return explain("the default does not fit its type");
@@ -232,9 +349,19 @@ pub const OF_PANEL: [&str; 2] = ["panel.language", "panel.units"];
 impl Source {
     /// Whether its address changes with the settings of the panel.
     pub fn reads_panel(&self) -> bool {
+        self.keys().any(|key| OF_PANEL.contains(&key))
+    }
+
+    /// Those in its address, in their order.
+    pub fn keys(&self) -> impl Iterator<Item = &str> {
         let keys = self.url.split("{{").skip(1);
-        let mut keys = keys.filter_map(|key| Some(key.split_once("}}")?.0.trim()));
-        keys.any(|key| OF_PANEL.contains(&key))
+        keys.filter_map(|key| Some(key.split_once("}}")?.0.trim()))
+    }
+
+    /// Whether it asks a device at home: a host that a person types, or one that can only be there.
+    /// All others are sites.
+    pub fn is_at_home(&self) -> bool {
+        !matches!(host_of(&self.url), Ok(Host::Fixed(host)) if !is_home(host))
     }
 
     /// The address with a value in the place of each `{{key}}`. `value` gets the address up to
@@ -294,6 +421,10 @@ impl Manifest {
         let manifest: Manifest = toml::from_str(text).map_err(|error| explain(error, text))?;
         manifest.check()?;
         Ok(manifest)
+    }
+
+    pub fn category(&self) -> Category {
+        self.category.unwrap_or_default()
     }
 
     /// The view to begin with at this time of day: that of `later`, that of the screen or the
@@ -367,8 +498,21 @@ impl Manifest {
 
     /// Checks what concerns more than one value.
     fn check(&self) -> Result<(), String> {
+        for (count, most, what) in [
+            (self.settings.len(), MOST_SETTINGS, "settings"),
+            (self.sources.len(), MOST_SOURCES, "sources"),
+        ] {
+            if count > most {
+                return Err(format!("{count} {what}, at most {most} are possible"));
+            }
+        }
         for setting in &self.settings {
             setting.check()?;
+            // The page would not say that the plugin learns their names.
+            if setting.kind == SettingKind::Calendar && !self.uses.contains(&Shared::Calendars) {
+                let key = &setting.key;
+                return Err(format!("setting `{key}`: `uses` does not name `calendars`"));
+            }
         }
         let scripted = self.actions.iter().find(|action| action.does.is_none());
         if let (Some(action), None) = (scripted, &self.script) {
@@ -469,17 +613,71 @@ impl Manifest {
         if serde_json::from_value::<Shared>(source.name.as_str().into()).is_ok() {
             return Err("shared data has this name".to_owned());
         }
-        let known = |key: &str| {
-            OF_PANEL.contains(&key) || self.settings.iter().any(|setting| setting.key == key)
-        };
-        let filled = source.fill_url(|_, key| match known(key) {
-            true => Ok(String::new()),
-            false => Err(format!(
+        let find = |key: &str| self.settings.iter().find(|setting| setting.key == key);
+        source.fill_url(|_, key| match find(key) {
+            Some(Setting {
+                kind: SettingKind::Calendar,
+                ..
+            }) => Err(format!(
+                "`{key}` has names of calendars, which go to nobody"
+            )),
+            None if !OF_PANEL.contains(&key) => Err(format!(
                 "its address needs a setting `{}`",
                 key.escape_debug()
             )),
-        });
-        filled.map(drop)
+            _ => Ok(String::new()),
+        })?;
+        match host_of(&source.url)? {
+            Host::Fixed(host) if source.url.starts_with("http://") && !is_home(host) => Err(
+                "with http:// only a device in the home network can be asked, other sites need \
+                 https://"
+                    .to_owned(),
+            ),
+            Host::Fixed(_) => Ok(()),
+            // An author could otherwise propose a device that nobody has chosen.
+            Host::Typed(key) => match find(key) {
+                Some(Setting {
+                    kind: SettingKind::Text,
+                    default,
+                    needs: None,
+                    ..
+                }) if default == "" => Ok(()),
+                _ => Err(format!(
+                    "the host is a setting, so `{key}` has to be a text with an empty default and \
+                     without `needs`: a person types it"
+                )),
+            },
+        }
+    }
+}
+
+/// What a plugin has out of `later` although it does not ask for an Inkberry that knows it. `text`
+/// is its manifest, `has` tells whether its folder has a file.
+pub fn came_later<'a>(
+    text: &str,
+    has: impl Fn(&str) -> bool,
+    later: &'a [(&'a str, Version)],
+) -> Vec<&'a (&'a str, Version)> {
+    let manifest = toml::from_str::<toml::Value>(text);
+    let needs = Head::read(text).ok().and_then(|head| head.inkberry);
+    let is_used = |name: &str| match name.strip_prefix('/') {
+        Some(file) => has(file),
+        None => manifest.as_ref().is_ok_and(|all| has_key(all, name)),
+    };
+    let later = later.iter();
+    later
+        .filter(|(name, version)| needs.is_none_or(|needs| needs < *version) && is_used(name))
+        .collect()
+}
+
+/// Of a list, one that has it is enough.
+fn has_key(value: &toml::Value, key: &str) -> bool {
+    if let toml::Value::Array(all) = value {
+        return all.iter().any(|value| has_key(value, key));
+    }
+    match key.split_once('.') {
+        Some((table, key)) => value.get(table).is_some_and(|value| has_key(value, key)),
+        None => value.get(key).is_some(),
     }
 }
 
@@ -544,9 +742,59 @@ fn checked_name<E: Error>(name: String) -> Result<String, E> {
 }
 
 fn api<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u32, D::Error> {
-    match u32::deserialize(deserializer)? {
-        0 => Ok(0),
-        api => Err(D::Error::custom(format!("{api} is not supported, only 0"))),
+    match any_api(deserializer)? {
+        api @ 0..=FORMAT => Ok(api),
+        api => Err(D::Error::custom(format!(
+            "{api} is not supported, at most {FORMAT}"
+        ))),
+    }
+}
+
+/// A number that is too large for us is that of a newer format all the same.
+fn any_api<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u32, D::Error> {
+    let api = u64::deserialize(deserializer)?;
+    Ok(api.try_into().unwrap_or(u32::MAX))
+}
+
+fn version<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Version>, D::Error> {
+    named_version(deserializer, "version")
+}
+
+fn any_version<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Version>, D::Error> {
+    let version = Value::deserialize(deserializer)?;
+    Ok(version.as_str().and_then(|text| text.parse().ok()))
+}
+
+fn inkberry<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Version>, D::Error> {
+    named_version(deserializer, "inkberry")
+}
+
+fn named_version<'de, D: Deserializer<'de>>(
+    deserializer: D,
+    key: &str,
+) -> Result<Option<Version>, D::Error> {
+    let version = String::deserialize(deserializer)?.parse();
+    let version = version.map_err(|error| D::Error::custom(format!("{key}: {error}")));
+    version.map(Some)
+}
+
+fn author<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    let name = String::deserialize(deserializer)?;
+    match name.trim().is_empty() || name.contains(char::is_control) {
+        true => Err(D::Error::custom("author: not a name on one line")),
+        false => Ok(Some(name)),
+    }
+}
+
+fn licence<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    let name = String::deserialize(deserializer)?;
+    let is_allowed = |byte: u8| byte.is_ascii_alphanumeric() || b" .-+()".contains(&byte);
+    let is_short = name.len() <= LONGEST_LICENCE && name.bytes().all(is_allowed);
+    match is_short && !name.trim().is_empty() {
+        true => Ok(Some(name)),
+        false => Err(D::Error::custom(format!(
+            "licence: not a name like MIT with at most {LONGEST_LICENCE} letters"
+        ))),
     }
 }
 
@@ -562,7 +810,7 @@ fn file_name<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String
 }
 
 fn address<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
-    let url = String::deserialize(deserializer)?;
+    let url = visible(deserializer)?;
     if url.starts_with("https://") || url.starts_with("http://") {
         Ok(url)
     } else {
@@ -572,8 +820,24 @@ fn address<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Erro
     }
 }
 
-fn https<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+/// An address that people see as it is: pages and terminals show what an author has written, and other
+/// signs could hide a part of it or turn it around.
+fn visible<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
     let url = String::deserialize(deserializer)?;
+    let mut parts = url.split("{{").flat_map(|part| part.split("}}"));
+    // Around the name of a setting there can be a space.
+    let is_visible = |part: &str| part.trim_matches(' ').bytes().all(|b| b.is_ascii_graphic());
+    match url.len() <= LONGEST_ADDRESS && parts.all(is_visible) {
+        true => Ok(url),
+        false => Err(D::Error::custom(format!(
+            "the address has more than {LONGEST_ADDRESS} letters, or others than a-z, 0-9 and the \
+             usual signs: write them with %"
+        ))),
+    }
+}
+
+fn https<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    let url = visible(deserializer)?;
     match url.starts_with("https://") {
         true => Ok(url),
         false => Err(D::Error::custom("the address does not start with https://")),
@@ -582,6 +846,16 @@ fn https<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error>
 
 fn some_https<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
     https(deserializer).map(Some)
+}
+
+/// The pages show its host, so it has to be a plain one.
+fn homepage<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    let url = https(deserializer)?;
+    match host_of(&url) {
+        Ok(Host::Fixed(_)) => Ok(Some(url)),
+        Ok(Host::Typed(_)) => Err(D::Error::custom("homepage: it has no settings")),
+        Err(error) => Err(D::Error::custom(format!("homepage: {error}"))),
+    }
 }
 
 fn minutes<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u32, D::Error> {

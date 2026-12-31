@@ -26,7 +26,7 @@
     "asked_time": "Servono circa {{seconds}} secondi. Il pannello lampeggia, ed è normale.",
     "shown": "Il codice è sul pannello",
     "shown_until": "È valido fino alle {{time}}. Inserisci le 8 cifre sotto il quadrato.",
-    "shown_how": "Inserisci le 8 cifre accanto al quadrato.",
+    "shown_how": "Inserisci le 8 cifre che vedi sul pannello.",
     "wait_one": "Un codice è stato mostrato poco fa. Potrai chiederne un altro tra {{count}} minuto.",
     "wait_many": "Un codice è stato mostrato poco fa. Potrai chiederne un altro tra {{count}} di minuti.",
     "wait_other": "Un codice è stato mostrato poco fa. Potrai chiederne un altro tra {{count}} minuti.",

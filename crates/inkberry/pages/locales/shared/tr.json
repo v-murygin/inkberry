@@ -232,6 +232,11 @@
     "undo": "Geri al",
     "save": "Kaydet"
   },
+  "leave": {
+    "title": "Kaydetmeden çıkılsın mı?",
+    "text": "Bu sayfada değiştirdikleriniz kaybolacak.",
+    "leave": "Çık"
+  },
   "cancel": "Vazgeç",
   "picture": "Panelde böyle görünür",
   "quoted": "“{{name}}”",

@@ -1,0 +1,332 @@
+{
+  "others": {
+    "by": "Autor: {{name}}",
+    "manage": "Zaktualizuj lub usuń",
+    "manage_only": "Usuń",
+    "update_to": "Zaktualizuj do {{version}}",
+    "update_any": "Zobacz nową wersję",
+    "withdrawn": {
+      "title": "{{names}}: lepiej usunąć",
+      "what": "Twórcy Inkberry odradzają tę wtyczkę.",
+      "meanwhile": "Działa dalej, dopóki jej nie usuniesz."
+    },
+    "not_shut": "Komputer za ramką nie może odizolować tej wtyczki, więc nie jest ona pokazywana.",
+    "list": {
+      "title": "Więcej wtyczek",
+      "find": "Znajdź więcej wtyczek",
+      "lead": "Twórcy Inkberry przejrzeli te wtyczki. Przed instalacją zobaczysz, co wtyczka może robić.",
+      "install": "Zainstaluj",
+      "all_one": "Pokaż wtyczkę",
+      "all_few": "Pokaż wszystkie {{count}} wtyczki",
+      "all_many": "Pokaż wszystkie {{count}} wtyczek",
+      "all_other": "Pokaż wszystkie {{count}} wtyczki",
+      "credit": "Ta lista pochodzi z GitHuba i odświeża się mniej więcej raz dziennie, gdy otwierasz „Wtyczki”.",
+      "loading": "Panel wczytuje listę.",
+      "loading_more": "Otwórz stronę ponownie",
+      "silent": "Lista teraz się nie wczytuje",
+      "silent_text": "Może nie ma internetu albo GitHub nie odpowiada. Wtyczki, które masz, działają dalej.",
+      "again": "Spróbuj ponownie",
+      "newer": "Ta lista wymaga nowszej wersji Inkberry"
+    },
+    "whole": {
+      "search": "Szukaj wtyczek",
+      "search_do": "Szukaj",
+      "every": "Wszystkie",
+      "installed": "Zainstalowana",
+      "back": "Poprzednia",
+      "pages": "Strona {{page}} z {{pages}}",
+      "next": "Następna",
+      "nothing": "Żadna wtyczka nie pasuje do „{{words}}”.",
+      "nothing_here": "Nie ma tu jeszcze żadnej wtyczki.",
+      "clear": "Pokaż wszystkie"
+    },
+    "category": {
+      "calendar": "Kalendarz",
+      "weather": "Pogoda",
+      "news": "Wiadomości",
+      "work": "Praca",
+      "finance": "Finanse",
+      "travel": "Podróże",
+      "sport": "Sport",
+      "entertainment": "Rozrywka",
+      "photos": "Zdjęcia",
+      "home": "Inteligentny dom",
+      "other": "Inne"
+    },
+    "give": {
+      "title": "Z linku lub pliku",
+      "lead": "Ktoś powiedział ci o wtyczce albo ją przysłał? Nic się nie zainstaluje, zanim tego nie zobaczysz.",
+      "link": "Wklej link do wtyczki",
+      "link_note": "Wystarczy adres jej strony, na przykład na GitHubie.",
+      "check": "Sprawdź link",
+      "again": "Sprawdź ponownie",
+      "file": "Albo użyj pliku",
+      "choose": "Wybierz plik",
+      "drop": "lub upuść go tutaj",
+      "file_note": "Plik ZIP z wtyczką w środku, taki jak po pobraniu.",
+      "check_file": "Sprawdź plik",
+      "reading_file": "Panel czyta {{name}}.",
+      "ready": "Przeczytano: {{name}}.",
+      "go_on": "Zobacz, co może robić"
+    },
+    "reading": {
+      "title": "Panel czyta wtyczkę",
+      "from": "Pochodzi z {{host}}. Przy wolnym internecie potrwa to kilka minut.",
+      "stay": "Możesz opuścić tę stronę. Przez 10 minut możesz do niej wrócić z części „Z linku lub pliku”."
+    },
+    "several": {
+      "title": "Która wtyczka?",
+      "lead": "Jest ich kilka. Zainstaluj te, które chcesz, jedną po drugiej.",
+      "installed": "Już zainstalowana",
+      "rest": "Pozostałe wtyczki stamtąd"
+    },
+    "see": {
+      "title": "Zainstalować {{name}}?",
+      "may": "Co może robić",
+      "closed": "Wszystko inne jest dla niej niedostępne: {{list}}.",
+      "knows": "Jak każda wtyczka zna język, jednostki, kraj i strefę czasową panelu.",
+      "open": "Ten komputer nie izoluje wtyczek. Instaluj tylko to, czemu ufasz.",
+      "no_picture": "Nie ma jeszcze obrazu, bo aby go narysować, ten komputer musiałby uruchomić program wtyczki bez izolacji.",
+      "no_sample": "Wtyczka nie ma obrazu do pokazania.",
+      "from": "Skąd pochodzi",
+      "author": "Autor",
+      "source": "Strona",
+      "version": "Wersja",
+      "dated": "{{version}}, {{date}}",
+      "file": "Plik",
+      "by_hand": "Ktoś umieścił ją na karcie pamięci ręcznie.",
+      "listed": "Twórcy Inkberry przejrzeli tę wtyczkę.",
+      "unknown": "Twórcy Inkberry nie przeglądali tej wtyczki.",
+      "unknown_shut": "Może robić tylko to, co jest tu napisane. O tym, co widać na jej obrazie, decyduje autor. Możesz ją usunąć w każdej chwili.",
+      "fixed": "Ten link prowadzi dokładnie do tej wersji, więc nowe nie będą proponowane. Aby je dostawać, użyj strony wtyczki:",
+      "fixed_do": "Sprawdź {{page}}",
+      "install": "Zainstaluj",
+      "next": "Potem wybierzesz, jak ma wyglądać i kiedy się pokazywać.",
+      "other": "Inna wtyczka"
+    },
+    "may": {
+      "asks": "Łączy się z {{host}}",
+      "asks_any": "Łączy się z adresem, który wpiszesz",
+      "home": "Łączy się z urządzeniem w twoim domu",
+      "home_which": "{{address}}, {{every}}.",
+      "home_own": "Tylko z adresem, który wpiszesz w polu {{label}}, {{every}}.",
+      "home_learns": "Trafia tam to, co wpiszesz jako {{labels}}.",
+      "every_minutes_one": "co minutę",
+      "every_minutes_few": "co {{count}} minuty",
+      "every_minutes_many": "co {{count}} minut",
+      "every_minutes_other": "co {{count}} minuty",
+      "every_hours_one": "co godzinę",
+      "every_hours_few": "co {{count}} godziny",
+      "every_hours_many": "co {{count}} godzin",
+      "every_hours_other": "co {{count}} godziny",
+      "learns": "Dzieje się to {{every}}. Strona widzi adres twojego domu w internecie.",
+      "learns_more": "Dzieje się to {{every}}. Strona widzi adres twojego domu w internecie, a także {{things}}.",
+      "entered": "to, co wpiszesz ({{labels}})",
+      "language": "język panelu",
+      "units": "jednostki panelu",
+      "calendars": "Czyta twoje kalendarze",
+      "calendars_note": "Ty wybierasz które. Nie może nigdzie wysłać wydarzeń.",
+      "weather": "Zna twoje miejsce i tamtejszą pogodę",
+      "place": "Zna twoje miejsce",
+      "photos": "Pokazuje zdjęcia, które do niej dodasz",
+      "writes": "Przechowuje to, co napiszesz na jej stronie",
+      "script": "Ma własny mały program",
+      "script_note": "Działa w izolacji i zostaje zatrzymany, jeśli trwa to za długo.",
+      "script_open": "Zostaje zatrzymany, jeśli trwa to za długo.",
+      "nothing": "Tylko rysuje swój obraz",
+      "nothing_note": "Z niczym się nie łączy."
+    },
+    "allow": {
+      "device": "Pozwalam tej wtyczce łączyć się z {{address}} w moim domu",
+      "entered": "Pozwalam tej wtyczce łączyć się z adresem, który wpiszę w polu {{label}}, także w moim domu",
+      "why": "Niektóre urządzenia coś robią, gdy tylko ktoś się z nimi połączy. Dlatego zezwalaj tylko na takie, które znasz.",
+      "missing": "Zaznacz to pole, jeśli pozwalasz wtyczce łączyć się z tym urządzeniem."
+    },
+    "closed": {
+      "calendars": "twoje kalendarze",
+      "photos": "twoje zdjęcia",
+      "place": "twoje miejsce",
+      "home": "urządzenia w twoim domu",
+      "sites": "wszystkie inne strony internetowe",
+      "internet": "internet"
+    },
+    "installed": {
+      "lead": "Wtyczka jest zainstalowana. Wybierz, jak ma wyglądać i kiedy się pokazywać, a potem ją dodaj.",
+      "later": "Nie teraz"
+    },
+    "update": {
+      "title": "Zaktualizować {{name}}?",
+      "lead": "Wersja {{new}} z {{date}}. Masz {{old}}.",
+      "lead_same": "Od instalacji wtyczka się zmieniła, a numer wersji jest ten sam: {{old}}.",
+      "lead_older": "To wersja {{new}}, starsza od twojej. Masz {{old}}.",
+      "lead_any": "Od instalacji wtyczka się zmieniła.",
+      "moved": "Dotąd pochodziła z {{old}}. Od teraz będzie pochodzić z {{new}}.",
+      "moved_hand": "Dotąd była to wtyczka skopiowana ręcznie. Od teraz będzie pochodzić z {{new}}.",
+      "now": "Teraz",
+      "after": "Po aktualizacji",
+      "same": "To samo co dotąd:",
+      "stays": "Jej ustawienia, nazwa i godziny zostaną.",
+      "do": "Zaktualizuj",
+      "later": "Nie teraz",
+      "more": "{{name}} prosi o więcej uprawnień",
+      "added": "Nowe",
+      "before": "Jak dotąd",
+      "allow": "Zezwól i zaktualizuj",
+      "keep": "Zostaw swoją wersję",
+      "keep_note": "Twoja będzie działać tak jak teraz.",
+      "look": "Poszukaj nowej wersji",
+      "newest": "Masz najnowszą wersję.",
+      "have": "Masz już tę wersję.",
+      "older": "Na jej stronie jest teraz wersja {{version}}, starsza od twojej.",
+      "older_do": "Zobacz ją",
+      "gone": "Jej strony już nie ma. Wtyczka działa dalej.",
+      "silent": "{{host}} teraz nie odpowiada, więc nie wiadomo, czy jest nowa wersja.",
+      "done": "Zaktualizowano do {{version}}.",
+      "done_any": "Zaktualizowano.",
+      "by_file": "Ta wtyczka pochodzi z pliku. Nową wersję zainstalujesz z nowego pliku."
+    },
+    "delete": {
+      "button": "Usuń tę wtyczkę",
+      "title": "Usunąć {{name}}?",
+      "several": "Zostaną usunięte razem z ustawieniami i godzinami: {{names}}.",
+      "photos": "Dodane przez ciebie zdjęcia też zostaną usunięte.",
+      "written": "Twoje wpisy na jej stronie też zostaną usunięte.",
+      "back": "Jeśli zechcesz mieć ją znowu, zainstaluj ją ponownie.",
+      "stays_below": "Pozostanie zainstalowana, w części „Możesz dodać”.",
+      "done": "Usunięto: {{name}}."
+    },
+    "no": {
+      "empty": {
+        "title": "Tu nie ma adresu",
+        "text": "Skopiuj cały link i wklej go tutaj. Zaczyna się od https."
+      },
+      "no_file": {
+        "title": "Nie wybrano pliku",
+        "text": "Najpierw wybierz plik ZIP z wtyczką."
+      },
+      "host": {
+        "title": "Panel nie może odczytać tego adresu",
+        "text": "Może czytać linki do GitHuba, GitLaba i Codeberga. Pobierz wtyczkę na ten telefon lub komputer jako plik ZIP i wybierz go."
+      },
+      "state": {
+        "title": "Ten link prowadzi do pojedynczego pliku lub konkretnego stanu",
+        "text": "Użyj linku do strony wtyczki. Albo pobierz ją jako plik ZIP i wybierz go."
+      },
+      "part": {
+        "title": "Ten link nie jest cały",
+        "text": "Prowadzi do {{host}}, ale nie na stronę wtyczki. Otwórz tam wtyczkę i skopiuj adres jej strony."
+      },
+      "address": {
+        "title": "Pod tym linkiem nic nie ma",
+        "text": "Na {{host}} nie ma takiej strony. Czy link jest cały? Może strona jest prywatna: wtedy poproś o wtyczkę w pliku."
+      },
+      "none": {
+        "title": "Pod tym linkiem nie ma wtyczki do Inkberry",
+        "text": "Panel otworzył {{host}} i nie znalazł niczego, co zrobiono dla Inkberry. Wtyczki do innych paneli tutaj nie działają. Zapytaj osobę, od której masz link, o stronę samej wtyczki."
+      },
+      "none_file": {
+        "title": "W tym pliku nie ma wtyczki do Inkberry",
+        "text": "Panel przejrzał {{name}} i nie znalazł niczego, co zrobiono dla Inkberry. Wtyczki do innych paneli tutaj nie działają."
+      },
+      "file": {
+        "title": "Nie można otworzyć tego pliku",
+        "text": "Plik {{name}} jest uszkodzony lub nie jest plikiem ZIP. Pobierz go ponownie. Czy komputer go rozpakował? Wtedy spakuj folder z powrotem do pliku ZIP."
+      },
+      "whole": {
+        "title": "Wtyczka nie dotarła w całości",
+        "text": "Spróbuj ponownie za chwilę."
+      },
+      "large": {
+        "title": "To za dużo jak na wtyczkę",
+        "text": "{{name}} ma ponad {{most}} MB. Poproś autora o mniejszą wersję."
+      },
+      "many": {
+        "title": "Za dużo wtyczek naraz",
+        "text": "Limit wtyczek z jednego miejsca: {{most}}. Otwórz tam folder jednej wtyczki i użyj linku do tej strony."
+      },
+      "mistake": {
+        "title": "W tej wtyczce jest błąd",
+        "text": "W takiej postaci nie można jej zainstalować. Błąd może poprawić autor. Wyślij mu te wiersze:",
+        "reach": "Kontakt z autorem: {{page}}."
+      },
+      "drawn": {
+        "title": "Nie udało się wypróbować wtyczki",
+        "text": "Panel nie mógł teraz narysować jej obrazu. Spróbuj ponownie za chwilę."
+      },
+      "shut": {
+        "title": "Ta wtyczka nie może tutaj działać",
+        "text": "Ma własny mały program, a komputer za ramką nie może go odizolować. Dlatego nie zostanie zainstalowana."
+      },
+      "newer": {
+        "title": "{{name}} wymaga nowszej wersji Inkberry",
+        "text": "Potrzebna jest co najmniej wersja {{needs}}, a panel ma {{has}}.",
+        "text_any": "Wtyczka jest przeznaczona dla wersji późniejszej niż {{has}}.",
+        "more": "Poszukaj nowej wersji Inkberry"
+      },
+      "built_in": {
+        "title": "Jej nazwa jest zajęta",
+        "text": "Wtyczka nazywa się „{{id}}”, tak jak jedna z tych, które są w Inkberry. Dlatego nie można jej zainstalować. Autor może nadać jej inną nazwę."
+      },
+      "elsewhere": {
+        "title": "Masz już {{name}} z innego miejsca",
+        "text": "Twoja pochodzi z {{host}}, a może być tylko jedna z nich. Aby mieć tę, najpierw usuń swoją. Usunięte zostaną wtedy jej ustawienia, godziny i to, co do niej dodano.",
+        "more": "Zobacz tę, którą masz"
+      },
+      "full": {
+        "title": "Panel nie pomieści więcej wtyczek",
+        "text": "Usuń jedną, której już nie potrzebujesz, i spróbuj ponownie."
+      },
+      "scripts": {
+        "title": "Ta wtyczka tutaj nie działa",
+        "text": "Komputer za ramką jest na nią za stary. Potrzebne jest Raspberry Pi Zero 2 W, 3, 4 lub 5. Panel może zostać ten sam."
+      },
+      "withdrawn": {
+        "title": "Twórcy Inkberry odradzają tę wtyczkę",
+        "harmful": "Szkodzi albo robi coś innego, niż mówi.",
+        "broken": "Już nie działa.",
+        "rights": "Używa tego, co należy do innych."
+      },
+      "differs": {
+        "title": "Ta wtyczka zmieniła się, odkąd ją przejrzano",
+        "text": "Dlatego nie zostanie zainstalowana. Spróbuj ponownie jutro: może lista będzie już nowsza."
+      },
+      "network": {
+        "title": "Brak internetu",
+        "text": "Panel nie może teraz niczego wczytać. Sprawdź, czy internet działa na telefonie w tej samej sieci Wi-Fi. Wtyczkę z pliku zainstalujesz i bez niego."
+      },
+      "pause": {
+        "title": "{{host}} prosi o przerwę",
+        "text": "Z twojego domu przyszło za dużo zapytań. Spróbuj ponownie po {{time}}. Albo pobierz tam wtyczkę jako plik ZIP i wybierz go.",
+        "text_any": "Z twojego domu przyszło za dużo zapytań. Spróbuj ponownie za godzinę. Albo pobierz tam wtyczkę jako plik ZIP i wybierz go."
+      },
+      "answer": {
+        "title": "{{host}} nie odpowiada",
+        "text": "Spróbuj ponownie za kilka minut."
+      },
+      "slow": {
+        "title": "Internet jest na to za wolny",
+        "text": "Wtyczka nie dotarła w ciągu {{minutes}} minut. Pobierz ją na telefon lub komputer jako plik ZIP i wybierz go."
+      },
+      "busy": {
+        "title": "Panel czyta inną wtyczkę",
+        "text": "Spróbuj ponownie za kilka minut."
+      },
+      "card": {
+        "title": "Na karcie pamięci nie ma miejsca",
+        "text": "Usuń zdjęcia lub wtyczki, których już nie potrzebujesz, i spróbuj ponownie."
+      },
+      "old": {
+        "title": "Ta strona jest nieaktualna",
+        "text": "Sprawdź link lub plik ponownie."
+      },
+      "changed": {
+        "title": "W międzyczasie ta wtyczka się zmieniła",
+        "text": "Obejrzyj ją jeszcze raz."
+      },
+      "failed": {
+        "title": "Nie udało się zainstalować",
+        "text": "Panel nie mógł zapisać danych na karcie pamięci. Twoje wtyczki są takie jak przedtem."
+      }
+    }
+  }
+}

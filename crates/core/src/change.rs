@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::sync::Arc;
 use std::{mem, slice};
 
 use jiff::civil::Date;
@@ -106,6 +107,10 @@ pub enum Change {
         name: String,
         to: String,
     },
+    /// Every screen of a plugin that is taken off the board, and their buttons.
+    Uninstall {
+        plugin: String,
+    },
     /// Also out of those settings. A screen that showed only this one then shows none, not all.
     RemoveCalendar {
         name: String,
@@ -189,7 +194,9 @@ impl Change {
                 json!(settings.calendar(name))
             }
             // Each says how things shall be, so the last one wins.
-            Change::Rest { .. } | Change::Out { .. } | Change::Start => Value::Null,
+            Change::Rest { .. } | Change::Out { .. } | Change::Start | Change::Uninstall { .. } => {
+                Value::Null
+            }
         };
         let mut hasher = DefaultHasher::new();
         thing.to_string().hash(&mut hasher);
@@ -314,6 +321,12 @@ impl Change {
                 let role = Role::Screen(id);
                 settings.buttons.retain(|_, other| *other != role);
             }
+            Change::Uninstall { plugin } => {
+                let screens = &mut settings.screens;
+                let gone = screens.extract_if(.., |screen| screen.plugin == plugin);
+                let gone: Vec<_> = gone.map(|screen| Role::Screen(screen.id)).collect();
+                settings.buttons.retain(|_, role| !gone.contains(role));
+            }
             Change::Start if settings.screens.is_empty() => {
                 let plugins = FIRST.into_iter();
                 let mut plugins: Vec<_> = plugins
@@ -416,7 +429,7 @@ fn free_name(others: &[Calendar], name: &str, field: &str) -> Result<String, Ref
 /// calendars.
 fn choose(
     settings: &mut Settings,
-    plugins: &BTreeMap<String, Manifest>,
+    plugins: &BTreeMap<String, Arc<Manifest>>,
     change: impl Fn(&str, &mut Vec<String>),
 ) {
     for screen in &mut settings.screens {

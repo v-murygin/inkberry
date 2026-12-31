@@ -706,9 +706,8 @@ fn one_that_waits_has_a_sample_and_no_time() {
 
     // Without a sample there is only its name.
     let mut state = world.state.lock().unwrap();
-    let mut plugins = (*state.plugins).clone();
-    plugins.get_mut("weather").unwrap().samples.clear();
-    state.plugins = Arc::new(plugins);
+    let weather = Arc::make_mut(&mut state.plugins).get_mut("weather");
+    Arc::make_mut(weather.unwrap()).samples.clear();
     drop(state);
     let page = world.get("/schedule").text();
     let today = cut(row(&page, "today"), "<summary>", "</summary>");

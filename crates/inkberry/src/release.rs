@@ -1,10 +1,9 @@
 //! Whether a newer version of Inkberry is out. Only opening the page About asks.
 
-use std::str::FromStr;
 use std::sync::{Mutex, PoisonError};
 
 use inkberry_core::manifest::Format;
-
+pub use inkberry_core::version::Version;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
@@ -15,11 +14,10 @@ use crate::store::Store;
 /// asked.
 pub const PROJECT: Option<&str> = option_env!("INKBERRY_PROJECT");
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-pub struct Version {
-    pub major: u32,
-    pub minor: u32,
-    pub patch: u32,
+/// That of this program.
+pub fn own_version() -> Version {
+    let version = env!("CARGO_PKG_VERSION").parse();
+    version.expect("Cargo.toml has three numbers")
 }
 
 /// `newest.json` in the folder of the settings.
@@ -38,27 +36,6 @@ const LARGEST: usize = 64 * 1024;
 
 /// Held while GitHub is asked: whoever comes then waits for that answer.
 static ASKING: Mutex<()> = Mutex::new(());
-
-/// As `v1.2.3` or `1.2.3`, and nothing else: a trial version has more behind it.
-impl FromStr for Version {
-    type Err = ();
-
-    fn from_str(text: &str) -> Result<Version, ()> {
-        let text = text.strip_prefix('v').unwrap_or(text);
-        let parts = text.split('.').map(|part| {
-            let is_number = part.bytes().all(|byte| byte.is_ascii_digit());
-            is_number.then(|| part.parse().ok()).flatten()
-        });
-        match parts.collect::<Option<Vec<_>>>().as_deref() {
-            Some(&[major, minor, patch]) => Ok(Version {
-                major,
-                minor,
-                patch,
-            }),
-            _ => Err(()),
-        }
-    }
-}
 
 /// The latest version of `project`, as far as it is known. Asks GitHub at most once in 24 hours,
 /// also if there was no answer, and never without a clock.
@@ -111,6 +88,7 @@ fn request(project: &str) -> Option<FetchRequest> {
             host: HOST.to_owned(),
             port: 443,
         }],
+        at_home: Vec::new(),
         format: Format::Json,
         largest: LARGEST,
     })
@@ -122,5 +100,6 @@ fn version(answer: &[u8]) -> Option<Version> {
         tag_name: String,
     }
     let release: Release = serde_json::from_slice(answer).ok()?;
-    release.tag_name.parse().ok()
+    let tag = release.tag_name.strip_prefix('v');
+    tag.unwrap_or(&release.tag_name).parse().ok()
 }

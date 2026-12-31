@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::mem;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, Scope};
@@ -22,7 +22,7 @@ use inkberry_core::change::Refusal;
 use inkberry_core::data::Calendars;
 use inkberry_core::image::Frame;
 use inkberry_core::input::Entry;
-use inkberry_core::job::{JobError, JobReply, JobRequest};
+use inkberry_core::job::{JobError, JobReply, JobRequest, Part};
 use inkberry_core::manifest::Format;
 use inkberry_core::schedule::Step;
 use inkberry_core::settings::{Settings, Turn};
@@ -34,15 +34,16 @@ use crate::display::Display;
 use crate::fetch::{Fetch, for_source, ical, open_meteo};
 use crate::job::{self, Photo};
 use crate::photos::{Held, Refusal as PhotoRefusal};
-use crate::plugins::{self, Plugin};
+use crate::plugins::{self, Plugin, Plugins};
 use crate::problems::{Cause, Kind, Topic, misfit};
 use crate::web::auth::Auth;
 use crate::web::live::lock;
 use crate::web::site::Answer;
-use data::{Data, step};
-use drafts::{Drafts, Tile, fingerprint, png};
+use data::{Data, MOST_VALUES, OBJECT, step};
+pub(crate) use drafts::png;
+use drafts::{Drafts, Tile, fingerprint};
 use photos::{Album, Upload};
-pub(crate) use request::screen_title;
+pub(crate) use request::{of_sample, screen_title};
 
 /// Everything that reaches the loop comes through its one queue.
 pub enum Message {
@@ -51,7 +52,7 @@ pub enum Message {
     /// `Event::Setup` with the files of the plugins, by the names that the screens use.
     Setup {
         setup: Box<Setup>,
-        plugins: BTreeMap<String, Plugin>,
+        plugins: Plugins,
         states: Option<BTreeMap<String, Map>>,
         /// Takes whether the picture on the panel changes. Dropped if that is not known. See
         /// `draws`.
@@ -113,6 +114,7 @@ pub enum Message {
     Drafted(Result<Vec<u8>, String>),
     /// From the thread of a job for the panel, after `Drawn`: the same picture for the pages.
     Tile {
+        screen: String,
         print: u64,
         png: Vec<u8>,
     },
@@ -309,7 +311,7 @@ pub struct Outside {
 /// middle of a refresh. It does not wait for a job or a fetch.
 pub fn run(
     setup: Setup,
-    plugins: BTreeMap<String, Plugin>,
+    plugins: Plugins,
     states: BTreeMap<String, Map>,
     outside: Outside,
     sender: Sender<Message>,
@@ -373,7 +375,7 @@ type List = (
 
 struct Loop {
     app: App,
-    plugins: BTreeMap<String, Plugin>,
+    plugins: Plugins,
     /// Home and the notices.
     own: Vec<Plugin>,
     /// How many there have been since the start.
@@ -535,7 +537,11 @@ impl Loop {
                 self.drafted(result);
                 self.go_on();
             }
-            Message::Tile { print, png } => self.drafts.keep(Tile { print, png }),
+            Message::Tile { screen, print, png } => self.drafts.keep(Tile {
+                screen: Some(screen),
+                print,
+                png,
+            }),
             Message::Stop => {}
         }
     }
@@ -684,6 +690,7 @@ impl Loop {
             photo,
         } = job;
         let program = self.program.clone();
+        let screen = page.name().to_owned();
         let drawn = {
             let request = request.clone();
             let page = page.clone();
@@ -698,16 +705,19 @@ impl Loop {
         let failed = drawn.clone();
         self.start(
             move |sender| {
+                let alone = job::alone();
                 let start = Instant::now();
-                let result = catch_unwind(AssertUnwindSafe(|| job::run(&program, &request, photo)));
+                let result = catch_unwind(AssertUnwindSafe(|| draw(&program, &request, photo)));
                 let result = result.unwrap_or(Err(JobError::Crashed));
+                let took = start.elapsed();
+                drop(alone);
                 let picture = result.clone().ok().zip(step);
-                let _ = sender.send(drawn(result, start.elapsed()));
+                let _ = sender.send(drawn(result, took));
                 if let Some(((reply, pixels), step)) = picture {
-                    let _ = sender.send(tile(&request, step, reply, pixels));
+                    let _ = sender.send(tile(screen, &request, step, reply, pixels));
                 }
             },
-            |error| failed(Err(JobError::Failed(error)), Duration::ZERO),
+            |error| failed(Err(JobError::NotStarted(error)), Duration::ZERO),
         );
     }
 
@@ -987,6 +997,35 @@ fn start_display<'scope>(
     frames
 }
 
+/// Home has something of every screen, and one that takes too much must not spoil it: then there are
+/// only the titles.
+fn draw(
+    program: &Path,
+    request: &JobRequest,
+    photo: Option<Photo>,
+) -> Result<(JobReply, Vec<u8>), JobError> {
+    let result = job::run(program, request, photo);
+    let Err(error) = &result else {
+        return result;
+    };
+    if request.parts.is_empty() {
+        return result;
+    }
+    let mut request = request.clone();
+    for part in &mut request.parts {
+        *part = Part {
+            title: mem::take(&mut part.title),
+            button: part.button.take(),
+            presses: part.presses,
+            ..Part::default()
+        };
+    }
+    let (mut reply, picture) = job::run(program, &request, None)?;
+    let problem = format!("only the titles are there: {error}");
+    reply.problems.push(problem);
+    Ok((reply, picture))
+}
+
 /// A panic is a problem too.
 fn supply_one(supply: &Supply, feed: &Feed, setup: &Setup, now: Option<Timestamp>) -> Delivery {
     let delivery = catch_unwind(AssertUnwindSafe(|| supply(feed, setup, now)));
@@ -1010,8 +1049,15 @@ fn hash(frame: &Frame, turn: Turn) -> u64 {
     hasher.finish()
 }
 
-fn tile(request: &JobRequest, step: Step, reply: JobReply, pixels: Vec<u8>) -> Message {
+fn tile(
+    screen: String,
+    request: &JobRequest,
+    step: Step,
+    reply: JobReply,
+    pixels: Vec<u8>,
+) -> Message {
     Message::Tile {
+        screen,
         print: print_of(request, &reply, Some(step)),
         png: png(&reply, pixels, request),
     }
@@ -1031,6 +1077,10 @@ fn json(data: &impl Serialize) -> Value {
 }
 
 const NO_CLOCK: &str = "the clock is not set";
+
+/// Held while the reply of a source is read. That can take many times the memory of what comes of it,
+/// and a plugin can ask all of its sources at once.
+static READING: Mutex<()> = Mutex::new(());
 
 /// Data from the network.
 pub fn live(fetch: Arc<dyn Fetch>) -> Supply {
@@ -1079,7 +1129,11 @@ fn ask(
             let locale = setup.settings.locale_of(screen, manifest);
             let request = for_source(manifest, name, &screen.settings, &locale)?;
             let reply = fetch.fetch(&request)?;
+            let _alone = lock(&READING);
             match request.format {
+                Format::Json if count_values(&reply) > MOST_VALUES => {
+                    Err(unreadable(data::too_large()))
+                }
                 Format::Json => serde_json::from_slice(&reply)
                     .map_err(|error| unreadable(format!("no JSON: {error}"))),
                 Format::Text => Ok(String::from_utf8_lossy(&reply).into()),
@@ -1092,6 +1146,23 @@ fn ask(
             }
         }
     }
+}
+
+/// What `data::size` says of some JSON, without reading it. Letters are not counted, and an empty list
+/// or object has one too many.
+fn count_values(json: &[u8]) -> usize {
+    let (mut count, mut in_text, mut is_escaped) = (1, false, false);
+    for byte in json {
+        match byte {
+            _ if is_escaped => is_escaped = false,
+            b'\\' => is_escaped = true,
+            b'"' => in_text = !in_text,
+            b',' | b'[' if !in_text => count += 1,
+            b'{' if !in_text => count += OBJECT,
+            _ => {}
+        }
+    }
+    count
 }
 
 #[cfg(test)]
@@ -1114,9 +1185,9 @@ mod tests {
     const LIST: &str = include_str!("../starter/list.toml");
 
     /// Weather alone, with a source of its own.
-    fn setup() -> (Setup, BTreeMap<String, Plugin>) {
+    fn setup() -> (Setup, Plugins) {
         let mut plugin = open("weather").unwrap();
-        plugin.manifest.sources = serde_json::from_value(serde_json::json!([
+        Arc::make_mut(&mut plugin.manifest).sources = serde_json::from_value(serde_json::json!([
             { "name": "rates", "url": "https://example.com", "format": "json", "every": "1h" }
         ]))
         .unwrap();
@@ -1136,7 +1207,7 @@ mod tests {
                 light: false,
             },
         };
-        (setup, [("weather".to_owned(), plugin)].into())
+        (setup, [("weather".to_owned(), Arc::new(plugin))].into())
     }
 
     /// A loop that nobody runs, with its queue.
@@ -1235,6 +1306,34 @@ mod tests {
         assert_eq!(renew(&mut main, empty), (0, 0));
     }
 
+    /// They stay in the memory together, and every picture has copies of all of them.
+    #[test]
+    fn the_sources_of_a_screen_have_one_limit() {
+        let of = |screen: &str, name: &str| Feed::Source {
+            screen: screen.to_owned(),
+            name: name.to_owned(),
+        };
+        let numbers = |count: usize| Value::from(vec![0; count - 1]);
+        let mut data = Data::default();
+        let mut keep = |feed: &Feed, value: Value| data.keep(feed, value, None).is_ok();
+        assert!(keep(&of("one", "a"), numbers(20_000)));
+        assert!(!keep(&of("one", "b"), numbers(10_001)));
+        assert!(keep(&of("one", "b"), numbers(10_000)));
+        assert!(
+            keep(&of("one", "a"), numbers(20_000)),
+            "it takes its own place"
+        );
+        assert!(keep(&of("two", "a"), numbers(30_000)));
+        // Letters and objects count as what they take.
+        let mut data = Data::default();
+        let mut keep = |value: Value| data.keep(&of("one", "a"), value, None).is_ok();
+        assert!(keep("a".repeat(1 << 20).into()));
+        assert!(!keep("a".repeat(2 << 20).into()));
+        assert!(keep(json!(vec![json!({ "a": 0 }); 2727])));
+        assert!(!keep(json!(vec![json!({ "a": 0 }); 2728])));
+        assert_eq!(count_values(b"[{\"a\":0},{\"b\":[1,\"{,[\"]}]"), 25);
+    }
+
     #[test]
     fn each_place_has_its_weather() {
         let (mut main, _messages) = main_loop();
@@ -1321,7 +1420,7 @@ mod tests {
         let name = "Work".to_owned();
         setup.settings.calendars = vec![Calendar { name, link }];
         let weather = setup.plugins.get_mut("weather").unwrap();
-        weather.uses.push(Shared::Calendars);
+        Arc::make_mut(weather).uses.push(Shared::Calendars);
         main.app = App::new(setup.clone(), BTreeMap::new());
         fetch_all(&mut main);
         let event = |title: &str, day: &str| json!({ "calendar": "Work", "title": title, "first": day, "last": day });
@@ -1378,7 +1477,7 @@ mod tests {
         let (mut main, _messages) = main_loop();
         let mut setup = setup().0;
         let weather = setup.plugins.get_mut("weather").unwrap();
-        weather.sources[0].every_minutes = 6 * 60;
+        Arc::make_mut(weather).sources[0].every_minutes = 6 * 60;
         main.app = App::new(setup, BTreeMap::new());
         fetched_at(&mut main, rates(), 5.into(), "29T07:40");
         expect(&main, "29T18:40", None);
@@ -1517,6 +1616,16 @@ mod tests {
         assert!(drafts.iter().all(|draft| draft.try_recv().is_ok()));
     }
 
+    /// Its samples are read here and not in a process of their own.
+    #[test]
+    fn a_draft_that_panics_leaves_the_loop_alone() {
+        let (mut main, _messages) = main_loop();
+        main.is_working = true;
+        main.clock = Box::new(|| panic!("no such time"));
+        let answer = draft(&mut main, "board").try_recv().unwrap();
+        assert_eq!(answer.unwrap_err(), "stopped unexpectedly: no such time");
+    }
+
     #[test]
     fn too_many_drafts_are_refused() {
         let (mut main, messages) = main_loop();
@@ -1549,7 +1658,7 @@ mod tests {
         };
         let (screen, manifest) = setup.screen("weather").unwrap();
         let step = step(&setup, screen, manifest, request.now);
-        let made = tile(&request, step, reply, vec![0]);
+        let made = tile("weather".to_owned(), &request, step, reply, vec![0]);
         main.take(made);
         let (answer, answers) = channel();
         main.take(Message::Draft(Draft {
@@ -1561,6 +1670,20 @@ mod tests {
         }));
         let png = answers.try_recv().unwrap().unwrap();
         assert!(png.starts_with(b"\x89PNG"));
+    }
+
+    /// Its time and its data are over, so nobody would ever ask for the older one.
+    #[test]
+    fn a_new_tile_of_a_screen_takes_the_place_of_the_old_one() {
+        let (mut main, _messages) = main_loop();
+        for print in 0..8 {
+            main.take(Message::Tile {
+                screen: ["weather", "card"][print as usize % 2].to_owned(),
+                print,
+                png: Vec::new(),
+            });
+        }
+        assert_eq!(main.drafts.prints(), [6, 7]);
     }
 
     /// Starts itself again in a process that gets no new threads, because none has room for such a

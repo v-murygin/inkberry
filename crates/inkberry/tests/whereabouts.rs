@@ -24,10 +24,7 @@ impl Fetch for Net {
             1 => &self.here,
             _ => &self.places,
         };
-        answer.clone().map_err(|kind| FetchError {
-            kind,
-            text: String::new(),
-        })
+        answer.clone().map_err(|kind| FetchError::new(kind, ""))
     }
 }
 

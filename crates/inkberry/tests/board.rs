@@ -413,6 +413,36 @@ fn a_template_tells_no_secret() {
     }
 }
 
+/// They can hold what a person has written. A script can write as much as it wants.
+#[cfg(feature = "scripts")]
+#[test]
+fn the_log_has_no_words_of_a_plugin() {
+    let script = "script = \"main.js\"\n";
+    let setting = "settings = [{ key = \"key\", type = \"text\", default = \"\" }]\n";
+    let (page, time) = ("<p>Page</p>", "\n{{ settings.key|time }}");
+    for (id, more, template, thrown, place) in [
+        ("error", script, page, "new Error(all)", ", main.js:3"),
+        ("text", script, page, "all", ""),
+        ("template", setting, time, "", ", template.html, line 2"),
+    ] {
+        let settings = only(id) + "settings = { key = \"dentist\" }\n";
+        let folder = folder(&format!("words-{id}"), &settings);
+        add_plugin(&folder, id, more, template);
+        let run = format!(
+            "export function run() {{\nconst all = 'dentist '.repeat(7e5);\nthrow {thrown}; }}"
+        );
+        fs::write(folder.join("plugins").join(id).join("main.js"), run).unwrap();
+        let world = World::new(&folder, Refresh::Short);
+        let is_failure = |line: &str| line.starts_with(&format!("{id}: a mistake"));
+        let seen = world.until(|seen| matches!(seen, Seen::Log(line) if is_failure(line)));
+        world.stop().0.unwrap().unwrap();
+        let lines = log(&seen);
+        let expected = format!("{id}: a mistake in the plugin{place}");
+        assert_eq!(lines.last(), Some(&expected.as_str()));
+        assert!(!lines.concat().contains("dentist"), "{lines:?}");
+    }
+}
+
 #[test]
 fn a_stuck_panel_is_switched_off() {
     let folder = folder("stuck", LIST);

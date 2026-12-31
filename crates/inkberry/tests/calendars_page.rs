@@ -1010,11 +1010,11 @@ fn the_same_pages_for_any_plugin() {
     let world = with_calendars();
     {
         let mut state = world.state.lock().unwrap();
-        let mut plugin = state.plugins["card"].clone();
-        plugin.manifest = Manifest::parse(FERRIES).unwrap();
+        let mut plugin = (*state.plugins["card"]).clone();
+        plugin.manifest = Arc::new(Manifest::parse(FERRIES).unwrap());
         let manifest = plugin.manifest.clone();
         state.setup.plugins.insert("ferries".to_owned(), manifest);
-        Arc::make_mut(&mut state.plugins).insert("ferries".to_owned(), plugin);
+        Arc::make_mut(&mut state.plugins).insert("ferries".to_owned(), Arc::new(plugin));
         state
             .setup
             .settings

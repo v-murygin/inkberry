@@ -67,7 +67,7 @@ fn fill(request: &JobRequest, part: &Part) -> Result<(String, Vec<String>), Stri
         locale.time_zone.clone_from(zone);
     }
     locale.imperial = part.imperial.unwrap_or(locale.imperial);
-    locale.place = part.place.clone().or(locale.place);
+    locale.place.clone_from(&part.place);
     let page_lang = page_lang(&part.texts, &locale.lang);
     let values = context! {
         data => Serde(&part.data),

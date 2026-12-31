@@ -32,12 +32,16 @@ mod engine {
 
     use super::*;
     use crate::job::panel;
+    use crate::plugins::cut;
 
     /// The name of every script, whatever its file is called.
     const NAME: &str = "main.js";
     /// On top of the job's own limit, until the engine is dropped.
     const MEMORY_LIMIT: usize = 16 << 20;
     const STACK: usize = 256 << 10;
+    /// So many letters of what a script throws, and of the place where it did.
+    const LONGEST: usize = 350;
+    const LONGEST_PLACE: usize = 100;
 
     /// The second argument of `run`.
     #[derive(Serialize)]
@@ -141,7 +145,7 @@ mod engine {
             CaughtError::Value(value) => {
                 let text = value.get::<Coerced<String>>().map(|Coerced(text)| text);
                 let text = text.unwrap_or_else(|_| format!("{value:?}"));
-                failed(&format!("{NAME} threw {text}"))
+                failed(&format!("{NAME} threw {}", cut(&text, LONGEST)))
             }
         }
     }
@@ -156,8 +160,10 @@ mod engine {
         let message = if message.is_empty() { name } else { message };
         let stack = exception.stack().unwrap_or_default();
         let place = stack.lines().find(|line| line.contains(NAME));
+        // The place must stay, however long the message is.
+        let message = cut(&message, LONGEST);
         failed(&match place {
-            Some(place) => format!("{message}, {}", place.trim()),
+            Some(place) => format!("{message}, {}", cut(place.trim(), LONGEST_PLACE)),
             None => message,
         })
     }

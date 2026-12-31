@@ -1,6 +1,7 @@
 //! Makes one picture in a short process of its own, so that no plugin can hang the program or fill
 //! the memory.
 
+pub mod confine;
 pub mod draw;
 pub mod limit;
 pub mod line;
@@ -11,7 +12,7 @@ pub mod template;
 use std::io::{self, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{self, Child, Command, ExitCode, Stdio};
-use std::sync::{Mutex, PoisonError, mpsc};
+use std::sync::{Mutex, MutexGuard, PoisonError, mpsc};
 use std::thread;
 use std::time::Duration;
 
@@ -23,14 +24,23 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
-use crate::plugins::is_own;
+use crate::plugins::{cut, is_own};
+use confine::{CONFINES, confine};
 
 pub const TIME_LIMIT: Duration = Duration::from_secs(5);
 /// A stop for runaway plugins, not a target.
 pub const MEMORY_LIMIT: usize = 32 << 20;
 /// Below it Home and the notices have a page of their own, `small.html`.
 const SMALL_WIDTH: u32 = 400;
-const LARGEST_REPLY: u64 = 16 << 20;
+/// The most bytes of JSON in a reply, and of its state alone.
+const LARGEST_REPLY: usize = 256 << 10;
+const LARGEST_STATE: usize = 64 << 10;
+/// The log gets each of them.
+const MOST_PROBLEMS: usize = 100;
+/// So many letters of a message are more than any page shows.
+const LONGEST_MESSAGE: usize = 1000;
+/// Rust's own message about a refused allocation is the first of a process that ends by it.
+const MOST_LAST_WORDS: u64 = 64 << 10;
 /// What Takumi needs for the deepest page that it accepts.
 const STACK: usize = 8 << 20;
 
@@ -69,11 +79,12 @@ pub(crate) fn run(
         file
     });
     let mut job = start(program, what, &request.locale.time_zone)
-        .map_err(|error| JobError::Failed(format!("{}: {error}", program.display())))?;
+        .map_err(|error| JobError::NotStarted(format!("{}: {error}", program.display())))?;
     let mut stdin = job.stdin.take().expect("stdin is piped");
     let stdout = job.stdout.take().expect("stdout is piped");
     let stderr = job.stderr.take().expect("stderr is piped");
 
+    let largest_picture = picture_size(request);
     let (sender, receiver) = mpsc::channel();
     // An error here is no failure: the job may have ended early, and its reply says why.
     thread::spawn(move || {
@@ -82,7 +93,7 @@ pub(crate) fn run(
         file.map_or(Ok(0), |mut file| io::copy(&mut file, &mut stdin))
     });
     thread::spawn(move || {
-        let _ = sender.send(read_reply(stdout)); // after the time limit nobody waits for it
+        let _ = sender.send(read_reply(stdout, largest_picture)); // after the time limit nobody waits for it
     });
     let stderr = thread::spawn(move || read(stderr));
     let reply = receiver.recv_timeout(TIME_LIMIT);
@@ -115,6 +126,12 @@ pub(crate) fn spawn(command: &mut Command) -> io::Result<Child> {
     command.spawn()
 }
 
+/// Held while a process makes a picture, so that there is never a second one beside it.
+pub fn alone() -> MutexGuard<'static, ()> {
+    static ONE: Mutex<()> = Mutex::new(());
+    ONE.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// The program that is running. On Linux this stays right when an update replaces the file.
 pub fn own_program() -> PathBuf {
     if cfg!(target_os = "linux") {
@@ -127,11 +144,15 @@ pub fn own_program() -> PathBuf {
 /// The hidden command `inkberry job`: reads a request from stdin and writes the reply to stdout.
 /// `with_photo` is for `inkberry photo-job`: the look and the file of a photo follow the request.
 pub fn child(with_photo: bool) -> ExitCode {
+    let is_open = CONFINES && confine().is_err();
     set_limits();
     let work = move || {
         let failed = |error| JobError::Failed(format!("request: {error}"));
         let input = &mut io::stdin().lock();
-        let request = read_message(input).map_err(failed)?;
+        let request: JobRequest = read_message(input, usize::MAX).map_err(failed)?;
+        if is_open && !request.plugin.is_ours && request.plugin.script.is_some() {
+            return Err(JobError::NotConfined);
+        }
         let photo = with_photo.then(|| read_photo(input));
         make(request, photo.transpose().map_err(failed)?)
     };
@@ -164,7 +185,7 @@ pub(crate) fn set_limits() {
 type PhotoFile = (Look, Vec<u8>);
 
 fn read_photo(input: &mut impl Read) -> io::Result<PhotoFile> {
-    let look = read_message(input)?;
+    let look = read_message(input, usize::MAX)?;
     let mut file = Vec::new();
     input.read_to_end(&mut file)?;
     Ok((look, file))
@@ -176,14 +197,15 @@ fn make(mut request: JobRequest, photo: Option<PhotoFile>) -> Result<Picture, Jo
         let result = script::run(&source, &request)?;
         (view, request.state, items) = (result.view, result.state, result.items);
     }
-    let filled = template::fill(&request, &view).map_err(JobError::Failed)?;
+    let failed = |text: String| JobError::Failed(cut(&text, LONGEST_MESSAGE));
+    let filled = template::fill(&request, &view).map_err(failed)?;
     let mut problems = filled.problems;
     let (mut width, mut height, mut picture) = (0, 0, Vec::new());
     let (mut page, mut pages) = (0, 1);
     // A page of white space means that there is nothing to show.
     if !filled.html.trim().is_empty() {
         let (look, file) = photo.unzip();
-        let drawn = draw_panel(&filled.html, &request, file).map_err(JobError::Failed)?;
+        let drawn = draw_panel(&filled.html, &request, file).map_err(failed)?;
         problems.extend(drawn.problems);
         (page, pages) = (filled.page, filled.pages);
         (width, height) = (request.surface.width, request.surface.height);
@@ -199,6 +221,7 @@ fn make(mut request: JobRequest, photo: Option<PhotoFile>) -> Result<Picture, Jo
             Output::Rgba => drawn.rgba,
         };
     }
+    problems.truncate(MOST_PROBLEMS);
     let reply = JobReply {
         width,
         height,
@@ -209,6 +232,15 @@ fn make(mut request: JobRequest, photo: Option<PhotoFile>) -> Result<Picture, Jo
         pages,
         problems,
     };
+    // The parent would refuse it without a word.
+    if size(&reply.state) > LARGEST_STATE {
+        return Err(failed("`state` has more than 64 KB".to_owned()));
+    }
+    if size(&Ok::<_, JobError>(&reply)) > LARGEST_REPLY {
+        return Err(failed(
+            "`state` and `items` have more than 256 KB".to_owned(),
+        ));
+    }
     Ok((reply, picture))
 }
 
@@ -287,15 +319,23 @@ fn message(content: &impl Serialize) -> Vec<u8> {
     [&(json.len() as u32).to_le_bytes(), &json[..]].concat()
 }
 
-fn read_message<T: DeserializeOwned>(input: &mut impl Read) -> io::Result<T> {
+fn size(content: &impl Serialize) -> usize {
+    message(content).len() - size_of::<u32>()
+}
+
+/// A length of more than `most` bytes is an error, before anything of it is read.
+fn read_message<T: DeserializeOwned>(input: &mut impl Read, most: usize) -> io::Result<T> {
     let mut length = [0; 4];
     input.read_exact(&mut length)?;
-    let json = read_exactly(input, u32::from_le_bytes(length))?;
+    let json = read_exactly(input, u32::from_le_bytes(length), most)?;
     Ok(serde_json::from_slice(&json)?)
 }
 
 /// Takes memory for what arrives, not for what the length promises.
-fn read_exactly(input: &mut impl Read, length: u32) -> io::Result<Vec<u8>> {
+fn read_exactly(input: &mut impl Read, length: u32, most: usize) -> io::Result<Vec<u8>> {
+    if length as usize > most {
+        return Err(ErrorKind::FileTooLarge.into());
+    }
     let mut bytes = Vec::new();
     input.take(length.into()).read_to_end(&mut bytes)?;
     if bytes.len() == length as usize {
@@ -316,12 +356,13 @@ fn write_reply(mut output: impl Write, result: Result<Picture, JobError>) -> io:
 }
 
 /// Reads no further than the reply goes, because a complete one decides, whatever the job does next.
-fn read_reply(output: impl Read) -> io::Result<Result<Picture, JobError>> {
-    let mut output = output.take(LARGEST_REPLY);
-    let reply: Result<JobReply, JobError> = read_message(&mut output)?;
+/// `most` is the size of the largest picture.
+fn read_reply(mut output: impl Read, most: usize) -> io::Result<Result<Picture, JobError>> {
+    let reply: Result<JobReply, JobError> = read_message(&mut output, LARGEST_REPLY)?;
     Ok(match reply {
-        Ok(reply) => {
-            let picture = read_exactly(&mut output, reply.picture_bytes)?;
+        Ok(mut reply) => {
+            reply.problems.truncate(MOST_PROBLEMS);
+            let picture = read_exactly(&mut output, reply.picture_bytes, most)?;
             Ok((reply, picture))
         }
         Err(error) => Err(error),
@@ -336,35 +377,42 @@ fn fits((reply, picture): &Picture, request: &JobRequest) -> bool {
         height,
         palette,
     } = request.surface;
-    if reply.page >= reply.pages {
+    if reply.page >= reply.pages || size(&reply.state) > LARGEST_STATE {
         return false;
     }
     if (reply.width, reply.height) == (0, 0) {
         return picture.is_empty();
     }
-    let pixels = width as usize * height as usize;
     let colors = palette.colors().len();
     (reply.width, reply.height) == (width, height)
+        && picture.len() == picture_size(request)
         && match request.output {
-            Output::Frame => {
-                picture.len() == pixels && picture.iter().all(|&i| usize::from(i) < colors)
-            }
-            Output::Rgba => picture.len() == 4 * pixels,
+            Output::Frame => picture.iter().all(|&i| usize::from(i) < colors),
+            Output::Rgba => true,
         }
 }
 
-/// Rust reports a refused allocation on stderr before it aborts.
+/// The bytes of a picture for `request`.
+fn picture_size(request: &JobRequest) -> usize {
+    let pixels = request.surface.width as usize * request.surface.height as usize;
+    match request.output {
+        Output::Frame => pixels,
+        Output::Rgba => 4 * pixels,
+    }
+}
+
+/// Rust reports a refused allocation on stderr before it aborts. Nothing of it is repeated: a
+/// message can quote what a person has written.
 pub(crate) fn cause_of_death(stderr: &[u8]) -> JobError {
     if String::from_utf8_lossy(stderr).contains("memory allocation of") {
         return JobError::TooMuchMemory;
     }
-    let _ = io::stderr().write_all(stderr);
     JobError::Crashed
 }
 
-/// Reads up to the largest reply; what an error cuts short is judged by its content.
+/// Reads the last words of a process; what an error cuts short is judged by its content.
 pub(crate) fn read(pipe: impl Read) -> Vec<u8> {
     let mut bytes = Vec::new();
-    let _ = pipe.take(LARGEST_REPLY).read_to_end(&mut bytes);
+    let _ = pipe.take(MOST_LAST_WORDS).read_to_end(&mut bytes);
     bytes
 }

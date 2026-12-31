@@ -316,7 +316,7 @@ fn a_stranger_asks_for_a_code() {
     show_code(&world, true);
     let page = text(&get(&world, "/"));
     assert!(page.contains("The code is on the panel") && !page.contains("It is valid until"));
-    assert!(page.contains("Type the 8 digits beside the square."));
+    assert!(page.contains("Type the 8 digits from the panel."));
     world.auth.lock().unwrap().on_panel(false);
 
     // The first code was given at the beginning, so the next one waits for a minute.

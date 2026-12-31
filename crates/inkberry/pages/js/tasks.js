@@ -51,6 +51,11 @@
     told("deleted", line(li).value); settle(() => { if (isNew(li)) li.remove(); else { li.hidden = true; line(li).value = ""; } });
     (next ? $("summary", next) : field).focus(); changed();
   });
+  /** From now on "Undo" leads back to this. */
+  const fix = () => {
+    for (const f of form.elements) { if (/radio|checkbox/.test(f.type)) f.defaultChecked = f.checked; else if (f.options) for (const o of f.options) o.defaultSelected = o.selected; else if ("defaultValue" in f) f.defaultValue = f.value; }
+    form.fix();
+  };
   /* A tick is saved at once: who ticks milk in the shop puts the phone away. The board gets this one task, not the open changes, and one after the other. */
   let last = Promise.resolve();
   const enter = (id, done, then, back) => { last = last.then(async () => {
@@ -74,7 +79,7 @@
     enter(id, false, () => {
       const save = $(".save", form), isOpen = !save.hidden && !save.classList.contains("said");
       l.remove(); const li = make(text, id, seen.get("input.seen." + id).replace("/1/", "/0/")); first.push(li); order();
-      if (!isOpen) form.fix();
+      if (!isOpen) fix();
       const n = $$("label", over).length, s = $("summary", over); s.textContent = s.textContent.replace(/\d+/, n); over.hidden = !n;
       told("undone", text); form.dispatchEvent(new Event("shown"));
     }, () => { its.checked = true; });
@@ -82,7 +87,7 @@
   ol.addEventListener("input", e => { if (e.target.classList.contains("line")) names(e.target.closest("li")); });
   /* "Undo" brings back the rows; the browser then their texts. */
   const first = rows().filter(li => !isNew(li));
-  form.addEventListener("reset", e => { for (const li of first) li.hidden = false; ol.replaceChildren(...first); setTimeout(() => { first.forEach(names); order(); if (!e.defaultPrevented) form.fix(); }); });
+  form.addEventListener("reset", e => { for (const li of first) li.hidden = false; ol.replaceChildren(...first); setTimeout(() => { first.forEach(names); order(); if (!e.defaultPrevented) fix(); }); });
 
   /* The grip: a tap opens the tools, a pull moves the line. */
   let dragged = false;

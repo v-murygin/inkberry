@@ -381,7 +381,11 @@ pub fn soften(png: &mut [u8], palette: Palette) {
     let mut chunk = 8; // the first one, after the signature
     while let Some(&[a, b, c, d, ref kind @ ..]) = png.get(chunk..chunk + 8) {
         let is_list = kind == b"PLTE";
-        let end = chunk + 8 + u32::from_be_bytes([a, b, c, d]) as usize;
+        let length = u32::from_be_bytes([a, b, c, d]) as usize;
+        let end = (chunk + 8).saturating_add(length);
+        if end.saturating_add(4) > png.len() {
+            return; // it is damaged
+        }
         if is_list {
             let (colors, _) = png[chunk + 8..end].as_chunks_mut::<3>();
             for color in colors {

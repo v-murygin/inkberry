@@ -26,7 +26,7 @@
     "asked_time": "Tarda unos {{seconds}} segundos. El panel parpadea; es normal.",
     "shown": "El código está en el panel",
     "shown_until": "Es válido hasta las {{time}}. Escribe las 8 cifras que están debajo del cuadrado.",
-    "shown_how": "Escribe las 8 cifras que están junto al cuadrado.",
+    "shown_how": "Escribe las 8 cifras que aparecen en el panel.",
     "wait_one": "Hace un momento se mostró un código. Puedes pedir otro en {{count}} minuto.",
     "wait_many": "Hace un momento se mostró un código. Puedes pedir otro en {{count}} de minutos.",
     "wait_other": "Hace un momento se mostró un código. Puedes pedir otro en {{count}} minutos.",

@@ -2,6 +2,7 @@
 //! written in the order in which it happened, and a slow card holds up nobody but the next change.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
@@ -9,7 +10,7 @@ use std::time::Duration;
 
 use inkberry_core::Map;
 use inkberry_core::app::Setup;
-use inkberry_core::change::{Edit, Refusal};
+use inkberry_core::change::{Change, Edit, Refusal};
 use inkberry_core::manifest::Manifest;
 use inkberry_core::panel::Description;
 use inkberry_core::settings::{Document, Settings};
@@ -17,9 +18,11 @@ use inkberry_core::settings::{Document, Settings};
 use crate::board::Shared;
 use crate::languages::LOCALES;
 use crate::light::Signal;
+use crate::others::{Fault, News, Seen, Staged, catalog, disk};
 use crate::photos::Photos;
-use crate::plugins::{self, Plugin};
-use crate::problems::{Cause, Kind, Topic};
+use crate::plugins::{self, Plugins};
+use crate::problems::{Cause, Kind, Problem, Topic};
+use crate::release::own_version;
 use crate::run::{Message, draws, screen_title};
 use crate::store::Store;
 use crate::themes;
@@ -49,6 +52,19 @@ pub enum Order {
     Phones(Vec<Phone>),
     /// Reads the folders of copied plugins again.
     Again(Answer<()>),
+    /// Puts an offer in its place, if what is there now is what the page has `seen`.
+    Install {
+        staged: Arc<Staged>,
+        offer: usize,
+        seen: Seen,
+        answer: Answer<Result<(), Fault>>,
+    },
+    Uninstall {
+        plugin: String,
+        answer: Answer<Result<(), Fault>>,
+    },
+    /// What is known of the list and of new versions.
+    News(Arc<News>, Answer<()>),
     /// Saves what could not be saved.
     SaveAgain,
     /// After what was ordered before.
@@ -140,6 +156,18 @@ impl Keeper {
                 self.read_plugins();
                 answer(());
             }
+            Order::Install {
+                staged,
+                offer,
+                seen,
+                answer,
+            } => answer(self.install(&staged, offer, &seen)),
+            Order::Uninstall { plugin, answer } => answer(self.uninstall(plugin, now)),
+            Order::News(news, answer) => {
+                lock(&self.shared.state).news = news;
+                self.note_withdrawn();
+                answer(());
+            }
             Order::SaveAgain => drop(self.catch_up(now)),
             Order::Stop => drop(self.save(now)),
         }
@@ -168,20 +196,32 @@ impl Keeper {
     }
 
     fn edit(&mut self, edit: Edit, answer: Answer<Result<Saved, Refusal>>, now: Duration) {
-        let old = lock(&self.shared.state).setup.clone();
-        let langs: Vec<_> = LOCALES.iter().map(|(lang, _)| *lang).collect();
-        let settings = match edit.apply(&old, &langs, &themes::names()) {
-            Ok(settings) => settings,
+        let (setup, screen) = match self.change(edit, now) {
+            Ok(done) => done,
             Err(refusal) => return answer(Err(refusal)),
         };
+        let word = draws(move |draws| answer(Ok(Saved { screen, draws })));
+        self.renew(setup, Some(word));
+    }
+
+    /// Saves changed settings. Gives the setup with them, which nobody else has yet, and the id of a
+    /// new screen.
+    fn change(&mut self, edit: Edit, now: Duration) -> Result<(Setup, Option<String>), Refusal> {
+        let old = lock(&self.shared.state).setup.clone();
+        let langs: Vec<_> = LOCALES.iter().map(|(lang, _)| *lang).collect();
+        let settings = edit.apply(&old, &langs, &themes::names())?;
         let mut document = self.document.clone();
         document.replace(settings.clone());
         let saved = self.store.save_settings(&document);
-        if let Err(error) = self.note(saved, now) {
-            return answer(Err(Refusal::NotSaved(error)));
-        }
+        self.note(saved, now).map_err(Refusal::NotSaved)?;
         self.document = document;
         self.note_settings();
+        if settings.language() != old.settings.language() {
+            self.take_plugins();
+            let state = &mut *lock(&self.shared.state);
+            let list = catalog::kept(&state.data, own_version(), settings.language());
+            Arc::make_mut(&mut state.news).list = list;
+        }
         if !settings.light {
             let _ = self.light.send(Signal::Light(false)); // its thread lives as long as this
         }
@@ -198,10 +238,105 @@ impl Keeper {
         let setup = Setup {
             settings,
             panel,
-            ..old
+            plugins: lock(&self.shared.state).setup.plugins.clone(),
         };
-        let word = draws(move |draws| answer(Ok(Saved { screen: new, draws })));
-        self.renew(setup, Some(word));
+        Ok((setup, new))
+    }
+
+    /// The pages have the plugin before the answer comes.
+    fn install(&mut self, staged: &Staged, offer: usize, seen: &Seen) -> Result<(), Fault> {
+        let offer = staged.offers.get(offer).ok_or(Fault::Expired)?;
+        let plugin = offer.plugin.as_ref().map_err(Fault::clone)?;
+        let id = &plugin.manifest.id;
+        let now = Seen::now(&disk::sources(&self.plugins), id);
+        if !offer.folder.exists() {
+            // Pressed twice: these files are in their place already.
+            let is_done = now == Seen::Hash(offer.source.sha256.clone());
+            return is_done.then_some(()).ok_or(Fault::Expired);
+        }
+        if now != *seen {
+            self.read_plugins(); // so that the page shows what is there now
+            return Err(Fault::Changed);
+        }
+        // Others may have come since the check.
+        match disk::has_room(&self.plugins, id, &offer.folder) {
+            Ok(true) => {}
+            Ok(false) => return Err(Fault::Full),
+            Err(error) => return Err(disk::fault(&error)),
+        }
+        let done = disk::swap_in(&self.plugins, id, &offer.folder);
+        self.end(id, &done);
+        done.map_err(|error| disk::fault(&error))
+    }
+
+    fn uninstall(&mut self, plugin: String, now: Duration) -> Result<(), Fault> {
+        // Only a name from this list can lead to a folder.
+        if !disk::sources(&self.plugins).contains_key(&plugin) {
+            self.read_plugins();
+            return Err(Fault::Changed);
+        }
+        let plugins = lock(&self.shared.state).plugins.clone();
+        // If one with this name is built in, the folder was refused and the screens are not its own.
+        let is_built_in = plugins.get(&plugin).is_some_and(|its| its.is_ours);
+        let mut screens = self.document.settings.screens.iter();
+        if !is_built_in && screens.any(|screen| screen.plugin == plugin) {
+            let change = Change::Uninstall {
+                plugin: plugin.clone(),
+            };
+            let seen = change.seen(&self.document.settings);
+            let (setup, _) =
+                self.change(Edit { change, seen }, now)
+                    .map_err(|refusal| match refusal {
+                        Refusal::NotSaved(error) => Fault::Failed(error),
+                        _ => Fault::Changed,
+                    })?;
+            lock(&self.shared.state).setup = setup;
+        }
+        let done = disk::take_out(&self.plugins, &plugin);
+        self.end(&plugin, &done);
+        done.map_err(|error| disk::fault(&error))
+    }
+
+    /// After a folder was put in its place or taken out.
+    fn end(&mut self, plugin: &str, done: &io::Result<()>) {
+        if done.is_ok() {
+            // All of this was about the one before.
+            let news = &mut lock(&self.shared.state).news;
+            let news = Arc::make_mut(news);
+            news.newer.remove(plugin);
+            news.older.remove(plugin);
+            news.gone.remove(plugin);
+            news.silent.remove(plugin);
+            news.withdrawn.remove(plugin);
+        }
+        self.read_plugins();
+        if let Err(error) = done {
+            self.shared.log.line(&format!("`{plugin}`: {error}"));
+        } else if let Err(error) = disk::clear(&self.plugins, plugin) {
+            let text = format!("the old folder of `{plugin}` could not be deleted: {error}");
+            self.shared.log.line(&text);
+        }
+    }
+
+    /// Plugins that the makers of Inkberry advise against are a problem, and go on.
+    fn note_withdrawn(&self) {
+        let withdrawn: Vec<_> = {
+            let state = &mut *lock(&self.shared.state);
+            let is_copied = |id: &str| state.plugins.get(id).is_some_and(|its| !its.is_ours);
+            let ids = state.news.withdrawn.keys();
+            let topics: Vec<_> = ids
+                .filter(|id| is_copied(id))
+                .map(|id| Topic::Plugin(id.clone()))
+                .collect();
+            let is_so =
+                |its: &Problem| its.cause.kind != Kind::Withdrawn || topics.contains(&its.topic);
+            state.problems.retain(is_so);
+            topics
+        };
+        for topic in withdrawn {
+            let cause = Cause::new(Kind::Withdrawn, "withdrawn by the makers of Inkberry");
+            self.shared.trouble(topic, Some(cause));
+        }
     }
 
     /// Everything that a screen has beside its settings.
@@ -222,16 +357,24 @@ impl Keeper {
     }
 
     fn read_plugins(&mut self) {
-        let (plugins, refused) = plugins::all(&self.plugins);
+        self.take_plugins();
+        let setup = lock(&self.shared.state).setup.clone();
+        self.renew(setup, None);
+    }
+
+    /// From the card to the pages, but not to the loop.
+    fn take_plugins(&self) {
+        let lang = self.document.settings.language();
+        let (plugins, refused) = plugins::all(&self.plugins, lang);
         self.shared.note_refused(&refused);
-        let setup = {
+        {
             let state = &mut *lock(&self.shared.state);
             state.setup.plugins = manifests(&plugins);
             state.plugins = Arc::new(plugins);
             state.refused = refused;
-            state.setup.clone()
-        };
-        self.renew(setup, None);
+            state.sources = disk::sources(&self.plugins);
+        }
+        self.note_withdrawn();
     }
 
     /// Gives the setup to the pages first, then to the loop.
@@ -332,7 +475,7 @@ pub(crate) fn all(problems: &[String]) -> Option<Cause> {
     (!problems.is_empty()).then(|| Cause::new(Kind::Plain, problems.join("; ")))
 }
 
-pub(crate) fn manifests(plugins: &BTreeMap<String, Plugin>) -> BTreeMap<String, Manifest> {
+pub(crate) fn manifests(plugins: &Plugins) -> BTreeMap<String, Arc<Manifest>> {
     let plugins = plugins.iter();
     plugins
         .map(|(id, plugin)| (id.clone(), plugin.manifest.clone()))
@@ -340,7 +483,7 @@ pub(crate) fn manifests(plugins: &BTreeMap<String, Plugin>) -> BTreeMap<String, 
 }
 
 /// The screens of the list with their names, for `Live`.
-pub(crate) fn titles(setup: &Setup, plugins: &BTreeMap<String, Plugin>) -> Vec<(String, String)> {
+pub(crate) fn titles(setup: &Setup, plugins: &Plugins) -> Vec<(String, String)> {
     let screens = setup.settings.screens.iter().filter_map(|screen| {
         let title = screen_title(setup, screen, plugins.get(&screen.plugin)?);
         Some((screen.id.clone(), title))
@@ -351,16 +494,19 @@ pub(crate) fn titles(setup: &Setup, plugins: &BTreeMap<String, Plugin>) -> Vec<(
 #[cfg(test)]
 mod tests {
     use std::fs;
+    use std::os::unix::fs::PermissionsExt;
     use std::path::Path;
     use std::sync::Mutex;
     use std::sync::mpsc::channel;
 
-    use inkberry_core::change::Change;
     use inkberry_core::panel::known;
     use serde_json::{Value, json};
 
     use super::*;
     use crate::board::{Clock, Log};
+    use crate::new::create;
+    use crate::others::disk::Aside;
+    use crate::others::{From, Newer, Offer, Source, Why};
     use crate::web::live::Live;
     use crate::web::site::State;
 
@@ -383,7 +529,7 @@ mod tests {
         let store = Store::open(&folder).unwrap();
         let document = Document::parse(LIST, &themes::names()).unwrap();
         store.save_settings(&document).unwrap();
-        let (plugins, _) = plugins::all(&folder.join("plugins"));
+        let (plugins, _) = plugins::all(&folder.join("plugins"), "en");
         let description = known().swap_remove(0);
         let setup = Setup {
             settings: document.settings.clone(),
@@ -394,6 +540,8 @@ mod tests {
         let state = State {
             setup,
             plugins: Arc::new(plugins),
+            sources: BTreeMap::new(),
+            news: Arc::default(),
             problems: Vec::new(),
             door: (None, String::new()),
             clock: true,
@@ -558,6 +706,48 @@ mod tests {
         assert_eq!(written(&folder), None);
     }
 
+    /// They stay in the memory, and every page takes a copy of the setup.
+    #[test]
+    fn a_manifest_is_there_only_once() {
+        let (mut keeper, folder) = keeper("once");
+        create(&folder.join("plugins/tides")).unwrap();
+        keeper.read_plugins();
+        let state = lock(&keeper.shared.state).clone();
+        for (id, plugin) in &*state.plugins {
+            assert!(Arc::ptr_eq(&plugin.manifest, &state.setup.plugins[id]));
+        }
+        assert!(state.plugins.contains_key("tides"));
+    }
+
+    /// It has only one language beside English.
+    #[test]
+    fn the_list_of_plugins_follows_the_language() {
+        let (mut keeper, folder) = keeper("language");
+        let entry = json!({
+            "id": "rates", "link": "https://github.com/a/b", "commit": "a".repeat(40),
+            "sha256": "a".repeat(64), "version": "1.0.0", "author": "A", "licence": "MIT",
+            "category": "news", "name": { "en": "Rates", "de": "Kurse" }, "about": {},
+            "sites": [], "script": false, "picture": "rates-1a2b3c4d.png",
+        });
+        let list = json!({ "format": 1, "plugins": [entry] }).to_string();
+        fs::create_dir_all(folder.join("catalog")).unwrap();
+        fs::write(folder.join("catalog/plugins.json"), list).unwrap();
+        let card = folder.join("plugins/card");
+        create(&card).unwrap();
+        fs::write(card.join("locales/de.json"), r#"{ "name": "Karte" }"#).unwrap();
+        keeper.read_plugins();
+        let name = |keeper: &Keeper| lock(&keeper.shared.state).plugins["card"].name("de");
+        assert_eq!(name(&keeper), "Card");
+        let change = Change::Language {
+            lang: "de".to_owned(),
+            imperial: None,
+        };
+        edit(&mut keeper, change).unwrap();
+        let news = lock(&keeper.shared.state).news.clone();
+        assert_eq!(news.list.entries[0].name["de"], "Kurse");
+        assert_eq!(name(&keeper), "Karte");
+    }
+
     #[test]
     fn a_full_card_is_said() {
         let (mut keeper, folder) = keeper("full");
@@ -672,5 +862,344 @@ mod tests {
         assert!(matches!(messages.try_recv(), Ok(Message::Setup { .. })));
         assert!(!photo("weather").exists());
         assert!(photo("two").exists());
+    }
+
+    /// Its files are those of `inkberry new`, with this name in English.
+    fn offer(keeper: &Keeper, id: &str, name: &str) -> Arc<Staged> {
+        let aside = Aside::new(&keeper.plugins).unwrap();
+        let folder = aside.folder().join(id);
+        create(&folder).unwrap();
+        fs::write(
+            folder.join("locales/en.json"),
+            json!({ "name": name }).to_string(),
+        )
+        .unwrap();
+        let source = Source {
+            format: 1,
+            sha256: disk::hash(&folder).unwrap(),
+            date: None,
+            listed: false,
+            from: From::File {
+                name: "card.zip".to_owned(),
+            },
+        };
+        disk::finish(&folder, &source).unwrap();
+        let offer = Offer {
+            plugin: Ok(Arc::new(plugins::read(&folder).unwrap())),
+            folder,
+            source,
+            picture: Default::default(),
+        };
+        Arc::new(Staged::new(aside, vec![offer]))
+    }
+
+    fn install(keeper: &mut Keeper, staged: &Arc<Staged>, seen: &Seen) -> Result<(), Fault> {
+        let (sender, answer) = channel();
+        let state = keeper.shared.state.clone();
+        let staged = staged.clone();
+        let id = match &staged.offers[0].plugin {
+            Ok(plugin) => plugin.manifest.id.clone(),
+            Err(fault) => panic!("{fault:?}"),
+        };
+        let hash = Seen::Hash(staged.offers[0].source.sha256.clone());
+        let order = Order::Install {
+            staged,
+            offer: 0,
+            seen: seen.clone(),
+            answer: Box::new(move |result: Result<(), Fault>| {
+                // The page that follows asks for it.
+                if result.is_ok() {
+                    let state = lock(&state);
+                    assert!(state.plugins.contains_key(&id));
+                    assert!(state.setup.plugins.contains_key(&id));
+                    assert_eq!(Seen::now(&state.sources, &id), hash);
+                }
+                sender.send(result).unwrap();
+            }),
+        };
+        give(keeper, order, 0);
+        answer.try_recv().unwrap()
+    }
+
+    fn uninstall(keeper: &mut Keeper, id: &str) -> Result<(), Fault> {
+        let (sender, answer) = channel();
+        let order = Order::Uninstall {
+            plugin: id.to_owned(),
+            answer: Box::new(move |result| sender.send(result).unwrap()),
+        };
+        give(keeper, order, 0);
+        answer.try_recv().unwrap()
+    }
+
+    /// Adds a screen of this plugin and gives its id.
+    fn add(keeper: &mut Keeper, plugin: &str) -> String {
+        let change = Change::Screen {
+            id: None,
+            plugin: plugin.to_owned(),
+            name: None,
+            view: None,
+            out: None,
+            when: None,
+            theme: None,
+            place: None,
+            imperial: None,
+            settings: Map::new(),
+        };
+        edit(keeper, change).unwrap().screen.unwrap()
+    }
+
+    /// Its name in English, as the pages have it.
+    fn name(keeper: &Keeper, id: &str) -> Option<String> {
+        let state = lock(&keeper.shared.state);
+        state.plugins.get(id).map(|plugin| plugin.name("en"))
+    }
+
+    fn screens(keeper: &Keeper) -> Vec<String> {
+        let saved = keeper.store.settings().unwrap().0.settings;
+        assert_eq!(saved, keeper.document.settings);
+        assert_eq!(saved, lock(&keeper.shared.state).setup.settings);
+        saved.screens.into_iter().map(|its| its.id).collect()
+    }
+
+    #[test]
+    fn settings_stay_after_an_update() {
+        let (mut keeper, folder) = keeper("update");
+        let first = offer(&keeper, "card", "First");
+        assert_eq!(install(&mut keeper, &first, &Seen::Nothing), Ok(()));
+        assert_eq!(name(&keeper, "card").as_deref(), Some("First"));
+        let screen = add(&mut keeper, "card");
+        give(&mut keeper, state(&screen, 7), 20);
+        let settings = keeper.document.settings.clone();
+        let news = News {
+            newer: BTreeMap::from([("card".to_owned(), Newer { version: None })]),
+            ..News::default()
+        };
+        give(
+            &mut keeper,
+            Order::News(Arc::new(news), Box::new(|()| {})),
+            20,
+        );
+
+        let second = offer(&keeper, "card", "Second");
+        let seen = Seen::now(&lock(&keeper.shared.state).sources, "card");
+        assert_eq!(install(&mut keeper, &second, &seen), Ok(()));
+        assert_eq!(name(&keeper, "card").as_deref(), Some("Second"));
+        assert_eq!(keeper.document.settings, settings);
+        assert_eq!(keeper.states[&screen]["n"], 7);
+        // What was known of the one before is over.
+        assert_eq!(lock(&keeper.shared.state).news.newer, BTreeMap::new());
+        drop((first, second));
+        let left = fs::read_dir(folder.join("plugins")).unwrap();
+        assert_eq!(left.count(), 1, "nothing hidden stays");
+    }
+
+    #[test]
+    fn consent_is_for_what_was_shown() {
+        let (mut keeper, folder) = keeper("consent");
+        let new = offer(&keeper, "card", "New");
+        let hash = |staged: &Staged| Seen::Hash(staged.offers[0].source.sha256.clone());
+        let refused = |keeper: &mut Keeper, seen: &[Seen]| {
+            let before = name(keeper, "card");
+            for seen in seen {
+                assert_eq!(install(keeper, &new, seen), Err(Fault::Changed), "{seen:?}");
+                assert_eq!(name(keeper, "card"), before);
+            }
+        };
+        refused(&mut keeper, &[Seen::ByHand, hash(&new)]);
+
+        // Copied by hand after the page was shown, and nobody has read the folders again.
+        create(&folder.join("plugins/card")).unwrap();
+        assert_eq!(
+            install(&mut keeper, &new, &Seen::Nothing),
+            Err(Fault::Changed)
+        );
+        assert_eq!(name(&keeper, "card").as_deref(), Some("Card"));
+        refused(&mut keeper, &[Seen::Nothing, hash(&new)]);
+        let first = offer(&keeper, "card", "First");
+        assert_eq!(install(&mut keeper, &first, &Seen::ByHand), Ok(()));
+
+        refused(&mut keeper, &[Seen::Nothing, Seen::ByHand, hash(&new)]);
+        assert_eq!(install(&mut keeper, &new, &hash(&first)), Ok(()));
+        assert_eq!(name(&keeper, "card").as_deref(), Some("New"));
+        // Pressed twice: its files are in their place already.
+        assert_eq!(install(&mut keeper, &new, &hash(&first)), Ok(()));
+        assert_eq!(name(&keeper, "card").as_deref(), Some("New"));
+        uninstall(&mut keeper, "card").unwrap();
+        let late = install(&mut keeper, &new, &Seen::Nothing);
+        assert_eq!(late, Err(Fault::Expired));
+    }
+
+    #[test]
+    fn those_from_one_check_must_fit_too() {
+        let (mut keeper, folder) = keeper("forty");
+        let last = offer(&keeper, "card", "Card");
+        for number in 0..plugins::MOST_PLUGINS {
+            fs::create_dir_all(folder.join(format!("plugins/other-{number}"))).unwrap();
+        }
+        let refused = install(&mut keeper, &last, &Seen::Nothing);
+        assert_eq!(refused, Err(Fault::Full));
+        fs::remove_dir(folder.join("plugins/other-0")).unwrap();
+        assert_eq!(install(&mut keeper, &last, &Seen::Nothing), Ok(()));
+    }
+
+    #[test]
+    fn deleting_takes_every_copy() {
+        let (mut keeper, folder) = keeper("delete");
+        let card = offer(&keeper, "card", "Card");
+        install(&mut keeper, &card, &Seen::Nothing).unwrap();
+        let ids = [add(&mut keeper, "card"), add(&mut keeper, "card")];
+        for id in &ids {
+            give(&mut keeper, state(id, 1), 20);
+            fs::create_dir_all(folder.join("photos").join(id)).unwrap();
+        }
+        give(&mut keeper, state("one", 1), 40);
+        assert_eq!(uninstall(&mut keeper, "card"), Ok(()));
+        assert_eq!(screens(&keeper), ["one", "two"]);
+        assert_eq!(written(&folder), Some(json!({ "one": { "n": 1 } })));
+        assert_eq!(fs::read_dir(folder.join("photos")).unwrap().count(), 0);
+        assert_eq!(name(&keeper, "card"), None);
+        assert!(lock(&keeper.shared.state).sources.is_empty());
+        assert_eq!(uninstall(&mut keeper, "card"), Err(Fault::Changed));
+    }
+
+    #[test]
+    fn only_a_listed_folder_can_be_deleted() {
+        let (mut keeper, folder) = keeper("listed");
+        let plugins = folder.join("plugins");
+        for path in ["photos/one", "plugins/.old-x", "plugins/.new-1"] {
+            fs::create_dir_all(folder.join(path)).unwrap();
+        }
+        create(&plugins.join("card")).unwrap();
+        give(&mut keeper, Order::Again(Box::new(|()| {})), 0);
+        let screen = add(&mut keeper, "card");
+        for id in [
+            "../photos",
+            "..%2Fphotos",
+            "card/../../photos",
+            "card/locales",
+            ".",
+            "..",
+            "",
+            "/",
+            ".old-x",
+            ".new-1",
+            "weather",
+            "home",
+        ] {
+            assert_eq!(uninstall(&mut keeper, id), Err(Fault::Changed), "{id}");
+        }
+        assert_eq!(screens(&keeper), ["one", "two", &*screen]);
+        assert!(folder.join("photos/one").exists());
+        assert_eq!(fs::read_dir(&plugins).unwrap().count(), 3);
+        assert!(plugins.join("card/locales").exists());
+    }
+
+    #[test]
+    fn a_refused_copy_of_a_built_in_one_takes_no_screens_with_it() {
+        let (mut keeper, folder) = keeper("built-in");
+        // The second one is not a folder of a plugin at all.
+        for id in ["weather", "broken"] {
+            fs::create_dir_all(folder.join("plugins").join(id)).unwrap();
+        }
+        give(&mut keeper, Order::Again(Box::new(|()| {})), 0);
+        assert_eq!(lock(&keeper.shared.state).refused.len(), 2);
+        for id in ["weather", "broken"] {
+            assert_eq!(uninstall(&mut keeper, id), Ok(()));
+        }
+        assert_eq!(screens(&keeper), ["one", "two"]);
+        assert!(lock(&keeper.shared.state).refused.is_empty());
+        assert_eq!(problems(&keeper), []);
+        assert!(name(&keeper, "weather").is_some());
+    }
+
+    #[test]
+    fn deleting_takes_settings_first() {
+        let (mut keeper, folder) = keeper("settings-first");
+        create(&folder.join("plugins/card")).unwrap();
+        give(&mut keeper, Order::Again(Box::new(|()| {})), 0);
+        let screen = add(&mut keeper, "card");
+        let way = block(&folder, "settings.toml");
+        let error = uninstall(&mut keeper, "card").unwrap_err();
+        assert!(matches!(error, Fault::Failed(_)), "{error:?}");
+        assert!(folder.join("plugins/card/plugin.toml").exists());
+        assert_eq!(screens(&keeper), ["one", "two", &*screen]);
+        fs::remove_dir_all(way).unwrap();
+        assert_eq!(uninstall(&mut keeper, "card"), Ok(()));
+        assert_eq!(screens(&keeper), ["one", "two"]);
+    }
+
+    #[test]
+    fn a_withdrawn_plugin_is_a_problem_and_stays() {
+        let (mut keeper, folder) = keeper("withdrawn");
+        create(&folder.join("plugins/card")).unwrap();
+        let tell = |keeper: &mut Keeper, ids: &[&str]| {
+            let withdrawn = ids.iter().map(|&id| (id.to_owned(), Why::Harmful));
+            let news = News {
+                withdrawn: withdrawn.collect(),
+                ..News::default()
+            };
+            let (sender, answer) = channel();
+            let state = keeper.shared.state.clone();
+            let is_there = move |()| {
+                sender.send(lock(&state).news.withdrawn.len()).unwrap();
+            };
+            let count = ids.len();
+            give(keeper, Order::News(Arc::new(news), Box::new(is_there)), 0);
+            assert_eq!(answer.try_recv(), Ok(count));
+        };
+        let topics = |keeper: &Keeper| {
+            let problems = &lock(&keeper.shared.state).problems;
+            let problems = problems.iter();
+            problems
+                .map(|its| (its.topic.clone(), its.cause.kind))
+                .collect::<Vec<_>>()
+        };
+        let card = || (Topic::Plugin("card".to_owned()), Kind::Withdrawn);
+        let again = |keeper: &mut Keeper| give(keeper, Order::Again(Box::new(|()| {})), 0);
+
+        // It is not there yet. One with this name that comes with Inkberry is another.
+        tell(&mut keeper, &["card", "weather"]);
+        assert_eq!(topics(&keeper), []);
+        again(&mut keeper);
+        assert_eq!(topics(&keeper), [card()]);
+        again(&mut keeper);
+        assert_eq!(topics(&keeper), [card()]);
+        assert!(name(&keeper, "card").is_some(), "it goes on");
+        tell(&mut keeper, &[]);
+        assert_eq!(topics(&keeper), []);
+
+        tell(&mut keeper, &["card"]);
+        uninstall(&mut keeper, "card").unwrap();
+        assert_eq!(topics(&keeper), []);
+
+        // Another version from somewhere else is another plugin.
+        let card = offer(&keeper, "card", "Good");
+        install(&mut keeper, &card, &Seen::Nothing).unwrap();
+        assert_eq!(topics(&keeper), []);
+    }
+
+    #[test]
+    fn an_old_folder_that_stays_is_no_failure() {
+        let (mut keeper, folder) = keeper("stays");
+        let (sender, lines) = channel();
+        let write = Box::new(move |line: &str| sender.send(line.to_owned()).unwrap());
+        keeper.shared.log = Arc::new(Log::new(write));
+        create(&folder.join("plugins/card")).unwrap();
+        let allow = |folder: &Path, mode| {
+            fs::set_permissions(folder, fs::Permissions::from_mode(mode)).unwrap();
+        };
+        allow(&folder.join("plugins/card/locales"), 0o500);
+        let card = offer(&keeper, "card", "New");
+        let done = install(&mut keeper, &card, &Seen::ByHand);
+        // The administrator can delete it all the same.
+        let old = folder.join("plugins/.old-card/locales");
+        let stays = old.exists();
+        if stays {
+            allow(&old, 0o700); // so that the next test can
+        }
+        assert_eq!(done, Ok(()));
+        assert_eq!(name(&keeper, "card").as_deref(), Some("New"));
+        let mut lines = lines.try_iter();
+        assert_eq!(lines.any(|line| line.contains("`card`")), stays);
     }
 }

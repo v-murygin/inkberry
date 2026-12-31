@@ -4,6 +4,7 @@
 mod layout;
 
 use std::path::Path;
+use std::sync::Arc;
 
 use inkberry::check::check;
 use inkberry::job::draw::draw;
@@ -89,6 +90,36 @@ fn part(title: &str, summary: Option<&str>) -> Part {
         time_zone: None,
         imperial: None,
     }
+}
+
+/// Every screen of a full list with the largest summary, language and state that a plugin can have.
+/// What takes more is drawn again with the titles alone, for which `run` has a test.
+#[test]
+fn home_comes_with_forty_screens() {
+    let part = |number: usize| {
+        let title = format!("Screen {number}");
+        let line = "{{ t('word') }} {{ state.all|length }}\n";
+        let summary = line.to_owned() + &"{{ state.n }} ".repeat((4096 - line.len()) / 14);
+        assert!(summary.len() > 4080);
+        let words = json!({ "word": "Words", "rest": "w".repeat(64_000) });
+        Part {
+            texts: vec![("en".to_owned(), words.to_string())],
+            state: Map::from_iter([
+                ("all".to_owned(), "s".repeat(64_000).into()),
+                ("n".to_owned(), 7.into()),
+            ]),
+            ..self::part(&title, Some(&summary))
+        }
+    };
+    let home = plugin("home");
+    let sample = sample(home_data(&door(), Some("A")), (1..=40).map(part).collect());
+    let look = THEMES[0].name;
+    let request = sample_request(&home, &sample, look, "en", (800, 480), Palette::Spectra6);
+    let filled = fill(&request, &Value::Null).unwrap();
+    assert!(filled.html.contains("Words 64000"));
+    let (reply, picture) = run_job(Path::new(PROGRAM), &request).unwrap();
+    assert_eq!(reply.problems, [""; 0]);
+    assert_eq!(picture.len(), 800 * 480);
 }
 
 /// Gives the buttons after the first one to the first parts, as Home does.
@@ -593,12 +624,13 @@ fn a_broken_summary_costs_its_lines() {
 fn check_finds_a_broken_summary() {
     let mut weather = open("weather").unwrap();
     weather.samples.truncate(1);
-    weather.manifest.views.clear();
-    weather.manifest.actions.clear();
+    let manifest = Arc::make_mut(&mut weather.manifest);
+    manifest.views.clear();
+    manifest.actions.clear();
     weather.template = "<p>Weather</p>".to_owned();
     weather.layouts.clear();
     weather.summary = Some("{{ t('lost') }}".to_owned());
-    let verdict = check(Path::new(PROGRAM), &weather);
+    let verdict = check(Path::new(PROGRAM), &weather, true);
     let texts: Vec<_> = verdict.problems.iter().map(|p| p.text.as_str()).collect();
     assert_eq!(texts, ["Weather, summary.txt: missing text: lost"]);
     let place = verdict.problems[0].picture.as_deref().unwrap();
@@ -608,7 +640,7 @@ fn check_finds_a_broken_summary() {
 #[test]
 fn home_and_notices_pass_the_check() {
     for plugin in own() {
-        let verdict = check(Path::new(PROGRAM), &plugin);
+        let verdict = check(Path::new(PROGRAM), &plugin, true);
         assert_eq!(verdict.problems, [], "{}", verdict.plugin);
         let sizes = SIZES.len() + 1;
         let pictures = plugin.samples.len() * THEMES.len() * sizes * 2 * LOCALES.len();
@@ -645,7 +677,7 @@ fn home_and_notices_cannot_be_put_into_the_list() {
         std::fs::write(copied.join("plugin.toml"), manifest).unwrap();
         std::fs::write(copied.join("template.html"), "<p>Mine</p>").unwrap();
     }
-    let (plugins, refused) = all(&folder);
+    let (plugins, refused) = all(&folder, "en");
     assert!(!plugins.contains_key("home") && !plugins.contains_key("notice"));
     assert_eq!(refused.len(), 2);
     for reason in refused {

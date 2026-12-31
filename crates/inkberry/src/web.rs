@@ -5,6 +5,8 @@ pub mod auth;
 mod connection;
 pub mod dev;
 pub mod live;
+pub mod multipart;
+pub mod others;
 pub mod pages;
 pub mod site;
 mod uploads;
@@ -23,6 +25,7 @@ use axum::middleware::{self, Next};
 use axum::response::{Html, IntoResponse, Response};
 
 pub use connection::{Connection, Limits, serve, whole};
+use inkberry_core::home::HOME_ENDINGS;
 
 /// What a page may load and where its forms may go: only here.
 const POLICY: HeaderValue = HeaderValue::from_static(
@@ -30,8 +33,6 @@ const POLICY: HeaderValue = HeaderValue::from_static(
      img-src 'self' data: blob:; connect-src 'self'; form-action 'self'; base-uri 'none'; \
      frame-ancestors 'none'",
 );
-/// Endings that only home networks use. No other website can have such a name.
-const HOME_ENDINGS: [&str; 6] = ["", ".local", ".lan", ".home", ".home.arpa", ".internal"];
 
 /// Refuses unknown host names, and changes that do not come from its own pages. Otherwise other
 /// websites could reach the server through the browser of someone who visits them. `is_own` gets the
@@ -112,8 +113,9 @@ fn right_address(connection: Option<&ConnectInfo<Connection>>) -> Response {
     Html(page).into_response()
 }
 
-/// Whether a host, with or without a port, is this board: an address, or its name with an ending
-/// from `HOME_ENDINGS`. When a name is taken, `.local` gets a number: `pi-2.local`.
+/// Whether a host, with or without a port, is this board: an address, or its name, alone or with an
+/// ending from `HOME_ENDINGS`, which no other website can have. When a name is taken, `.local` gets a
+/// number: `pi-2.local`.
 pub fn is_own(host: &str, name: &str) -> bool {
     let host = without_port(host);
     if let Some(address) = host.strip_prefix('[') {
@@ -130,7 +132,8 @@ pub fn is_own(host: &str, name: &str) -> bool {
     let number = ending
         .strip_prefix('-')
         .and_then(|rest| rest.strip_suffix(".local"));
-    HOME_ENDINGS.contains(&ending) || number.is_some_and(|number| number.parse::<u16>().is_ok())
+    let is_known = ending.is_empty() || HOME_ENDINGS.contains(&ending);
+    is_known || number.is_some_and(|number| number.parse::<u16>().is_ok())
 }
 
 fn without_port(host: &str) -> &str {

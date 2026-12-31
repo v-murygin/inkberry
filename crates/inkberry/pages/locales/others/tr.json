@@ -1,0 +1,326 @@
+{
+  "others": {
+    "by": "Hazırlayan: {{name}}",
+    "manage": "Güncelle veya sil",
+    "manage_only": "Sil",
+    "update_to": "{{version}} sürümüne güncelle",
+    "update_any": "Yeni sürüme bak",
+    "withdrawn": {
+      "title": "{{names}}: silmeniz daha iyi olur",
+      "what": "Inkberry geliştiricileri bu eklentinin kullanılmamasını öneriyor.",
+      "meanwhile": "Siz silene kadar çalışmaya devam eder."
+    },
+    "not_shut": "Çerçevenin arkasındaki bilgisayar bu eklentiyi yalıtamıyor, bu yüzden eklenti gösterilmiyor.",
+    "list": {
+      "title": "Diğer eklentiler",
+      "find": "Başka eklentiler bul",
+      "lead": "Inkberry geliştiricileri bu eklentileri gözden geçirdi. Birini yüklemeden önce neler yapabileceğini görürsünüz.",
+      "install": "Yükle",
+      "all_one": "Eklentiyi göster",
+      "all_other": "{{count}} eklentinin tümünü göster",
+      "credit": "Bu liste GitHub’dan alınır: “Eklentiler” sayfasını açtığınızda, yaklaşık günde bir kez.",
+      "loading": "Panel listeyi alıyor.",
+      "loading_more": "Sayfayı yeniden aç",
+      "silent": "Liste şu anda gelmiyor",
+      "silent_text": "Belki internet yoktur veya GitHub yanıt vermiyordur. Sizdeki eklentiler çalışmaya devam ediyor.",
+      "again": "Yeniden dene",
+      "newer": "Bu liste için daha yeni bir Inkberry gerekiyor"
+    },
+    "whole": {
+      "search": "Eklenti ara",
+      "search_do": "Ara",
+      "every": "Tümü",
+      "installed": "Yüklü",
+      "back": "Önceki",
+      "pages": "Sayfa {{page}} / {{pages}}",
+      "next": "Sonraki",
+      "nothing": "“{{words}}” ile eşleşen eklenti yok.",
+      "nothing_here": "Burada henüz eklenti yok.",
+      "clear": "Tümünü göster"
+    },
+    "category": {
+      "calendar": "Takvim",
+      "weather": "Hava durumu",
+      "news": "Haberler",
+      "work": "İş",
+      "finance": "Finans",
+      "travel": "Seyahat",
+      "sport": "Spor",
+      "entertainment": "Eğlence",
+      "photos": "Fotoğraflar",
+      "home": "Akıllı ev",
+      "other": "Diğer"
+    },
+    "give": {
+      "title": "Bağlantıdan veya dosyadan",
+      "lead": "Size bir eklentiden söz eden veya eklenti gönderen mi oldu? Siz görmeden hiçbir şey yüklenmez.",
+      "link": "Eklentinin bağlantısını yapıştırın",
+      "link_note": "Sayfasının adresi yeterli, örneğin GitHub’daki.",
+      "check": "Bağlantıyı kontrol et",
+      "again": "Yeniden kontrol et",
+      "file": "Veya bir dosya seçin",
+      "choose": "Dosya seç",
+      "drop": "veya buraya bırakın",
+      "file_note": "İçinde eklenti olan bir ZIP dosyası, indirildiği haliyle.",
+      "check_file": "Dosyayı kontrol et",
+      "reading_file": "Panel {{name}} dosyasını okuyor.",
+      "ready": "{{name}} okundu.",
+      "go_on": "Neler yapabileceğine bak"
+    },
+    "reading": {
+      "title": "Panel eklentiyi okuyor",
+      "from": "Geldiği yer: {{host}}. İnternet yavaşsa bu birkaç dakika sürer.",
+      "stay": "Bu sayfadan ayrılabilirsiniz. 10 dakika boyunca “Bağlantıdan veya dosyadan” bölümünden geri dönebilirsiniz."
+    },
+    "several": {
+      "title": "Hangi eklenti?",
+      "lead": "Birden fazla eklenti var. İstediklerinizi tek tek yükleyin.",
+      "installed": "Zaten yüklü",
+      "rest": "Aynı yerdeki diğer eklentiler"
+    },
+    "see": {
+      "title": "{{name}} yüklensin mi?",
+      "may": "Neler yapabilir",
+      "closed": "Geri kalan her şey ona kapalı: {{list}}.",
+      "knows": "Her eklenti gibi panelin dilini, birimlerini, ülkesini ve saat dilimini bilir.",
+      "open": "Bu bilgisayar eklentileri yalıtmaz. Yalnızca güvendiğiniz eklentileri yükleyin.",
+      "no_picture": "Henüz resim yok: resmi çizmek için bu bilgisayarın, eklentinin yazılımını yalıtmadan çalıştırması gerekirdi.",
+      "no_sample": "Eklentinin gösterecek bir resmi yok.",
+      "from": "Nereden geliyor",
+      "author": "Hazırlayan",
+      "source": "Sayfa",
+      "version": "Sürüm",
+      "dated": "{{version}}, {{date}}",
+      "file": "Dosya",
+      "by_hand": "Biri onu hafıza kartına elle koymuş.",
+      "listed": "Inkberry geliştiricileri bu eklentiyi gözden geçirdi.",
+      "unknown": "Inkberry geliştiricileri bu eklentiyi gözden geçirmedi.",
+      "unknown_shut": "Yalnızca burada yazanları yapabilir. Resminde ne göstereceği yazarına bağlıdır. Onu istediğiniz zaman silebilirsiniz.",
+      "fixed": "Bu bağlantı tam olarak bu sürüme götürür, bu yüzden yeni sürümler önerilmez. Onlar için eklentinin sayfasını kullanın:",
+      "fixed_do": "{{page}} adresini kontrol et",
+      "install": "Yükle",
+      "next": "Ardından nasıl görüneceğini ve ne zaman gösterileceğini seçersiniz.",
+      "other": "Başka bir eklenti"
+    },
+    "may": {
+      "asks": "{{host}} sitesine bağlanır",
+      "asks_any": "Girdiğiniz bir adrese bağlanır",
+      "home": "Evinizdeki bir cihaza bağlanır",
+      "home_which": "{{address}}, {{every}}.",
+      "home_own": "Yalnızca {{label}} alanına girdiğiniz adrese, {{every}}.",
+      "home_learns": "{{labels}} için girdikleriniz oraya gider.",
+      "every_minutes_one": "dakikada bir",
+      "every_minutes_other": "{{count}} dakikada bir",
+      "every_hours_one": "saatte bir",
+      "every_hours_other": "{{count}} saatte bir",
+      "learns": "Bunu {{every}} yapar. Site evinizin internet adresini görür.",
+      "learns_more": "Bunu {{every}} yapar. Site evinizin internet adresini ve şunları görür: {{things}}.",
+      "entered": "{{labels}} için girdikleriniz",
+      "language": "panelin dili",
+      "units": "panelin birimleri",
+      "calendars": "Takvimlerinizi okur",
+      "calendars_note": "Hangilerini okuyacağını siz seçersiniz. Etkinlikleri hiçbir yere gönderemez.",
+      "weather": "Konumunuzu ve oradaki hava durumunu bilir",
+      "place": "Konumunuzu bilir",
+      "photos": "Ona eklediğiniz fotoğrafları gösterir",
+      "writes": "Sayfasında yazdıklarınızı saklar",
+      "script": "Kendine ait küçük bir yazılımı var",
+      "script_note": "Bu yazılım yalıtılmış olarak çalışır ve çok uzun sürerse durdurulur.",
+      "script_open": "Bu yazılım çok uzun sürerse durdurulur.",
+      "nothing": "Yalnızca kendi resmini çizer",
+      "nothing_note": "Hiçbir yere bağlanmaz."
+    },
+    "allow": {
+      "device": "Bu eklentinin evimdeki {{address}} adresine bağlanmasına izin veriyorum",
+      "entered": "Bu eklentinin {{label}} alanına girdiğim adrese, bu adres evimde olsa da, bağlanmasına izin veriyorum",
+      "why": "Bazı cihazlar kendilerine bağlanıldığı anda bir şey yapar. Bu yüzden yalnızca bildiğiniz bir cihaza izin verin.",
+      "missing": "Eklentinin cihaza bağlanmasına izin veriyorsanız bu kutuyu işaretleyin."
+    },
+    "closed": {
+      "calendars": "takvimleriniz",
+      "photos": "fotoğraflarınız",
+      "place": "konumunuz",
+      "home": "evinizdeki cihazlar",
+      "sites": "diğer bütün siteler",
+      "internet": "internet"
+    },
+    "installed": {
+      "lead": "Eklenti yüklendi. Nasıl görüneceğini ve ne zaman gösterileceğini seçin, sonra ekleyin.",
+      "later": "Şimdi değil"
+    },
+    "update": {
+      "title": "{{name}} güncellensin mi?",
+      "lead": "Sürüm {{new}}, {{date}}. Sizdeki sürüm {{old}}.",
+      "lead_same": "Siz yükledikten sonra değişmiş, ama sürüm numarası aynı: {{old}}.",
+      "lead_older": "Bu {{new}} sürümü, sizdekinden daha eski. Sizdeki sürüm {{old}}.",
+      "lead_any": "Siz yükledikten sonra değişmiş.",
+      "moved": "Şimdiye kadar geldiği yer: {{old}}. Bundan sonra: {{new}}.",
+      "moved_hand": "Şimdiye kadar elle konmuştu. Bundan sonra geleceği yer: {{new}}.",
+      "now": "Şimdi",
+      "after": "Güncellemeden sonra",
+      "same": "Öncekiyle aynı:",
+      "stays": "Ayarları, adı ve saatleri kalır.",
+      "do": "Güncelle",
+      "later": "Şimdi değil",
+      "more": "{{name}} daha fazla izin istiyor",
+      "added": "Yeni",
+      "before": "Önceki gibi",
+      "allow": "İzin ver ve güncelle",
+      "keep": "Sizdeki kalsın",
+      "keep_note": "Sizdeki şimdiki gibi çalışmaya devam eder.",
+      "look": "Yeni sürüm ara",
+      "newest": "En yeni sürüm sizde.",
+      "have": "Bu sürüm zaten sizde var.",
+      "older": "Sayfasında şimdi {{version}} sürümü var, bu sizdekinden daha eski.",
+      "older_do": "Ona bak",
+      "gone": "Sayfası artık yok. Eklenti çalışmaya devam ediyor.",
+      "silent": "{{host}} şu anda yanıt vermiyor, bu yüzden yeni bir sürüm olup olmadığı bilinmiyor.",
+      "done": "{{version}} sürümüne güncellendi.",
+      "done_any": "Güncellendi.",
+      "by_file": "Bu eklenti dosya olarak geldi. Yeni sürüm için yeni dosyayı seçin."
+    },
+    "delete": {
+      "button": "Bu eklentiyi sil",
+      "title": "{{name}} silinsin mi?",
+      "several": "Ayarları ve saatleriyle birlikte şunlar silinir: {{names}}.",
+      "photos": "Eklediğiniz fotoğraflar da silinir.",
+      "written": "Sayfasında yazdıklarınız da silinir.",
+      "back": "Tekrar isterseniz yeniden yüklersiniz.",
+      "stays_below": "Eklenti yüklü kalır ve “Ekleyebilecekleriniz” bölümünde durur.",
+      "done": "{{name}} silindi."
+    },
+    "no": {
+      "empty": {
+        "title": "Burada bir adres yok",
+        "text": "Bağlantının tamamını kopyalayıp buraya yapıştırın. https ile başlar."
+      },
+      "no_file": {
+        "title": "Dosya seçilmedi",
+        "text": "Önce eklentinin ZIP dosyasını seçin."
+      },
+      "host": {
+        "title": "Panel bu adresi okuyamıyor",
+        "text": "GitHub, GitLab ve Codeberg bağlantılarını okuyabilir. Eklentiyi bu telefona veya bilgisayara ZIP dosyası olarak indirin ve o dosyayı seçin."
+      },
+      "state": {
+        "title": "Bu bağlantı tek bir dosyaya veya duruma götürüyor",
+        "text": "Eklentinin sayfasının bağlantısını kullanın. Veya eklentiyi ZIP dosyası olarak indirin ve o dosyayı seçin."
+      },
+      "part": {
+        "title": "Bu bağlantı eksik",
+        "text": "{{host}} adresine götürüyor, ama bir eklentinin sayfasına değil. Orada eklentiyi açın ve sayfasının adresini kopyalayın."
+      },
+      "address": {
+        "title": "Bu bağlantıda bir şey yok",
+        "text": "{{host}} adresinde böyle bir sayfa yok. Bağlantı eksiksiz mi? Belki sahibi sayfayı gizli tutuyordur: o zaman eklentiyi dosya olarak isteyin."
+      },
+      "none": {
+        "title": "Bu bağlantıda Inkberry için bir eklenti yok",
+        "text": "Panel {{host}} adresini açtı ve Inkberry için yapılmış bir şey bulamadı. Başka panellerin eklentileri burada çalışmaz. Bağlantıyı size veren kişiye eklentinin kendi sayfasını sorun."
+      },
+      "none_file": {
+        "title": "Bu dosyada Inkberry için bir eklenti yok",
+        "text": "Panel {{name}} dosyasına baktı ve Inkberry için yapılmış bir şey bulamadı. Başka panellerin eklentileri burada çalışmaz."
+      },
+      "file": {
+        "title": "Bu dosya açılamıyor",
+        "text": "{{name}} hasarlı veya bir ZIP dosyası değil. Yeniden indirin. Bilgisayarınız onu açıp klasöre mi çevirdi? O zaman klasörü yeniden ZIP dosyası olarak sıkıştırın."
+      },
+      "whole": {
+        "title": "Eklenti eksik geldi",
+        "text": "Biraz sonra yeniden deneyin."
+      },
+      "large": {
+        "title": "Bu, bir eklenti için çok büyük",
+        "text": "{{name}} {{most}} MB’tan büyük. Yazarından daha küçüğünü isteyin."
+      },
+      "many": {
+        "title": "Bir seferde çok fazla eklenti var",
+        "text": "Panel tek bir yerden en fazla {{most}} eklenti alır. Orada bir eklentinin klasörünü açın ve o sayfanın bağlantısını kullanın."
+      },
+      "mistake": {
+        "title": "Bu eklentide bir hata var",
+        "text": "Bu haliyle yüklenemez. Hatayı eklentinin yazarı düzeltebilir. Yazara şu satırları gönderin:",
+        "reach": "Yazara buradan ulaşılabilir: {{page}}."
+      },
+      "drawn": {
+        "title": "Eklenti denenemedi",
+        "text": "Panel az önce resmini çizemedi. Biraz sonra yeniden deneyin."
+      },
+      "shut": {
+        "title": "Bu eklenti burada çalışamaz",
+        "text": "Kendine ait küçük bir yazılımı var ve çerçevenin arkasındaki bilgisayar onu yalıtamıyor. Bu yüzden yüklenmez."
+      },
+      "newer": {
+        "title": "{{name}} için daha yeni bir Inkberry gerekiyor",
+        "text": "En az {{needs}} sürümü gerekiyor, paneldeki sürüm ise {{has}}.",
+        "text_any": "{{has}} sürümünden sonraki bir sürüm için yapılmış.",
+        "more": "Yeni Inkberry sürümü ara"
+      },
+      "built_in": {
+        "title": "Bu ad zaten kullanılıyor",
+        "text": "Eklentinin adı “{{id}}”, Inkberry ile gelen bir eklentiyle aynı. Bu yüzden yüklenemez. Yazarı ona başka bir ad verebilir."
+      },
+      "elsewhere": {
+        "title": "{{name}} zaten var, ama başka bir yerden",
+        "text": "Sizdekinin geldiği yer: {{host}}. İkisinden yalnızca biri bulunabilir. Bunu istiyorsanız önce sizdekini silin. O zaman ayarları, saatleri ve ona ekledikleriniz silinir.",
+        "more": "Sizdekine bak"
+      },
+      "full": {
+        "title": "Panelde daha fazla eklentiye yer yok",
+        "text": "Artık gerekmeyen birini silin ve yeniden deneyin."
+      },
+      "scripts": {
+        "title": "Bu eklenti burada çalışmaz",
+        "text": "Çerçevenin arkasındaki bilgisayar onun için çok eski. Raspberry Pi Zero 2 W, 3, 4 veya 5 gerekir. Panel aynı kalabilir."
+      },
+      "withdrawn": {
+        "title": "Inkberry geliştiricileri bu eklentinin kullanılmamasını öneriyor",
+        "harmful": "Zarar veriyor veya söylediğinden başka bir şey yapıyor.",
+        "broken": "Artık çalışmıyor.",
+        "rights": "Başkalarına ait bir şeyi kullanıyor."
+      },
+      "differs": {
+        "title": "Bu eklenti gözden geçirildikten sonra değişmiş",
+        "text": "Bu yüzden yüklenmez. Yarın yeniden deneyin: liste o zaman daha yeni olabilir."
+      },
+      "network": {
+        "title": "İnternet yok",
+        "text": "Panel şu anda hiçbir şey indiremiyor. Wi-Fi ağınızdaki bir telefonda internetin çalışıp çalışmadığını kontrol edin. Dosyadan eklenti yüklemek için internet gerekmez."
+      },
+      "pause": {
+        "title": "{{host}} ara verilmesini istiyor",
+        "text": "Evinizden çok fazla istek geldi. Saat {{time}} olduktan sonra yeniden deneyin. Veya eklentiyi oradan ZIP dosyası olarak indirin ve o dosyayı seçin.",
+        "text_any": "Evinizden çok fazla istek geldi. Bir saat sonra yeniden deneyin. Veya eklentiyi oradan ZIP dosyası olarak indirin ve o dosyayı seçin."
+      },
+      "answer": {
+        "title": "{{host}} yanıt vermiyor",
+        "text": "Birkaç dakika sonra yeniden deneyin."
+      },
+      "slow": {
+        "title": "İnternet bunun için çok yavaş",
+        "text": "Eklenti {{minutes}} dakika içinde gelmedi. Onu bir telefona veya bilgisayara ZIP dosyası olarak indirin ve o dosyayı seçin."
+      },
+      "busy": {
+        "title": "Panel başka bir eklentiyi okuyor",
+        "text": "Birkaç dakika sonra yeniden deneyin."
+      },
+      "card": {
+        "title": "Hafıza kartında yer yok",
+        "text": "Artık gerekmeyen fotoğrafları veya eklentileri silin ve yeniden deneyin."
+      },
+      "old": {
+        "title": "Bu sayfa artık güncel değil",
+        "text": "Bağlantıyı veya dosyayı yeniden kontrol edin."
+      },
+      "changed": {
+        "title": "Bu eklenti bu arada değişti",
+        "text": "Ona bir kez daha bakın."
+      },
+      "failed": {
+        "title": "Eklenti yüklenemedi",
+        "text": "Panel hafıza kartına yazamadı. Eklentileriniz önceki gibi duruyor."
+      }
+    }
+  }
+}

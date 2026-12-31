@@ -1,27 +1,29 @@
 #!/usr/bin/env python3
-"""Measures the memory of the program for the 64-bit boards: at rest, and after somebody has used
-the pages. Needs Docker, and tools/build before it.
+"""Measures the memory of the program for the 64-bit boards: at rest, after somebody has used the
+pages, and with the most that plugins by others may bring. Needs Docker, and tools/build before it.
+The last case waits for 11 minutes.
 
     tools/memory             the program that tools/build has made
     tools/memory a-program   another one, to compare
 
-It runs with a virtual panel in the container of tools/pictures. Weather asks Open-Meteo for Berlin.
+It runs with a virtual panel in the container of tools/linux. Weather asks Open-Meteo for Berlin.
 """
 
 import ctypes
 import hashlib
+import io
 import json
 import re
 import shutil
-import socket
 import subprocess
 import sys
-import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from html import unescape
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -34,16 +36,27 @@ ROUNDS = 3
 PR_SET_THP_DISABLE = 41
 # In seconds. By then the last refresh and fetch are over.
 REST = 20
+# In seconds. After 10 minutes a check is forgotten, and the program looks once a minute.
+FORGOTTEN = 11 * 60
+USUAL = ["today", "weather", "calendar", "tasks", "note", "photos"]
 
 
 def outside():
     program = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else PROGRAM
-    image = re.search(r"^image=(.+)$", (ROOT / "tools/pictures").read_text(), re.M)[1]
-    volumes = [f"{program}:/inkberry:ro", f"{ROOT}:/work:ro"]
-    # Four cores, like a Zero 2 W: the C library keeps memory for each of them.
-    command = ["docker", "run", "--rm", "--init", "--cpuset-cpus", "0-3"]
-    command += [part for volume in volumes for part in ("--volume", volume)]
-    sys.exit(subprocess.call([*command, image, "/work/tools/memory", "inside"]))
+    image = re.search(r"^image=(.+)$", (ROOT / "tools/linux").read_text(), re.M)[1]
+    run = ["docker", "run", "--rm", "--init", "--volume", f"{ROOT}:/work:ro"]
+    # The program refuses the addresses of its own computer, so the data come from another one.
+    command = [*run, "--detach", image, "/work/tools/memory", "beside"]
+    beside = subprocess.check_output(command, text=True).strip()
+    try:
+        its = "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}"
+        address = subprocess.check_output(["docker", "inspect", "--format", its, beside], text=True)
+        # Four cores, like a Zero 2 W: the C library keeps memory for each of them.
+        run += ["--cpuset-cpus", "0-3", "--volume", f"{program}:/inkberry:ro", image]
+        status = subprocess.call([*run, "/work/tools/memory", "inside", address.strip()])
+    finally:
+        subprocess.run(["docker", "kill", beside], stdout=subprocess.DEVNULL)
+    sys.exit(status)
 
 
 def calendar():
@@ -56,19 +69,24 @@ def calendar():
     return "\r\n".join([*lines, "END:VCALENDAR", ""]).encode()
 
 
-class Calendar(BaseHTTPRequestHandler):
+def small_objects():
+    """An eighth of the 30,000 values that a screen may have. An object counts as ten."""
+    return json.dumps([{"n": number} for number in range(340)]).encode()
+
+
+class Beside(BaseHTTPRequestHandler):
     def do_GET(self):
+        is_calendar = self.path.endswith(".ics")
         self.send_response(200)
-        self.send_header("Content-Type", "text/calendar")
+        self.send_header("Content-Type", "text/calendar" if is_calendar else "application/json")
         self.end_headers()
-        self.wfile.write(calendar())
+        self.wfile.write(calendar() if is_calendar else small_objects())
 
     def log_message(self, *_):
         pass
 
 
-def settings(address):
-    plugins = ["today", "weather", "calendar", "tasks", "note", "photos"]
+def settings(address, plugins):
     screens = "".join(f'[[screens]]\nid = "{its}"\nplugin = "{its}"\n' for its in plugins)
     return f"""lang = "en"
 [place]
@@ -149,33 +167,147 @@ def figures(process):
     return ", ".join([*sizes, f"{kb['Threads']} threads"])
 
 
-def inside():
-    address = socket.gethostbyname(socket.gethostname())
-    server = HTTPServer(("", 9000), Calendar)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+def prepare(address, plugins=()):
+    """An empty folder of a board that is set up, with these screens first."""
     home = Path("/tmp/home")
-    home.mkdir()
-    (home / "settings.toml").write_text(settings(address))
+    shutil.rmtree(home, ignore_errors=True)
+    (home / "plugins").mkdir(parents=True)
+    (home / "settings.toml").write_text(settings(address, [*plugins, *USUAL]))
     phone = {"id": 1, "hash": hashlib.sha256(TOKEN.encode()).hexdigest(), "name": "iPhone"}
     (home / "phones.json").write_text(json.dumps([{**phone, "since": None, "seen": None}]))
+    return home
+
+
+def plugin(id, more="", page="{{ now }}"):
+    """The files of one by somebody else, by their paths."""
+    manifest = f'id = "{id}"\napi = 1\nname = "{id}"\nupdate = "1h"\n{more}'
+    return {f"{id}/plugin.toml": manifest, f"{id}/template.html": page}
+
+
+def put(folder, files):
+    for path, content in files.items():
+        (folder / path).parent.mkdir(parents=True, exist_ok=True)
+        (folder / path).write_text(content)
+
+
+def sources(address):
+    """Of a plugin that asks for 8 things."""
+    source = '[[sources]]\nname = "s{}"\nurl = "http://{}:9000/{}"\nformat = "json"\nevery = "30m"\n'
+    return "".join(source.format(number, address, number) for number in range(8))
+
+
+def large_manifest():
+    """50 choices, which are 32 KB together."""
+    options = ", ".join(f'"o-{number:02}"' for number in range(70))
+    choice = '[[settings]]\nkey = "s{}"\ntype = "choice"\noptions = [{}]\ndefault = "o-00"\n'
+    return "".join(choice.format(number, options) for number in range(50))
+
+
+def long_list(home):
+    """250 entries with their pictures, as if they had come today: nobody is asked."""
+    picture = (ROOT / "examples/countdown/picture.png").read_bytes()
+    letters = hashlib.sha256(picture).hexdigest()[:8]
+    langs = [path.stem for path in (ROOT / "locales").glob("*.json")]
+    (home / "catalog/pictures").mkdir(parents=True)
+    entries = []
+    for number in range(250):
+        id = f"plugin-{number}"
+        (home / f"catalog/pictures/{id}-{letters}.png").write_bytes(picture)
+        entries.append({
+            "id": id, "link": f"https://github.com/example/{id}", "commit": "a" * 40,
+            "sha256": f"{number:064x}", "version": "1.0.0", "author": "Example", "licence": "MIT",
+            "category": "news", "name": {lang: f"Plugin {number}" for lang in langs},
+            "about": {lang: "One sentence that says what it shows. " * 2 for lang in langs},
+            "sites": [], "script": False, "picture": f"{id}-{letters}.png",
+        })
+    (home / "catalog/plugins.json").write_text(json.dumps({"format": 1, "plugins": entries}))
+    now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    looked = {"at": now, "is_silent": False, "is_list_silent": False, "plugins": {}}
+    (home / "looked.json").write_text(json.dumps(looked))
+
+
+def upload(files):
+    """Sends an archive with these to the check, as the page "From a link or a file" does."""
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as made:
+        for path, content in files.items():
+            made.writestr(path, content)
+    head = 'Content-Disposition: form-data; name="archive"; filename="many.zip"'
+    body = f"--mark\r\n{head}\r\n\r\n".encode() + archive.getvalue() + b"\r\n--mark--\r\n"
+    ask("/install/file", body, "multipart/form-data; boundary=mark")
+
+
+@contextmanager
+def running(title, home):
+    """Gives what prints the memory. At the end come the lines of the log that tell of a problem."""
+    print(f"{title}:", flush=True)
+    with open("/tmp/log", "w") as log:
+        command = ["/tmp/inkberry", "run", home, "--virtual"]
+        process = subprocess.Popen(command, stdout=log, stderr=log)
+    try:
+        time.sleep(REST)
+        print("  at the start:", figures(process.pid), flush=True)
+        yield lambda when: print(f"  {when}:", figures(process.pid), flush=True)
+    finally:
+        process.terminate()
+        process.wait()
+    usual = re.compile(r"picture in|shown in|light (on|off)|the pages are at|The (panel|pages)")
+    lines = Path("/tmp/log").read_text().splitlines()
+    for line in [line for line in lines if not usual.search(line)][:5]:
+        print(f"  | {line}", flush=True)
+
+
+def inside(address):
     # The kernel of Docker's machine gives large pages where the board's gives small ones.
     ctypes.CDLL(None).prctl(PR_SET_THP_DISABLE, 1, 0, 0, 0)
-    program = shutil.copy("/inkberry", "/tmp/inkberry")
-    log = open("/tmp/log", "w")
-    process = subprocess.Popen([program, "run", home, "--virtual"], stdout=log, stderr=log)
-    time.sleep(REST)
-    print("at the start: ", figures(process.pid), flush=True)
+    shutil.copy("/inkberry", "/tmp/inkberry")
     # A browser opens six connections at once.
     with ThreadPoolExecutor(6) as browser:
-        for number in range(1, ROUNDS + 1):
-            pages = use(browser)
+        with running("As it comes", prepare(address)) as say:
+            for number in range(1, ROUNDS + 1):
+                pages = use(browser)
+                time.sleep(REST)
+                say(f"after round {number}, {pages} pages")
+
+        home = prepare(address, ["objects"])
+        put(home / "plugins", plugin("objects", sources(address), "{{ data.s7 | length }}"))
+        with running("8 sources with small objects", home) as say:
+            pages = visit_all(browser)
             time.sleep(REST)
-            print(f"after round {number}:", figures(process.pid), f"({pages} pages)", flush=True)
-    process.terminate()
-    process.wait()
+            say(f"after {pages} pages")
+
+        home = prepare(address)
+        for number in range(39):
+            put(home / "plugins", plugin(f"large-{number}", large_manifest()))
+        with running("39 plugins with manifests of 32 KB", home) as say:
+            pages = visit_all(browser)
+            time.sleep(REST)
+            say(f"after {pages} pages")
+
+        home = prepare(address)
+        long_list(home)
+        with running("250 plugins in the list", home) as say:
+            pages = visit_all(browser)
+            time.sleep(REST)
+            say(f"after {pages} pages")
+
+    home = prepare(address)
+
+    def checks():
+        return len(list((home / "plugins").glob(".new-*")))
+
+    with running("A check of 20 plugins with 4 MB", home) as say:
+        many = [plugin(f"many-{number}", page="x" * (200 << 10)) for number in range(20)]
+        upload({path: content for files in many for path, content in files.items()})
+        time.sleep(REST)
+        say(f"{checks()} check on the card")
+        time.sleep(FORGOTTEN)
+        say(f"{checks()} on the card after {FORGOTTEN // 60} minutes")
 
 
-if sys.argv[1:] == ["inside"]:
-    inside()
+if sys.argv[1:2] == ["inside"]:
+    inside(sys.argv[2])
+elif sys.argv[1:] == ["beside"]:
+    HTTPServer(("", 9000), Beside).serve_forever()
 else:
     outside()

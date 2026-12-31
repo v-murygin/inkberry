@@ -12,6 +12,7 @@ The program has drawn these pictures itself, from its samples. `tools/pictures u
 
 - **Today, Weather and Calendar:** the rest of the day, the next hours and days, a list or a month of events. Calendars come from the iCal links of Google, Apple, Outlook and others.
 - **Photos, Tasks and Note:** photos from the phone, which you can move and scale in a frame with the shape of the panel; a list to tick off, on the phone or with a button; and a message that is on the panel at once.
+- **Plugins by other people:** paste a link to GitHub, GitLab or Codeberg, take a ZIP file, or choose one from the list. You see what a plugin may do before you install it, and update or delete it in the same place.
 - **Three looks and eleven languages**, on a panel that hangs lying or upright.
 - **Set up from a phone:** open the code on the panel, then choose plugins, their order and their hours. No account and no app.
 - **Buttons:** the first one goes on to the next plugin, the others do what the plugin offers, such as "Tomorrow". The light answers at once. Without buttons, the phone has them all.
@@ -59,9 +60,9 @@ inkberry check rates    # draws it in its looks, in every size, palette and lang
 inkberry render rates   # writes the same pictures to pictures/
 ```
 
-[docs/plugins.md](docs/plugins.md) goes from the first plugin to scripts and to the board, and [docs/themes.md](docs/themes.md) lists the parts that follow the look the user has chosen. If an AI assistant shall write the plugin, give it [docs/plugins-for-assistants.md](docs/plugins-for-assistants.md).
+[docs/plugins.md](docs/plugins.md) goes from the first plugin to scripts and to the board, and [docs/themes.md](docs/themes.md) lists the parts that follow the look the user has chosen. The folder [examples](examples/) has two finished ones. For AI assistants there is a skill that ends with a plugin that others can install: [docs/plugins-for-assistants.md](docs/plugins-for-assistants.md) says how to get it.
 
-Use only plugins that you trust: they are not confined yet.
+Others install your plugin by the link of its Git repository, and [it can get into the list](docs/plugins.md#give-it-to-others) that every Inkberry shows. A plugin can do only what its page says before it is installed; [SECURITY.md](SECURITY.md) says what this holds back and what not.
 
 ## Languages
 
@@ -69,7 +70,7 @@ English, German, Spanish, French, Italian, Dutch, Polish, Portuguese (Brazil), R
 
 ## Privacy
 
-What you enter stays on the board: there is no account, no server of ours and no statistics. The board asks only the services that you use, such as Open-Meteo for the weather, and [docs/phone.md](docs/phone.md#whom-the-board-asks) lists them all with what each one learns.
+What you enter stays on the board: there is no account, no server of ours and no statistics. The board asks only the services that you use, such as Open-Meteo for the weather or GitHub for a plugin, and [docs/phone.md](docs/phone.md#whom-the-board-asks) lists them all with what each one learns.
 
 ## Contribute
 

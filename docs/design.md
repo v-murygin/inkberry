@@ -9,6 +9,7 @@ This page is for people who change the program. It says how the parts work toget
 - [What the panel shows](#what-the-panel-shows)
 - [Buttons](#buttons)
 - [Plugins](#plugins)
+- [Plugins by other people](#plugins-by-other-people)
 - [Phone pages](#phone-pages)
 - [Network and time](#network-and-time)
 - [Files](#files)
@@ -51,30 +52,35 @@ crates/core/      logic only: no hardware, network, files, web or drawing
   app             the state machine: events in, effects out
   schedule  buttons  settings  change  manifest  i18n
   job  data       messages to the short process; shared data
+  rights          what a plugin may do, read from its manifest
   image           palettes, dithering
   panel           descriptions, one planner for each family of controllers
 crates/inkberry/  the program
   run             main loop: carries out effects, turns results into events
   job             the short process: data, script, template, picture
   fetch           the only way out to the network
+  others          plugins by other people: link, archive, folder, list
   keeper  store   changes and saves settings; files that survive a loss of power
   hw              the only code that touches pins (Linux)
   board  dev      the program on a board; the virtual panel for authors of plugins
   web             server, sign-in, pages
   own/  pages/    Home and notices; templates, styles and scripts of the phone pages
 panels/  plugins/  themes/  locales/  fonts/
+examples/         two plugins that others install by their link
+catalog/          the list of plugins that every board reads
+skills/           how an AI assistant makes a plugin
 ```
 
-- `crates/core` forbids unsafe code. The program denies it except in `job/limit.rs`, because an allocator that counts cannot be written without it.
+- `crates/core` forbids unsafe code. The program denies it except in three small files that cannot do without: `job/limit.rs`, an allocator that counts; `job/confine.rs`, the filter of the kernel; and `memory.rs`, a setting of the C library.
 - Code blocks and runs on threads: the main loop, buttons, light, panel, files, web, and a short one for each job and each fetch, so that a slow site or a slow card holds up no picture. `async` stays inside `web`.
-- There are two traits of our own, for what tests have to replace: `Fetch` and `Display`.
+- There are three traits of our own, for what tests have to replace: `Fetch`, `Display`, and `Git` for the command that keeps the list of plugins.
 - One list each names the languages (`languages.rs`), the themes (`themes.rs`) and the panels (`FILES` in `panel.rs`). Besides, the code names only the theme that counts without a choice, `calendar`.
 
 ## From an event to a picture
 
 **One way in.** Buttons, phone, timers and results are events in one queue. `App` in the core gets the time and one event, and answers with effects: run a job, show the picture, light, blink, fetch, save a state. It never reads a clock and never waits, so tests need no waiting either. The time is a steady clock and the wall clock, which is absent until it is set.
 
-**A job makes one picture.** The program starts itself as a short process and sends it the files of the plugin, the event, settings, state, data, language, time and panel over a pipe. Back come a picture, a new state and the item that each action refers to. The process has no need of files or the network. It is stopped after 5 seconds or when it takes more than 32 MB. Only one job for the panel runs at a time.
+**A job makes one picture.** The program starts itself as a short process and sends it the files of the plugin, the event, settings, state, data, language, time and panel over a pipe. Back come a picture, a new state and the item that each action refers to. The process needs no files and no network, and [cannot reach them](#plugins-by-other-people). It is stopped after 5 seconds or when it takes more than 32 MB. Only one job for the panel runs at a time.
 
 - The state is saved only if the job succeeded.
 - A press or a change of settings makes a running job old: its state counts, its picture does not.
@@ -135,7 +141,41 @@ Built-in plugins are folders like all others and have no private powers. What th
 - English is the main language. A text that a plugin lacks in the chosen one appears in English, and without English in the first language that has it. Dates and numbers follow the language in which the plugin appears.
 - The fonts do not have every character. Signs that are missing are left out and words become "…", never empty boxes.
 - Pages use only the pure colours of the panel: every other one becomes a pattern of dots, which looks dirty in text and areas. Only photos are meant to be dithered, and that to the measured colours of the panel.
-- Plugins that somebody copies to the board are **not confined**: they can read what their manifest names, also at home. The documents say so wherever it matters.
+
+## Plugins by other people
+
+A plugin comes from its link, from a ZIP file or from the list, and all three go the same way. [plugins.md](plugins.md#give-it-to-others) says what authors have to do.
+
+**Taking one in**
+
+- A link leads to a public repository on GitHub, GitLab or Codeberg. The board asks for the newest commit in git's own protocol and fetches the archive of exactly this commit, so it needs neither git nor an account.
+- The archive goes to the memory card and is read as a stream, with limits on size and number. **No path out of it is ever written:** only files with known names are taken, and the program puts their addresses together itself.
+- A person sees the picture of the first sample and what the plugin may do, and then decides. That picture is drawn as every other one, so a plugin that cannot draw never replaces one that works. Agreed is what the page showed: if the installed version has changed since, the page comes again.
+- **Nobody declares rights.** `rights` in the core reads them from the manifest: sites, devices at home, settings in addresses, calendars, place, photos, what people write, a script. A list by the author could differ from what the plugin does. A device at home needs a tick of its own.
+- Files are written and synced in a folder beside, and then only renamed. So when the power goes, either the old or the new plugin is whole. `.source.json` in the folder of the plugin says where it came from, with a hash of its files.
+- One check runs at a time, because two would need the memory twice. Of every plugin the templates, the script and the texts of two languages stay in memory, so there are limits for one and for all together; samples and other languages are read from the card when a page wants them.
+
+**Shutting it in**
+
+- The process that makes a picture sets a filter of the kernel (seccomp) before it reads anything of the plugin. From then on it cannot open files, use the network or start programs. This holds for our plugins too, so every test of a picture on such a computer tries it.
+- It exists for Linux on 64-bit ARM. If the kernel refuses it, plugins by others that have a script are not drawn. The program for the old Zero W has no filter, but it has no scripts either. On other computers nothing shuts a plugin in, and the pages say so.
+- The data come only from what the manifest names, see [Network and time](#network-and-time). Calendars, place and photos reach only a plugin that names them.
+- A plugin that somebody copies to the board by hand counts as allowed, and is shut in like the others.
+- What stays: a site learns the internet address of the home and the settings in its address, and a picture can say what is not true.
+
+**Updating it**
+
+- Nothing updates by itself. When somebody opens Plugins, the board asks once a day for the list and for the newest commit behind each link. If that is another one, it fetches the manifest and offers an update only for a higher `version`.
+- If the new version may do more than the installed one, that stands first, and has to be allowed.
+- A tag and a file have no new versions. What came from the list follows the list, not its repository.
+- Settings, hours, photos and what was written stay.
+
+**Listing it**
+
+- The list is `catalog/` in this repository: a file and one picture for each plugin. The board fetches it from GitHub and keeps it; the phone asks only the board.
+- An entry names a commit and the hash of the files, so nobody gets anything but what was looked through. Everything else in it is made from the files of the plugin, also its category, which is one of eleven words.
+- An author asks with a form and gives the link. [CONTRIBUTING.md](../CONTRIBUTING.md#add-a-plugin-to-the-list) says what the makers look at, in the first version and in each later one. That is no promise that a plugin is safe, and the pages do not say so.
+- `withdrawn` in the same file warns of a plugin by its link or its hash. Then nobody can install it any more, and who has it reads the warning. Nothing is deleted from a board.
 
 ## Phone pages
 
@@ -153,7 +193,7 @@ Built-in plugins are folders like all others and have no private powers. What th
 ## Network and time
 
 - All requests go through `fetch`, with limits on size, time, type and the sites that may be asked, also after a redirect.
-- `http` connects only to private addresses. `https` connects to any, because the certificate proves the host. The board itself is never reachable for a source by a loopback address.
+- `http` connects only to devices at home. `https` connects to sites, because the certificate proves the host, and to a device at home only if a person has typed its address or the manifest names one that can be nowhere else. Otherwise the owner of a name could lead it into the home. No source reaches the board itself.
 - [phone.md](phone.md#whom-the-board-asks) lists everybody whom the program asks. A new address belongs there.
 - Without a network the last good data stay, and the program tries again.
 - The board has no clock that runs without power. Until the time is set, nothing is fetched and no schedule counts. If it stays so, a signed-in phone gives the time.
@@ -183,5 +223,5 @@ Each panel is a file in `panels/` with its size, palette, pins, buttons, light, 
 - The core is tested with lists of events and the effects that they must have, also with jumps of the clock, presses while the panel draws, and 0 to 5 buttons.
 - Pages are compared with reference pictures, with a small tolerance. They are made on Linux in a container only, because each system draws a little differently. Dithering is compared exactly.
 - Plans for panels are compared with traces of the maker's own driver, in `tests/traces/`.
-- There are plugins that hang, crash and eat memory, damaged files, and sites and redirects that are not allowed.
+- There are plugins that hang, crash and eat memory, damaged files and archives, and sites and redirects that are not allowed. A test cuts the power at every step of an update.
 - The reference pictures show 800×480 and 480×800, every look, colour and black and white, and more than one language. 1600×1200 is only checked for errors. Home and the notices also have a layout for 250×122.

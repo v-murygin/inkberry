@@ -23,10 +23,7 @@ impl Fetch for GitHub {
     fn fetch(&self, request: &FetchRequest) -> Result<Vec<u8>, FetchError> {
         self.requests.lock().unwrap().push(request.clone());
         let answer = self.answer.clone().map(String::into_bytes);
-        answer.map_err(|kind| FetchError {
-            kind,
-            text: String::new(),
-        })
+        answer.map_err(|kind| FetchError::new(kind, ""))
     }
 }
 

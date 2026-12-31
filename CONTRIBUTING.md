@@ -87,6 +87,41 @@ Each panel is one file in `panels/`: size, colours, pins, buttons, times and the
 
 A controller of another family needs a planner like `crates/core/src/panel/spectra6.rs`, a new size may need new layouts, and another number of colours a new palette in `crates/core/src/image.rs`. Open an issue before you start with one of these.
 
+## Add a plugin to the list
+
+For those who keep the list `catalog/plugins.json`, which every Inkberry shows under "More plugins". An author fills in the form for a plugin, as [docs/plugins.md](docs/plugins.md#give-it-to-others) says; nobody makes entries by hand. You need Docker.
+
+```sh
+tools/catalog add https://github.com/mila-example/inkberry-rates
+```
+
+The link leads to the folder of one plugin; the name of its branch must not have a `/`. The same command with the same link makes a new version of an entry. If something is missing, it says what, writes nothing, and you can paste that into the issue.
+
+1. **Read the files** in `target/catalog/ID/now/`, never the web page: an author can have the archive differ from what the page shows, and people get the archive. For a new version, compare them with `target/catalog/ID/before/`; the command for that is printed.
+2. **Sites and devices.** Does the plugin need each of them for what it shows? Which settings do they learn? A line with `new:` was not there before.
+3. **A script**, line by line. It cannot reach the network or files, but it decides what people read. Refuse what you do not understand, and text that is packed or made hard to read.
+4. **Letters that nobody sees** are named with file and line. Some languages and pictures of faces need them; in a script there is hardly a reason for one.
+5. **Words and picture.** Do the name and the sentence say what it shows, without the name of somebody else's brand as its own? Is the picture good at a glance, and is nothing private in it?
+6. Run `tools/catalog check --before OLD`, with a copy of the list before your change below this folder, or let the pull request do it. Commit `catalog/` and nothing else.
+
+`tools/catalog look` names the entries whose author has a higher version. `tools/catalog check` looks at all entries, also at those that have not changed: a repository that was deleted is named there.
+
+**To warn of a plugin**, add it by hand to `withdrawn` and remove its entry, if it has one:
+
+```json
+"withdrawn": [
+  {
+    "link": "https://github.com/jo-example/free-clock",
+    "sha256": "…",
+    "why": "harmful"
+  }
+]
+```
+
+The link means every version from that place, `sha256` these files wherever they come from; one of the two is enough. `why` is `harmful`, `broken` or `rights`. Nobody can install it any more, and whoever has it reads the warning. Boards look once a day, and nothing is deleted from them.
+
+A new built-in plugin never gets an id that is in the list, because people have installed that one. `./verify` checks it.
+
 ## Pull requests
 
 Say what is different for the user, how you tested it, and what you could not test. For a change that can be seen, add a picture before and after. The same `./verify` runs for every pull request, together with the builds for the boards and a trial of the installer.

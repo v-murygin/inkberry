@@ -44,7 +44,7 @@ pub struct JobRequest {
 }
 
 /// A screen on Home, with what its `summary.txt` needs.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Part {
     pub title: String,
     /// The one that opens it from Home.
@@ -61,7 +61,7 @@ pub struct Part {
     pub time_zone: Option<String>,
     /// Its units there. None: those of Home.
     pub imperial: Option<bool>,
-    /// Its own place. None: that of the panel.
+    /// None: its plugin may not know where it is, or nobody has said it.
     pub place: Option<Place>,
 }
 
@@ -69,6 +69,8 @@ pub struct Part {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PluginText {
     pub id: String,
+    /// It comes with the program.
+    pub is_ours: bool,
     /// The name of the template's file.
     pub file: String,
     pub template: String,
@@ -136,6 +138,10 @@ pub enum JobError {
     TooMuchMemory,
     Crashed,
     Failed(String),
+    /// The kernel does not shut the process in, and the plugin has a script by somebody else.
+    NotConfined,
+    /// There was no process at all.
+    NotStarted(String),
 }
 
 impl fmt::Display for JobError {
@@ -144,7 +150,8 @@ impl fmt::Display for JobError {
             JobError::TimedOut => "took longer than 5 s",
             JobError::TooMuchMemory => "needed too much memory",
             JobError::Crashed => "stopped unexpectedly",
-            JobError::Failed(message) => message,
+            JobError::Failed(message) | JobError::NotStarted(message) => message,
+            JobError::NotConfined => "cannot be shut in, so its script does not run",
         })
     }
 }

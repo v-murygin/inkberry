@@ -1,10 +1,15 @@
+use std::fs;
+use std::path::Path;
+
 use inkberry_core::Map;
 use inkberry_core::data::Shared;
 use inkberry_core::image::Profile;
 use inkberry_core::manifest::{
-    Ability, Credit, Format, Input, InputKind, Manifest, PhotoKeys, Ready, SettingKind,
+    Ability, Category, Credit, Format, Head, Input, InputKind, Manifest, PhotoKeys, Ready,
+    SettingKind, came_later,
 };
 use inkberry_core::settings::Screen;
+use inkberry_core::version::Version;
 use jiff::civil::time;
 use serde_json::{Value, json};
 
@@ -55,7 +60,9 @@ options = ["red", "blue"]
 default = "red"
 needs = "color""#;
 
-const CALENDAR: &str = r#"[[settings]]
+const CALENDAR: &str = r#"uses = ["calendars"]
+
+[[settings]]
 key = "calendar"
 type = "calendar"
 default = []"#;
@@ -290,6 +297,388 @@ fn the_smallest_manifest() {
 }
 
 #[test]
+fn api_one_is_read() {
+    let manifest = Manifest::parse(&with_line(2, "api = 1")).unwrap();
+    assert_eq!(manifest.api, 1);
+}
+
+#[test]
+fn the_new_keys_are_read() {
+    let manifest = Manifest::parse(&with_more(
+        r#"version = "1.2.0"
+author = "Mila Brandt"
+licence = "MIT"
+homepage = "https://example.com/rates"
+inkberry = "0.2.0""#,
+    ))
+    .unwrap();
+    assert_eq!(manifest.version, "1.2.0".parse().ok());
+    assert_eq!(manifest.author.as_deref(), Some("Mila Brandt"));
+    assert_eq!(manifest.licence.as_deref(), Some("MIT"));
+    let homepage = manifest.homepage.as_deref();
+    assert_eq!(homepage, Some("https://example.com/rates"));
+    assert_eq!(manifest.inkberry, "0.2.0".parse().ok());
+}
+
+#[test]
+fn the_head_is_read_before_the_rest() {
+    let own = "0.2.0".parse().unwrap();
+    let head = |more: &str| Head::read(&with_more(more)).unwrap();
+    assert!(!head("inkberry = \"0.2.0\"").is_newer_than(own));
+    assert!(!head("later_key = 1").is_newer_than(own));
+    assert!(Head::read("name = 1").is_err());
+}
+
+#[test]
+fn a_newer_plugin_says_so_first() {
+    let own = "0.2.0".parse().unwrap();
+    let newer = with_more("later_key = 1\ninkberry = \"9.0.0\"");
+    let head = Head::read(&newer).unwrap();
+    assert_eq!((&*head.id, head.inkberry), ("a", "9.0.0".parse().ok()));
+    assert!(head.is_newer_than(own));
+
+    let same = with_more("later_key = 1");
+    assert!(!Head::read(&same).unwrap().is_newer_than(own));
+    assert!(error(&same).contains("later_key"));
+}
+
+#[test]
+fn api_above_one_is_newer() {
+    let own = "0.2.0".parse().unwrap();
+    for api in ["2", "4294967296", "9223372036854775807"] {
+        let text = with_line(2, &format!("api = {api}"));
+        assert!(Head::read(&text).unwrap().is_newer_than(own), "{api}");
+        assert!(Manifest::parse(&text).is_err(), "{api}");
+    }
+    for api in ["-1", "\"1\"", "1.5"] {
+        let text = with_line(2, &format!("api = {api}"));
+        assert!(Head::read(&text).is_err(), "{api}");
+        assert!(Manifest::parse(&text).is_err(), "{api}");
+    }
+}
+
+#[test]
+fn api_zero_is_api_one() {
+    let [zero, one] = [0, 1].map(|api| {
+        let text = with_line(2, &format!("api = {api}"));
+        assert!(
+            !Head::read(&text)
+                .unwrap()
+                .is_newer_than("0.0.1".parse().unwrap())
+        );
+        Manifest::parse(&text).unwrap()
+    });
+    assert_eq!(Manifest { api: 1, ..zero }, one);
+}
+
+#[test]
+fn every_manifest_of_today_stays_valid() {
+    let top = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
+    let mut folders = vec![
+        top.join("crates/inkberry/starter/card"),
+        top.join("crates/inkberry/tests/parts"),
+    ];
+    let built_in = fs::read_dir(top.join("plugins")).unwrap();
+    folders.extend(built_in.map(|entry| entry.unwrap().path()));
+    assert!(folders.len() > 7);
+    for folder in folders {
+        let text = fs::read_to_string(folder.join("plugin.toml")).unwrap();
+        let manifest = Manifest::parse(&text);
+        assert!(manifest.is_ok(), "{}: {manifest:?}", folder.display());
+    }
+}
+
+#[test]
+fn a_version_has_three_numbers() {
+    for version in [
+        "",
+        "1.2",
+        "1.2.0.0",
+        "v1.2.0",
+        "1.2.0-beta",
+        "01.2.0",
+        "1.+2.0",
+        "1.2.4294967296",
+    ] {
+        for key in ["version", "inkberry"] {
+            let error = error(&with_more(&format!("{key} = \"{version}\"")));
+            assert!(error.contains(&format!("{key}: ")), "{error}");
+        }
+    }
+    let largest = "version = \"0.10.4294967295\"";
+    let manifest = Manifest::parse(&with_more(largest)).unwrap();
+    let version = manifest.version.unwrap();
+    assert_eq!((version.major, version.minor), (0, 10));
+}
+
+#[test]
+fn an_author_is_a_name() {
+    let parse = |line: String| Manifest::parse(&with_more(&line));
+    let long = "Mila ".repeat(20);
+    for author in ["Mila Brandt", "米拉", &long] {
+        let manifest = parse(format!("author = \"{author}\"")).unwrap();
+        assert_eq!(manifest.author.as_deref(), Some(author));
+    }
+    for author in ["", "  ", "Mila\\nBrandt", "Mila\\u001b[31m"] {
+        let error = parse(format!("author = \"{author}\"")).unwrap_err();
+        assert!(error.starts_with("line 5: author: "), "{error}");
+    }
+}
+
+#[test]
+fn a_licence_is_a_short_name() {
+    let parse = |licence: &str| Manifest::parse(&with_more(&format!("licence = \"{licence}\"")));
+    let longest = "A".repeat(40);
+    for licence in ["MIT", "MIT OR Apache-2.0", "GPL-3.0+", &longest] {
+        let manifest = parse(licence).unwrap();
+        assert_eq!(manifest.licence.as_deref(), Some(licence));
+    }
+    for licence in ["", " ", "do what you want!", &format!("{longest}A")] {
+        let error = parse(licence).unwrap_err();
+        assert!(error.starts_with("line 5: licence: "), "{error}");
+    }
+}
+
+#[test]
+fn a_homepage_is_https() {
+    let parse = |url: &str| Manifest::parse(&with_more(&format!("homepage = \"{url}\"")));
+    assert!(parse("https://example.com/rates").is_ok());
+    for url in [
+        "http://example.com",
+        "example.com",
+        "https://",
+        "https://github.com@example.org/",
+        "https://{{host}}/",
+        "javascript:alert(1)",
+    ] {
+        let error = parse(url).unwrap_err();
+        assert!(error.starts_with("line 5: "), "{url}: {error}");
+    }
+}
+
+/// `BASE` with the setting `host` and a source with this address.
+fn with_host(url: &str, setting: &str) -> Result<Manifest, String> {
+    let source = SOURCE.replace("https://example.com", url);
+    let setting = format!("[[settings]]\nkey = \"host\"\n{setting}");
+    Manifest::parse(&with_more(&format!("{setting}\n{source}")))
+}
+
+#[test]
+fn a_host_is_typed_by_a_person() {
+    let empty = "type = \"text\"\ndefault = \"\"";
+    for url in [
+        "http://{{host}}",
+        "http://{{ host }}:8080/x?a={{host}}",
+        "https://{{host}}/x",
+    ] {
+        with_host(url, empty).expect(url);
+    }
+    let choice = "type = \"choice\"\noptions = [\"printer\"]\ndefault = \"printer\"";
+    for setting in [
+        "type = \"text\"\ndefault = \"10.0.0.1\"",
+        "type = \"date\"\ndefault = \"\"",
+        "type = \"bool\"\ndefault = false",
+        choice,
+        &format!("{empty}\nneeds = \"color\""),
+    ] {
+        let error = with_host("http://{{host}}/x", setting).unwrap_err();
+        let expected = "source `rates`: the host is a setting, so `host` has to be a text with an \
+                        empty default and without `needs`: a person types it";
+        assert_eq!(error, expected, "{setting}");
+    }
+    for url in [
+        "http://a{{host}}/x",
+        "http://{{host}}.lan/x",
+        "http://{{host}}:{{host}}/x",
+        "http://{{host}}{{host}}/x",
+        "http://{{panel.language}}/x",
+        "https://{{panel.units}}/x",
+    ] {
+        let error = with_host(url, empty).expect_err(url);
+        assert!(error.starts_with("source `rates`: "), "{error}");
+    }
+}
+
+#[test]
+fn a_host_has_only_plain_letters() {
+    for host in [
+        "a.example\\\\b.example",
+        "a@b.example",
+        "a%2eexample",
+        "a example",
+        "bücher.example",
+        "a.example?x",
+        "a.example#x",
+        "",
+    ] {
+        let url = format!("https://{host}/x");
+        let error = with_host(&url, "type = \"text\"\ndefault = \"\"").expect_err(host);
+        let is_named = ["source `rates`: the host ", "the address has "];
+        assert!(is_named.iter().any(|its| error.contains(its)), "{error}");
+    }
+}
+
+#[test]
+fn http_stays_at_home() {
+    let parse = |url: &str| {
+        let source = SOURCE.replace("https://example.com", url);
+        Manifest::parse(&with_more(&source))
+    };
+    for url in [
+        "http://192.168.1.20/rates.json",
+        "http://[fd12::7]:8080",
+        "http://printer/status",
+        "http://box.lan",
+        "https://box.lan",
+        "https://example.com",
+    ] {
+        let manifest = parse(url).expect(url);
+        assert_eq!(manifest.sources[0].url, url);
+    }
+    for url in [
+        "http://example.com",
+        "http://8.8.8.8/x",
+        "http://box.lan.example.com",
+        "http://0x08080808/x",
+    ] {
+        let expected = "source `rates`: with http:// only a device in the home network can be \
+                        asked, other sites need https://";
+        assert_eq!(parse(url).unwrap_err(), expected, "{url}");
+    }
+}
+
+#[test]
+fn no_calendar_in_an_address() {
+    for url in ["https://example.com/{{calendar}}", "http://{{calendar}}/x"] {
+        let source = SOURCE.replace("https://example.com", url);
+        let expected = "source `rates`: `calendar` has names of calendars, which go to nobody";
+        let text = with_more(&format!("{CALENDAR}\n{source}"));
+        assert_eq!(error(&text), expected);
+    }
+}
+
+#[test]
+fn a_calendar_setting_needs_calendars() {
+    let without = CALENDAR.replace("\"calendars\"", "");
+    let expected = "setting `calendar`: `uses` does not name `calendars`";
+    assert_eq!(error(&with_more(&without)), expected);
+}
+
+#[test]
+fn at_most_eight_sources() {
+    let sources = |count: usize| {
+        let sources = (0..count).map(|n| SOURCE.replace("rates", &format!("rates{n}")));
+        with_more(&sources.collect::<Vec<_>>().join("\n"))
+    };
+    assert_eq!(Manifest::parse(&sources(8)).unwrap().sources.len(), 8);
+    assert_eq!(error(&sources(9)), "9 sources, at most 8 are possible");
+}
+
+#[test]
+fn settings_and_options_have_a_limit() {
+    let settings = |count: usize| {
+        let all = (0..count)
+            .map(|n| format!("[[settings]]\nkey = \"a{n}\"\ntype = \"bool\"\ndefault = true\n"));
+        with_more(&all.collect::<String>())
+    };
+    assert!(Manifest::parse(&settings(50)).is_ok());
+    assert_eq!(error(&settings(51)), "51 settings, at most 50 are possible");
+    let options = |count: usize| {
+        let options: Vec<_> = (0..count).map(|n| format!("\"a{n}\"")).collect();
+        let options = options.join(", ");
+        with_more(&format!(
+            "[[settings]]\nkey = \"a\"\ntype = \"choice\"\noptions = [{options}]\ndefault = \"a0\""
+        ))
+    };
+    assert!(Manifest::parse(&options(100)).is_ok());
+    let expected = "setting `a`: 101 options, at most 100 are possible";
+    assert_eq!(error(&options(101)), expected);
+}
+
+/// The pages show an address as it is written, so nothing in it may hide or turn around the rest.
+#[test]
+fn an_address_can_be_seen_whole() {
+    let source = |url: &str| with_more(&SOURCE.replace("https://example.com", url));
+    let long = |length: usize| {
+        let start = "https://example.com/";
+        format!("{start}{}", "a".repeat(length - start.len()))
+    };
+    let parse = |url: &str| Manifest::parse(&source(url));
+    assert!(parse(&long(300)).is_ok());
+    assert!(parse("https://example.com/%D0%BA?a={{ panel.language }}&b").is_ok());
+    for url in [
+        "http://192.168.1.20/rpc?a=\\u202Eeslaf=no",
+        "http://192.168.1.20/on\\u001b[2K\\rrates: only draws",
+        "https://example.com/\u{200b}",
+        "https://example.com/курс",
+        "https://example.com/a. It asks nobody",
+        &long(301),
+    ] {
+        let error = parse(url).unwrap_err();
+        assert!(error.contains("the address"), "{url}: {error}");
+        let page = Manifest::parse(&with_more(&format!("homepage = \"{url}\"")));
+        assert!(page.is_err(), "{url}");
+    }
+}
+
+#[test]
+fn a_later_key_needs_its_version() {
+    let version = |text: &str| text.parse::<Version>().unwrap();
+    let later = [
+        ("mood", version("0.3.0")),
+        ("sources.method", version("0.4.0")),
+        ("later.until", version("0.4.0")),
+        ("/fonts", version("0.5.0")),
+        ("/extra.css", version("0.6.0")),
+    ];
+    let has = |file: &str| file == "fonts";
+    let names = |more: &str| -> Vec<_> {
+        let found = came_later(&with_more(more), has, &later);
+        found.iter().map(|(name, _)| *name).collect()
+    };
+    let method = "[[sources]]\nname = \"a\"\n[[sources]]\nmethod = \"x\"";
+    assert_eq!(names(""), ["/fonts"]);
+    assert_eq!(names("mood = 1"), ["mood", "/fonts"]);
+    assert_eq!(names(method), ["sources.method", "/fonts"]);
+    let table = "inkberry = \"0.3.9\"\nmood = 1\nlater = { until = 1 }";
+    assert_eq!(names(table), ["later.until", "/fonts"]);
+    let all = format!("inkberry = \"0.5.0\"\nmood = 1\n{method}");
+    assert_eq!(names(&all), [""; 0]);
+}
+
+#[test]
+fn a_category_is_one_of_ours() {
+    let words = Category::ALL.map(Category::word);
+    let order = [
+        "calendar",
+        "weather",
+        "news",
+        "work",
+        "finance",
+        "travel",
+        "sport",
+        "entertainment",
+        "photos",
+        "home",
+        "other",
+    ];
+    assert_eq!(words, order);
+    for category in Category::ALL {
+        let line = format!("category = \"{}\"", category.word());
+        let manifest = Manifest::parse(&with_more(&line)).unwrap();
+        assert_eq!(manifest.category(), category);
+        assert_eq!(Category::of(category.word()), Some(category));
+    }
+    assert_eq!(Category::of("games"), None);
+}
+
+#[test]
+fn without_a_category_it_is_other() {
+    let manifest = Manifest::parse(&with_more("")).unwrap();
+    assert_eq!(manifest.category(), Category::Other);
+}
+
+#[test]
 fn mistakes_name_the_line() {
     let ftp = SOURCE.replace("https:", "ftp:");
     let more = |part: &str| with_more(&format!("{part}\nevrey = 1"));
@@ -301,7 +690,11 @@ fn mistakes_name_the_line() {
     for (text, line, word) in [
         (with_more(r#"scirpt = "main.js""#), 5, "scirpt"),
         (with_line(1, r#"id = "../a""#), 1, "id"),
-        (with_line(2, "api = 1"), 2, "api"),
+        (with_line(2, "api = 2"), 2, "api"),
+        (with_more("category = \"games\""), 5, "games"),
+        (with_more("version = \"1.2\""), 5, "version"),
+        (with_more("inkberry = \"v1.2.3\""), 5, "inkberry"),
+        (with_more("homepage = \"http://a.example\""), 5, "https"),
         (with_line(4, r#"update = "1 hour""#), 4, "1 hour"),
         (with_more(r#"script = "../main.js""#), 5, "script"),
         (with_more(&ftp), 7, "https"),
@@ -522,7 +915,7 @@ fn a_choice_needs_its_options() {
 
 #[test]
 fn an_address_may_contain_settings() {
-    let address = "https://{{large}}.example.com/{{ large }}";
+    let address = "https://example.com/{{large}}?large={{ large }}";
     let source = SOURCE.replace("https://example.com", address);
     let manifest = Manifest::parse(&with_more(&format!("{SETTING}\n{source}"))).unwrap();
     assert_eq!(manifest.sources[0].url, address);
@@ -607,9 +1000,9 @@ fn settings_that_do_not_fit_are_explained() {
 
 #[test]
 fn a_source_may_use_plain_http() {
-    let text = with_more(&SOURCE.replace("https:", "http:"));
+    let text = with_more(&SOURCE.replace("https://example.com", "http://192.168.1.20"));
     let manifest = Manifest::parse(&text).unwrap();
-    assert_eq!(manifest.sources[0].url, "http://example.com");
+    assert_eq!(manifest.sources[0].url, "http://192.168.1.20");
 }
 
 #[test]

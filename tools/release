@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -164,6 +165,17 @@ def pack(path, files):
     path.write_bytes(gzip.compress(packed.getvalue(), mtime=0))
 
 
+def pack_skill(path):
+    """The skill for AI assistants. The same content always gives the same bytes, here too."""
+    folder = ROOT / "skills/inkberry-plugin"
+    files = [file for file in sorted(folder.rglob("*")) if file.is_file() and not file.name.startswith(".")]
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
+        for file in files:
+            entry = zipfile.ZipInfo(str(file.relative_to(folder.parent)))  # as old as ZIP allows
+            entry.external_attr = 0o644 << 16
+            archive.writestr(entry, file.read_bytes(), zipfile.ZIP_DEFLATED)
+
+
 def main():
     programs = build()
     rust_library = Path(output_of("rustc", "--print", "sysroot").strip(), "share/doc/rust/COPYRIGHT-library.html")
@@ -177,6 +189,7 @@ def main():
             "THIRD-PARTY.txt": (notices(target, features).encode(), 0o644),
             "RUST-LIBRARY.html": (rust_library.read_bytes(), 0o644),
         })
+    pack_skill(OUTPUT / "inkberry-plugin-skill.zip")
     sums = [f"{hashlib.sha256(file.read_bytes()).hexdigest()}  {file.name}\n"
             for file in sorted(OUTPUT.iterdir())]
     (OUTPUT / "SHA256SUMS").write_text("".join(sums))

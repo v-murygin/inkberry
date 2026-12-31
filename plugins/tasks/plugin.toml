@@ -2,6 +2,7 @@ id = "tasks"
 api = 0
 name = "t:name"
 about = "t:about"
+category = "work"
 another = "t:another"
 looks = ["calendar", "colour", "board"]
 script = "main.js"

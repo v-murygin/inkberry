@@ -1,0 +1,30 @@
+{#- The list of plugins by others: `{% import "entries.html" as e %}`. plugin.css, install.css. -#}
+{%- import "parts.html" as p -%}
+
+{#- From `Visit::entry`. `here`: the page of the list on which they stand. -#}
+{%- macro cards(entries, here="") -%}
+<ul class="offers">
+{%- for its in entries -%}
+<li><div class="pic">{{ p.print(its.src, lazy=true) }}</div><div class="what"><h3{{ p.tongue(its.lang) }}>{{ its.title }}</h3>{% if its.by %}<p class="by">{{ its.by }}</p>{% endif %}{% if its.about %}<p{{ p.tongue(its.about_lang) }}>{{ its.about }}</p>{% endif -%}
+{%- if its.is_installed -%}
+<p class="has">{{ t("others.whole.installed") }}</p>
+{%- else -%}
+{%- set word = t("others.list.install") -%}
+<form method="post" action="/install/listed">{% if here %}<input type="hidden" name="back" value="{{ here }}">{% endif %}<button class="do" name="id" value="{{ its.id }}" aria-label="{{ word }}{{ t('colon') }}{{ its.title }}">{{ word }}</button></form>
+{%- endif -%}
+</div></li>
+{%- endfor -%}
+</ul>
+{%- endmacro -%}
+
+{#- parts.css. Why there is no list, from `Visit::list_state`. `here`: the page that comes again; the
+    list has it by `to`. -#}
+{%- macro none(state, here, to="") -%}
+{%- if state == "loading" -%}
+<p class="under" role="status">{{ t("others.list.loading") }}{{ t("space") }}<a href="{{ here }}">{{ t("others.list.loading_more") }}</a></p>
+{%- elif state == "silent" -%}
+<div class="answer no"><h2>{{ t("others.list.silent") }}</h2><p>{{ t("others.list.silent_text") }}</p><form class="gap" method="post" action="/catalog/look"><button class="do" name="to" value="{{ to }}">{{ t("others.list.again") }}</button></form></div>
+{%- elif state == "newer" -%}
+<div class="answer"><h2>{{ t("others.list.newer") }}</h2><p><a href="/settings/about">{{ t("others.no.newer.more") }}</a></p></div>
+{%- endif -%}
+{%- endmacro -%}

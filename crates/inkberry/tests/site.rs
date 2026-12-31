@@ -19,6 +19,7 @@ use axum::http::header::{
 };
 use inkberry::fetch::ical::Fault;
 use inkberry::fetch::places::Found;
+use inkberry::others::{Fault as NoPlugin, Follow, From, List, Look, Newer, News, Why};
 use inkberry::plugins::Refused;
 use inkberry::problems::{Cause, Kind, Problem, Topic};
 use inkberry::run::Subject;
@@ -37,7 +38,10 @@ use jiff::civil::{date, time};
 use minijinja::context;
 use serde_json::{Map, Value, json};
 
-use common::{ADDRESSES, Answer, Call, World, picture, setup, trial, with_calendars, with_inputs};
+use common::{
+    ADDRESSES, Answer, Call, RATES, RATES_PLACE, RATES_TEXTS, World, from_file, from_link, have,
+    listed, picture, plugin, setup, trial, with_calendars, with_inputs,
+};
 
 const PAGES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/pages");
 
@@ -494,7 +498,7 @@ fn what_the_panel_cannot_is_not_a_change() {
 #[test]
 fn a_missing_box_is_off() {
     let mut setup = setup();
-    let card = setup.plugins.get_mut("card").unwrap();
+    let card = Arc::make_mut(setup.plugins.get_mut("card").unwrap());
     card.settings = serde_json::from_value(json!([
         { "key": "big", "type": "bool", "default": true },
         { "key": "small", "type": "bool", "default": false }
@@ -516,7 +520,7 @@ fn a_missing_box_is_off() {
 #[test]
 fn calendars_come_several_times() {
     let mut setup = setup();
-    let card = setup.plugins.get_mut("card").unwrap();
+    let card = Arc::make_mut(setup.plugins.get_mut("card").unwrap());
     card.settings =
         serde_json::from_value(json!([{ "key": "of", "type": "calendar", "default": [] }]))
             .unwrap();
@@ -1427,11 +1431,9 @@ fn two_versions_differ_in_what_was_changed() {
     {
         let mut state = world.state.lock().unwrap();
         let of = json!([{ "key": "of", "type": "calendar", "default": [] }]);
-        let card = &mut Arc::make_mut(&mut state.plugins)
-            .get_mut("card")
-            .unwrap()
-            .manifest;
-        card.settings = serde_json::from_value(of).unwrap();
+        let card = Arc::make_mut(&mut state.plugins).get_mut("card");
+        let card = &mut Arc::make_mut(card.unwrap()).manifest;
+        Arc::make_mut(card).settings = serde_json::from_value(of).unwrap();
         let manifest = card.clone();
         state.setup.plugins.insert("card".to_owned(), manifest);
     }
@@ -1553,9 +1555,11 @@ fn long_texts_of_a_plugin_are_cut() {
             { "id": "go", "label": "t:label", "repeat": false },
             { "id": "on", "label": &long, "repeat": false },
         ]);
-        let plugin = Arc::make_mut(&mut state.plugins).get_mut("card").unwrap();
-        plugin.manifest.actions = serde_json::from_value(action).unwrap();
-        for setting in &mut plugin.manifest.settings {
+        let plugin = Arc::make_mut(&mut state.plugins).get_mut("card");
+        let plugin = Arc::make_mut(plugin.unwrap());
+        let manifest = Arc::make_mut(&mut plugin.manifest);
+        manifest.actions = serde_json::from_value(action).unwrap();
+        for setting in &mut manifest.settings {
             setting.label = Some("t:label".to_owned());
         }
         let texts = json!({
@@ -1608,7 +1612,7 @@ fn with_problems() -> World {
         problem(Topic::Data(rates), Kind::NoAnswer),
     ];
     let source = json!([{ "name": "rates", "url": "https://example.com/", "every": "1h", "format": "json" }]);
-    let card = state.setup.plugins.get_mut("card").unwrap();
+    let card = Arc::make_mut(state.setup.plugins.get_mut("card").unwrap());
     card.sources = serde_json::from_value(source).unwrap();
     // Its folder has the name of a plugin in the list.
     state.refused = vec![Refused {
@@ -1728,7 +1732,159 @@ fn all_pages(world: &World) -> Vec<(String, String)> {
     world.calls();
     ask_made_up(world, &mut pages);
     ask_calendars(&mut pages);
+    ask_others(&mut pages);
     pages
+}
+
+/// The pages for plugins by other people.
+fn ask_others(pages: &mut Vec<(String, String)>) {
+    let world = with_inputs("others");
+    let mut ask = |name: &str, answer: Answer| {
+        assert!(
+            answer.text().contains("</main>"),
+            "{name}: {}",
+            answer.status
+        );
+        pages.push((name.to_owned(), answer.text()));
+    };
+    let check = |offers| {
+        *world.offers.lock().unwrap() = offers;
+        world
+            .post("/install/link", "link=https://github.com/a/b")
+            .next()
+            .to_owned()
+    };
+    let place = |sha256| from_link(RATES_PLACE, sha256);
+    let offer = |manifest: &str, source| (Ok(Arc::new(plugin(manifest, RATES_TEXTS))), source);
+    let more = RATES.to_owned()
+        + "\n[[sources]]\nname = \"roof\"\nurl = \"http://192.168.1.20/{{base}}\"\n\
+           format = \"json\"\nevery = \"15m\"\n";
+    let mut tag = place("1a");
+    if let From::Link { place, .. } = &mut tag.from {
+        place.follow = Follow::Tag("v1".to_owned());
+    }
+
+    *world.installed.lock().unwrap() = Err(NoPlugin::Changed);
+    for (name, offered) in [
+        ("before", offer(RATES, place("1a"))),
+        (
+            "before, a device",
+            offer(&more, from_file("rates.zip", "1a")),
+        ),
+        ("before, a tag", offer(RATES, tag.clone())),
+    ] {
+        let address = check(Ok(vec![offered]));
+        ask(name, world.get(&format!("{address}/0")));
+        ask(name, world.post(&format!("{address}/0"), "seen=none"));
+    }
+    let faults = [
+        NoPlugin::Mistake {
+            text: "plugin.toml, line 1".to_owned(),
+            author: Some("https://github.com/a/b".to_owned()),
+        },
+        NoPlugin::Elsewhere {
+            id: "rates".to_owned(),
+            name: "Rates".to_owned(),
+            whence: RATES_PLACE.to_owned(),
+        },
+        NoPlugin::NotDrawn(String::new()),
+    ];
+    for fault in faults {
+        let address = check(Err(fault.clone()));
+        ask(&format!("{fault:?}"), world.get(&address));
+        *world.offer_drawn.lock().unwrap() = Err(fault.clone());
+        let address = check(Ok(vec![offer(RATES, place("1a"))]));
+        ask(
+            &format!("drawn, {fault:?}"),
+            world.get(&format!("{address}/0")),
+        );
+        *world.offer_drawn.lock().unwrap() = Ok(true);
+    }
+    ask("no file", world.send_file("", ""));
+
+    have(&world, plugin(RATES, RATES_TEXTS), Some(place("1a")));
+    let refused = Err(NoPlugin::NoFile);
+    let several = vec![
+        offer(RATES, place("1a")),
+        offer(&more, place("2b")),
+        offer(&RATES.replace("\"rates\"", "\"moon\""), place("3c")),
+        (refused, place("4d")),
+    ];
+    let address = check(Ok(several));
+    ask("several", world.get(&address));
+    ask("an update", world.get(&format!("{address}/1")));
+    ask("the way back", world.get("/install"));
+    let rest = address.strip_prefix("/install/").unwrap();
+    let added = format!("/plugins/add/rates?installed&rest={rest}");
+    ask("installed", world.get(&added));
+    for (name, source) in [
+        ("a link", Some(place("1a"))),
+        ("a tag", Some(tag)),
+        ("a file", Some(from_file("rates.zip", "1a"))),
+        ("by hand", None),
+    ] {
+        let id = "rates".to_owned();
+        world.state.lock().unwrap().sources.insert(id, source);
+        ask(name, world.get("/origin/rates?looked"));
+        ask(name, world.get("/plugins"));
+    }
+    *world.installed.lock().unwrap() = Err(NoPlugin::CardFull);
+    ask("not deleted", world.post("/origin/rates/delete", ""));
+
+    let id = || "rates".to_owned();
+    let entries = || List {
+        entries: listed(40),
+        ..List::default()
+    };
+    let version = "1.3.0".parse().unwrap();
+    let newer = Newer {
+        version: Some(version),
+    };
+    for news in [
+        News {
+            is_asking: true,
+            ..News::default()
+        },
+        News {
+            is_silent: true,
+            ..News::default()
+        },
+        News {
+            list: List {
+                is_newer: true,
+                ..List::default()
+            },
+            ..News::default()
+        },
+        News {
+            list: entries(),
+            newer: [(id(), newer)].into(),
+            ..News::default()
+        },
+        News {
+            older: [(id(), version)].into(),
+            gone: [id()].into(),
+            ..News::default()
+        },
+        News {
+            list: entries(),
+            withdrawn: [(id(), Why::Harmful)].into(),
+            ..News::default()
+        },
+    ] {
+        world.state.lock().unwrap().news = Arc::new(news.clone());
+        for address in [
+            "/plugins?updated=rates",
+            "/plugins?uninstalled=Rates",
+            "/catalog?page=2",
+            "/catalog?q=nothing",
+            "/origin/rates?looked",
+        ] {
+            ask(&format!("{address} {news:?}"), world.get(address));
+        }
+    }
+    world.is_slow.store(true, Ordering::SeqCst);
+    ask("reading", world.get(&check(Err(NoPlugin::Full))));
 }
 
 /// The pages of calendars, with a new one, a mistake and one that does not open.
@@ -1819,6 +1975,7 @@ fn every_text_of_a_page_is_there() {
         "pages/locales/calendars",
         "pages/locales/schedule",
         "pages/locales/settings",
+        "pages/locales/others",
         root,
         cldr,
     ];
@@ -1924,6 +2081,23 @@ fn a_page_stays_light() {
         let size = |link: &&str| files.get(*link).unwrap_or_else(|| panic!("{link}")).len();
         let sum: usize = links.iter().map(size).sum();
         assert!(sum <= HEAVIEST, "{name}: {sum} bytes, {links:?}");
+    }
+}
+
+#[test]
+fn a_page_with_changes_asks_before_it_is_left() {
+    for (name, page) in all_pages(&with_problems()) {
+        if name.starts_with("made up") {
+            continue; // it is no page of its own
+        }
+        let has_line = page.contains("<div class=\"save\">");
+        let is_added = page.contains("formaction=\"/preview\"");
+        let has_question = page.contains(" id=\"leave\"");
+        assert_eq!(has_question, has_line || is_added, "{name}");
+        for css in ["ask", "why"] {
+            let link = format!("/css/{css}.css");
+            assert!(!has_question || page.contains(&link), "{name}: {css}");
+        }
     }
 }
 
@@ -2273,7 +2447,10 @@ fn a_get_changes_nothing() {
         for method in ["GET", "HEAD"] {
             world.ask(method, address, &cookies, form);
             for call in world.calls() {
-                let is_harmless = matches!(call, Call::Draw { .. } | Call::Find(..) | Call::Newest);
+                let is_harmless = matches!(
+                    call,
+                    Call::Draw { .. } | Call::Find(..) | Call::Newest | Call::Look(Look::Daily)
+                );
                 assert!(is_harmless, "{method} {address}: {call:?}");
             }
         }

@@ -12,15 +12,16 @@ use inkberry_core::panel::{Description, known};
 use inkberry_core::settings::Turn;
 
 use crate::board::{self, Bench, Board, Clock, SetLight, draw_card, draw_partial};
-use crate::check::{self, Lines, Problem, Verdict};
+use crate::check::{self, Lack, Lines, Problem, Verdict, Weight};
 use crate::dev;
 use crate::display::{Absent, Display, hurried, png};
 use crate::fetch::{Live, Reach, TIME_LIMIT};
 use crate::job;
 use crate::memory;
 use crate::new;
+use crate::others::{self, Host};
 use crate::photos;
-use crate::plugins::{self, PHOTOS, Plugin, draw_sample, sample_requests};
+use crate::plugins::{self, PHOTOS, Plugin, draw_sample, sample_requests, visible};
 use crate::run::Message;
 use crate::themes;
 use crate::web::live::soften;
@@ -44,9 +45,14 @@ const COMMANDS: [(&str, &[&str], &str); 7] = [
     ),
     (
         "check",
-        &["check <plugin> [--json]"],
+        &[
+            "check <plugin> [--publish] [--json]",
+            "check <link> [--publish]",
+        ],
         "Draws every sample, shows the lines for Home, and names what is wrong.
   <plugin>      its folder, or the name of a built-in one
+  <link>        its page on GitHub, GitLab or Codeberg
+  --publish     also names what it lacks before others can have it
   --json        the same for programs",
     ),
     (
@@ -97,8 +103,10 @@ pub fn run(args: &[String]) -> ExitCode {
         ["take-photo"] => photos::intake::child(),
         ["render", plugin, ref options @ ..] => render(plugin, options),
         ["new", folder] => new(folder),
-        ["check", plugin] => check(plugin, print_lines),
-        ["check", plugin, "--json"] => check(plugin, print_json),
+        ["check", link] if is_link(link) => others::check_link(link, false),
+        ["check", link, "--publish"] if is_link(link) => others::check_link(link, true),
+        ["check", link, ..] if is_link(link) => usage(),
+        ["check", plugin, ref options @ ..] => check(plugin, options),
         ["dev", what] => dev(what, PORT),
         ["dev", what, "--port", port] => match port.parse() {
             Ok(port) => dev(what, port),
@@ -218,10 +226,35 @@ fn write_picture(
     Ok((true, reply.problems))
 }
 
+/// With or without `https://`, and as git writes it.
+fn is_link(name: &str) -> bool {
+    let place = name.trim_start_matches("www.").trim_start_matches("git@");
+    let mut hosts = Host::ALL.into_iter();
+    name.starts_with("https://")
+        || hosts.any(|host| {
+            let rest = place.strip_prefix(host.name());
+            rest.is_some_and(|rest| rest.starts_with(['/', ':']))
+        })
+}
+
 /// Draws every picture of the plugin's samples and prints what is wrong.
-fn check(name: &str, print: fn(&Verdict)) -> ExitCode {
+fn check(name: &str, options: &[&str]) -> ExitCode {
+    let (mut for_others, mut print) = (false, print_lines as fn(&Verdict));
+    for option in options {
+        match *option {
+            "--publish" => for_others = true,
+            "--json" => print = print_json,
+            _ => return usage(),
+        }
+    }
     let verdict = match plugins::open(name) {
-        Ok(plugin) => check::check(&job::own_program(), &plugin),
+        Ok(plugin) => {
+            let verdict = check::check(&job::own_program(), &plugin, true);
+            match for_others {
+                true => verdict.with_lacks(&plugin, Path::new(name)),
+                false => verdict,
+            }
+        }
         Err(text) => {
             let picture = None;
             Verdict::new(name, 0, vec![Problem { picture, text }], Vec::new())
@@ -235,7 +268,8 @@ fn check(name: &str, print: fn(&Verdict)) -> ExitCode {
     }
 }
 
-fn print_lines(verdict: &Verdict) {
+/// Also for `others::check_link`.
+pub(crate) fn print_lines(verdict: &Verdict) {
     for Lines {
         sample,
         lang,
@@ -246,16 +280,24 @@ fn print_lines(verdict: &Verdict) {
             true => "only the name".to_owned(),
             false => lines.join(" / "),
         };
-        println!("Home, {sample}, {lang}: {lines}");
+        println!("Home, {sample}, {lang}: {}", visible(&lines));
     }
     for Problem { picture, text } in &verdict.problems {
+        let text = visible(text);
         match picture {
             Some(picture) => println!("{picture}: {text}"),
             None => println!("{text}"),
         }
     }
     for hint in &verdict.hints {
-        println!("hint: {hint}");
+        println!("hint: {}", visible(hint));
+    }
+    for Lack { text, weight } in verdict.lacks.iter().flatten() {
+        match weight {
+            Weight::ForALink => println!("for others: {text}"),
+            Weight::ForTheList => println!("for the list: {text}"),
+            Weight::Hint => println!("hint: {text}"),
+        }
     }
     let problems = match verdict.problems.len() {
         0 => "no problems".to_owned(),
@@ -264,7 +306,8 @@ fn print_lines(verdict: &Verdict) {
     };
     println!(
         "{}: {} pictures, {problems}",
-        verdict.plugin, verdict.pictures
+        visible(&verdict.plugin),
+        verdict.pictures
     );
 }
 
@@ -500,5 +543,25 @@ mod on_board {
 
     pub fn test_panel(_: Draw, _: Option<&str>) -> Result<(), String> {
         Err(NO_PINS.to_owned())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_link;
+
+    #[test]
+    fn a_link_is_told_from_a_folder() {
+        for link in [
+            "https://github.com@example.org/",
+            "github.com/mila-example/rates",
+            "www.gitlab.com/mila-example/rates",
+            "git@codeberg.org:mila-example/rates.git",
+        ] {
+            assert!(is_link(link), "{link}");
+        }
+        for folder in ["weather", "./github.com/rates", "github.common/rates"] {
+            assert!(!is_link(folder), "{folder}");
+        }
     }
 }

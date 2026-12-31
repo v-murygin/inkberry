@@ -2,6 +2,7 @@ id = "today"
 api = 0
 name = "t:name"
 about = "t:about"
+category = "calendar"
 another = "t:another"
 looks = ["calendar", "colour", "board"]
 update = "30m"

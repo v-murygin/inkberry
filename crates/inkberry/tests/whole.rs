@@ -1,5 +1,8 @@
 //! The whole program with real jobs and real HTTP: a phone in front, wires that are not there behind.
 
+#[path = "common/hosts.rs"]
+#[expect(dead_code, reason = "other tests use the rest")]
+mod hosts;
 #[path = "common/panel.rs"]
 #[expect(dead_code, reason = "the tests of the board use the rest")]
 mod panel;
@@ -17,9 +20,12 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle, sleep};
 use std::time::{Duration, Instant};
 
+use hosts::{Files, Hosts, tar};
 use inkberry::board::{Board, Clock, run};
 use inkberry::display::Wall;
-use inkberry::fetch::{ErrorKind, Fetch, FetchError, FetchRequest, Live, Reach};
+use inkberry::fetch::{
+    Download, ErrorKind, Fetch, FetchError, FetchRequest, Live, Reach, Received,
+};
 use inkberry::new::create;
 use inkberry::run::Message;
 use inkberry::store::Store;
@@ -73,6 +79,7 @@ struct Net {
     asked: Mutex<Vec<String>>,
     /// Parts of addresses, and what is wrong there.
     faults: Mutex<Vec<(&'static str, ErrorKind)>>,
+    hosts: Hosts,
 }
 
 impl Net {
@@ -95,7 +102,7 @@ impl Fetch for Net {
         let faults = self.faults.lock().unwrap().clone();
         let text = "the site did not help".to_owned();
         if let Some((_, kind)) = faults.into_iter().find(|(part, _)| url.contains(part)) {
-            return Err(FetchError { kind, text });
+            return Err(FetchError::new(kind, text));
         }
         let known = [
             ("//api.open-meteo.com", FORECAST),
@@ -107,7 +114,11 @@ impl Fetch for Net {
         let known = known.iter().find(|(part, _)| url.contains(part));
         let kind = ErrorKind::Status(404);
         let content = known.map(|(_, content)| content.as_bytes().to_vec());
-        content.ok_or(FetchError { kind, text })
+        content.ok_or(FetchError::new(kind, text))
+    }
+
+    fn download(&self, asked: &Download, into: &mut dyn Write) -> Result<Received, FetchError> {
+        self.hosts.download(asked, into)
     }
 }
 
@@ -152,6 +163,11 @@ impl Phone {
 
     /// An error if there is no whole head of an answer.
     fn try_ask(&self, method: &str, address: &str, body: &[u8]) -> io::Result<Reply> {
+        self.send(method, address, "", body)
+    }
+
+    /// `head`: more lines of it.
+    fn send(&self, method: &str, address: &str, head: &str, body: &[u8]) -> io::Result<Reply> {
         let mut stream = TcpStream::connect(("127.0.0.1", self.port))?;
         stream.set_read_timeout(Some(LIMIT))?;
         let host = format!("{}:{}", self.host, self.port);
@@ -160,7 +176,7 @@ impl Phone {
             format!("Cookie: inkberry={token}\r\n")
         });
         let request = format!(
-            "{method} {address} HTTP/1.1\r\nHost: {host}\r\nOrigin: http://{host}\r\n{cookie}\
+            "{method} {address} HTTP/1.1\r\nHost: {host}\r\nOrigin: http://{host}\r\n{cookie}{head}\
              Accept: text/html\r\nContent-Length: {}\r\n\r\n",
             body.len()
         );
@@ -1707,4 +1723,137 @@ fn an_old_board_has_no_tasks() {
     phone.show("photos");
     assert_eq!(world.shown().0, "photos");
     world.stop();
+}
+
+/// Rates from a site. `more` stands in the manifest.
+fn rates(version: &str, more: &str) -> Files {
+    let manifest = format!(
+        "id = \"rates\"\napi = 1\nname = \"Rates\"\nversion = \"{version}\"\nauthor = \"Mila Brandt\"
+update = \"1h\"\n{more}
+[[sources]]\nname = \"rates\"\nurl = \"https://example.com/rates\"\nformat = \"json\"\nevery = \"1h\"\n"
+    );
+    let sample =
+        "{ \"now\": \"2026-12-28T08:00:00Z\", \"time_zone\": \"Europe/Berlin\", \"data\": {} }";
+    let template = format!("<h1>{version}</h1>");
+    [
+        ("plugin.toml", &*manifest),
+        ("template.html", &template),
+        ("samples/day.json", sample),
+    ]
+    .map(|(path, text)| (path.to_owned(), text.as_bytes().to_vec()))
+    .into()
+}
+
+/// The page to which a check leads.
+#[track_caller]
+fn read_by_panel(phone: &Phone, address: &str) -> (String, String) {
+    assert!(address.starts_with("/install/"), "{address}");
+    let mut next = String::new();
+    eventually("the plugin is read", || {
+        let reply = phone.get(address);
+        next = reply.header("location").unwrap_or_default().to_owned();
+        !next.is_empty()
+    });
+    let page = phone.page(&next);
+    (next, page)
+}
+
+#[test]
+fn a_plugin_by_somebody_else() {
+    const REPO: &str = "github.com/mila-example/inkberry-rates";
+    let place = Place::new("others", &[BERLIN, WEATHER].concat());
+    let token = place.phone();
+    let net = Net::default();
+    net.hosts
+        .push(REPO, &["refs/heads/main"], &rates("1.0.0", ""));
+    let world = place.start_with(net, |_| {});
+    let phone = world.phone(&token);
+    assert_eq!(world.shown().0, "weather");
+    let mut lines = Vec::new();
+
+    let wrong = "https://github.com/mila-example/private-name";
+    let next = phone.save("/plugins", "name=\"link\"", &[("link", wrong)]);
+    eventually("the page says no", || {
+        let page = phone.get(&next);
+        page.status == 200 && said(&page.text()).contains("github.com")
+    });
+
+    // From the link in a message to the panel.
+    let message = format!("Look at https://{REPO}, it is nice");
+    let next = phone.save("/plugins", "name=\"link\"", &[("link", &message)]);
+    let (address, page) = read_by_panel(&phone, &next);
+    let words = said(&page);
+    assert!(words.contains("Install “Rates”?"), "{words}");
+    assert!(words.contains("Asks example.com"), "{words}");
+    let picture = phone.get(&format!("{address}/picture"));
+    assert_eq!(picture.header("content-type"), Some("image/png"));
+    assert!(
+        !place.file("plugins/rates").exists(),
+        "nobody has agreed yet"
+    );
+    let install = Form::of(&page, "name=\"seen\"");
+    let next = phone.post(&install).next().to_owned();
+    assert_eq!(next, "/plugins/add/rates?installed");
+    assert_eq!(phone.post(&install).next(), next, "pressed twice");
+    phone.save(&next, "id=\"edit\"", &[]);
+    phone.show("rates");
+    eventually("rates on the panel", || !place.asked("rates").is_empty());
+
+    // The new version wants more.
+    let new = rates("1.1.0", "uses = [\"place\"]");
+    world.net.hosts.push(REPO, &["refs/heads/main"], &new);
+    let next = phone.ask("POST", "/origin/rates/update", "");
+    let (_, page) = read_by_panel(&phone, next.next());
+    let words = said(&page);
+    assert!(words.contains("“Rates” wants to do more"), "{words}");
+    assert!(words.contains("Allow and update"), "{words}");
+    assert!(place.read("plugins/rates/plugin.toml").contains("1.0.0"));
+    let next = phone.post(&Form::of(&page, "name=\"seen\""));
+    assert_eq!(next.next(), "/plugins?updated=rates");
+    assert!(place.read("plugins/rates/plugin.toml").contains("1.1.0"));
+    eventually("the new version is drawn", || {
+        place.last("rates").plugin.template.contains("1.1.0")
+    });
+
+    // From a file the same version is no news.
+    let file = tar(&rates("1.1.0", "uses = [\"place\"]"));
+    let start = "--edge\r\nContent-Disposition: form-data; name=\"archive\"; \
+                 filename=\"private-name.zip\"\r\n\r\n";
+    let body = [start.as_bytes(), &file, b"\r\n--edge--\r\n"].concat();
+    let kind = "Content-Type: multipart/form-data; boundary=edge\r\n";
+    let reply = phone.send("POST", "/install/file", kind, &body).unwrap();
+    let (_, page) = read_by_panel(&phone, reply.next());
+    assert!(
+        said(&page).contains("From now on it comes from private-name.zip"),
+        "{}",
+        said(&page)
+    );
+    lines.extend(world.stop());
+
+    let world = place.start();
+    let phone = world.phone(&token);
+    assert_eq!(world.shown().0, "weather");
+    let hidden = fs::read_dir(place.file("plugins")).unwrap();
+    let names = hidden.map(|its| its.unwrap().file_name().into_string().unwrap());
+    let mut names: Vec<_> = names.collect();
+    names.sort();
+    assert_eq!(names, ["card", "rates"]);
+    phone.show("rates");
+    while world.shown().0 != "rates" {}
+    let next = phone.ask("POST", "/origin/rates/delete", "");
+    assert_eq!(next.next(), "/plugins?uninstalled=Rates");
+    assert!(!place.file("plugins/rates").exists());
+    assert_eq!(place.settings().screens.len(), 1);
+    assert_eq!(phone.get("/origin/rates").status, 404);
+    while world.shown().0 != "weather" {}
+    lines.extend(world.stop());
+
+    let world = place.start();
+    assert_eq!(world.shown().0, "weather");
+    lines.extend(world.stop());
+    for line in log(&lines) {
+        for private in ["mila", "inkberry-rates", "private-name", "github"] {
+            assert!(!line.contains(private), "{line}");
+        }
+    }
 }

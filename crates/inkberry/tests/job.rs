@@ -1,15 +1,16 @@
 mod common;
 
+use std::env;
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, Output as Ended, Stdio};
 use std::time::{Duration, Instant};
 
 use common::request;
 use inkberry::job::draw::draw;
 use inkberry::job::template::fill;
-use inkberry::job::{line, page_surface, run_job};
+use inkberry::job::{limit, line, page_surface, run_job};
 use inkberry::themes::THEMES;
 use inkberry_core::image::{Palette, dither};
 use inkberry_core::job::{JobError, JobReply, JobRequest, Output};
@@ -53,13 +54,25 @@ fn reply_of_page(
         width,
         height,
         picture_bytes: picture.len() as u32,
-        state: Map::new(),
-        items: Map::new(),
         page,
         pages,
-        problems: Vec::new(),
+        ..empty_reply()
     };
     [message(&Ok::<_, JobError>(reply)), picture.to_vec()].concat()
+}
+
+/// There is nothing to show.
+fn empty_reply() -> JobReply {
+    JobReply {
+        width: 0,
+        height: 0,
+        picture_bytes: 0,
+        state: Map::new(),
+        items: Map::new(),
+        page: 0,
+        pages: 1,
+        problems: Vec::new(),
+    }
 }
 
 fn message(content: &impl Serialize) -> Vec<u8> {
@@ -361,6 +374,112 @@ fn a_false_reply_is_a_crash() {
     assert_eq!(run_job(&rgba, &request("")), Err(JobError::Crashed));
 }
 
+/// Starts the test `name` again in a process of its own and gives what it did there. None: this is
+/// that process.
+fn again(name: &str) -> Option<Ended> {
+    const INSIDE: &str = "INKBERRY_TEST_INSIDE";
+    if env::var_os(INSIDE).is_some() {
+        return None;
+    }
+    let mut test = Command::new(env::current_exe().unwrap());
+    test.args([name, "--exact", "--nocapture"]).env(INSIDE, "");
+    let output = test.output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    Some(output)
+}
+
+/// A script may have taken over the job, and the main program has no limit of its own. So it takes
+/// little memory whatever comes.
+#[test]
+fn a_long_reply_is_refused_before_it_is_read() {
+    if again("a_long_reply_is_refused_before_it_is_read").is_some() {
+        return;
+    }
+    let of = |reply| message(&Ok::<_, JobError>(reply));
+    let with_state = |bytes: usize| {
+        let mut reply = empty_reply();
+        let frame = r#"{"n":""}"#.len();
+        let text = "a".repeat(bytes - frame);
+        reply.state.insert("n".to_owned(), text.into());
+        of(reply)
+    };
+    // With spaces after the JSON, so that nothing but its length is wrong.
+    let with_json = |bytes: usize| {
+        let mut json = of(empty_reply()).split_off(4);
+        json.resize(bytes, b' ');
+        [&(bytes as u32).to_le_bytes(), &json[..]].concat()
+    };
+    let endless = [&u32::MAX.to_le_bytes()[..], &[b' '; 12 << 20]].concat();
+    let large_picture = JobReply {
+        picture_bytes: 12 << 20,
+        ..empty_reply()
+    };
+    let large_picture = [of(large_picture), vec![0; 12 << 20]].concat();
+    let (good, crashed) = (None, Some(JobError::Crashed));
+    let cases = [
+        ("most-json", with_json(256 << 10), &good),
+        ("long-json", with_json((256 << 10) + 1), &crashed),
+        ("endless", endless, &crashed),
+        ("most-state", with_state(64 << 10), &good),
+        ("large-state", with_state((64 << 10) + 1), &crashed),
+        ("large-picture", large_picture, &crashed),
+    ];
+    let cases = cases.map(|(name, reply, expected)| {
+        let program = program(&format!("long-{name}"), "reply.sh", &reply);
+        (name, program, expected)
+    });
+    limit::set(3 << 20);
+    for (name, program, expected) in cases {
+        let result = run_job(&program, &request(""));
+        assert_eq!(result.err(), *expected, "{name}");
+    }
+    limit::set(usize::MAX);
+}
+
+/// They can hold what a person has written.
+#[test]
+fn the_last_words_of_a_job_are_not_repeated() {
+    let Some(output) = again("the_last_words_of_a_job_are_not_repeated") else {
+        let died = run_job(&program("last-words", "dies.sh", b""), &request(""));
+        assert_eq!(died, Err(JobError::Crashed));
+        return;
+    };
+    let said = [output.stdout, output.stderr].concat();
+    assert!(!String::from_utf8_lossy(&said).contains("dentist"));
+}
+
+#[test]
+fn a_program_that_is_not_there_is_not_started() {
+    let missing = run_job(Path::new("/no/such/program"), &request(""));
+    let Err(JobError::NotStarted(reason)) = &missing else {
+        panic!("{missing:?}")
+    };
+    assert!(reason.starts_with("/no/such/program: "), "{reason}");
+}
+
+#[cfg(all(target_os = "linux", target_arch = "aarch64", feature = "scripts"))]
+#[test]
+fn a_strangers_script_wants_the_filter() {
+    let open = program("open", "open.sh", b"");
+    symlink(
+        env!("CARGO_BIN_EXE_inkberry"),
+        open.with_file_name("inkberry"),
+    )
+    .unwrap();
+    let mut request = request("<p>Page</p>");
+    for (is_ours, script, is_drawn) in [
+        (true, true, true),
+        (false, false, true),
+        (false, true, false),
+    ] {
+        request.plugin.is_ours = is_ours;
+        request.plugin.script = script.then(|| "export const run = () => ({})".to_owned());
+        assert!(run(&request).is_ok(), "the filter works here");
+        let expected = (!is_drawn).then_some(JobError::NotConfined);
+        assert_eq!(run_job(&open, &request).err(), expected);
+    }
+}
+
 #[test]
 fn a_reply_with_wrong_pages_is_refused() {
     let crashed = Some(JobError::Crashed);
@@ -388,6 +507,11 @@ fn errors_are_explained() {
         (JobError::TooMuchMemory, "needed too much memory"),
         (JobError::Crashed, "stopped unexpectedly"),
         (JobError::Failed("no rates".to_owned()), "no rates"),
+        (JobError::NotStarted("no memory".to_owned()), "no memory"),
+        (
+            JobError::NotConfined,
+            "cannot be shut in, so its script does not run",
+        ),
     ] {
         assert_eq!(error.to_string(), expected);
     }

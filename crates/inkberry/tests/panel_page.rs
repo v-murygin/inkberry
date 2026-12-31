@@ -181,7 +181,7 @@ fn the_panel_page_shows_every_plugin() {
         let setup = &mut world.state.lock().unwrap().setup;
         let plugin = setup.settings.screens[1].plugin.clone();
         let mut manifest = setup.plugins[&plugin].clone();
-        manifest.uses = vec![Shared::Calendars];
+        Arc::make_mut(&mut manifest).uses = vec![Shared::Calendars];
         setup.plugins.insert("events".to_owned(), manifest);
         setup.settings.screens[1].plugin = "events".to_owned();
     }
@@ -702,7 +702,7 @@ fn the_panel_says_who_has_it() {
     let mut state = world.state.lock().unwrap();
     let manifest = note.manifest.clone();
     state.setup.plugins.insert("note".to_owned(), manifest);
-    Arc::make_mut(&mut state.plugins).insert("note".to_owned(), note);
+    Arc::make_mut(&mut state.plugins).insert("note".to_owned(), Arc::new(note));
     state.setup.settings.screens.push(screen);
     drop(state);
     // Without a message there is nothing to show.

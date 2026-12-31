@@ -10,6 +10,7 @@ pub(super) mod calendars;
 mod day;
 pub mod form;
 mod input;
+pub mod others;
 mod panel;
 mod photos;
 mod plugins;
@@ -32,6 +33,7 @@ use minijinja::value::{Kwargs, Serde, Value};
 use minijinja::{Environment, Error, ErrorKind, HtmlEscape, UndefinedBehavior, context};
 
 use self::form::Form;
+use self::others::Check;
 pub(super) use self::photos::photo_page;
 use super::auth::{Phone, Valid};
 use super::live::Status;
@@ -53,7 +55,7 @@ const TEMPLATES: &[(&str, &str)] = &[
     ("missing.html", include_str!("../../pages/missing.html")),
 ];
 /// They are searched in this order. No name of a text is in two of them.
-const TEXTS: [&[(&str, &str)]; 10] = [
+const TEXTS: [&[(&str, &str)]; 11] = [
     texts!("crates/inkberry/pages/locales/shared"),
     texts!("crates/inkberry/pages/locales/panel"),
     texts!("crates/inkberry/pages/locales/plugins"),
@@ -62,6 +64,7 @@ const TEXTS: [&[(&str, &str)]; 10] = [
     texts!("crates/inkberry/pages/locales/calendars"),
     texts!("crates/inkberry/pages/locales/schedule"),
     texts!("crates/inkberry/pages/locales/settings"),
+    texts!("crates/inkberry/pages/locales/others"),
     LOCALES,
     CLDR,
 ];
@@ -97,6 +100,8 @@ pub struct Visit {
     pub carried: Option<Form>,
     /// The latest version that is out, for the page that names ours.
     pub newest: Option<Version>,
+    /// The way back to a plugin by somebody else that is being read or has been.
+    pub check: Option<Check>,
 }
 
 /// The first language in a browser's list that the pages have, if only for another country.
@@ -207,11 +212,16 @@ impl Visit {
         form::hidden(change, &self.state.setup.settings, &self.path)
     }
 
-    /// Fills a file of `TEMPLATES`.
+    /// Fills a file of `TEMPLATES`, or of `others::SELDOM`.
     pub(super) fn render(&self, name: &str, values: Value) -> String {
         let page = context! { ..values, ..self.shared() };
-        let template = PAGES.get_template(name);
-        self.or_broken(name, template.and_then(|template| template.render(page)))
+        let html = match others::SELDOM.iter().find(|(its, _)| *its == name) {
+            Some((_, source)) => PAGES.render_named_str(name, source, page),
+            None => PAGES
+                .get_template(name)
+                .and_then(|template| template.render(page)),
+        };
+        self.or_broken(name, html)
     }
 
     /// Fills a template that is no file: a macro of `parts.html`, or a page that a test makes up.
@@ -289,7 +299,10 @@ impl Visit {
         if self.phone.is_none() || path.starts_with("setup") {
             return Vec::new();
         }
-        let first = path.split('/').next().unwrap_or_default();
+        let first = match path.split('/').next().unwrap_or_default() {
+            "install" | "origin" | "catalog" => "plugins",
+            first => first,
+        };
         let (plugins, panel) = self.problems();
         let pages = [
             ("panel", "", 0),
@@ -362,6 +375,7 @@ static PAGES: LazyLock<Environment<'static>> = LazyLock::new(|| {
         calendars::TEMPLATES,
         schedule::TEMPLATES,
         settings::TEMPLATES,
+        others::TEMPLATES,
     ];
     for &(name, source) in all.into_iter().flatten() {
         env.add_template(name, source)

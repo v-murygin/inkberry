@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::sync::Arc;
 
 use inkberry::languages::LOCALES;
 use inkberry::plugins::{Plugin, SIZES, open, open_beside, sample_request, sample_requests, title};
@@ -56,7 +57,7 @@ fn copy(from: &Path, to: &Path) {
 
 /// What the names of Weather's pictures end with, one for each view.
 fn endings() -> Vec<String> {
-    let views = open("weather").unwrap().manifest.views;
+    let views = &open("weather").unwrap().manifest.views;
     if views.is_empty() {
         return vec![String::new()];
     }
@@ -137,7 +138,7 @@ action = [
 ]
 "#;
     Plugin {
-        manifest: Manifest::parse(manifest).unwrap(),
+        manifest: Arc::new(Manifest::parse(manifest).unwrap()),
         ..open("weather").unwrap()
     }
 }
@@ -169,7 +170,7 @@ fn samples_carry_the_line() {
         line(&weather, "ru"),
         labels(["Дальше", "Ветер", "Plain", ""])
     );
-    weather.manifest.actions.clear();
+    Arc::make_mut(&mut weather.manifest).actions.clear();
     assert_eq!(line(&weather, "en"), labels(["Next", "", "", ""]));
 }
 

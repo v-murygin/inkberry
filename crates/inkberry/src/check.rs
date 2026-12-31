@@ -1,19 +1,20 @@
 //! `inkberry check`: draws every picture of a plugin and lists what is wrong.
 
+use std::fs;
 use std::path::Path;
 
 use inkberry_core::data::Sample;
 use inkberry_core::i18n::missing_forms;
 use inkberry_core::image::Palette;
 use inkberry_core::job::Part;
-use inkberry_core::manifest::{Action, Manifest, Ready};
+use inkberry_core::manifest::{Action, Category, LATER, Manifest, Ready, came_later};
 use serde::Serialize;
 
 use crate::job::{run_job, summary};
 use crate::languages::{self, LOCALES, base};
 use crate::plugins::{
-    LONGEST_ABOUT, LONGEST_NAME, Plugin, SIZES, draw_sample, find_text, langs_of, own, read_sample,
-    sample_request, sample_requests, view_name, written,
+    LONGEST_ABOUT, LONGEST_NAME, Plugin, SIZES, draw_sample, find_text, is_built_in, langs_of, own,
+    read_sample, sample_request, sample_requests, view_name, written,
 };
 use crate::themes;
 
@@ -28,6 +29,25 @@ pub struct Verdict {
     pub hints: Vec<String>,
     /// What `summary.txt` makes of each sample.
     pub home: Vec<Lines>,
+    /// Only with `--publish`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lacks: Option<Vec<Lack>>,
+}
+
+/// What a plugin lacks before others can have it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Lack {
+    pub text: String,
+    pub weight: Weight,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Weight {
+    /// Nobody can install it from a link.
+    ForALink,
+    ForTheList,
+    Hint,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -59,12 +79,126 @@ impl Verdict {
             problems,
             hints,
             home: Vec::new(),
+            lacks: None,
         }
+    }
+
+    /// Also names what others need. The folder is that of the plugin.
+    pub fn with_lacks(mut self, plugin: &Plugin, folder: &Path) -> Verdict {
+        let lacks = for_others(plugin, folder);
+        self.ok &= lacks.iter().all(|lack| lack.weight != Weight::ForALink);
+        self.lacks = Some(lacks);
+        self
     }
 }
 
-/// Has `program` draw every picture, even if some fail.
-pub fn check(program: &Path, plugin: &Plugin) -> Verdict {
+/// Whoever takes one of these ids stands in the way of others.
+const EXAMPLES: [&str; 2] = ["rates", "plants"];
+
+pub fn for_others(plugin: &Plugin, folder: &Path) -> Vec<Lack> {
+    let Manifest {
+        id,
+        name,
+        version,
+        author,
+        licence,
+        category,
+        about,
+        sources,
+        credit,
+        ..
+    } = &*plugin.manifest;
+    let mut lacks = Vec::new();
+    let mut lack = |is_lacking: bool, weight: Weight, text: &str| {
+        if is_lacking {
+            let text = text.to_owned();
+            lacks.push(Lack { text, weight });
+        }
+    };
+    lack(
+        is_built_in(id),
+        Weight::ForALink,
+        &format!("`{id}` is the name of a built-in plugin"),
+    );
+    lack(
+        version.is_none(),
+        Weight::ForALink,
+        "no `version`: write \"1.0.0\", and a higher one with every change that others shall get",
+    );
+    lack(
+        author.is_none(),
+        Weight::ForALink,
+        "no `author`: people want to know who made it",
+    );
+    let english = plugin.texts.iter().filter(|(lang, _)| lang == "en");
+    let english: Vec<_> = english.cloned().collect();
+    let is_english = |text: &String| written(&english, text, "en").is_some();
+    lack(
+        !is_english(name),
+        Weight::ForALink,
+        "no English `name`: whoever has another language reads the English one",
+    );
+    lack(
+        !about.as_ref().is_some_and(is_english),
+        Weight::ForALink,
+        "no English `about`: one sentence that says what it shows",
+    );
+    lack(
+        plugin.samples.is_empty(),
+        Weight::ForALink,
+        "no sample: nobody sees how it looks before installing it",
+    );
+    // A built-in one has no folder, and no manifest either.
+    let manifest = fs::read_to_string(folder.join("plugin.toml")).unwrap_or_default();
+    for (name, since) in came_later(&manifest, |file| folder.join(file).exists(), LATER) {
+        lack(
+            true,
+            Weight::ForALink,
+            &format!("`{name}` needs `inkberry = \"{since}\"` or higher"),
+        );
+    }
+    let words = Category::ALL.map(Category::word).join(", ");
+    lack(
+        category.is_none(),
+        Weight::ForTheList,
+        &format!("no `category`: one of {words}"),
+    );
+    lack(
+        licence.is_none(),
+        Weight::ForTheList,
+        "no `licence`: what others may do with it, such as \"MIT\", with its text in a file LICENSE",
+    );
+    lack(
+        licence.is_some() && !has_licence(folder),
+        Weight::ForTheList,
+        "no file LICENSE: it has the text of the licence",
+    );
+    lack(
+        credit.is_none() && !sources.is_empty(),
+        Weight::ForTheList,
+        "no `[credit]`: whom its data are from",
+    );
+    lack(
+        EXAMPLES.contains(&id.as_str()),
+        Weight::Hint,
+        &format!(
+            "`{id}` is the name of an example. People can have only one plugin with a name, so \
+             take a longer one that nobody else will take"
+        ),
+    );
+    lacks
+}
+
+/// By exactly this name, as an archive needs it. A Mac would also open `license`.
+fn has_licence(folder: &Path) -> bool {
+    let files = fs::read_dir(folder).into_iter().flatten().flatten();
+    let mut files = files.filter(|file| file.file_type().is_ok_and(|its| its.is_file()));
+    files.any(|file| file.file_name() == "LICENSE")
+}
+
+/// Has `program` draw every picture, even if some fail. Without `draws` it leaves out all of them and
+/// the lines for Home: for the script of a stranger where nothing shuts it in.
+pub fn check(program: &Path, plugin: &Plugin, draws: bool) -> Verdict {
     let mut problems = Vec::new();
     for text in missing_texts(plugin) {
         add(&mut problems, None, text);
@@ -79,6 +213,7 @@ pub fn check(program: &Path, plugin: &Plugin) -> Verdict {
         add(&mut problems, None, error);
         Vec::new()
     });
+    requests.retain(|_| draws);
     for (name, request) in &mut requests {
         leave_out_others(&mut request.plugin.texts, &request.locale.lang);
         let found = match draw_sample(program, plugin, request) {
@@ -89,7 +224,10 @@ pub fn check(program: &Path, plugin: &Plugin) -> Verdict {
             add(&mut problems, Some(name), text);
         }
     }
-    let home = check_summary(program, plugin, &mut problems);
+    let home = match draws {
+        true => check_summary(program, plugin, &mut problems),
+        false => Vec::new(),
+    };
     let id = &plugin.manifest.id;
     Verdict {
         home,
@@ -153,7 +291,7 @@ fn hints(plugin: &Plugin) -> Vec<String> {
         credit,
         sources,
         ..
-    } = &plugin.manifest;
+    } = &*plugin.manifest;
     let lacks = [
         (about.is_none(), "no `about`: nobody reads what it shows"),
         (
@@ -257,7 +395,7 @@ fn missing_texts(plugin: &Plugin) -> Vec<String> {
         views,
         settings,
         ..
-    } = &plugin.manifest;
+    } = &*plugin.manifest;
     let mut missing = Vec::new();
     let mut look = |text: &str, view: Option<&String>| {
         let Some(key) = text.strip_prefix("t:") else {

@@ -1,0 +1,34 @@
+name: catalog
+
+# Looks at the plugins that a change of the list adds or replaces. Started by hand, at all of them.
+on:
+  push:
+    branches: [main]
+    paths: [catalog/**]
+  pull_request:
+    paths: [catalog/**]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# arm64, because only there scripts are shut in.
+jobs:
+  catalog:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # with the list before the change
+      - if: github.event_name == 'workflow_dispatch'
+        run: tools/catalog check
+      - if: github.event_name != 'workflow_dispatch'
+        env:
+          BEFORE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
+        run: |
+          mkdir -p target
+          # Without a list before, every entry is new.
+          git show "$BEFORE:catalog/plugins.json" >target/before.json || true
+          tools/catalog check --before target/before.json

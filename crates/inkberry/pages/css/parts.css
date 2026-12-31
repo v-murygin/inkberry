@@ -2,6 +2,8 @@
 .duo { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.75rem; margin-top: 1.5rem; }
 .set { padding: 2.25rem 0 1.75rem; background: var(--rail) 0 0 / 100% .5rem no-repeat; } .set:first-child { background: none; padding-top: 0; }
 .set > :is(h2, legend) { padding: 0; font-size: 1.625rem; line-height: 1.15; } .set > legend { float: left; width: 100%; } .set > legend + * { clear: both; margin-top: 0; padding-top: .6rem; }
+.field { display: grid; gap: .35rem; max-width: 26rem; } .field label { font-weight: 650; }
+::placeholder { color: var(--quiet); opacity: 1; } .js .plain { display: none; }
 .nail { position: absolute; z-index: 1; left: 50%; width: .7rem; height: .7rem; margin-left: -.35rem; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, #8a959b 45%, #3b4449); box-shadow: calc(var(--cx) * .2) 3px 3px rgb(var(--shade) / var(--deep)); }
 .hung .bang { top: .4rem; right: -1rem; }
 .hung { position: relative; max-width: 36rem; padding-top: 1.5rem; } .hung .nail { top: .55rem; }

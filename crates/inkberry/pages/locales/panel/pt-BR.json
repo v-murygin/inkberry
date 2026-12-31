@@ -26,7 +26,7 @@
     "asked_time": "Isso leva cerca de {{seconds}} segundos. O painel pisca, e isso é normal.",
     "shown": "O código está no painel",
     "shown_until": "Ele vale até as {{time}}. Digite os 8 dígitos que estão abaixo do quadrado.",
-    "shown_how": "Digite os 8 dígitos que estão ao lado do quadrado.",
+    "shown_how": "Digite os 8 dígitos que aparecem no painel.",
     "wait_one": "Um código foi mostrado há pouco. Você pode pedir de novo em {{count}} minuto.",
     "wait_many": "Um código foi mostrado há pouco. Você pode pedir de novo em {{count}} de minutos.",
     "wait_other": "Um código foi mostrado há pouco. Você pode pedir de novo em {{count}} minutos.",

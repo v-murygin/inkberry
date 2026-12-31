@@ -39,7 +39,7 @@ fn visit(screens: &[Screen]) -> Visit {
     let note = open_beside(Path::new(""), "note").unwrap();
     let plugins = &mut visit.state.setup.plugins;
     plugins.insert("note".to_owned(), note.manifest.clone());
-    Arc::make_mut(&mut visit.state.plugins).insert("note".to_owned(), note);
+    Arc::make_mut(&mut visit.state.plugins).insert("note".to_owned(), Arc::new(note));
     visit
 }
 

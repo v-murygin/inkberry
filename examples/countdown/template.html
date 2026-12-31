@@ -1,0 +1,47 @@
+{#- A day that is over shows nothing, so that the panel skips it. Without a day it says what to do. -#}
+{%- set days = settings.date|days_until -%}
+{%- if days is none or days >= 0 -%}
+{%- set is_portrait = panel.height > panel.width -%}
+<!doctype html>
+<html>
+<head>
+<style>
+{% include "parts.css" %}
+/* Chinese signs and accents stand higher than digits, and letters such as y and д hang lower: keep both away from the next line. */
+.name { flex: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: {{ 4 if is_portrait else 2 }}; overflow: hidden; overflow-wrap: anywhere; }
+.word { margin-top: .25em; white-space: nowrap; text-fit: shrink; }
+.word + .name { margin-top: 3rem; font-size: {{ 5.4 if is_portrait else 7 }}rem; line-height: 1.15; }
+{% if is_portrait %}
+.number { font-size: 24rem; white-space: nowrap; text-fit: shrink; }
+.word + .name { margin-top: 5rem; }
+.tile { font-size: 3.2rem; }
+.tile b { margin: 2rem 0; font-size: 9rem; }
+{% endif %}
+</style>
+</head>
+<body>
+{%- if days is none %}
+<header class="header"><b>{{ t("name") }}</b></header>
+<div class="headline">{{ t("choose") }}</div>
+{%- else %}
+{#- Upright there is no room for the name beside a long date, such as "28 de septiembre de 2028". #}
+<header class="header">{% if not is_portrait %}<b>{{ t("name") }}</b>{% endif %}<span>{{ settings.date|date("long_year") }}</span></header>
+{%- if days == 0 %}
+<div class="number word">{{ t("today") }}</div>
+<div class="headline name">{{ settings.title }}</div>
+{%- else %}
+<div class="number">{{ days|number(0) }}</div>
+<div class="headline name">{{ t("until", count=days, title=settings.title) if settings.title else t("left", count=days) }}</div>
+{%- if days >= 7 %}
+<section class="sheet">
+  <div class="tiles">
+    <div class="tile on">{{ t("that_is") }}<b>{{ (days // 7)|number(0) }}</b>{{ t("weeks", count=days // 7) }}</div>
+    {% if days % 7 %}<div class="tile">{{ t("and") }}<b>{{ days % 7 }}</b>{{ t("days", count=days % 7) }}</div>{% endif %}
+  </div>
+</section>
+{%- endif %}
+{%- endif %}
+{%- endif %}
+</body>
+</html>
+{%- endif -%}

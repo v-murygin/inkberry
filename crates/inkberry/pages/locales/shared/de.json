@@ -232,6 +232,11 @@
     "undo": "Rückgängig",
     "save": "Speichern"
   },
+  "leave": {
+    "title": "Seite ohne Speichern verlassen?",
+    "text": "Was du auf dieser Seite geändert hast, geht verloren.",
+    "leave": "Verlassen"
+  },
   "cancel": "Abbrechen",
   "picture": "So sieht es auf dem Panel aus",
   "quoted": "„{{name}}“",

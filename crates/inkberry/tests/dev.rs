@@ -8,6 +8,7 @@ use std::process::{Child, Command, Output, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use inkberry::job::confine::CONFINES;
 use inkberry::new::create;
 use serde_json::{Value, json};
 use takumi::prelude::{Bitmap, ImageSource};
@@ -282,6 +283,36 @@ fn a_broken_save_keeps_the_picture() {
     assert_eq!(dev.status()["error"], json!(null));
 }
 
+/// Where nothing shuts scripts in, whoever tries one by somebody else must know it.
+#[test]
+fn a_script_that_nothing_shuts_in_is_told() {
+    let folder = folder("open");
+    let folder_of = |name: &str| plugin(&folder, name);
+    let (plain, scripted) = (folder_of("plain"), folder_of("scripted"));
+    let manifest = scripted.join("plugin.toml");
+    let text = fs::read_to_string(&manifest).unwrap();
+    fs::write(manifest, format!("script = \"main.js\"\n{text}")).unwrap();
+    fs::write(
+        scripted.join("main.js"),
+        "export const run = () => ({ view: 1 });",
+    )
+    .unwrap();
+    for (what, is_told) in [
+        (Path::new("tasks"), false),
+        (&plain, false),
+        (&scripted, !CONFINES),
+    ] {
+        let mut dev = Dev::start(what);
+        dev.status(); // by then it would have been told
+        dev.child.kill().unwrap();
+        let mut errors = String::new();
+        let mut stderr = dev.child.stderr.take().unwrap();
+        stderr.read_to_string(&mut errors).unwrap();
+        let told = errors.matches("does not shut plugins in").count();
+        assert_eq!(told, usize::from(is_told), "{what:?}: {errors}");
+    }
+}
+
 #[test]
 fn a_new_plugin_can_begin_with_a_mistake() {
     let folder = folder("mistake");
@@ -291,10 +322,10 @@ fn a_new_plugin_can_begin_with_a_mistake() {
     dev.expect(START, &mut 0, YELLOW);
 
     let other = plugin(&folder, "other");
-    replace(other.join("plugin.toml"), "api = 0", "api = 5");
+    replace(other.join("plugin.toml"), "api = 1", "api = 5");
     write_list(&folder, &[("b", "other", "blue"), ("a", "mine", "yellow")]);
     dev.until(SOON, |status| error_of(status).contains("other"));
-    replace(other.join("plugin.toml"), "api = 5", "api = 0");
+    replace(other.join("plugin.toml"), "api = 5", "api = 1");
     let status = dev.until(SOON, |status| status["screen"] == "b");
     assert_eq!(status["error"], json!(null));
     dev.until(SOON, |_| dev.field() == BLUE);

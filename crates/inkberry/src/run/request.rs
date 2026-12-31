@@ -1,15 +1,16 @@
 //! Adds files, data and texts to what `App` asks for.
 
+use std::borrow::Cow;
 use std::io;
 use std::time::Duration;
 
 use inkberry_core::Map;
 use inkberry_core::app::{Job, Meaning, Now, Page, Setup, Tile};
-use inkberry_core::data::Sample;
+use inkberry_core::data::{Place, Sample, Shared};
 use inkberry_core::i18n::Locale;
 use inkberry_core::job::{JobRequest, Output, Part, Surface};
-use inkberry_core::manifest::SettingKind;
-use inkberry_core::settings::{Screen, look};
+use inkberry_core::manifest::{Manifest, SettingKind};
+use inkberry_core::settings::{Screen, Settings, look};
 
 use super::data::Data;
 use super::{Door, Loop, json};
@@ -24,7 +25,44 @@ use crate::themes;
 use crate::web::live::lock;
 
 /// What a job gets.
-pub(super) type Request = (JobRequest, Option<Photo>);
+pub(crate) type Request = (JobRequest, Option<Photo>);
+
+/// Of the first sample of a plugin. Its place and time are its own. `colors` are those of the panel for
+/// photos.
+pub(crate) fn of_sample(
+    setup: &Setup,
+    plugin: &Plugin,
+    colors: &[[u8; 3]],
+    check: bool,
+) -> Result<Request, String> {
+    let plugin = &*plugin.whole()?;
+    let (name, json) = plugin.samples.first().ok_or("the plugin has no samples")?;
+    let sample = read_sample(name, json)?;
+    let (settings, panel) = (&setup.settings, &setup.panel);
+    let screen = Screen::default();
+    let look = look(&screen, &plugin.manifest, &themes::names());
+    let size = (panel.width, panel.height);
+    let request = sample_request(
+        plugin,
+        &sample,
+        look,
+        settings.language(),
+        size,
+        panel.palette,
+    );
+    let photo = sample_photo(plugin, &request, colors);
+    let request = JobRequest {
+        locale: Locale {
+            time_zone: sample.time_zone,
+            place: request.locale.place,
+            ..settings.locale()
+        },
+        line: Vec::new(), // no button does anything here
+        check,
+        ..request
+    };
+    Ok((request, photo))
+}
 
 impl Loop {
     /// For the panel. It fails only if the photo cannot be opened.
@@ -50,11 +88,20 @@ impl Loop {
         let photo = job.photo.as_ref();
         let photo = photo.map(|name| self.photo(setup, screen, name, &job.state));
         let photo = photo.transpose()?;
-        let request = self.fill(setup, &self.plugins[&screen.plugin], theme, job);
+        let plugin = &self.plugins[&screen.plugin];
+        let is_other = setup.settings.language() != self.app.setup().settings.language();
+        let plugin = match is_other {
+            true => plugin.whole().map_err(io::Error::other)?,
+            false => Cow::Borrowed(&**plugin),
+        };
+        let request = self.fill(setup, &plugin, theme, job);
         let mut request = JobRequest {
             data: of_screen,
             data_from,
-            locale: setup.settings.locale_of(screen, manifest),
+            locale: Locale {
+                place: place(&setup.settings, screen, manifest),
+                ..setup.settings.locale_of(screen, manifest)
+            },
             ..request
         };
         let photo = photo.map(|(facts, file)| {
@@ -65,36 +112,10 @@ impl Loop {
         Ok((request, photo))
     }
 
-    /// Of the first sample of a plugin, which need not be in the list. Its place and time are its
-    /// own.
+    /// Of the first sample of a plugin, which need not be in the list.
     pub(super) fn of_sample(&self, setup: &Setup, plugin: &str) -> Result<Request, String> {
         let plugin = self.plugins.get(plugin).ok_or("there is no such plugin")?;
-        let (name, json) = plugin.samples.first().ok_or("the plugin has no samples")?;
-        let sample = read_sample(name, json)?;
-        let (settings, panel) = (&setup.settings, &setup.panel);
-        let screen = Screen::default();
-        let look = look(&screen, &plugin.manifest, &themes::names());
-        let size = (panel.width, panel.height);
-        let request = sample_request(
-            plugin,
-            &sample,
-            look,
-            settings.language(),
-            size,
-            panel.palette,
-        );
-        let photo = sample_photo(plugin, &request, &self.colors);
-        let request = JobRequest {
-            locale: Locale {
-                time_zone: sample.time_zone,
-                place: request.locale.place,
-                ..settings.locale()
-            },
-            line: Vec::new(), // no button does anything here
-            check: self.check,
-            ..request
-        };
-        Ok((request, photo))
+        of_sample(setup, plugin, &self.colors, self.check)
     }
 
     /// Of a screen in the list of `setup`, with the data, place and time of a sample: of that whose
@@ -102,8 +123,9 @@ impl Loop {
     pub(super) fn like_sample(&self, setup: &Setup, screen: &str) -> Result<Request, String> {
         let (its, manifest) = setup.screen(screen).ok_or("there is no such screen")?;
         let own = manifest.settings_with(&its.settings);
+        let plugin = &*self.plugins[&its.plugin].whole()?;
         let mut best: Option<(usize, Sample)> = None;
-        for (name, json) in &self.plugins[&its.plugin].samples {
+        for (name, json) in &plugin.samples {
             let sample = read_sample(name, json)?;
             let settings = manifest.settings_with(&sample.settings);
             let same = own.iter().filter(|(key, value)| settings[*key] == **value);
@@ -113,7 +135,6 @@ impl Loop {
             }
         }
         let (_, sample) = best.ok_or("the plugin has no samples")?;
-        let plugin = &self.plugins[&its.plugin];
 
         let mut setup = setup.clone();
         let screens = &mut setup.settings.screens;
@@ -253,7 +274,7 @@ impl Loop {
             data,
             time_zone: own_zone,
             imperial: screen.imperial,
-            place: screen.place.clone(),
+            place: place(&setup.settings, screen, manifest),
         })
     }
 
@@ -303,11 +324,20 @@ impl Loop {
         match page.screen() {
             Some(id) => {
                 let (screen, _) = self.app.setup().screen(id)?;
-                self.plugins.get(&screen.plugin)
+                Some(self.plugins.get(&screen.plugin)?)
             }
             None => self.own.iter().find(|own| own.manifest.id == page.name()),
         }
     }
+}
+
+/// The place that a plugin may know: only that of one that has named it, or the weather there.
+fn place(settings: &Settings, screen: &Screen, manifest: &Manifest) -> Option<Place> {
+    let is_known = |uses: &Shared| matches!(uses, Shared::Place | Shared::Weather);
+    let place = settings.place_of(screen);
+    place
+        .filter(|_| manifest.uses.iter().any(is_known))
+        .cloned()
 }
 
 /// Its own name; else that of the plugin, with its place if it has one of its own, or with its

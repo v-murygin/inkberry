@@ -1,0 +1,33 @@
+{#- What a plugin by somebody else may do and where it comes from: `{% import "rights.html" as r %}`,
+    install.css. -#}
+
+{#- From `Visit::may`. -#}
+{%- macro may(lines) -%}
+<ul class="may">{% for its in lines %}<li><b>{{ its.title }}</b>{% if its.note %}<small>{{ its.note }}</small>{% endif %}</li>{% endfor %}</ul>
+{%- endmacro -%}
+
+{#- From `Visit::rights`. -#}
+{%- macro all(rights) -%}
+<section class="set"><h2>{{ t("others.see.may") }}</h2>{{ may(rights.may) }}<p>{{ rights.closed }}</p>{% if rights.is_closed %}<p class="small quiet">{{ t("others.see.knows") }}</p>{% endif %}</section>
+{%- endmacro -%}
+
+{#- From `Visit::origin_lines`. -#}
+{%- macro lines(origin) -%}
+{%- if origin.author or origin.page or origin.file or origin.version -%}
+<dl class="origin">
+{%- if origin.author %}<dt>{{ t("others.see.author") }}</dt><dd>{{ origin.author }}</dd>{% endif -%}
+{%- if origin.page %}<dt>{{ t("others.see.source") }}</dt><dd><a href="{{ origin.page.address }}" rel="noopener noreferrer">{{ origin.page.name }}</a></dd>{% endif -%}
+{%- if origin.file %}<dt>{{ t("others.see.file") }}</dt><dd>{{ origin.file }}</dd>{% endif -%}
+{%- if origin.version %}<dt>{{ t("others.see.version") }}</dt><dd>{{ origin.version }}</dd>{% endif -%}
+</dl>
+{%- endif -%}
+{%- endmacro -%}
+
+{#- Why no new version is offered, from `Visit::follow`. -#}
+{%- macro fixed(follow) -%}
+{%- if follow.kind == "file" -%}
+<p>{{ t("others.update.by_file") }}</p>
+{%- elif follow.kind == "tag" -%}
+<p>{{ t("others.see.fixed") }}</p><form class="gap" method="post" action="/install/link"><input type="hidden" name="link" value="{{ follow.link }}"><button class="do">{{ follow.word }}</button></form>
+{%- endif -%}
+{%- endmacro -%}

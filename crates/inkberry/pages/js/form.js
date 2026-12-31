@@ -5,33 +5,37 @@ const listOf = form => JSON.stringify([...new FormData(form)].filter(x => !/^inp
 const minutes = v => { const x = /^\s*(\d\d?)\s*[:.,\s]?\s*(\d\d)?\s*$/.exec(v), m = x && x[1] * 60 + +(x[2] || 0); if (x && m <= 1440 && !(x[2] > 59)) return m % 1440; };
 document.addEventListener("change", e => { if (e.target.matches(".clock")) { const m = minutes(e.target.value); if (m != null) e.target.value = hm(m); } }, true);
 document.addEventListener("focusin", e => { if (e.target.matches(".clock")) e.target.select(); });
+/* `opens` say if something would be lost. An iPhone has no `beforeunload`, so links ask. */
+let leaving, busy; const opens = [], isOpen = () => !leaving && opens.some(is => is());
+{
+  const ask = $("#leave"), lines = $$(".save"), size = new ResizeObserver(() => put(document.documentElement, { bar: Math.max(...lines.map(x => x.offsetHeight)) + "px" }));
+  lines.forEach(x => size.observe(x));
+  onpageshow = () => { leaving = busy = 0; };
+  onsubmit = e => { leaving = !e.defaultPrevented; };
+  onbeforeunload = e => { if (isOpen()) e.preventDefault(); };
+  onclick = e => {
+    const a = e.target.closest("a:not([href^='#'], .alarm .do)");
+    if (ask?.contains(a)) leaving = 1;
+    else if (a && ask && isOpen() && !(e.metaKey || e.ctrlKey || e.shiftKey)) { e.preventDefault(); $("a", ask).href = a.href; ask.showPopover(); }
+  };
+}
 /** Watches a form with a line `.save`. `undo` puts back what is not a field; then the form sends "shown". */
 function watch(form, undo) {
-  const line = $(".save", form), text = $("p", line), first = text.textContent; let was = listOf(form), timer, leaving;
+  const line = $(".save", form), text = $("p", line), first = text.textContent; let was = listOf(form), timer;
   line.classList.add("live"); line.hidden = true;
-  let last; const check = () => { const a = document.activeElement; if (!line.contains(a)) last = a; clearTimeout(timer); line.classList.remove("said"); text.textContent = first; line.hidden = listOf(form) === was; };
+  const check = () => { clearTimeout(timer); line.classList.remove("said"); text.textContent = first; line.hidden = listOf(form) === was; };
   form.addEventListener("input", check); form.addEventListener("change", check);
-  let still; form.back = () => { still = 1; form.reset(); still = 0; };
-  form.addEventListener("reset", () => still || setTimeout(() => { undo?.(); check(); form.dispatchEvent(new Event("shown")); }));
-  /** From now on "Undo" leads back to this. */
-  form.fix = () => {
-    for (const f of form.elements) { if (/radio|checkbox/.test(f.type)) f.defaultChecked = f.checked; else if (f.options) for (const o of f.options) o.defaultSelected = o.selected; else if ("defaultValue" in f) f.defaultValue = f.value; }
-    was = listOf(form);
-  };
-  form.kept = words => {
-    // The keyboard goes on where the last change was.
-    if ($(":focus-visible", line) && last?.isConnected) last.focus({ preventScroll: true });
-    form.fix(); form.tell(words);
-  };
+  form.addEventListener("reset", () => setTimeout(() => { undo?.(); check(); form.dispatchEvent(new Event("shown")); }));
+  form.fix = () => { was = listOf(form); };
   form.tell = words => { clearTimeout(timer); line.classList.add("said"); line.hidden = false; text.textContent = words; timer = setTimeout(check, 7000); };
-  addEventListener("submit", e => { leaving = !e.defaultPrevented; });
-  addEventListener("beforeunload", e => { if (!leaving && listOf(form) !== was) e.preventDefault(); });
+  opens.push(() => listOf(form) !== was);
+  addEventListener("pageshow", e => { if (e.persisted) if ($(".alarm:not([hidden])")) form.reset(); else { leaving = 1; history.replaceState(0, "", location.href.replace(/saved=\w+/, "")); location.reload(); } });
   return check;
 }
 $$("form[data-watch]").forEach(f => watch(f));
 /* Without an answer nothing is sent, and what was typed stays. */
 {
-  const silent = $("#silent"); let last, busy, goes;
+  const silent = $("#silent"); let last, goes;
   document.addEventListener("submit", e => {
     if (goes || e.defaultPrevented || e.target.method !== "post") return;
     e.preventDefault(); if (busy) return;
@@ -39,5 +43,4 @@ $$("form[data-watch]").forEach(f => watch(f));
     fetch("/status", { signal: AbortSignal.timeout(4000) }).then(() => { silent.hidden = goes = true; last[0].requestSubmit(last[1]); goes = false; }, () => { silent.hidden = busy = false; silent.scrollIntoView({ block: "center" }); });
   });
   $("button", silent).addEventListener("click", () => last[0].requestSubmit(last[1]));
-  addEventListener("pageshow", () => { busy = false; });
 }

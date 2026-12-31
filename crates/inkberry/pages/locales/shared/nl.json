@@ -232,6 +232,11 @@
     "undo": "Herstellen",
     "save": "Opslaan"
   },
+  "leave": {
+    "title": "Weggaan zonder op te slaan?",
+    "text": "Wat je op deze pagina hebt gewijzigd, gaat verloren.",
+    "leave": "Weggaan"
+  },
   "cancel": "Annuleren",
   "picture": "Zo ziet het eruit op het paneel",
   "quoted": "“{{name}}”",

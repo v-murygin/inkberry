@@ -1,0 +1,44 @@
+{#- About a plugin by somebody else that is on the board: what it may do, where it comes from, a new
+    version, and how to delete it. -#}
+{%- extends "layout.html" -%}
+{%- import "parts.html" as p -%}
+{%- import "give.html" as g -%}
+{%- import "rights.html" as r -%}
+{%- set css = ["parts", "form", "broken", "install", "why", "ask"] -%}
+{%- block title %}{{ name }}{% endblock -%}
+{%- block up %}{{ p.up("/plugins", t("pages.plugins")) }}{% endblock -%}
+{%- block content -%}
+{%- if is_not_deleted -%}
+<section class="alarm slip" role="alert"><h1>{{ t("refused.not_saved") }}</h1><p>{{ t("others.no.card.title") ~ t("stop") ~ t("others.no.card.text") if is_full else t("refused.card") }}</p></section>
+{%- endif -%}
+<header>{% if is_not_deleted %}<h2>{{ name }}</h2>{% else %}<h1>{{ name }}</h1>{% endif %}{% if about %}<p class="lead"{{ p.tongue(about_lang) }}>{{ about }}</p>{% endif %}</header>
+{%- if withdrawn %}<div class="answer no">{{ g.why(withdrawn) }}</div>{% endif -%}
+{%- if said %}<div class="answer" role="status"><p>{{ said }}</p></div>{% endif -%}
+<div class="duo sees"><div class="stick"><div class="hung"><i class="nail"></i>{% if src %}<div class="print">{{ p.image(src, t("picture")) }}</div>{% else %}{{ p.bare(name) }}{% endif %}</div></div><div>
+{%- if rights %}{{ r.all(rights) }}{% endif -%}
+<section class="set"><h2>{{ t("others.see.from") }}</h2>
+{%- if origin %}{{ r.lines(origin) }}{% endif -%}
+{%- if is_by_hand %}<p>{{ t("others.see.by_hand") }}</p>{% endif -%}
+{%- if is_listed %}<p>{{ t("others.see.listed") }}</p>{% endif -%}
+{%- if follow -%}
+{{ r.fixed(follow) }}
+{%- if is_gone %}<p>{{ t("others.update.gone") }}</p>{% endif -%}
+{%- if update -%}
+<form class="gap" method="post" action="{{ address }}/update"><button class="do main">{{ update }}</button></form>
+{%- else -%}
+{%- if older %}<p>{{ older }}</p><form class="gap" method="post" action="{{ address }}/update"><button class="do">{{ t("others.update.older_do") }}</button></form>{% endif -%}
+{%- if follow.kind == "looks" %}<form class="gap" method="post" action="{{ address }}/look"><button class="do">{{ t("others.update.look") }}</button></form>{% endif -%}
+{%- endif -%}
+{%- endif -%}
+</section>
+<section class="set then">{{ p.asks("ask", t("others.delete.button")) }}</section></div></div>
+{%- endblock -%}
+{%- block popovers -%}
+{% call p.ask("ask", gone.title, address ~ "/delete", t("others.delete.button")) %}
+{%- for line in gone.lines or [] %}<p>{{ line }}</p>{% endfor -%}
+{%- for its in gone.buttons or [] -%}
+<p>{{ its.opens }}{{ t("space") }}{% if its.is_idle %}{{ p.linked(t("plugins.gone.idle"), "/settings/buttons", t("plugins.gone.choose")) }}{% else %}{{ t("plugins.gone.usual") }}{% endif %}</p>
+{%- endfor -%}
+<p>{{ gone.back }}</p>
+{%- endcall %}
+{% endblock -%}

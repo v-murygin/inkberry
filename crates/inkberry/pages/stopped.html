@@ -1,0 +1,13 @@
+{#- Why the check of a plugin from the list, or of a new version, led nowhere. There is no link of
+    anybody that could be put right, only the same press once more. -#}
+{%- extends "layout.html" -%}
+{%- import "parts.html" as p -%}
+{%- import "give.html" as g -%}
+{%- set css = ["parts", "form", "broken", "install"] -%}
+{%- block title %}{{ name }}{% endblock -%}
+{%- block up %}{{ p.up(up, up_name) }}{% endblock -%}
+{%- block content -%}
+{{ p.head(name) }}
+<div class="answer no" role="alert">{{ g.why(fault) }}</div>
+<form class="gap2" method="post" action="{{ address }}">{% for name, value in fields %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}<button class="do main">{{ t("others.list.again") }}</button></form>
+{%- endblock -%}

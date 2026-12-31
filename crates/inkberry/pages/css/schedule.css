@@ -34,8 +34,7 @@
 .grip b { padding: .15rem .6rem; border-radius: 1rem; background: var(--flag); color: #1a2024; box-shadow: 0 2px 6px rgb(0 0 0 / .45), 0 0 0 2px #1a2024; font: 800 1.1875rem/1.35 var(--sign); transition: transform .15s; }
 .grip:hover b { transform: scale(1.1); }
 .sum { min-height: 5.1rem; }
-.picked { position: sticky; z-index: 40; bottom: calc(4rem + env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem 1rem; max-width: none; margin-top: 1.25rem; padding: .6rem .6rem .6rem .9rem; } .picked > span { flex: 1 1 9rem; min-width: 0; } .picked .do { flex: none; }
-main:has(.save.live:not([hidden])) .picked { bottom: calc(8rem + env(safe-area-inset-bottom)); }
+.picked { position: sticky; z-index: 40; bottom: calc(4rem + var(--bar, 0px) + env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem 1rem; max-width: none; margin-top: 1.25rem; padding: .6rem .6rem .6rem .9rem; } .picked > span { flex: 1 1 9rem; min-width: 0; } .picked .do { flex: none; }
 
 /* A day of a refused form. */
 .mini :is(.word, b) { display: none; } .mini .paper.turn { top: var(--nth); bottom: auto; height: var(--part); }

@@ -232,6 +232,11 @@
     "undo": "Undo",
     "save": "Save"
   },
+  "leave": {
+    "title": "Leave without saving?",
+    "text": "What you have changed on this page will be lost.",
+    "leave": "Leave"
+  },
   "cancel": "Cancel",
   "picture": "This is how it looks on the panel",
   "quoted": "“{{name}}”",

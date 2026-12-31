@@ -1,0 +1,326 @@
+{
+  "others": {
+    "by": "door {{name}}",
+    "manage": "Bijwerken of verwijderen",
+    "manage_only": "Verwijderen",
+    "update_to": "Bijwerken naar {{version}}",
+    "update_any": "Nieuwe versie bekijken",
+    "withdrawn": {
+      "title": "{{names}}: beter verwijderen",
+      "what": "De makers van Inkberry raden deze plug-in af.",
+      "meanwhile": "Hij blijft werken tot je hem verwijdert."
+    },
+    "not_shut": "De computer achter het frame kan deze plug-in niet afschermen, dus hij wordt niet getoond.",
+    "list": {
+      "title": "Meer plug-ins",
+      "find": "Meer plug-ins vinden",
+      "lead": "De makers van Inkberry hebben deze plug-ins bekeken. Voordat je er een installeert, zie je wat hij mag.",
+      "install": "Installeren",
+      "all_one": "De plug-in tonen",
+      "all_other": "Alle {{count}} plug-ins tonen",
+      "credit": "Deze lijst komt van GitHub, ongeveer één keer per dag, wanneer je “Plug-ins” opent.",
+      "loading": "Het paneel laadt de lijst.",
+      "loading_more": "Pagina opnieuw openen",
+      "silent": "De lijst komt nu niet binnen",
+      "silent_text": "Misschien is er geen internet, of antwoordt GitHub niet. De plug-ins die je hebt, blijven werken.",
+      "again": "Opnieuw proberen",
+      "newer": "Deze lijst heeft een nieuwere versie van Inkberry nodig"
+    },
+    "whole": {
+      "search": "Plug-ins zoeken",
+      "search_do": "Zoeken",
+      "every": "Alle",
+      "installed": "Geïnstalleerd",
+      "back": "Vorige",
+      "pages": "Pagina {{page}} van {{pages}}",
+      "next": "Volgende",
+      "nothing": "Geen plug-in past bij “{{words}}”.",
+      "nothing_here": "Er is hier nog geen plug-in.",
+      "clear": "Alle tonen"
+    },
+    "category": {
+      "calendar": "Agenda",
+      "weather": "Weer",
+      "news": "Nieuws",
+      "work": "Werk",
+      "finance": "Financiën",
+      "travel": "Reizen",
+      "sport": "Sport",
+      "entertainment": "Entertainment",
+      "photos": "Foto’s",
+      "home": "Smart home",
+      "other": "Overig"
+    },
+    "give": {
+      "title": "Via link of bestand",
+      "lead": "Heeft iemand je over een plug-in verteld of er een gestuurd? Er wordt niets geïnstalleerd voordat je het hebt gezien.",
+      "link": "Plak de link van de plug-in",
+      "link_note": "Het adres van zijn pagina is genoeg, bijvoorbeeld op GitHub.",
+      "check": "Link controleren",
+      "again": "Opnieuw controleren",
+      "file": "Of neem een bestand",
+      "choose": "Bestand kiezen",
+      "drop": "of sleep het hierheen",
+      "file_note": "Een ZIP-bestand met de plug-in erin, zoals het is gedownload.",
+      "check_file": "Bestand controleren",
+      "reading_file": "Het paneel leest {{name}}.",
+      "ready": "{{name}} is gelezen.",
+      "go_on": "Bekijken wat hij mag"
+    },
+    "reading": {
+      "title": "Het paneel leest de plug-in",
+      "from": "Hij komt van {{host}}. Met traag internet duurt dit een paar minuten.",
+      "stay": "Je kunt deze pagina verlaten. 10 minuten lang vind je de weg terug onder “Via link of bestand”."
+    },
+    "several": {
+      "title": "Welke plug-in?",
+      "lead": "Het zijn er meer dan één. Installeer de plug-ins die je wilt, een voor een.",
+      "installed": "Al geïnstalleerd",
+      "rest": "De andere plug-ins van die plek"
+    },
+    "see": {
+      "title": "{{name}} installeren?",
+      "may": "Wat hij mag",
+      "closed": "Al het andere is voor hem gesloten: {{list}}.",
+      "knows": "Net als elke plug-in kent hij de taal, de eenheden, het land en de tijdzone van het paneel.",
+      "open": "Deze computer schermt plug-ins niet af. Installeer alleen wat je vertrouwt.",
+      "no_picture": "Er is nog geen afbeelding, want daarvoor zou deze computer het programma van de plug-in uitvoeren zonder het af te schermen.",
+      "no_sample": "De plug-in heeft geen afbeelding om te tonen.",
+      "from": "Waar hij vandaan komt",
+      "author": "Gemaakt door",
+      "source": "Pagina",
+      "version": "Versie",
+      "dated": "{{version}}, {{date}}",
+      "file": "Bestand",
+      "by_hand": "Iemand heeft hem met de hand op de geheugenkaart gezet.",
+      "listed": "De makers van Inkberry hebben deze plug-in bekeken.",
+      "unknown": "De makers van Inkberry hebben deze plug-in niet bekeken.",
+      "unknown_shut": "Hij kan alleen wat hier staat. Wat zijn afbeelding toont, bepaalt de maker. Je kunt hem op elk moment verwijderen.",
+      "fixed": "Deze link leidt naar precies deze versie, dus er worden geen nieuwe aangeboden. Neem daarvoor de pagina van de plug-in:",
+      "fixed_do": "{{page}} controleren",
+      "install": "Installeren",
+      "next": "Daarna kies je hoe hij eruitziet en wanneer hij te zien is.",
+      "other": "Een andere plug-in"
+    },
+    "may": {
+      "asks": "Maakt verbinding met {{host}}",
+      "asks_any": "Maakt verbinding met een adres dat je invult",
+      "home": "Maakt verbinding met een apparaat bij je thuis",
+      "home_which": "{{address}}, {{every}}.",
+      "home_own": "Alleen met het adres dat je invult bij {{label}}, {{every}}.",
+      "home_learns": "Daarheen gaat wat je invult bij {{labels}}.",
+      "every_minutes_one": "elke minuut",
+      "every_minutes_other": "elke {{count}} minuten",
+      "every_hours_one": "elk uur",
+      "every_hours_other": "elke {{count}} uur",
+      "learns": "Dit gebeurt {{every}}. De website ziet het internetadres van je huis.",
+      "learns_more": "Dit gebeurt {{every}}. De website ziet het internetadres van je huis en ook {{things}}.",
+      "entered": "wat je invult ({{labels}})",
+      "language": "de taal van het paneel",
+      "units": "de eenheden van het paneel",
+      "calendars": "Leest je agenda’s",
+      "calendars_note": "Jij kiest welke. Hij kan de afspraken nergens heen sturen.",
+      "weather": "Kent je plaats en het weer daar",
+      "place": "Kent je plaats",
+      "photos": "Toont foto’s die je eraan toevoegt",
+      "writes": "Bewaart wat je op zijn pagina schrijft",
+      "script": "Heeft een eigen programmaatje",
+      "script_note": "Het werkt afgeschermd en wordt gestopt als het te lang duurt.",
+      "script_open": "Het wordt gestopt als het te lang duurt.",
+      "nothing": "Tekent alleen zijn afbeelding",
+      "nothing_note": "Hij maakt nergens verbinding mee."
+    },
+    "allow": {
+      "device": "Deze plug-in mag bij mij thuis verbinding maken met {{address}}",
+      "entered": "Deze plug-in mag verbinding maken met het adres dat ik invul bij {{label}}, ook bij mij thuis",
+      "why": "Sommige apparaten doen iets zodra ze een verzoek krijgen. Sta daarom alleen een apparaat toe dat je kent.",
+      "missing": "Vink dit aan als de plug-in verbinding mag maken met het apparaat."
+    },
+    "closed": {
+      "calendars": "je agenda’s",
+      "photos": "je foto’s",
+      "place": "je plaats",
+      "home": "apparaten bij je thuis",
+      "sites": "alle andere websites",
+      "internet": "het internet"
+    },
+    "installed": {
+      "lead": "Hij is geïnstalleerd. Kies hoe hij eruitziet en wanneer hij te zien is, en voeg hem dan toe.",
+      "later": "Niet nu"
+    },
+    "update": {
+      "title": "{{name}} bijwerken?",
+      "lead": "Versie {{new}} van {{date}}. Jij hebt {{old}}.",
+      "lead_same": "Hij is veranderd sinds je hem hebt geïnstalleerd, met hetzelfde versienummer {{old}}.",
+      "lead_older": "Dit is versie {{new}}, en die is ouder dan de jouwe. Jij hebt {{old}}.",
+      "lead_any": "Hij is veranderd sinds je hem hebt geïnstalleerd.",
+      "moved": "Tot nu toe kwam hij van {{old}}. Voortaan komt hij van {{new}}.",
+      "moved_hand": "Tot nu toe was hij er met de hand op gezet. Voortaan komt hij van {{new}}.",
+      "now": "Nu",
+      "after": "Na het bijwerken",
+      "same": "Hetzelfde als eerst:",
+      "stays": "De instellingen, naam en tijden blijven.",
+      "do": "Bijwerken",
+      "later": "Niet nu",
+      "more": "{{name}} wil meer mogen",
+      "added": "Nieuw",
+      "before": "Zoals eerst",
+      "allow": "Toestaan en bijwerken",
+      "keep": "Jouw versie houden",
+      "keep_note": "Jouw versie blijft werken zoals nu.",
+      "look": "Nieuwe versie zoeken",
+      "newest": "Je hebt de nieuwste versie.",
+      "have": "Deze versie heb je al.",
+      "older": "Op zijn pagina staat nu versie {{version}}, en die is ouder dan de jouwe.",
+      "older_do": "Bekijken",
+      "gone": "Zijn pagina bestaat niet meer. De plug-in blijft werken.",
+      "silent": "{{host}} antwoordt nu niet, dus het is niet bekend of er een nieuwe versie is.",
+      "done": "Bijgewerkt naar {{version}}.",
+      "done_any": "Bijgewerkt.",
+      "by_file": "Deze plug-in kwam als bestand. Neem voor een nieuwe versie het nieuwe bestand."
+    },
+    "delete": {
+      "button": "Deze plug-in verwijderen",
+      "title": "{{name}} verwijderen?",
+      "several": "Deze worden verwijderd, met hun instellingen en tijden: {{names}}.",
+      "photos": "De foto’s die je hebt toegevoegd, worden ook verwijderd.",
+      "written": "Wat je op zijn pagina hebt geschreven, wordt ook verwijderd.",
+      "back": "Wil je hem terug, dan installeer je hem opnieuw.",
+      "stays_below": "Hij blijft geïnstalleerd, onder “Dit kun je toevoegen”.",
+      "done": "{{name}} is verwijderd."
+    },
+    "no": {
+      "empty": {
+        "title": "Hier staat geen adres",
+        "text": "Kopieer de hele link en plak hem hier. Hij begint met https."
+      },
+      "no_file": {
+        "title": "Er is geen bestand gekozen",
+        "text": "Kies eerst het ZIP-bestand van de plug-in."
+      },
+      "host": {
+        "title": "Het paneel kan dit adres niet lezen",
+        "text": "Het kan links naar GitHub, GitLab en Codeberg lezen. Download de plug-in op deze telefoon of computer als ZIP-bestand en neem dat."
+      },
+      "state": {
+        "title": "Deze link leidt naar één bestand of één momentopname",
+        "text": "Neem de link van de pagina van de plug-in. Of download hem als ZIP-bestand en neem dat."
+      },
+      "part": {
+        "title": "Deze link is niet volledig",
+        "text": "Hij leidt naar {{host}}, maar niet naar de pagina van een plug-in. Open daar de plug-in en kopieer het adres van die pagina."
+      },
+      "address": {
+        "title": "Er staat niets achter deze link",
+        "text": "Deze pagina bestaat niet op {{host}}. Is de link volledig? Misschien houdt de eigenaar de pagina privé: vraag dan om de plug-in als bestand."
+      },
+      "none": {
+        "title": "Achter deze link staat geen plug-in voor Inkberry",
+        "text": "Het paneel heeft {{host}} geopend en niets gevonden dat voor Inkberry is gemaakt. Plug-ins voor andere panelen werken hier niet. Vraag degene van wie je de link hebt naar de pagina van de plug-in zelf."
+      },
+      "none_file": {
+        "title": "Er zit geen plug-in voor Inkberry in dit bestand",
+        "text": "Het paneel heeft {{name}} doorzocht en niets gevonden dat voor Inkberry is gemaakt. Plug-ins voor andere panelen werken hier niet."
+      },
+      "file": {
+        "title": "Dit bestand kan niet worden geopend",
+        "text": "{{name}} is beschadigd of geen ZIP-bestand. Download het opnieuw. Heeft je computer het uitgepakt? Maak dan van de map weer een ZIP-bestand."
+      },
+      "whole": {
+        "title": "De plug-in is niet volledig aangekomen",
+        "text": "Probeer het zo meteen opnieuw."
+      },
+      "large": {
+        "title": "Dit is te groot voor een plug-in",
+        "text": "{{name}} is groter dan {{most}} MB. Vraag de maker om een kleinere versie."
+      },
+      "many": {
+        "title": "Dit zijn te veel plug-ins tegelijk",
+        "text": "Het paneel neemt er hoogstens {{most}} van één plek. Open daar de map van één plug-in en neem de link van die pagina."
+      },
+      "mistake": {
+        "title": "Er zit een fout in deze plug-in",
+        "text": "Zo kan hij niet worden geïnstalleerd. De maker kan de fout verhelpen. Stuur de maker deze regels:",
+        "reach": "De maker is te bereiken via {{page}}."
+      },
+      "drawn": {
+        "title": "De plug-in kon niet worden geprobeerd",
+        "text": "Het paneel kon de afbeelding zojuist niet tekenen. Probeer het zo meteen opnieuw."
+      },
+      "shut": {
+        "title": "Deze plug-in kan hier niet werken",
+        "text": "Hij heeft een eigen programmaatje, en de computer achter het frame kan dat niet afschermen. Daarom wordt hij niet geïnstalleerd."
+      },
+      "newer": {
+        "title": "{{name}} heeft een nieuwere versie van Inkberry nodig",
+        "text": "Minstens versie {{needs}} is nodig, en het paneel heeft {{has}}.",
+        "text_any": "Hij is gemaakt voor een latere versie dan {{has}}.",
+        "more": "Nieuwe versie van Inkberry zoeken"
+      },
+      "built_in": {
+        "title": "Zijn naam is al bezet",
+        "text": "De plug-in noemt zich “{{id}}”, net als een die bij Inkberry hoort. Daarom kan hij niet worden geïnstalleerd. De maker kan hem een andere naam geven."
+      },
+      "elsewhere": {
+        "title": "Je hebt {{name}} al van ergens anders",
+        "text": "De jouwe komt van {{host}}, en er kan er maar één zijn. Wil je deze, verwijder dan eerst de jouwe. De instellingen, de tijden en wat je eraan hebt toegevoegd, worden dan verwijderd.",
+        "more": "Jouw plug-in bekijken"
+      },
+      "full": {
+        "title": "Het paneel kan niet meer plug-ins bewaren",
+        "text": "Verwijder er een die je niet meer nodig hebt en probeer het opnieuw."
+      },
+      "scripts": {
+        "title": "Deze plug-in werkt hier niet",
+        "text": "De computer achter het frame is er te oud voor. De plug-in heeft een Raspberry Pi Zero 2 W, 3, 4 of 5 nodig. Het paneel kun je houden."
+      },
+      "withdrawn": {
+        "title": "De makers van Inkberry raden deze plug-in af",
+        "harmful": "Hij richt schade aan of doet iets anders dan hij zegt.",
+        "broken": "Hij werkt niet meer.",
+        "rights": "Hij gebruikt iets dat van anderen is."
+      },
+      "differs": {
+        "title": "Deze plug-in is veranderd sinds hij is bekeken",
+        "text": "Daarom wordt hij niet geïnstalleerd. Probeer het morgen opnieuw: misschien is de lijst dan nieuwer."
+      },
+      "network": {
+        "title": "Geen internet",
+        "text": "Het paneel kan nu niets laden. Controleer op een telefoon op je wifi of het internet werkt. Een plug-in uit een bestand installeren kan ook zonder internet."
+      },
+      "pause": {
+        "title": "{{host}} vraagt om een pauze",
+        "text": "Er kwamen te veel verzoeken van bij jou thuis. Probeer het na {{time}} opnieuw. Of download de plug-in daar als ZIP-bestand en neem dat.",
+        "text_any": "Er kwamen te veel verzoeken van bij jou thuis. Probeer het over een uur opnieuw. Of download de plug-in daar als ZIP-bestand en neem dat."
+      },
+      "answer": {
+        "title": "{{host}} antwoordt niet",
+        "text": "Probeer het over een paar minuten opnieuw."
+      },
+      "slow": {
+        "title": "Het internet is hiervoor te traag",
+        "text": "De plug-in was er niet binnen {{minutes}} minuten. Download hem op een telefoon of computer als ZIP-bestand en neem dat."
+      },
+      "busy": {
+        "title": "Het paneel leest een andere plug-in",
+        "text": "Probeer het over een paar minuten opnieuw."
+      },
+      "card": {
+        "title": "Er is geen plek op de geheugenkaart",
+        "text": "Verwijder foto’s of plug-ins die je niet meer nodig hebt en probeer het opnieuw."
+      },
+      "old": {
+        "title": "Deze pagina is verouderd",
+        "text": "Controleer de link of het bestand opnieuw."
+      },
+      "changed": {
+        "title": "Intussen is deze plug-in veranderd",
+        "text": "Bekijk hem nog een keer."
+      },
+      "failed": {
+        "title": "De plug-in kon niet worden geïnstalleerd",
+        "text": "Het paneel kon niet op de geheugenkaart schrijven. Je plug-ins zijn zoals ze waren."
+      }
+    }
+  }
+}

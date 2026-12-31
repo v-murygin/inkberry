@@ -61,9 +61,11 @@ const INSTANT: SignedDuration = SignedDuration::from_nanos(1);
 
 /// The link's own site is the only one allowed, so a redirect to another host is refused.
 pub fn request(link: &Link) -> Result<FetchRequest, String> {
+    let site = Site::of(link.url())?;
     Ok(FetchRequest {
         url: link.url().to_owned(),
-        sites: vec![Site::of(link.url())?],
+        sites: vec![site.clone()],
+        at_home: vec![site], // a person has typed it
         format: Format::Calendar,
         largest: LARGEST,
     })
@@ -163,7 +165,7 @@ pub fn coming(
 
 const PUBLISHED: &str = "check that the calendar is still published";
 
-fn unanswered(FetchError { kind, text }: FetchError) -> Broken {
+fn unanswered(FetchError { kind, text, .. }: FetchError) -> Broken {
     let fault = match kind {
         ErrorKind::Status(404 | 410) => Fault::NotFound,
         ErrorKind::Status(401 | 403) => Fault::Forbidden,
@@ -171,7 +173,10 @@ fn unanswered(FetchError { kind, text }: FetchError) -> Broken {
         ErrorKind::OtherType | ErrorKind::OtherSite => Fault::WebPage,
         ErrorKind::TooLarge => Fault::TooLarge,
         ErrorKind::Status(status) => Fault::Status(status),
-        ErrorKind::NoAnswer => Fault::NoAnswer,
+        ErrorKind::BeforeTheEnd
+        | ErrorKind::TooSlow
+        | ErrorKind::NotSaved
+        | ErrorKind::NoAnswer => Fault::NoAnswer,
     };
     match kind {
         ErrorKind::TooLarge | ErrorKind::NoAnswer => (fault, text),

@@ -31,14 +31,16 @@ use tokio::time::timeout;
 
 use super::auth::{Auth, Phone};
 use super::live::{self, Inks, Input, Live, lock, soften};
+use super::others::Checked;
 use super::pages::calendars::Trials;
 use super::pages::form::{self, Form};
 use super::pages::{self, Visit};
-use super::{Connection, uploads, whole};
+use super::{Connection, others, uploads, whole};
 use crate::fetch::ical::{Fault, Trial};
 use crate::fetch::places::Found;
+use crate::others::{Fault as NoPlugin, Look, News, Seen, Source, Staged, Wanted};
 use crate::photos::{self, Held};
-use crate::plugins::{Plugin, Refused};
+use crate::plugins::{Plugins, Refused};
 use crate::problems::{Kind, Problem, Topic};
 use crate::release::Version;
 use crate::run::{Draft, Subject};
@@ -56,10 +58,11 @@ const FILES: &[(&str, &[u8])] = files![
     "css/still.css" "css/places.css" "css/refused.css" "css/panel.css" "css/keys.css"
     "css/home.css" "css/in.css" "css/plugin.css" "css/calendar.css" "css/broken.css"
     "css/schedule.css" "css/settings.css" "css/glance.css"
-    "css/note.css" "css/tasks.css" "css/photos.css" "css/place.css"
+    "css/date.css" "css/note.css" "css/tasks.css" "css/photos.css" "css/place.css"
+    "css/install.css"
     "js/room.js" "js/site.js" "js/day.js" "js/form.js" "js/hours.js" "js/sheets.js" "js/panel.js"
     "js/panel-parts.js" "js/fly.js" "js/in.js" "js/plugin.js" "js/schedule.js" "js/buttons.js" "js/link.js"
-    "js/language.js" "js/tasks.js" "js/photos.js" "js/place.js" "photo.js"
+    "js/language.js" "js/tasks.js" "js/photos.js" "js/place.js" "js/install.js" "photo.js"
     "live.js" "fonts/onest.woff2" "fonts/sofia.woff2" "img/plaster.webp" "img/sun.svg"
     "img/gold.svg" "img/moon.svg" "img/icon.svg" "img/code.svg"
 ];
@@ -72,6 +75,9 @@ const CHECK_EVERY: Duration = Duration::from_secs(60);
 /// The page that names the version, and how long it waits for the newest one.
 const ABOUT: &str = "settings/about";
 const NEWEST_LIMIT: Duration = Duration::from_secs(3);
+/// The page that looks for the list and for new versions, and how long it waits for them.
+const PLUGINS: &str = "plugins";
+const LOOK_LIMIT: Duration = Duration::from_secs(3);
 /// Holds the token of a phone.
 const COOKIE_NAME: &str = "inkberry";
 /// How long a phone stays signed in after its last visit, in seconds: 400 days, the most that
@@ -83,7 +89,11 @@ pub(super) const STAYS: u32 = 400 * 24 * 60 * 60;
 pub struct State {
     pub setup: Setup,
     /// By their ids; also those that no screen uses.
-    pub plugins: Arc<BTreeMap<String, Plugin>>,
+    pub plugins: Arc<Plugins>,
+    /// Where the copied plugins come from, the refused ones as well, by the names of their folders.
+    /// None: copied by hand.
+    pub sources: BTreeMap<String, Option<Source>>,
+    pub news: Arc<News>,
     pub problems: Vec<Problem>,
     /// The board's address with its port, if it has a network, and its name.
     pub door: (Option<String>, String),
@@ -169,6 +179,13 @@ pub type Entering = (String, Entry, Answer<Result<bool, Refusal>>);
 pub type Uploading = (String, Held, Answer<Result<String, photos::Refusal>>);
 pub type Removing = (String, String, Answer<Result<(), String>>);
 
+pub type Checking = (Wanted, Answer<Result<Staged, NoPlugin>>);
+/// An offer is named by its place among those of its check.
+pub type Drawing = (Arc<Staged>, usize, Answer<Result<Option<Bytes>, NoPlugin>>);
+/// With the installed version that the page has shown.
+pub type Installing = (Arc<Staged>, usize, Seen, Answer<Result<(), NoPlugin>>);
+pub type Uninstalling = (String, Answer<Result<(), NoPlugin>>);
+
 /// What the pages ask for. Each returns at once: the server has only one thread.
 pub struct Links {
     pub now: Box<dyn Fn() -> Now + Send + Sync>,
@@ -199,6 +216,18 @@ pub struct Links {
     pub save_again: Box<dyn Fn() + Send + Sync>,
     /// Opens a link of a calendar once, as `ical::try_link` does. Nothing is saved.
     pub try_link: Link<(settings::Link, Answer<Result<Trial, Fault>>)>,
+    /// Gets a plugin by somebody else and reads it, which can take minutes. Nothing is installed.
+    pub check_plugin: Link<Checking>,
+    /// The picture of an offer. The first one who asks has it drawn.
+    pub draw_offer: Link<Drawing>,
+    /// Answers after `State` has the plugin.
+    pub install: Link<Installing>,
+    /// Takes a copied plugin off the board, with its screens. Answers after `State` is without it.
+    pub uninstall: Link<Uninstalling>,
+    /// Looks for the list and for new versions. Answers after `State` has what came of it.
+    pub look: Link<(Look, Answer<()>)>,
+    /// The picture of an entry in the list, by the name of its file.
+    pub list_picture: Link<(String, Answer<Option<Bytes>>)>,
 }
 
 /// What every route has.
@@ -212,6 +241,8 @@ pub(super) struct Site {
     /// When somebody last had the problems checked, on the clock of `Now::steady`.
     checked: Mutex<Option<Duration>>,
     pub trials: Mutex<Trials>,
+    /// Of a plugin by somebody else.
+    pub check: Mutex<Option<Checked>>,
 }
 
 /// Goes into `for_phones`.
@@ -229,6 +260,7 @@ pub fn router(
         places: Arc::new(Semaphore::new(uploads::PLACES)),
         checked: Mutex::new(None),
         trials: Mutex::default(),
+        check: Mutex::default(),
     });
     let own = site.clone();
     let send = move |input: Input| (own.links.send)(input.into());
@@ -246,10 +278,12 @@ pub fn router(
         .route("/phones/remove-others", post(remove_other_phones))
         .merge(pages::routes())
         .merge(uploads::routes())
+        .merge(others::routes())
         .with_state(site.clone())
         .merge(live::routes(live, Inks::Soft, send))
         .layer(from_fn(whole))
         .merge(uploads::long_routes().with_state(site.clone()))
+        .merge(others::long_routes().with_state(site.clone()))
         .layer(from_fn_with_state(site.clone(), signed_in));
     let files = FILES
         .iter()
@@ -297,6 +331,9 @@ async fn page(
     uri: Uri,
 ) -> Response {
     let path = path.map_or_else(String::new, |Path(path)| path);
+    if path == PLUGINS {
+        let _ = timeout(LOOK_LIMIT, site.look(Look::Daily)).await; // else it is there the next time
+    }
     let mut visit = site.visit(Some(phone), &headers, &uri, path);
     visit.code = lock(&site.auth).valid(visit.now.steady, connection.from);
     if let Some(address) = pages::leads(&visit) {
@@ -717,6 +754,7 @@ impl Site {
             refused: None,
             carried: None,
             newest: None,
+            check: self.check(),
         }
     }
 
@@ -782,7 +820,7 @@ fn is_untouched(entry: &Entry, note: &Note) -> bool {
 }
 
 /// A sheet with nothing on it.
-fn blank(state: &State) -> Response {
+pub(super) fn blank(state: &State) -> Response {
     let mut blank = live::blank(&state.setup.panel);
     soften(&mut blank, state.setup.panel.palette);
     ([(CONTENT_TYPE, "image/png")], blank).into_response()

@@ -2,7 +2,7 @@
 
 A plugin is a folder. It says what data it needs and how its page looks; Inkberry fetches the data, draws the page and handles the buttons. Most plugins are HTML and CSS with a small manifest and no code. You need a Mac or Linux, but no Raspberry Pi and no panel.
 
-The format is new and can still change: that is what `api = 0` means. This page describes what works today, and [Not there yet](#not-there-yet) lists what does not.
+This page describes format 1, `api = 1`. What comes later does not break a plugin that follows it, and [Not there yet](#not-there-yet) lists what is missing.
 
 - [Your first plugin](#your-first-plugin)
 - [The files](#the-files)
@@ -18,18 +18,21 @@ The format is new and can still change: that is what `api = 0` means. This page 
 - [Design for e-ink](#design-for-e-ink)
 - [What check finds, and what it does not](#what-check-finds-and-what-it-does-not)
 - [Put it on the board](#put-it-on-the-board)
+- [Give it to others](#give-it-to-others)
 - [Not there yet](#not-there-yet)
 
-If an AI assistant shall write the plugin, give it [plugins-for-assistants.md](plugins-for-assistants.md).
+Two finished plugins to look at or to begin with are in [examples](../examples/): [countdown](../examples/countdown/) without data, and [launches](../examples/launches/) with a source and two views. If an AI assistant shall write the plugin, [plugins-for-assistants.md](plugins-for-assistants.md) says what it needs.
 
 ## Your first plugin
 
-There is no download yet, so build the program. [CONTRIBUTING.md](../CONTRIBUTING.md#set-up) says what you need for that. Then, in the folder of this repository:
+The download of a release is only for the boards, so build the program for your computer. You need [rustup](https://rustup.rs/) and a C compiler: `xcode-select --install` on a Mac, `sudo apt install build-essential` on Debian or Ubuntu. Then, which takes some minutes:
 
 ```sh
-cargo build -p inkberry
-alias inkberry="$PWD/target/debug/inkberry"   # in every terminal that you use for this
+rustup toolchain install 1.101.0 --profile minimal
+cargo +1.101.0 install --locked --git https://github.com/v-murygin/inkberry --tag v0.1.0 inkberry
 ```
+
+From a copy of this repository, `cargo build -p inkberry` and `alias inkberry="$PWD/target/debug/inkberry"` do the same, the second in every terminal that you use for this. Windows has not been tried.
 
 Go to a folder of your own, outside the repository, and make the plugin:
 
@@ -46,7 +49,7 @@ Now turn it into a page with exchange rates. Replace these four files; until you
 
 ```toml
 id = "rates"
-api = 0
+api = 1
 name = "t:name"
 about = "t:about"
 another = "t:another"
@@ -170,7 +173,8 @@ A change in `rates` does not come here by itself: copy the folder again and rest
 |---|---|
 | `inkberry new <folder>` | |
 | `inkberry dev <plugin or list.toml>` | `--port 8090` |
-| `inkberry check <plugin>` | `--json` for programs |
+| `inkberry check <plugin>` | `--publish` to give it to others, `--json` for programs |
+| `inkberry check <link>` | `--publish`; the same for a plugin on GitHub, GitLab or Codeberg |
 | `inkberry render <plugin>` | `--theme board` for one theme, `--out folder` |
 | `inkberry run <folder> --virtual` | `--port 9000`; the panel is one port higher. `--slow` for the time that a real panel takes |
 
@@ -188,7 +192,15 @@ A change in `rates` does not come here by itself: copy the folder again and rest
 | `summary.txt` | one or two lines for Home, the overview, see [themes.md](themes.md#a-line-on-home). `dev` notices a change of it only when you save another file too |
 | `main.js` | a script, if the manifest names it |
 
-Other files are not read, and none may be larger than 4 MB. The page cannot show a picture that lies in the folder.
+Other files are not read, and the page cannot show a picture that lies in the folder. A file that is a link to another one is refused.
+
+| At most | |
+|---|---|
+| one plugin | 100 files, 1 MB together |
+| one text file | 256 KB |
+| `plugin.toml` | 32 KB, 50 settings, 100 options for each |
+| the texts of one language | 64 KB |
+| `summary.txt` | 4 KB |
 
 ## The manifest
 
@@ -196,10 +208,16 @@ An unknown key is a mistake, and the message names the line.
 
 ```toml
 id = "example"          # like the folder
-api = 0                 # always 0
+api = 1                 # the number of this format; 0 in older plugins means the same
 name = "t:name"         # `t:` looks the text up in locales/; without it, the text itself
 about = "t:about"       # one sentence: what it shows
 another = "t:another"   # the name that is proposed for a second one
+category = "news"       # what it is about, see below
+version = "1.0.0"       # three numbers; others are offered only a higher one
+author = "Mila Brandt"  # one line, shown up to 40 letters
+licence = "MIT"         # the short name from spdx.org, at most 40 letters
+homepage = "https://example.com/rates"  # only if it has a better page than its repository
+inkberry = "0.1.0"      # the oldest Inkberry that can use it; needed only with keys that came later
 looks = ["calendar", "board"]   # the themes that it is made for
 update = "1h"           # how often the page is drawn again
 uses = ["weather"]      # shared data: "weather", "calendars", "place", "photos"
@@ -219,6 +237,8 @@ licence_url = "https://creativecommons.org/licenses/by/4.0/"
 
 `update` counts from midnight: a page with `6h` changes at 0, 6, 12 and 18 o'clock. New data waits for the next such moment, except the first time and after "Refresh". So `update` need not be shorter than the `every` of your sources. A new day always draws the page again, so more than `1d` changes nothing.
 
+- **`category`:** one of these words, so that people find the plugin in the list: `calendar`, `weather`, `news`, `work`, `finance`, `travel`, `sport`, `entertainment`, `photos`, `home` for a smart home, and `other`. Without the line it is `other`. The pages show the word in the language of the phone.
+- **`version`, `author`, `licence`, `homepage`, `inkberry`** are for a plugin that you [give to others](#give-it-to-others).
 - **`looks`:** the user can choose only among these, and a new plugin starts with `calendar` if it is there, otherwise with the first. Name all three, `["calendar", "colour", "board"]`, if the page is made of the shared [parts](#themes-and-sizes). Without the line it is always drawn in `calendar`, and an empty list says that this is meant so.
 - **`later`:** `setting = "evening"` in it makes it count only while the box `evening`, a setting of the type `bool`, is ticked.
 
@@ -254,7 +274,7 @@ default = ""
 [[settings]]
 key = "calendar"
 type = "calendar"         # some of the user's calendars, see Data
-default = []              # always empty, which means all
+default = []              # always empty, which means all; needs uses = ["calendars"]
 ```
 
 `default` is required, and is never translated. There is no type for numbers: offer a choice, or take a text and turn it into a number in the page with `settings.count|int`, which stops the page if someone types a word. A value that does not fit its type is replaced by the default. A date has a calendar on the phone; the page counts to it with `settings.day|days_until`.
@@ -379,6 +399,7 @@ You write no page for the phone. Inkberry makes one from the manifest, the same 
 |---|---|
 | `name`, `about` | how it is offered under "You can add", with a picture of its first sample |
 | `another` | the name that is proposed for a second one. Without it: the name with a number |
+| `author` | "by Mila Brandt" under the name |
 | `looks`, two or more | "How it looks", with a picture for each |
 | `views`, two or more | "What to show first". The names are the texts `first.<name>`, or `views.<name>` if there are none |
 | a setting | a field, a date, a box, a choice in words or, with `pictures`, in pictures. `label` stands above it |
@@ -407,10 +428,13 @@ A name is cut after 40 letters and `about` after 160.
 
 **Sources**
 
-- The address begins with `https://`. `http://` is only for devices in the home network. The computer on which Inkberry runs is refused.
-- `{{key}}` in an address stands for a setting, and `{{panel.language}}` and `{{panel.units}}` for [those of the panel](#the-settings-of-the-panel). After the host, signs like `,` or a space are escaped for you. In the place of the host, only a host name with or without a port is allowed: `http://{{host}}/status`.
+- A plugin has at most eight sources.
+- The address begins with `https://`. `http://` is only for devices in the home network: a private address such as `192.168.1.20`, a name without a dot, or one that ends in `.local`, `.lan`, `.home`, `.home.arpa` or `.internal`. The computer on which Inkberry runs is refused, and so is an `https://` site whose name leads to a device at home, unless a person has entered this host.
+- An address has at most 300 letters, all of them visible ones of ASCII: people see it as you have written it. Write others with `%`, like `%C3%A9` for é.
+- `{{key}}` in an address stands for a setting, and `{{panel.language}}` and `{{panel.units}}` for [those of the panel](#the-settings-of-the-panel). After the host, signs like `,` or a space are escaped for you. A setting of the type `calendar` cannot stand in an address.
+- A host is written out, or it is one setting as a whole, with or without a port: `http://{{host}}/status`, `http://{{host}}:8080/status`. This setting is a `text` with an empty `default` and without `needs`, because only the person at home may name a device. Put an example into its label.
 - Inkberry sends a plain GET. You cannot add headers or a body, so a service works only if it needs no key or takes the key in the address.
-- The answer is at most 1 MiB, comes within 20 seconds and says a type that fits: JSON or `text/plain` for `json`, text or JSON for `text`. A redirect may only lead to a site that is also the site of one of your sources.
+- The answer is at most 1 MiB, comes within 20 seconds and says a type that fits: JSON or `text/plain` for `json`, text or JSON for `text`. The answers to all sources of a plugin have at most 30,000 values together. An object counts as ten, and a text once more for every 64 letters. A redirect may only lead to a site that is also the site of one of your sources, and never from `https` to `http`.
 - Before the first answer the page is not drawn. If the first fetch fails, the plugin is skipped until one succeeds. Later the last good data stays, and a line at the bottom says from when it is once it is older than two intervals.
 - A plugin that was added twice has data of its own each time, because the settings can differ.
 
@@ -567,7 +591,7 @@ The user says once where the panel hangs and how it counts. Templates, `summary.
 | `panel.language` | the language of the panel, such as `"en"`, `"pt-BR"` or `"zh-Hans"` |
 | `panel.page_language` | the language in which this plugin appears |
 | `panel.units` | `"metric"` or `"imperial"` |
-| `panel.place` | `name`, `latitude`, `longitude`, `time_zone`; empty as long as nobody has chosen a place |
+| `panel.place` | `name`, `latitude`, `longitude`, `time_zone`; only with `"place"` or `"weather"` in `uses`, and empty as long as nobody has chosen a place |
 | `panel.region` | the country as `"DE"`, if it is known |
 | `panel.time_zone` | such as `"Europe/Berlin"` |
 | `panel.first_weekday` | 1 for Monday to 7 for Sunday, by the region |
@@ -620,7 +644,7 @@ There is no browser. [Takumi](https://github.com/kane50613/takumi) lays the page
 | borders, rounded corners, linear, repeating and conic gradients, `transform`, `clip-path` | animations and transitions: a page is one still picture |
 | SVG inside the page, with `var()`, patterns, gradients, `<use>` and `<text>` | HTML inside SVG with `foreignObject` |
 | PNG, JPEG and SVG written into the page as `data:` addresses | pictures from the network or from the folder |
-| Inter and the fonts of the three themes, for Latin, Cyrillic and Greek | other fonts, `@font-face`, emoji, Chinese, Japanese, Korean, Arabic, Hebrew |
+| Inter and the fonts of the three themes, for Latin, Cyrillic and Greek; a font for simplified Chinese | other fonts, `@font-face`, emoji, Japanese, Korean, Arabic, Hebrew |
 | | `<script>`, stylesheets by `<link>`, frames, automatic hyphens |
 
 - `check` names CSS that is ignored, fonts, pictures and characters that are missing. It cannot name an embedded picture that is damaged, or a `foreignObject`: they are simply not there.
@@ -638,7 +662,7 @@ Most plugins need none. Take a script to calculate with more than the days until
 
 ```toml
 id = "plants"
-api = 0
+api = 1
 name = "t:name"
 about = "t:about"
 looks = ["calendar", "colour", "board"]
@@ -761,7 +785,7 @@ It returns an object. All three parts are optional:
 - To look at a value while you work, put it into `state`, which the `dev` page shows, or `throw new Error(value)`.
 - The clock stands still at `ctx.now`, in the time zone of the user. `Math.random()` gives the same numbers for the same time, so that a picture can be repeated.
 - `toLocaleString()` always writes the American way. Give numbers and times to the page as they are and format them there.
-- 16 MiB of memory of its own, and 5 seconds together with the drawing.
+- 16 MiB of memory of its own, and 5 seconds together with the drawing. `state` has at most 64 KB, and everything that `run` returns 256 KB.
 - Change `state` only after an action. Every change is written to the memory card.
 - If the script fails, the old picture and the old state stay, and the light blinks three times. After three failures in a row the plugin is skipped for half an hour.
 - The program for the old Zero W has no scripts: such a plugin does not work there.
@@ -808,9 +832,10 @@ The panel hangs on a wall, takes 10 to 20 seconds for a picture and flashes mean
 | ``themes/board.html: `looks` does not name `board` `` | add it to `looks`, or delete the layout that nobody can choose |
 | `template.html, line 4: …` | a mistake in the template |
 | `took longer than 5 s`, `needed too much memory`, `the template does too much work` | do less |
+| ``source `rates`: the host is a setting, …`` | give this setting the type `text` and an empty `default`, and take `needs` away |
 | `this build cannot run scripts` | `./verify` leaves such a program in `target/debug`: repeat `cargo build -p inkberry` |
 
-Lines that begin with `hint:` are no mistakes: `check` still ends with success. They name what the page on the phone lacks: `about`, `looks`, a `[credit]` for data of your own sources, and names that the page will cut. They also name plural forms that a language needs and your texts do not have.
+Lines that begin with `hint:` are no mistakes: `check` still ends with success. They name what the page on the phone lacks: `about`, `looks`, a `[credit]` for data of your own sources, and names that the page will cut. They also name plural forms that a language needs and your texts do not have. With `--publish`, lines that begin with `for others:` and `for the list:` say what is missing before you can [give it to others](#give-it-to-others).
 
 Lines that begin with `Home,` show what [summary.txt](themes.md#a-line-on-home) makes of each sample.
 
@@ -818,7 +843,14 @@ It does **not** notice texts that were cut with "…", parts that lie over each 
 
 ## Put it on the board
 
-Inkberry reads plugins from the folder `plugins/` beside its settings: in the folder that you name in `inkberry run`, or in `/var/lib/inkberry` if [the installer](install.md) has set it up as a service. There:
+1. Pack the folder of the plugin as a ZIP file. If it lies on GitHub, GitLab or Codeberg, its link is enough.
+2. On the phone or the computer, open **Plugins** and go to **From a link or a file**. Paste the link, or choose the file.
+3. The page shows a picture of your first sample and what the plugin may do. A mistake in the plugin stands there too, with the message for you.
+4. Press **Install**, then choose its look and its hours and add it.
+
+A new version goes the same way. What the user has set stays, as long as the keys are the same.
+
+**By hand.** Inkberry reads plugins from the folder `plugins/` beside its settings: in the folder that you name in `inkberry run`, or in `/var/lib/inkberry` if [the installer](install.md) has set it up as a service. So you can also copy one there:
 
 1. Copy the folder of the plugin to the board, for example with `scp -r rates me@inkberry.local:`.
 2. On the board, put it into `plugins/`, keep its name, and start Inkberry anew:
@@ -830,13 +862,13 @@ Inkberry reads plugins from the folder `plugins/` beside its settings: in the fo
    sudo systemctl restart inkberry     # waits for the end of a refresh, up to two minutes
    ```
 
-3. On the phone, open **Plugins** and add it. There it gets its settings, its look and its hours.
+3. On the phone, open **Plugins** and add it.
 
-A new version goes the same way; what the user has set stays, as long as the keys are the same. Delete the old folder first if files have gone.
+Delete the old folder first if a new version has fewer files. A plugin with the name of a built-in one, with a broken manifest or in a folder with another name is refused. It then stands under "You can add" with a mark that says why, and "Check again" there reads the folder once more.
 
-A plugin with the name of a built-in one, with a broken manifest or in a folder with another name is refused. It then stands under "You can add" with a mark that says why, and "Check again" there reads the folder once more.
+**What a plugin can do.** Everything that the page names before installing, and no more: it asks only the sites and devices in its `[[sources]]`, sees calendars, a place and photos only if `uses` names them, and its page and script reach no file, no network and no other program. That last limit is set by the kernel, on a Raspberry Pi with a 64-bit system. On your own computer it is missing, so try there only what you trust. What is copied by hand counts as allowed, so read the `[[sources]]` of a stranger's plugin first.
 
-**Copy only plugins that you trust.** They are not confined yet. A plugin can read the sites and the devices at home that its manifest names, so read the `[[sources]]` of a stranger's plugin first. Keys that you type into a setting are kept as they are in the settings on the board, and whoever is signed in can read them.
+What the limits do not change: a site learns when it is asked, the internet address of the home and the settings in the address. A picture can say what is not true. Keys that you type into a setting are kept as they are in the settings on the board, and whoever is signed in can read them.
 
 **Several plugins on your computer.** Put a list into a file beside the folders of the plugins and run `inkberry dev list.toml`:
 
@@ -850,6 +882,47 @@ settings = { base = "usd", quotes = "EUR,GBP" }
 
 [The one that comes with Inkberry](../crates/inkberry/starter/list.toml) shows what else belongs in it, such as the `[place]` for the weather and the time zone, and calendars. The page also names settings that do not fit.
 
+## Give it to others
+
+Others install a plugin by the link of its Git repository or as a ZIP file. Nothing has to be built or released.
+
+1. In `plugin.toml`, add `version`, `author`, `licence`, `category` and, if there are sources, `[credit]`.
+2. Put the text of the licence into a file `LICENSE`, and write a `README.md` with a picture and with what the plugin asks.
+3. Take an id that nobody else will take, such as `rates-frankfurter` and not `rates`: people can have only one plugin with an id.
+4. Let the program say what is missing:
+
+   ```sh
+   inkberry check rates-frankfurter --publish
+   ```
+
+   Lines with `for others:` name what every plugin needs, and `check` then ends with status 1. Lines with `for the list:` name what the list of plugins wants as well.
+5. Look through all files for keys, private addresses and names. Then commit and push them to a public repository on GitHub, GitLab or Codeberg.
+6. Check the link and not only the folder:
+
+   ```sh
+   inkberry check https://github.com/OWNER/REPOSITORY --publish
+   ```
+
+   It fetches the plugin as a board does and prints what people will read about it. So it finds a repository that is private, or a file that was not committed.
+
+| A link works if | |
+|---|---|
+| the repository | is public and has at most 20 MB packed, 100 MB unpacked |
+| `plugin.toml` | lies at its top or at most three folders deep |
+| several plugins in one repository | are at most 20, together 4 MB. A link to the folder of one leads to this one |
+| `inkberry check` | finds no problems |
+
+A board keeps at most 40 plugins by others, together 8 MB.
+
+**What people see before they install it** is read from your manifest, so you declare nothing: each site and each device at home with what it learns, and whether the plugin reads calendars, knows the place, shows photos, keeps what people write or has a script. A device at home needs a tick of its own. Leave out what the plugin can do without: a shorter list is installed more easily.
+
+**A new version.** Raise `version`, commit and push. Boards look about once a day, when somebody opens **Plugins**, and offer an update only if the number is higher, so your work in between bothers nobody. Nothing updates by itself. If the new version asks for more than the old one, that stands first, and people have to allow it. Keep the id and the keys of the settings, because what people have entered lies under them. A link to a tag always leads to that version; give the link of the repository, so that updates arrive.
+
+**If you use a key that came with a later Inkberry**, name that version in `inkberry`. An older program then says that it needs a newer one, instead of calling your plugin mistaken. `check --publish` tells you when that is so. No key needs it yet.
+
+**The list "More plugins"**, which everybody sees on the page **Plugins**, is kept in this repository. To get your plugin into it, `check LINK --publish` must have nothing to say any more. Then open an issue with the form for plugins at <https://github.com/v-murygin/inkberry/issues/new/choose> and give the link of the folder that has `plugin.toml`; the name of its branch must not have a `/`. The makers of Inkberry read the plugin first, and they do so again for each new version: tell them with the same form. Until then people can install it by its link. The entry is made from your files, so its place among the categories follows from `category`, and its words and its picture from your texts and your first sample.
+
 ## Not there yet
 
-Installing a plugin from an address, a limit on what strangers' plugins may do, and a place or a date in the address of a source come later.
+- A place or a date in the address of a source, and headers for a service that wants its key there.
+- Links to other hosts and to private repositories. Such a plugin goes to the board as a file.

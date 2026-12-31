@@ -18,6 +18,7 @@ use super::data::{Data, step};
 use super::request::Request;
 use super::{Delivery, Draft, Loop, Message, NO_CLOCK, Subject, json, reason, supply_one};
 use crate::display;
+use crate::fetch::unfilled;
 use crate::job::{self, Photo};
 use crate::problems::{Cause, Kind};
 use crate::web::site::Answer;
@@ -39,12 +40,21 @@ pub(super) struct Drafts {
 }
 
 impl Drafts {
+    /// It takes the place of the older one of its screen: that has the time or the data of before, and
+    /// nobody asks for it again.
     pub fn keep(&mut self, tile: Tile) {
-        self.tiles.retain(|other| other.print != tile.print);
+        self.tiles.retain(|other| {
+            other.print != tile.print && (tile.screen.is_none() || other.screen != tile.screen)
+        });
         self.tiles.push_back(tile);
         if self.tiles.len() > KEPT {
             self.tiles.pop_front();
         }
+    }
+
+    #[cfg(test)]
+    pub fn prints(&self) -> Vec<u64> {
+        self.tiles.iter().map(|tile| tile.print).collect()
     }
 }
 
@@ -54,6 +64,14 @@ struct Waiting {
 }
 
 impl Draft {
+    /// The one in the list whose tile it is.
+    fn screen(&self) -> Option<String> {
+        match (&self.of, &self.settings) {
+            (Subject::Screen(screen), None) => Some(screen.clone()),
+            _ => None,
+        }
+    }
+
     /// The photo whose place it tries. While somebody moves one, many of them come.
     fn moves(&self) -> Option<(&Subject, &str)> {
         match &self.entry {
@@ -74,12 +92,15 @@ struct Fetched {
 
 /// The draft of the job that runs.
 struct Drawing {
+    screen: Option<String>,
     answer: Answer<Result<Vec<u8>, String>>,
     /// The `fingerprint` of its picture if that is worth keeping.
     print: Option<u64>,
 }
 
 pub(super) struct Tile {
+    /// The one in the list that it shows. None for a draft of something else.
+    pub screen: Option<String>,
     /// See `fingerprint`.
     pub print: u64,
     /// A file, or no bytes if there is nothing to show.
@@ -138,7 +159,9 @@ impl Loop {
 
     /// Answers a draft or does the next thing for it.
     fn look_at(&mut self, waiting: Waiting) {
-        match self.need(&waiting) {
+        // It reads the samples of strangers, and the panel must go on whatever is in them.
+        let need = catch_unwind(AssertUnwindSafe(|| self.need(&waiting)));
+        match need.unwrap_or_else(|panic| Err(reason(panic))) {
             Err(error) => (waiting.draft.answer)(Err(error)),
             Ok(Need::Data(setup, feeds)) => self.fetch_for(waiting.draft, *setup, feeds),
             Ok(Need::Job(ready)) => {
@@ -148,6 +171,7 @@ impl Loop {
                     None if self.is_working => self.drafts.waiting.push_back(waiting),
                     None => {
                         self.drafts.drawing = Some(Drawing {
+                            screen: waiting.draft.screen(),
                             answer: waiting.draft.answer,
                             print: ready.is_tile.then_some(print),
                         });
@@ -184,7 +208,11 @@ impl Loop {
         };
         let (its, manifest) = setup.screen(screen).ok_or("there is no such screen")?;
         let has_samples = !self.plugins[&its.plugin].samples.is_empty();
-        if has_samples && missing(&setup.settings, its, manifest).any() {
+        let locale = setup.settings.locale_of(its, manifest);
+        let mut sources = manifest.sources.iter();
+        let lacks_setting = sources
+            .any(|source| unfilled(manifest, &source.name, &its.settings, &locale).is_some());
+        if has_samples && (lacks_setting || missing(&setup.settings, its, manifest).any()) {
             return self.like_sample(&setup, screen).map(of_sample);
         }
         let job = self.app.draft(setup.clone(), screen, now);
@@ -317,14 +345,19 @@ impl Loop {
 
     /// The job for a draft has ended.
     pub(super) fn drafted(&mut self, result: Result<Vec<u8>, String>) {
-        let Some(Drawing { answer, print }) = self.drafts.drawing.take() else {
+        let Some(drawing) = self.drafts.drawing.take() else {
             return;
         };
+        let Drawing {
+            screen,
+            answer,
+            print,
+        } = drawing;
         if let Some(print) = print
             && let Ok(png) = &result
         {
             let png = png.clone();
-            self.drafts.keep(Tile { print, png });
+            self.drafts.keep(Tile { screen, print, png });
         }
         answer(result);
     }
@@ -343,12 +376,13 @@ fn with(setup: &Setup, settings: Option<&Settings>) -> Setup {
 }
 
 fn draw(program: &Path, request: &JobRequest, photo: Option<Photo>) -> Result<Vec<u8>, String> {
+    let _alone = job::alone();
     let (reply, pixels) = job::run(program, request, photo).map_err(|error| error.to_string())?;
     Ok(png(&reply, pixels, request))
 }
 
 /// No bytes if there is nothing to show.
-pub(super) fn png(reply: &JobReply, pixels: Vec<u8>, request: &JobRequest) -> Vec<u8> {
+pub(crate) fn png(reply: &JobReply, pixels: Vec<u8>, request: &JobRequest) -> Vec<u8> {
     if pixels.is_empty() {
         return pixels;
     }

@@ -20,9 +20,12 @@ tools/pictures update   # makes the reference pictures in tests/pictures/ and do
 tools/memory            # the memory of what tools/build made, at rest and after use; needs Docker
 tools/installer         # tries packaging/install.sh in a container without a network; needs Docker
 tools/release           # the files of a release in target/release-files/, with all licences; publishes nothing
+tools/catalog check     # fetches and tries every plugin of the list in catalog/; needs Docker
 ```
 
 After a change that alters pictures, run `tools/pictures update` and look at the difference. Commit the pictures together with the change, and only after `tools/pictures check` has passed. Pictures that differ from their references are written to `target/pictures/`.
+
+To write a plugin, follow the skill in [skills/inkberry-plugin](skills/inkberry-plugin/SKILL.md). `examples/` has two plugins that others install by their link. `catalog/` is the list that every board reads: change it only with `tools/catalog`, as [CONTRIBUTING.md](CONTRIBUTING.md#add-a-plugin-to-the-list) says.
 
 Before changing a page for the phone, read [docs/pages.md](docs/pages.md). To look at the pages with a made-up board: `cargo test -p inkberry --test site -- --ignored --nocapture look_at_the_pages`. When the program asks a new address, add it to [docs/phone.md](docs/phone.md).
 

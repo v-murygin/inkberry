@@ -15,10 +15,11 @@ use minijinja::value::{Serde, Value};
 use serde_json::json;
 
 use super::form::{self, Form};
+use super::others::{self, Given};
 use super::{Visit, start};
 use crate::fetch::escape_all;
 use crate::languages::formats;
-use crate::plugins::{LONGEST_ABOUT, LONGEST_NAME, Plugin, cut, written, written_in};
+use crate::plugins::{LONGEST_ABOUT, LONGEST_NAME, Plugin, cut, tidy, written, written_in};
 use crate::problems::Kind;
 use crate::run::screen_title;
 use crate::themes;
@@ -175,6 +176,7 @@ impl Visit {
                 src,
                 is_here => here == Some(&screen.id),
                 when,
+                ..self.of_others(&screen.plugin),
             }
         });
         let runs = state.plugins.iter().map(|(id, plugin)| {
@@ -188,6 +190,7 @@ impl Visit {
                 count,
                 address => format!("/plugins/add/{}", escape_all(id)),
                 src => sample(plugin),
+                ..self.of_others(id),
             };
             ((count > 0, false, title.to_lowercase()), offer)
         });
@@ -201,6 +204,8 @@ impl Visit {
                 about,
                 about_lang => self.foreign(&refused.texts, refused.about.as_ref()),
                 is_refused => true,
+                origin => state.sources.contains_key(&refused.id)
+                    .then(|| others::address(&refused.id)),
             };
             ((false, true, title.to_lowercase()), offer)
         });
@@ -212,6 +217,19 @@ impl Visit {
             Some(self.text("plugins.gone.done"))
         } else if self.query.get("again").is_some() {
             Some(self.checked())
+        } else if let Some(name) = self.query.get("uninstalled").and_then(tidy) {
+            let name = json!({ "name": self.quoted(&cut(&name, LONGEST_NAME)) });
+            Some(self.text_with("others.delete.done", name))
+        } else if let Some(id) = self.query.get("updated") {
+            let version = self.state.setup.plugins.get(id);
+            let version = version.and_then(|manifest| manifest.version);
+            Some(match version {
+                Some(version) => {
+                    let version = json!({ "version": version.to_string() });
+                    self.text_with("others.update.done", version)
+                }
+                None => self.text("others.update.done_any"),
+            })
         } else {
             None
         };
@@ -220,10 +238,25 @@ impl Visit {
             context! {
                 own => own.collect::<Vec<_>>(),
                 offers => offers.collect::<Vec<_>>(),
+                more => self.more(),
+                give => self.forms(&Given::default()),
                 said,
                 saved => (),
             },
         )
+    }
+
+    /// What only a plugin by somebody else has: who made it, its own page and a new version.
+    fn of_others(&self, id: &str) -> Value {
+        let source = self.state.sources.get(id);
+        let plugin = self.state.plugins.get(id);
+        context! {
+            by => plugin.and_then(|plugin| self.author(plugin)),
+            origin => source.map(|_| others::address(id)),
+            follows => source.is_some_and(|its| its.as_ref().is_some_and(others::follows)),
+            update => source.and_then(|_| self.update(id)),
+            is_withdrawn => self.state.news.withdrawn.contains_key(id),
+        }
     }
 
     /// What has come of "Check again".
@@ -462,6 +495,10 @@ impl Visit {
             && !missing.any()
             && screen.when.is_none();
         let is_taken = is_taken && self.hidden_by(setup, &screen.id).is_some();
+        let is_installed = its.is_new && self.query.get("installed").is_some();
+        let rest = self.query.get("rest");
+        let check = self.check.as_ref();
+        let rest = check.filter(|check| is_installed && rest == Some(&check.token));
         let lead = match (its.is_new, its.count) {
             (false, _) if missing.any() => Some(self.waits(missing, plugin)),
             (false, _) if is_blank && is_message => Some(self.text("inputs.text.none")),
@@ -474,6 +511,7 @@ impl Visit {
                     None => when,
                 })
             }
+            (true, 0) if is_installed => Some(self.text("others.installed.lead")),
             (true, 0) => plugin.about(&self.lang),
             (true, _) => Some(self.text("plugins.copy")),
         };
@@ -520,6 +558,9 @@ impl Visit {
                 said => message.is_some().then_some("inputs.text.said"),
                 form => page,
                 gone => removal,
+                stays => self.state.sources.contains_key(&screen.plugin),
+                is_installed,
+                rest => rest.map(|check| format!("/install/{}", check.token)),
                 typed => Serde(form.by_name()),
                 data => self.data(&[], more),
             },
@@ -698,13 +739,8 @@ impl Visit {
             .find(|screen| screen.id == its.screen.id)?;
         (screen.when, screen.out) = (None, false);
         let by = &self.hidden_by(&setup, &its.screen.id)?.id;
-        let address = match its.is_new {
-            true => "/schedule".to_owned(),
-            false => {
-                let id = escape_all(&its.screen.id);
-                format!("/schedule?id={id}#w-{id}")
-            }
-        };
+        let id = escape_all(&its.screen.id);
+        let address = (!its.is_new).then(|| format!("/schedule?id={id}#w-{id}"));
         Some(context! {
             is_message => self.takes_over(its),
             by => self.quoted(&self.title(by)),
@@ -759,7 +795,7 @@ impl Visit {
     }
 
     /// The question before a plugin goes: what is lost, what stays, and what changes on the panel.
-    fn removal(&self, id: &str) -> Value {
+    pub(super) fn removal(&self, id: &str) -> Value {
         let setup = &self.state.setup;
         let hidden = self.hidden(&Change::Remove { id: id.to_owned() });
         let after = form::apply(&Form(hidden.clone()), &self.state, self.today());
@@ -850,7 +886,7 @@ impl Visit {
         })
     }
 
-    fn label(&self, plugin: &Plugin, setting: &Setting) -> String {
+    pub(super) fn label(&self, plugin: &Plugin, setting: &Setting) -> String {
         let label = setting.label.as_ref();
         let label = label.and_then(|label| written(&plugin.texts, label, &self.lang));
         cut(label.as_ref().unwrap_or(&setting.key), LONGEST_ABOUT)
@@ -937,7 +973,7 @@ fn tile(id: &str) -> String {
     format!("/tiles/{}", escape_all(id))
 }
 
-fn sample(plugin: &Plugin) -> Option<String> {
+pub(super) fn sample(plugin: &Plugin) -> Option<String> {
     let id = escape_all(&plugin.manifest.id);
     let has_one = !plugin.samples.is_empty();
     has_one.then(|| format!("/samples/{id}"))

@@ -4,11 +4,14 @@
     `js`       those of its scripts beside site.js, in their order
     `modules`  those that import others, like live.js
     `still`    more styles for a browser without script
+    `leave`    whether it has a form that asks before what is not saved is lost
     `steps`    of the setup, instead of the four pages: triples of name, address and whether it is this one
     and in its context `data`, from `Visit::data`, which day.js reads, `reload`, after how many
     seconds a page without script opens which address: "19;url=/", and `said`, the key of a text for
-    a change that is drawn now. -#}
+    a change that is drawn now. In `data` the plugins are {id, name, c, from, to, days}, with `rest`,
+    `off` or `empty`. One without `from` is always there. -#}
 {%- set scripts = js|default([]) -%}
+{%- set leaves = leave|default(false) -%}
 {%- set again = ["form", "refused"] if refused else [] -%}
 <!doctype html>
 <html lang="{{ lang }}">
@@ -19,7 +22,7 @@
 <link rel="icon" href="/img/icon.svg" type="image/svg+xml">
 {% if panel_minute is not none %}<meta name="minute" content="{{ panel_minute }}">
 {% endif %}<script src="/js/room.js"></script>
-{% for name in ["site"]|chain(css|default([]), again)|unique %}<link rel="stylesheet" href="/css/{{ name }}.css">
+{% for name in ["site"]|chain(css|default([]), ["ask", "why"] if leaves else [], again)|unique %}<link rel="stylesheet" href="/css/{{ name }}.css">
 {% endfor -%}
 <noscript>{% for name in ["still"]|chain(still|default([])) %}<link rel="stylesheet" href="/css/{{ name }}.css">{% endfor %}{% if reload %}<meta http-equiv="refresh" content="{{ reload }}">{% endif %}</noscript>
 </head>
@@ -48,6 +51,9 @@
 {% endif -%}
 {% block content %}{% endblock %}
 {% block popovers %}{% endblock -%}
+{%- if leaves -%}
+<div class="ask" id="leave" popover role="alertdialog" aria-labelledby="leave-h" aria-describedby="leave-p"><h2 id="leave-h">{{ t("leave.title") }}</h2><p id="leave-p">{{ t("leave.text") }}</p><div class="dos"><a class="do off" href="/">{{ t("leave.leave") }}</a><button class="do" type="button" popovertarget="leave" popovertargetaction="hide" autofocus>{{ t("cancel") }}</button></div></div>
+{% endif -%}
 {%- if saved -%}
 <div class="save live said" data-said role="status"><div><p>{{ t(said if said and saved == "draws" else "saved." ~ saved, seconds=seconds) }}</p></div></div>
 {% endif -%}

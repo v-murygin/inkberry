@@ -2,6 +2,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+use inkberry::plugins;
+use inkberry_core::manifest::{Category, FORMAT};
+
 const CARD: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/starter/card");
 const FILES: [&str; 4] = [
     "plugin.toml",
@@ -53,6 +56,32 @@ fn new_makes_a_working_plugin() {
         assert_eq!(count(&made), FILES.len());
         assert_eq!(inkberry(&folder, &["check", name]).status.code(), Some(0));
     }
+}
+
+#[test]
+fn a_new_plugin_has_a_version_and_the_format() {
+    let folder = folder("version");
+    assert_eq!(inkberry(&folder, &["new", "rates"]).status.code(), Some(0));
+    let manifest = plugins::read(&folder.join("rates")).unwrap().manifest;
+    assert_eq!(manifest.api, FORMAT);
+    assert_eq!(manifest.version, "1.0.0".parse().ok());
+    assert_eq!(manifest.category, Some(Category::Other));
+    let text = read(&folder.join("rates"), "plugin.toml");
+    let (before, _) = text.split_once("\n\n# For others").unwrap();
+    let words = before.lines().rev().take(2).collect::<String>();
+    for category in Category::ALL {
+        assert!(words.contains(category.word()), "{category:?}");
+    }
+    // They count as soon as the sign in front is gone.
+    let mut text = text;
+    for start in ["author = ", "licence = \"MIT\"", "homepage = "] {
+        let hidden = format!("\n# {start}");
+        assert!(text.contains(&hidden), "{start}");
+        text = text.replace(&hidden, &format!("\n{start}"));
+    }
+    fs::write(folder.join("rates/plugin.toml"), text).unwrap();
+    let manifest = plugins::read(&folder.join("rates")).unwrap().manifest;
+    assert!(manifest.author.is_some() && manifest.licence.is_some() && manifest.homepage.is_some());
 }
 
 #[test]

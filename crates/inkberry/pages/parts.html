@@ -2,13 +2,14 @@
     that a page gives to a macro comes from `call` or another macro. The comment above each names the
     styles that it needs beside site.css. -#}
 
-{#- A picture of the panel. Its size is known, so nothing moves when it comes. -#}
-{%- macro image(src, alt="", id="") -%}
-<img src="{{ src }}" width="800" height="480" alt="{{ alt }}"{% if id %} id="{{ id }}"{% endif %}>
+{#- A picture of the panel. Its size is known, so nothing moves when it comes. `lazy`: only when
+    somebody scrolls to it. -#}
+{%- macro image(src, alt="", id="", lazy=false) -%}
+<img src="{{ src }}" width="800" height="480" alt="{{ alt }}"{% if id %} id="{{ id }}"{% endif %}{% if lazy %} loading="lazy"{% endif %}>
 {%- endmacro -%}
 
-{%- macro print(src, alt="", id="") -%}
-<span class="print">{{ image(src, alt, id) }}</span>
+{%- macro print(src, alt="", id="", lazy=false) -%}
+<span class="print">{{ image(src, alt, id, lazy) }}</span>
 {%- endmacro -%}
 
 {#- broken.css. For a plugin that has no picture. -#}
@@ -59,10 +60,10 @@
 <a href="{{ address }}" rel="noopener noreferrer">{{ name }}</a>
 {%- endmacro -%}
 
-{#- A sentence with a link in it, where the text has `{{link}}`. -#}
+{#- A sentence with a link in it, where the text has `{{link}}`. Without an `address` the words stand alone. -#}
 {%- macro linked(text, address, words) -%}
 {%- set around = text|split("{{link}}", 1)|list -%}
-{{ around[0] }}<a href="{{ address }}">{{ words }}</a>{{ around[1] }}
+{{ around[0] }}{% if address %}<a href="{{ address }}">{{ words }}</a>{% else %}{{ words }}{% endif %}{{ around[1] }}
 {%- endmacro -%}
 
 {#- A sentence with values in bold: `values` has them by the names that stand in it. -#}

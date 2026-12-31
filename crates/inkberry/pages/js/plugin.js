@@ -3,9 +3,11 @@
   const form = $("#edit"), box = $("#when", form), wrong = () => readHours(box, {}).wrong;
   // That of a plugin with photos is another one after some were added.
   const prints = () => [$("#print"), $(".save .print img")].filter(Boolean);
-  if ($(".save", form)) {
-    // What has come from the search or was refused is an open change from the start, and "Undo" leads back to what is saved.
-    const kind = form.elements.change, open = "open" in form.dataset;
+  // What has come from the search or was refused is an open change from the start, and "Undo" leads back to what is saved.
+  const open = "open" in form.dataset, start = listOf(form);
+  if (!$(".save", form)) opens.push(() => open || listOf(form) !== start);
+  else {
+    const kind = form.elements.change;
     kind.disabled = open; const check = watch(form); kind.disabled = false;
     if (open) { check(); form.addEventListener("reset", e => { e.preventDefault(); $("#undo").requestSubmit(); }); }
   }

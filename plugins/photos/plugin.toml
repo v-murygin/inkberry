@@ -2,6 +2,7 @@ id = "photos"
 api = 0
 name = "t:name"
 about = "t:about"
+category = "photos"
 looks = [] # the photo alone, in every theme
 update = "1d"
 uses = ["photos"]

@@ -1,31 +1,64 @@
-{#- The plugins of the list, and all that there are. -#}
+{#- The plugins of the list, all that there are, and the ways to more. -#}
 {%- extends "layout.html" -%}
 {%- import "parts.html" as p -%}
-{%- set css = ["parts", "shelf", "plugin", "broken", "why"] + (["form"] if said else []) -%}
+{%- import "give.html" as g -%}
+{%- import "entries.html" as e -%}
+{%- set css = ["parts", "shelf", "plugin", "why"] + g.css -%}
+{%- set js = g.js -%}
+
+{#- The press that shows a new version of a plugin by somebody else. -#}
+{%- macro newer(its) -%}
+<form method="post" action="{{ its.origin }}/update"><button class="do" aria-label="{{ its.update }}{{ t('colon') }}{{ its.title }}">{{ its.update }}</button></form>
+{%- endmacro -%}
+
+{%- macro manage(its, word) -%}
+<a class="tap" href="{{ its.origin }}" aria-label="{{ word }}{{ t('colon') }}{{ its.title }}">{{ word }}</a>
+{%- endmacro -%}
+
 {%- block title %}{{ t("pages.plugins") }}{% endblock -%}
 {%- block content -%}
 {{ p.head(t("pages.plugins")) }}
+<p class="dos gap">{% if more %}<a class="do" href="#others">{{ t("others.list.find") }}</a>{% endif %}<a class="do" href="#give">{{ t("others.give.title") }}</a></p>
 {% if own -%}
 <section class="part"><h2>{{ t("plugins.yours") }}</h2><p class="under">{{ t("plugins.tap") }}</p><ul class="shelf big">
 {%- for its in own -%}
-<li><a class="stand" href="{{ its.address }}" tabindex="-1" aria-hidden="true">{% if its.src %}{{ p.print(its.src) }}{% else %}{{ p.bare(its.title) }}{% endif %}</a>{{ p.mark(marks.screens[its.id]) }}<div class="what"><h3><a href="{{ its.address }}">{{ its.title }}</a></h3><p class="when">{% if its.is_here %}<span class="mark">{{ t("plugins.here") }}</span> {% endif %}{{ its.when }}</p></div></li>
+<li><a class="stand" href="{{ its.address }}" tabindex="-1" aria-hidden="true">{% if its.src %}{{ p.print(its.src) }}{% else %}{{ p.bare(its.title) }}{% endif %}</a>{{ p.mark(marks.screens[its.id]) }}<div class="what"><h3><a href="{{ its.address }}">{{ its.title }}</a></h3>{% if its.by %}<p class="by">{{ its.by }}</p>{% endif %}<p class="when">{% if its.is_here %}<span class="mark">{{ t("plugins.here") }}</span> {% endif %}{{ its.when }}</p>{% if its.update %}{{ newer(its) }}{% endif %}</div></li>
 {%- endfor -%}
 </ul></section>
 {% endif -%}
 <section class="part"><h2>{{ t("plugins.more") }}</h2><p class="under">{{ t("plugins.again_and_again") }}</p><ul class="offers">
 {%- for its in offers -%}
-<li><div class="pic">{% if its.src %}{{ p.print(its.src) }}{% else %}{{ p.bare(its.title) }}{% endif %}{% if its.is_refused %}{{ p.mark(marks.folders[its.id]) }}{% endif %}</div><div class="what"><h3{{ p.tongue(its.lang) }}>{{ its.title }}</h3>
+<li><div class="pic">{% if its.src %}{{ p.print(its.src) }}{% else %}{{ p.bare(its.title) }}{% endif %}{{ p.mark(marks.folders[its.id]) }}</div><div class="what"><h3{{ p.tongue(its.lang) }}>{{ its.title }}</h3>
+{%- if its.by %}<p class="by">{{ its.by }}</p>{% endif -%}
 {%- if its.about %}<p{{ p.tongue(its.about_lang) }}>{{ its.about }}</p>{% endif -%}
 {%- if its.is_refused -%}
-<p class="has">{{ t("plugins.not_here") }}</p>
+<p class="has">{{ t("plugins.not_here") }}</p>{% if its.origin %}<p>{{ manage(its, t("others.manage_only")) }}</p>{% endif %}
 {%- else -%}
 {%- if its.count %}<p class="has">{{ t("plugins.have") }}{% if its.count > 1 %}{{ t("colon") }}{{ its.count }}{% endif %}</p>{% endif -%}
 {%- set word = t("plugins.add_another") if its.count else t("plugins.add") -%}
+{%- if its.origin -%}
+<div class="dos">{% if not its.is_withdrawn %}<a class="do" href="{{ its.address }}" aria-label="{{ word }}{{ t('colon') }}{{ its.title }}">{{ word }}</a>{% endif %}{% if its.update %}{{ newer(its) }}{{ manage(its, t("others.manage_only")) }}{% else %}{{ manage(its, t("others.manage") if its.follows else t("others.manage_only")) }}{% endif %}</div>
+{%- else -%}
 <p><a class="do" href="{{ its.address }}" aria-label="{{ word }}{{ t('colon') }}{{ its.title }}">{{ word }}</a></p>
+{%- endif -%}
 {%- endif -%}
 </div></li>
 {%- endfor -%}
 </ul></section>
+{% if more -%}
+<section class="part"><h2 id="others" tabindex="-1">{{ t("others.list.title") }}</h2>
+{%- if more.state -%}
+{{ e.none(more.state, "/plugins") }}
+{%- else -%}
+<p class="under">{{ t("others.list.lead") }}</p>
+{%- if more.entries %}{{ e.cards(more.entries) }}{% endif -%}
+{%- if more.all %}<p class="gap2"><a class="do" href="/catalog">{{ more.all }}</a></p>{% endif -%}
+<p class="small quiet list">{{ t("others.list.credit") }}</p>
+{%- endif -%}
+</section>
+{% endif -%}
+<section class="part"><h2 id="give" tabindex="-1">{{ t("others.give.title") }}</h2><p class="under">{{ t("others.give.lead") }}</p>
+{{ g.forms(give) }}</section>
 {%- endblock -%}
 {%- block popovers -%}
 {{ p.whys(marks.screens) }}{{ p.whys(marks.folders) }}

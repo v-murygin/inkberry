@@ -1,0 +1,18 @@
+{
+  "name": "Countdown",
+  "about": "Wie viele Tage und Wochen es noch bis zu einem Tag sind, den du wählst.",
+  "another": "Noch ein Countdown",
+  "label": { "title": "Worauf du wartest", "date": "Der Tag" },
+  "today": "Heute",
+  "choose": "Wähle einen Tag auf der Seite dieses Plugins",
+  "until_one": "Tag bis: {{title}}",
+  "until_other": "Tage bis: {{title}}",
+  "left_one": "Tag übrig",
+  "left_other": "Tage übrig",
+  "that_is": "Das macht",
+  "and": "und",
+  "weeks_one": "Woche",
+  "weeks_other": "Wochen",
+  "days_one": "Tag",
+  "days_other": "Tage"
+}

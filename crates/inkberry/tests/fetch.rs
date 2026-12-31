@@ -2,15 +2,18 @@
 mod server;
 
 use std::env;
-use std::io::Write;
-use std::net::TcpListener;
+use std::fs::{self, File};
+use std::io::{BufReader, Write};
+use std::net::{IpAddr, Ipv4Addr, TcpListener, UdpSocket};
+use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::Ordering;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use inkberry::fetch::{
-    ErrorKind, Fetch, FetchRequest, Live, Reach, Site, for_source, join, may_connect,
+    Download, ErrorKind, Fetch, FetchError, FetchRequest, Live, Reach, Received, Site, Where,
+    for_source, join, may_connect, redirected, where_is,
 };
 use inkberry::problems::{Cause, Kind};
 use inkberry_core::Map;
@@ -26,6 +29,7 @@ fn request(url: &str) -> FetchRequest {
     FetchRequest {
         url: url.to_owned(),
         sites: vec![Site::of(url).unwrap()],
+        at_home: Vec::new(),
         format: Format::Json,
         largest: 1000,
     }
@@ -56,40 +60,149 @@ fn sites_are_compared_whole() {
     }
 }
 
+fn address(text: &str) -> IpAddr {
+    text.parse().unwrap()
+}
+
 #[test]
-fn plain_http_stays_at_home() {
+fn every_address_is_somewhere() {
+    let nowhere = ["0.0.0.0", "::", "224.0.0.1", "ff02::1", "255.255.255.255"];
+    let here = ["127.0.0.1", "127.9.9.9", "::1", "::ffff:127.0.0.1"];
     let home = [
         "192.168.1.5",
         "10.0.0.1",
         "172.16.0.1",
         "169.254.1.1",
+        "100.64.0.1",
+        "100.127.255.254",
         "fd00::1",
         "fe80::1",
         "::ffff:192.168.1.5",
+        "::ffff:100.64.0.1",
     ];
-    let elsewhere = ["8.8.8.8", "100.64.0.1", "2001:db8::1", "::ffff:8.8.8.8"];
-    for (addresses, by_http) in [(&home[..], true), (&elsewhere[..], false)] {
+    let internet = ["8.8.8.8", "100.128.0.1", "2001:db8::1", "::ffff:8.8.8.8"];
+    for (addresses, expected) in [
+        (&nowhere[..], Where::Nowhere),
+        (&here[..], Where::Here),
+        (&home[..], Where::Home),
+        (&internet[..], Where::Internet),
+    ] {
         for text in addresses {
-            let address = text.parse().unwrap();
-            assert_eq!(may_connect(false, address, Reach::Home), by_http, "{text}");
-            assert!(may_connect(true, address, Reach::Home), "{text}");
+            assert_eq!(where_is(address(text), None), expected, "{text}");
+        }
+    }
+}
+
+/// `https` as well: a certificate says who answers, and not that a person wants this device asked.
+#[test]
+fn only_what_a_person_named_is_asked_at_home() {
+    use Where::{Here, Home, Internet, Nowhere};
+    for (https, at_home, allowed) in [
+        (false, false, &[][..]),
+        (true, false, &[Internet]),
+        (false, true, &[Home]),
+        (true, true, &[Internet, Home]),
+    ] {
+        for place in [Nowhere, Here, Home, Internet] {
+            let expected = allowed.contains(&place);
+            let may = |reach| may_connect(https, at_home, place, reach);
+            assert_eq!(may(Reach::Home), expected, "{https} {at_home} {place:?}");
+            assert_eq!(may(Reach::ThisComputerToo), expected || place == Here);
+        }
+    }
+}
+
+/// `192.168.1.1` as another name for it, which no name server has to know.
+fn as_a_name(address: Ipv4Addr) -> String {
+    u32::from(address).to_string()
+}
+
+#[test]
+fn a_site_does_not_lead_home() {
+    for home in [Ipv4Addr::new(10, 255, 255, 1), Ipv4Addr::new(100, 64, 0, 1)] {
+        for site in [
+            format!("http://{home}"),
+            format!("https://{home}"),
+            format!("http://{}", as_a_name(home)),
+            format!("https://{}", as_a_name(home)),
+        ] {
+            let error = Live::new(Reach::Home, LIMIT).fetch(&request(&site));
+            let error = error.unwrap_err().text;
+            assert!(error.contains("a device in the home network"), "{error}");
         }
     }
 }
 
 #[test]
-fn some_addresses_are_never_allowed() {
-    let loopback = ["127.0.0.1", "::1", "::ffff:127.0.0.1"];
-    let others = ["0.0.0.0", "::", "224.0.0.1", "ff02::1", "255.255.255.255"];
-    for (addresses, in_tests) in [(&loopback[..], true), (&others[..], false)] {
-        for text in addresses {
-            let address = text.parse().unwrap();
-            for https in [false, true] {
-                assert!(!may_connect(https, address, Reach::Home), "{text}");
-                let allowed = may_connect(https, address, Reach::ThisComputerToo);
-                assert_eq!(allowed, in_tests, "{text}");
-            }
-        }
+fn the_board_does_not_ask_itself() {
+    let own = address("192.168.1.5");
+    assert_eq!(where_is(own, Some(own)), Where::Here);
+    assert_eq!(
+        where_is(address("::ffff:192.168.1.5"), Some(own)),
+        Where::Here
+    );
+    assert_eq!(where_is(address("192.168.1.6"), Some(own)), Where::Home);
+    // With IPv6 the devices at home have addresses in the internet, which begin like that of the board.
+    let own = address("2001:db8:1:2::5");
+    assert_eq!(where_is(own, Some(own)), Where::Here);
+    assert_eq!(
+        where_is(address("2001:db8:1:2:a::1"), Some(own)),
+        Where::Home
+    );
+    assert_eq!(
+        where_is(address("2001:db8:1:3::5"), Some(own)),
+        Where::Internet
+    );
+
+    // Nothing is sent. Without any network there is no address to try.
+    let socket = UdpSocket::bind("0.0.0.0:0").unwrap();
+    if socket.connect("192.0.2.1:9").is_err() {
+        return;
+    }
+    let IpAddr::V4(own) = socket.local_addr().unwrap().ip() else {
+        panic!("a socket of IPv4")
+    };
+    for host in [own.to_string(), as_a_name(own)] {
+        let mut request = request(&format!("http://{host}:9/"));
+        request.at_home = request.sites.clone();
+        let error = Live::new(Reach::Home, LIMIT).fetch(&request).unwrap_err();
+        assert!(error.text.contains("this computer"), "{error:?}");
+    }
+}
+
+#[test]
+fn no_way_from_https_to_http() {
+    let [secure, plain, other, device, panel] = [
+        "https://a.example/x",
+        "http://a.example/x",
+        "https://b.example/x",
+        "https://device.example/x",
+        "http://192.168.1.5/x",
+    ];
+    let site = |url| Site::of(url).unwrap();
+    let sites = [secure, plain, other, device, panel].map(site);
+    let to = |from, to| redirected(from, to, &sites, &[site(device), site(panel)]);
+    for (from, location) in [
+        (secure, other),
+        (secure, secure),
+        (plain, secure),
+        (device, device),
+        (device, secure),
+        (panel, device),
+    ] {
+        assert_eq!(to(from, location).as_deref(), Ok(location), "{from}");
+    }
+    for (from, location) in [
+        (secure, plain),
+        (secure, panel),
+        (device, panel),
+        // A site does not choose what a device is asked, with a certificate as little as without.
+        (secure, device),
+        (plain, panel),
+        (secure, "https://c.example/"),
+    ] {
+        let error = to(from, location).unwrap_err();
+        assert_eq!(error.kind, ErrorKind::OtherSite, "{from} {location}");
     }
 }
 
@@ -170,6 +283,12 @@ fn settings_fill_an_address() {
         (&sites[..], &sites[..])
     );
 
+    // Only a host that a person types, or one that can be nowhere else, may lead to a device.
+    assert_eq!(
+        (&cities.at_home[..], &home.at_home[..]),
+        (&sites[1..], &sites[1..])
+    );
+
     for wrong in ["a.example/x", "a@b", ""] {
         let cause = source("home", json!({ "server": wrong })).unwrap_err();
         assert_eq!(cause.kind, Kind::Setting);
@@ -182,6 +301,7 @@ fn settings_fill_an_address() {
     let cities = source("cities", json!({})).unwrap();
     assert_eq!(cities.url, "https://api.example.com/Rome?q=Rome");
     assert_eq!(cities.sites, sites[..1]);
+    assert_eq!(cities.at_home, []);
 
     assert!(source("nothing", json!({})).is_err());
 }
@@ -331,7 +451,7 @@ fn replies_have_a_time_limit() {
     let silent_url = url_of(&silent);
     thread::spawn(move || {
         let (mut stream, _) = silent.accept().unwrap();
-        read_head(&stream);
+        read_head(&mut BufReader::new(&stream));
         stream
             .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\n")
             .unwrap();
@@ -428,6 +548,242 @@ fn failures_do_not_tell_the_address() {
             "{error}"
         );
     }
+}
+
+#[test]
+fn a_site_can_ask_for_a_pause() {
+    let server = serve(|path, _| match path {
+        "/later" => reply("429 Too Many Requests\r\nRetry-After: 90", ""),
+        "/some-day" => reply("403 Forbidden\r\nRetry-After: some day", ""),
+        _ => reply("503 Service Unavailable", ""),
+    });
+    for (path, status, pause) in [
+        ("/later", 429, Some(Duration::from_secs(90))),
+        ("/some-day", 403, None),
+        ("/", 503, None),
+    ] {
+        let url = format!("{}{path}", server.url);
+        let fetched = live().fetch(&request(&url)).unwrap_err();
+        let downloaded = download(&url, |_| {}).unwrap_err();
+        for error in [fetched, downloaded] {
+            assert_eq!(error.kind, ErrorKind::Status(status));
+            assert_eq!(error.retry_after, pause);
+        }
+    }
+}
+
+/// A site that nobody knows says that there is no internet, if the site exists.
+#[test]
+fn a_name_that_leads_nowhere_is_told_apart() {
+    // Too long for a name, so nobody is asked about it.
+    let error = download(&format!("http://{}.example/", "a".repeat(64)), |_| {});
+    let error = error.unwrap_err();
+    assert_eq!(
+        (error.kind, error.is_unreachable),
+        (ErrorKind::NoAnswer, true)
+    );
+    let closed = url_of(&TcpListener::bind("127.0.0.1:0").unwrap());
+    let error = download(&closed, |_| {}).unwrap_err();
+    assert_eq!(
+        (error.kind, error.is_unreachable),
+        (ErrorKind::NoAnswer, false)
+    );
+}
+
+// Downloads
+
+/// What came, and what it is. `change` makes it another one than a plain `GET` of up to 1000 bytes.
+fn download(
+    url: &str,
+    change: impl FnOnce(&mut Download),
+) -> Result<(Vec<u8>, Received), FetchError> {
+    let sites = [Site::of(url).unwrap()];
+    let mut asked = Download {
+        url,
+        sites: &sites,
+        body: None,
+        headers: &[],
+        follow: true,
+        largest: 1000,
+        end: Instant::now() + LIMIT,
+    };
+    change(&mut asked);
+    let mut into = Vec::new();
+    let received = live().download(&asked, &mut into)?;
+    Ok((into, received))
+}
+
+#[test]
+fn a_download_goes_into_a_file() {
+    let whole = "0123456789".repeat(30_000);
+    let content = whole.clone();
+    let server = serve(move |path, _| match path {
+        "/" => redirect("/file"),
+        _ => reply("200 OK\r\nContent-Type: image/png", &content),
+    });
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("fetch-download");
+    let asked = Download {
+        url: &server.url,
+        sites: &[Site::of(&server.url).unwrap()],
+        body: None,
+        headers: &[],
+        follow: true,
+        largest: 300_000,
+        end: Instant::now() + LIMIT,
+    };
+    let received = live().download(&asked, &mut File::create(&path).unwrap());
+    let written = fs::read(&path).unwrap();
+    fs::remove_file(&path).unwrap();
+    let expected = Received {
+        bytes: 300_000,
+        leads_to: None,
+    };
+    assert_eq!(received, Ok(expected));
+    assert!(written == whole.as_bytes());
+
+    let mut small = [0; 10];
+    let error = live().download(&asked, &mut &mut small[..]).unwrap_err();
+    assert_eq!(error.kind, ErrorKind::NotSaved);
+}
+
+#[test]
+fn a_download_ends_where_it_should() {
+    let server = serve(|path, _| match path {
+        "/exact" => reply("200 OK", &"x".repeat(1000)),
+        "/more" => reply("200 OK", &"x".repeat(100_000)),
+        // The length in the head is only a claim.
+        "/less-than-it-says" => reply("200 OK\r\nContent-Length: 900", &"x".repeat(899)),
+        "/much-less" => reply("200 OK\r\nContent-Length: 99999999999", "x"),
+        "/half-a-part" => reply("200 OK\r\nTransfer-Encoding: chunked", "5\r\nab"),
+        "/no-last-part" => reply("200 OK\r\nTransfer-Encoding: chunked", "2\r\nab\r\n"),
+        _ => reply("404 Not Found", "x"),
+    });
+    let kind = |path| match download(&format!("{}{path}", server.url), |_| {}) {
+        Ok((into, received)) => {
+            assert_eq!(into.len() as u64, received.bytes);
+            Ok(received.bytes)
+        }
+        Err(error) => Err(error.kind),
+    };
+    assert_eq!(kind("/exact"), Ok(1000));
+    assert_eq!(kind("/more"), Err(ErrorKind::TooLarge));
+    for cut in [
+        "/less-than-it-says",
+        "/much-less",
+        "/half-a-part",
+        "/no-last-part",
+    ] {
+        assert_eq!(kind(cut), Err(ErrorKind::BeforeTheEnd), "{cut}");
+    }
+    assert_eq!(kind("/missing"), Err(ErrorKind::Status(404)));
+}
+
+#[test]
+fn slow_and_silent_are_two() {
+    /// Sends the head and then a byte every 20 ms, or nothing more.
+    fn start(is_silent: bool) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = url_of(&listener);
+        thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            read_head(&mut BufReader::new(&stream));
+            let mut sent = stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 999\r\n\r\nx");
+            while sent.is_ok() {
+                thread::sleep(Duration::from_millis(20));
+                sent = stream.write_all(if is_silent { b"" } else { b"x" });
+            }
+        });
+        url
+    }
+    let silence = Duration::from_millis(800);
+    for (is_silent, end, expected) in [
+        (false, silence * 2, ErrorKind::TooSlow),
+        (true, LIMIT, ErrorKind::NoAnswer),
+    ] {
+        let url = start(is_silent);
+        let begin = Instant::now();
+        let asked = Download {
+            url: &url,
+            sites: &[Site::of(&url).unwrap()],
+            body: None,
+            headers: &[],
+            follow: true,
+            largest: 1000,
+            end: begin + end,
+        };
+        let live = Live::new(Reach::ThisComputerToo, silence);
+        let error = live.download(&asked, &mut Vec::new()).unwrap_err();
+        assert_eq!(error.kind, expected);
+        assert!(begin.elapsed() >= end.min(silence), "{:?}", begin.elapsed());
+        assert!(begin.elapsed() < LIMIT / 2, "{:?}", begin.elapsed());
+    }
+}
+
+#[test]
+fn a_packed_file_stays_packed() {
+    // Not whole, so that nobody could unpack it.
+    const PACKED: &[u8] = &[31, 139, 8, 0, 0, 0, 0, 0, 0, 255, 171, 168];
+    let server = serve(|_, head| {
+        assert!(head.to_lowercase().contains("accept-encoding: identity"));
+        let mut reply = reply("200 OK\r\nContent-Type: application/gzip", "");
+        reply.extend(PACKED);
+        reply
+    });
+    let (into, _) = download(&server.url, |_| {}).unwrap();
+    assert_eq!(into, PACKED);
+}
+
+#[test]
+fn a_question_can_have_a_body() {
+    let server = serve(|path, head| match path {
+        "/old" => redirect("/new"),
+        _ => reply("200 OK", head),
+    });
+    let ask = |path| {
+        let url = format!("{}{path}", server.url);
+        let (into, _) = download(&url, |asked| {
+            asked.body = Some(b"command=ls-refs");
+            asked.headers = &[("Git-Protocol", "version=2")];
+        })
+        .unwrap();
+        String::from_utf8(into).unwrap()
+    };
+    for path in ["/new", "/old"] {
+        let head = ask(path);
+        assert!(head.starts_with("POST /new HTTP/1.1"), "{head}");
+        assert!(
+            head.to_lowercase().contains("git-protocol: version=2"),
+            "{head}"
+        );
+        assert!(head.ends_with("\n\ncommand=ls-refs"), "{head}");
+    }
+}
+
+#[test]
+fn a_redirect_can_be_the_answer() {
+    let server = serve(|path, _| match path {
+        "/latest" => redirect("https://b.example/tag/v1"),
+        "/near" => redirect("tag/v1"),
+        _ => reply("200 OK", "x"),
+    });
+    let leads_to = |path| {
+        let url = format!("{}{path}", server.url);
+        let (_, received) = download(&url, |asked| asked.follow = false).unwrap();
+        received.leads_to
+    };
+    assert_eq!(
+        leads_to("/latest").as_deref(),
+        Some("https://b.example/tag/v1")
+    );
+    assert_eq!(leads_to("/near"), Some(format!("{}/tag/v1", server.url)));
+    assert_eq!(leads_to("/"), None);
+
+    let other = TcpListener::bind("127.0.0.1:0").unwrap();
+    let to_other = url_of(&other);
+    let server = serve(move |_, _| redirect(&to_other));
+    let error = download(&server.url, |_| {}).unwrap_err();
+    assert_eq!(error.kind, ErrorKind::OtherSite);
+    assert!(untouched(&other));
 }
 
 /// Starts itself again, because a test cannot change the environment of the others.

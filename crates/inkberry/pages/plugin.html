@@ -4,8 +4,9 @@
 {%- import "parts.html" as p -%}
 {%- set input = form.input if form -%}
 {%- set on_wall = photos and id -%}
-{%- set css = ["form", "parts", "ask", "why", "plugin", "broken"] + ([input.css] if input else []) + ([photos.css] if photos else []) + (["panel"] if on_wall else []) -%}
+{%- set css = ["form", "parts", "ask", "why", "plugin", "broken"] + ([input.css] if input else []) + ([photos.css] if photos else []) + (["panel"] if on_wall else []) + (["date"] if form and form.fields|selectattr("kind", "eq", "date")|list else []) -%}
 {%- set js = (["form", "hours"] + ([input.js] if input and input.js else []) + ["plugin"]) if form else [] -%}
+{%- set leave = form -%}
 {%- set modules = [photos.js] if photos else [] -%}
 {%- set send = t("inputs.text.send") if input and input.kind == "text" else "" -%}
 
@@ -86,6 +87,8 @@
 {%- block up %}{{ p.up("/plugins", t("pages.plugins")) }}{% endblock -%}
 {%- block content -%}
 <header>{% if refused %}<h2>{{ title }}</h2>{% else %}<h1>{{ title }}</h1>{% endif %}{% if lead %}<p class="lead">{{ lead }}{% if form and form.is_taken %}{{ t("space") }}<a href="#when">{{ t("plugins.why") }}</a>{% endif %}</p>{% endif %}</header>
+{% if rest %}<p class="gap"><a href="{{ rest }}">{{ t("others.several.rest") }}</a></p>
+{% endif -%}
 {% if form -%}
 {% if on_wall %}{% include "photos.html" %}
 <section class="part"><h2>{{ t("photos.settings") }}</h2>{% endif -%}
@@ -142,7 +145,7 @@
 <form id="undo" action="{{ address }}"></form>
 <form id="show" method="post" action="/input"><input type="hidden" name="show" value="{{ id }}"></form>
 {%- else -%}
-<div class="dos"><button class="do main">{{ send or t("plugins.add") }}</button><button class="do plain" formaction="/preview">{{ t("save.preview") }}</button><a class="do" href="/plugins">{{ t("cancel") }}</a></div>{{ credits() }}</div></div></form>
+<div class="dos"><button class="do main">{{ send or t("plugins.add") }}</button><button class="do plain" formaction="/preview">{{ t("save.preview") }}</button><a class="do" href="/plugins">{{ t("others.installed.later") if is_installed else t("cancel") }}</a></div>{{ credits() }}</div></div></form>
 {%- endif -%}
 {%- else -%}
 <p class="gap2">{{ p.asks("ask", t("plugins.delete")) }}</p>
@@ -155,6 +158,7 @@
 {%- if marks.screens[id] %}{{ p.whys({id: marks.screens[id]}) }}{% endif -%}
 {% call p.ask("ask", gone.title, "/change", t("plugins.delete"), gone.hidden) %}
 {%- for line in gone.lines %}<p>{{ line }}</p>{% endfor -%}
+{%- if stays %}<p>{{ t("others.delete.stays_below") }}</p>{% endif -%}
 {%- for its in gone.buttons -%}
 <p>{{ its.opens }}{{ t("space") }}{% if its.is_idle %}{{ p.linked(t("plugins.gone.idle"), "/settings/buttons", t("plugins.gone.choose")) }}{% else %}{{ t("plugins.gone.usual") }}{% endif %}</p>
 {%- endfor -%}

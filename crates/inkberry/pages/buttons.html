@@ -2,6 +2,7 @@
 {%- import "parts.html" as p -%}
 {%- set css = ["form", "parts", "panel", "keys", "settings"] -%}
 {%- set js = ["form", "buttons"] if names else [] -%}
+{%- set leave = names -%}
 {%- set count = names|length -%}
 {%- set title = t("settings.names.buttons") if names else t("settings.buttons.without") -%}
 {%- macro option(field, its) -%}

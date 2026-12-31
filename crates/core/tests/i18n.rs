@@ -1,5 +1,7 @@
 use inkberry_core::Map;
-use inkberry_core::i18n::{Formats, Locale, Texts, first_weekday, lower, missing_forms, upper};
+use inkberry_core::i18n::{
+    Formats, Locale, Texts, by_letters, first_weekday, lower, missing_forms, upper,
+};
 use jiff::Timestamp;
 use jiff::civil::{Weekday, date};
 use serde_json::{Value, json};
@@ -371,4 +373,31 @@ fn mistakes_are_named() {
         .err()
         .unwrap();
     assert!(error.contains("Europe/Nowhere"), "{error}");
+}
+
+#[test]
+fn an_accent_does_not_move_a_name_away() {
+    let sorted = |names: &[&str], lang| {
+        let mut names = names.to_vec();
+        names.sort_by_key(|name| by_letters(name, lang));
+        names.join(" ")
+    };
+    for (lang, names, expected) in [
+        (
+            "de",
+            &["Zug", "Öl", "ostern", "Ofen"][..],
+            "Ofen Öl ostern Zug",
+        ),
+        ("fr", &["été", "Fer", "Eau", "etat"], "Eau etat été Fer"),
+        ("pl", &["mapa", "Łódź", "las", "Żaba"], "las Łódź mapa Żaba"),
+        ("ru", &["Жук", "Ёлка", "Елка", "Еда"], "Еда Елка Ёлка Жук"),
+        (
+            "tr",
+            &["Jale", "Işık", "Irmak", "Hava"],
+            "Hava Irmak Işık Jale",
+        ),
+        ("zh-Hans", &["天气", "Weather", "日历"], "Weather 天气 日历"),
+    ] {
+        assert_eq!(sorted(names, lang), expected, "{lang}");
+    }
 }

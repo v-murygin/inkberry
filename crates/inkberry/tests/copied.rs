@@ -1,4 +1,5 @@
 use std::fs;
+use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
 use inkberry::new::create;
@@ -15,7 +16,7 @@ fn folder(test: &str) -> PathBuf {
 
 /// The ids of all plugins, and why others were refused.
 fn found(folder: &Path) -> (Vec<String>, Vec<String>) {
-    let (plugins, refused) = all(folder);
+    let (plugins, refused) = all(folder, "ru");
     for (id, plugin) in &plugins {
         assert_eq!(*id, plugin.manifest.id);
     }
@@ -25,7 +26,9 @@ fn found(folder: &Path) -> (Vec<String>, Vec<String>) {
 
 /// The ids of the built-in plugins and `more`.
 fn ids(more: &[&str]) -> Vec<String> {
-    let built_in = built_in().into_iter().map(|plugin| plugin.manifest.id);
+    let built_in = built_in()
+        .into_iter()
+        .map(|plugin| plugin.manifest.id.clone());
     let more = more.iter().map(|&id| id.to_owned());
     let mut ids: Vec<_> = built_in.chain(more).collect();
     ids.sort();
@@ -37,13 +40,64 @@ fn a_copied_plugin_is_found() {
     let folder = folder("found");
     create(&folder.join("card")).unwrap();
     assert_eq!(found(&folder), (ids(&["card"]), Vec::new()));
-    let card = &all(&folder).0["card"];
+    let card = &all(&folder, "ru").0["card"];
     assert!(!card.template.is_empty() && !card.texts.is_empty());
     assert_eq!(card.summary, None);
 
     fs::write(folder.join("card/summary.txt"), "{{ settings.text }}").unwrap();
-    let card = &all(&folder).0["card"];
+    let card = &all(&folder, "ru").0["card"];
     assert_eq!(card.summary.as_deref(), Some("{{ settings.text }}"));
+}
+
+/// All plugins stay in the memory. The rest of one by somebody else is on the card.
+#[test]
+fn only_what_the_panel_needs_stays_in_the_memory() {
+    let folder = folder("light");
+    for id in ["card", "foreign", "refused"] {
+        create(&folder.join(id)).unwrap();
+        let locales = folder.join(id).join("locales");
+        for lang in ["de", "fr", "pt-BR"] {
+            fs::copy(
+                locales.join("en.json"),
+                locales.join(format!("{lang}.json")),
+            )
+            .unwrap();
+        }
+    }
+    fs::remove_file(folder.join("foreign/locales/en.json")).unwrap();
+    fs::write(folder.join("refused/plugin.toml"), "id = 1").unwrap();
+    let sample = folder.join("card/samples/example.json");
+    let with_photo = fs::read_to_string(&sample).unwrap();
+    fs::write(
+        &sample,
+        with_photo.replacen('{', "{ \"photo\": \"a.png\",", 1),
+    )
+    .unwrap();
+    let photo = include_bytes!("../../../plugins/photos/samples/wide.png");
+    fs::write(folder.join("card/samples/a.png"), photo).unwrap();
+
+    let langs = |texts: &[(String, String)]| {
+        let langs = texts.iter().map(|(lang, _)| lang.as_str());
+        langs.collect::<Vec<_>>().join(" ")
+    };
+    for (lang, kept) in [("de", "de en"), ("pt", "en pt-BR"), ("ru", "en")] {
+        let (plugins, refused) = all(&folder, lang);
+        let card = &plugins["card"];
+        assert_eq!(langs(&card.texts), kept, "{lang}");
+        assert_eq!(langs(&refused[0].texts), kept, "{lang}");
+        // Without English any other language may be the one that a page needs.
+        assert_eq!(langs(&plugins["foreign"].texts), "de fr pt-BR", "{lang}");
+        assert_eq!(card.samples, [("example".to_owned(), String::new())]);
+        assert!(card.pictures.is_empty());
+
+        let whole = card.whole().unwrap();
+        assert_eq!(langs(&whole.texts), "de en fr pt-BR");
+        assert!(whole.samples[0].1.contains("a.png") && whole.pictures.len() == 1);
+    }
+    let (plugins, _) = all(&folder, "de");
+    fs::remove_dir_all(folder.join("card")).unwrap();
+    assert!(plugins["card"].whole().is_err());
+    assert_eq!(plugins["weather"].whole().unwrap().texts.len(), 11);
 }
 
 #[test]
@@ -66,7 +120,7 @@ fn others_are_refused_with_a_reason() {
     .unwrap();
     fs::write(folder.join("weather/template.html"), "not the real one").unwrap();
 
-    let (plugins, refused) = all(&folder);
+    let (plugins, refused) = all(&folder, "ru");
     let found: Vec<_> = plugins.keys().cloned().collect();
     assert_eq!(found, ids(&["card", "zebra"]));
     assert_ne!(plugins["weather"].template, "not the real one");
@@ -87,15 +141,30 @@ fn others_are_refused_with_a_reason() {
     }
 }
 
-/// A pipe never ends, and what is very large would fill the memory of a small board.
+/// A pipe never ends, and all plugins stay in the memory of a small board.
 #[test]
 #[cfg(unix)]
 fn only_files_of_a_sensible_size_are_read() {
     let folder = folder("sizes");
-    for name in ["large", "manifest", "pipe"] {
+    for name in [
+        "html", "language", "long", "manifest", "many", "photo", "pipe", "summary", "whole",
+    ] {
         create(&folder.join(name)).unwrap();
     }
-    fs::write(folder.join("large/samples/more.json"), vec![b' '; 5 << 20]).unwrap();
+    let fill = |path: &str, bytes| fs::write(folder.join(path), vec![b' '; bytes]).unwrap();
+    fill("html/template.html", (256 << 10) + 1);
+    fill("language/locales/de.json", (64 << 10) + 1);
+    fill("long/plugin.toml", (32 << 10) + 1);
+    fill("summary/summary.txt", (4 << 10) + 1);
+    // Four files are there. A file that is not read does not count.
+    (0..97).for_each(|number| fill(&format!("many/samples/{number}.json"), 1));
+    (0..4).for_each(|number| fill(&format!("whole/samples/{number}.json"), 256 << 10));
+    fill("whole/README.md", 9 << 20);
+    let sample = folder.join("photo/samples/example.json");
+    let with_photo = fs::read_to_string(&sample).unwrap();
+    let with_photo = with_photo.replacen('{', "{ \"photo\": \"large.png\",", 1);
+    fs::write(sample, with_photo).unwrap();
+    fill("photo/samples/large.png", (1 << 20) + 1);
     for pipe in ["manifest/plugin.toml", "pipe/template.html"] {
         let pipe = folder.join(pipe);
         fs::remove_file(&pipe).unwrap();
@@ -103,19 +172,103 @@ fn only_files_of_a_sensible_size_are_read() {
         assert!(made.unwrap().success());
     }
     let (send, receive) = std::sync::mpsc::channel();
-    std::thread::spawn(move || send.send(found(&folder)));
+    let its = folder.clone();
+    std::thread::spawn(move || send.send(found(&its)));
     let (plugins, reasons) = receive
         .recv_timeout(std::time::Duration::from_secs(20))
         .expect("reading the folders comes to an end");
     assert_eq!(plugins, ids(&[]));
-    for (reason, text) in reasons.iter().zip([
-        "more.json: larger than 4 MB",
-        "plugin.toml: not a file",
-        "template.html: not a file",
-    ]) {
+    let expected = [
+        "html/template.html: larger than 256 KB",
+        "language/locales/de.json: larger than 64 KB",
+        "long/plugin.toml: larger than 32 KB",
+        "manifest/plugin.toml: not a file",
+        "many: more than 100 files",
+        "photo/samples/large.png: larger than 1 MB",
+        "pipe/template.html: not a file",
+        "summary/summary.txt: larger than 4 KB",
+        "whole: together larger than 1 MB",
+    ];
+    assert_eq!(reasons.len(), expected.len(), "{reasons:?}");
+    for (reason, text) in reasons.iter().zip(expected) {
         assert!(reason.ends_with(text), "{reason}");
     }
-    assert_eq!(reasons.len(), 3);
+
+    fs::remove_file(folder.join("many/samples/0.json")).unwrap();
+    fill("language/locales/de.json", 64 << 10);
+    fill("summary/summary.txt", 4 << 10);
+    let (plugins, _) = found(&folder);
+    assert_eq!(plugins, ids(&["language", "many", "summary"]));
+}
+
+/// It could lead to any file of the board. The folder of a plugin itself may be one.
+#[test]
+fn a_link_inside_is_refused() {
+    let folder = folder("links");
+    let elsewhere = folder.join(".elsewhere");
+    for name in ["file", "part"] {
+        create(&folder.join(name)).unwrap();
+    }
+    create(&elsewhere.join("whole")).unwrap();
+    let link = |from: &str, to: &str| {
+        let path = folder.join(to);
+        let _ = fs::remove_dir_all(&path); // an error means that there was none
+        symlink(elsewhere.join(from), path).unwrap();
+    };
+    link("whole/locales/en.json", "file/locales/de.json");
+    link("whole/locales", "part/locales");
+    link("whole", "whole");
+    let (plugins, reasons) = found(&folder);
+    assert_eq!(plugins, ids(&["whole"]));
+    let [file, part] = &reasons[..] else {
+        panic!("{reasons:?}")
+    };
+    assert!(file.ends_with("file/locales/de.json: a link"), "{file}");
+    assert!(part.ends_with("part/locales: a link"), "{part}");
+}
+
+/// While plugins are installed they lie in folders like these.
+#[test]
+fn hidden_folders_do_not_matter() {
+    let folder = folder("hidden");
+    for name in ["card", "new/0", "old", "gone"] {
+        create(&folder.join(name)).unwrap();
+    }
+    for (name, hidden) in [
+        ("new", ".new-12ab"),
+        ("old", ".old-card"),
+        ("gone", ".gone-x"),
+    ] {
+        fs::rename(folder.join(name), folder.join(hidden)).unwrap();
+    }
+    assert_eq!(found(&folder), (ids(&["card"]), Vec::new()));
+}
+
+/// The hash of a plugin covers the same files as those that are read.
+#[test]
+fn only_plain_names_are_read() {
+    let folder = folder("names");
+    for name in ["photo", "sample", "script"] {
+        create(&folder.join(name)).unwrap();
+    }
+    let sample = folder.join("sample/samples/example.json");
+    fs::copy(&sample, folder.join("sample/samples/next day.json")).unwrap();
+    let with_photo = fs::read_to_string(&sample).unwrap();
+    let with_photo = with_photo.replacen('{', "{ \"photo\": \"../x.png\",", 1);
+    fs::write(folder.join("photo/samples/example.json"), with_photo).unwrap();
+    let manifest = folder.join("script/plugin.toml");
+    let text = fs::read_to_string(&manifest).unwrap();
+    fs::write(manifest, format!("script = \"my script.js\"\n{text}")).unwrap();
+    fs::write(folder.join("script/my script.js"), "").unwrap();
+
+    let (plugins, refused) = all(&folder, "ru");
+    assert_eq!(plugins["sample"].samples.len(), 1);
+    let reasons: Vec<_> = refused.iter().map(|its| &its.cause.text).collect();
+    let [photo, script] = &reasons[..] else {
+        panic!("{reasons:?}")
+    };
+    assert!(photo.contains("`../x.png`"), "{photo}");
+    assert!(script.contains("`script`: `my script.js`"), "{script}");
 }
 
 /// A sign that turns the direction would turn the rest of a sentence on a page as well.
@@ -130,7 +283,7 @@ fn a_name_is_only_letters() {
         let texts = json!({ "name": name }).to_string();
         fs::write(folder.join(id).join("locales/en.json"), texts).unwrap();
     }
-    let (plugins, refused) = all(&folder);
+    let (plugins, refused) = all(&folder, "ru");
     assert_eq!(plugins["signs"].name("en"), "A B C");
     assert!(refused[0].cause.text.contains("no name"), "{refused:?}");
 }
@@ -169,7 +322,7 @@ fn refusals_have_a_reason() {
         fs::write(folder.join(name).join("locales/ru.json"), russian).unwrap();
     }
 
-    let refused = all(&folder).1;
+    let refused = all(&folder, "ru").1;
     let [damaged, nameless, torn] = &refused[..] else {
         panic!("{refused:?}")
     };
@@ -185,7 +338,7 @@ fn refusals_have_a_reason() {
     write("torn", "plugin.toml", &|text| {
         text.strip_suffix("[[settings").unwrap().to_owned()
     });
-    let (plugins, refused) = all(&folder);
+    let (plugins, refused) = all(&folder, "ru");
     assert!(plugins.contains_key("torn") && refused.len() == 2);
 }
 
@@ -221,4 +374,23 @@ fn texts_of_any_length() {
     card.texts.remove(0);
     assert_eq!(card.about("en").as_deref(), Some("Что купить"));
     assert_eq!((&*card.name("en"), card.another("en")), ("card", None));
+}
+
+#[test]
+fn every_built_in_plugin_has_a_category() {
+    for plugin in built_in() {
+        assert!(plugin.manifest.category.is_some(), "{}", plugin.manifest.id);
+    }
+}
+
+#[test]
+fn calls_it_ours_only_if_it_is() {
+    let folder = folder("ours");
+    create(&folder.join("card")).unwrap();
+    let (plugins, _) = all(&folder, "ru");
+    assert_eq!(plugins.len(), built_in().len() + 1);
+    for (id, plugin) in &plugins {
+        assert_eq!(plugin.is_ours, id != "card", "{id}");
+        assert_eq!(plugin.text("en", "colour").is_ours, plugin.is_ours);
+    }
 }

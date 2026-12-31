@@ -1,0 +1,329 @@
+{
+  "others": {
+    "by": "de {{name}}",
+    "manage": "Atualizar ou excluir",
+    "manage_only": "Excluir",
+    "update_to": "Atualizar para a {{version}}",
+    "update_any": "Ver a nova versão",
+    "withdrawn": {
+      "title": "{{names}}: melhor excluir",
+      "what": "Os criadores do Inkberry desaconselham este plugin.",
+      "meanwhile": "Ele continua funcionando até você excluí-lo."
+    },
+    "not_shut": "O computador atrás da moldura não consegue isolar este plugin, então ele não é mostrado.",
+    "list": {
+      "title": "Mais plugins",
+      "find": "Encontrar mais plugins",
+      "lead": "Os criadores do Inkberry examinaram estes plugins. Antes de instalar um, você vê o que ele pode fazer.",
+      "install": "Instalar",
+      "all_one": "Ver {{count}} plugin",
+      "all_many": "Ver todos os {{count}} de plugins",
+      "all_other": "Ver todos os {{count}} plugins",
+      "credit": "Esta lista vem do GitHub, mais ou menos uma vez por dia, quando você abre “Plugins”.",
+      "loading": "O painel está carregando a lista.",
+      "loading_more": "Abrir a página de novo",
+      "silent": "A lista não chega agora",
+      "silent_text": "Talvez não haja internet, ou o GitHub não responda. Os plugins que você já tem continuam funcionando.",
+      "again": "Tentar de novo",
+      "newer": "Esta lista precisa de uma versão mais nova do Inkberry"
+    },
+    "whole": {
+      "search": "Buscar plugins",
+      "search_do": "Buscar",
+      "every": "Todos",
+      "installed": "Instalado",
+      "back": "Anterior",
+      "pages": "Página {{page}} de {{pages}}",
+      "next": "Próxima",
+      "nothing": "Nenhum plugin corresponde a “{{words}}”.",
+      "nothing_here": "Ainda não há nenhum plugin aqui.",
+      "clear": "Ver todos"
+    },
+    "category": {
+      "calendar": "Calendário",
+      "weather": "Clima",
+      "news": "Notícias",
+      "work": "Trabalho",
+      "finance": "Finanças",
+      "travel": "Viagens",
+      "sport": "Esportes",
+      "entertainment": "Entretenimento",
+      "photos": "Fotos",
+      "home": "Casa inteligente",
+      "other": "Outros"
+    },
+    "give": {
+      "title": "De um link ou arquivo",
+      "lead": "Alguém falou de um plugin ou enviou um para você? Nada é instalado sem você ver antes.",
+      "link": "Cole o link do plugin",
+      "link_note": "Basta o endereço da página dele, por exemplo no GitHub.",
+      "check": "Verificar o link",
+      "again": "Verificar de novo",
+      "file": "Ou use um arquivo",
+      "choose": "Escolher um arquivo",
+      "drop": "ou solte-o aqui",
+      "file_note": "Um arquivo ZIP com o plugin dentro, do jeito que foi baixado.",
+      "check_file": "Verificar o arquivo",
+      "reading_file": "O painel está lendo {{name}}.",
+      "ready": "{{name}} já foi lido.",
+      "go_on": "Ver o que ele pode fazer"
+    },
+    "reading": {
+      "title": "O painel está lendo o plugin",
+      "from": "Ele vem de {{host}}. Com uma conexão lenta, isso leva alguns minutos.",
+      "stay": "Você pode sair desta página. Durante 10 minutos, o caminho de volta fica em “De um link ou arquivo”."
+    },
+    "several": {
+      "title": "Qual plugin?",
+      "lead": "Há vários. Instale os que você quiser, um depois do outro.",
+      "installed": "Já instalado",
+      "rest": "Os outros plugins que estavam lá"
+    },
+    "see": {
+      "title": "Instalar {{name}}?",
+      "may": "O que ele pode fazer",
+      "closed": "Todo o resto fica fora do alcance dele: {{list}}.",
+      "knows": "Como todo plugin, ele conhece o idioma, as unidades, o país e o fuso horário do painel.",
+      "open": "Este computador não isola os plugins. Instale só aqueles em que você confia.",
+      "no_picture": "Ainda não há imagem: para desenhá-la, este computador teria que executar o programa do plugin sem isolá-lo.",
+      "no_sample": "O plugin não tem nenhuma imagem para mostrar.",
+      "from": "De onde ele vem",
+      "author": "Criado por",
+      "source": "Página",
+      "version": "Versão",
+      "dated": "{{version}}, {{date}}",
+      "file": "Arquivo",
+      "by_hand": "Alguém o colocou à mão no cartão de memória.",
+      "listed": "Os criadores do Inkberry examinaram este plugin.",
+      "unknown": "Os criadores do Inkberry não examinaram este plugin.",
+      "unknown_shut": "Ele só pode fazer o que está escrito aqui. O que a imagem dele mostra depende do autor. Você pode excluí-lo a qualquer momento.",
+      "fixed": "Este link leva exatamente a esta versão, então nenhuma versão nova é oferecida. Para recebê-las, use a página do plugin:",
+      "fixed_do": "Verificar {{page}}",
+      "install": "Instalar",
+      "next": "Depois você escolhe o visual dele e quando ele aparece.",
+      "other": "Outro plugin"
+    },
+    "may": {
+      "asks": "Consultar {{host}}",
+      "asks_any": "Consultar um endereço que você informa",
+      "home": "Acessar um dispositivo da sua casa",
+      "home_which": "{{address}}, {{every}}.",
+      "home_own": "Só o endereço que você informa em {{label}}, {{every}}.",
+      "home_learns": "Esse endereço recebe o que você informa em {{labels}}.",
+      "every_minutes_one": "a cada {{count}} minuto",
+      "every_minutes_many": "a cada {{count}} de minutos",
+      "every_minutes_other": "a cada {{count}} minutos",
+      "every_hours_one": "a cada {{count}} hora",
+      "every_hours_many": "a cada {{count}} de horas",
+      "every_hours_other": "a cada {{count}} horas",
+      "learns": "Isso acontece {{every}}. O site vê o endereço de internet da sua casa.",
+      "learns_more": "Isso acontece {{every}}. O site vê o endereço de internet da sua casa e também {{things}}.",
+      "entered": "o que você informa em {{labels}}",
+      "language": "o idioma do painel",
+      "units": "as unidades do painel",
+      "calendars": "Ler seus calendários",
+      "calendars_note": "Você escolhe quais. Ele não consegue enviar os eventos para lugar nenhum.",
+      "weather": "Conhecer seu local e o clima de lá",
+      "place": "Conhecer seu local",
+      "photos": "Mostrar as fotos que você adicionar a ele",
+      "writes": "Guardar o que você escrever na página dele",
+      "script": "Usar um pequeno programa próprio",
+      "script_note": "Ele funciona isolado do resto e é interrompido se demorar demais.",
+      "script_open": "Ele é interrompido se demorar demais.",
+      "nothing": "Só desenhar a própria imagem",
+      "nothing_note": "Ele não consulta ninguém."
+    },
+    "allow": {
+      "device": "Este plugin pode consultar {{address}} na minha casa",
+      "entered": "Este plugin pode consultar o endereço que eu informo em {{label}}, também dentro da minha casa",
+      "why": "Alguns dispositivos fazem algo assim que são consultados. Por isso, permita só um que você conheça.",
+      "missing": "Marque esta opção se você permite que o plugin acesse o dispositivo."
+    },
+    "closed": {
+      "calendars": "seus calendários",
+      "photos": "suas fotos",
+      "place": "seu local",
+      "home": "os dispositivos da sua casa",
+      "sites": "todos os outros sites",
+      "internet": "a internet"
+    },
+    "installed": {
+      "lead": "Ele está instalado. Escolha o visual dele e quando ele aparece. Depois, adicione-o.",
+      "later": "Agora não"
+    },
+    "update": {
+      "title": "Atualizar {{name}}?",
+      "lead": "Versão {{new}}, de {{date}}. Você tem a {{old}}.",
+      "lead_same": "Ele mudou desde que você o instalou, com o mesmo número de versão, {{old}}.",
+      "lead_older": "Esta é a versão {{new}}, mais antiga que a sua. Você tem a {{old}}.",
+      "lead_any": "Ele mudou desde que você o instalou.",
+      "moved": "Até agora, ele vinha de {{old}}. A partir de agora, ele vem de {{new}}.",
+      "moved_hand": "Até agora, ele tinha sido colocado à mão. A partir de agora, ele vem de {{new}}.",
+      "now": "Agora",
+      "after": "Depois da atualização",
+      "same": "O mesmo que antes:",
+      "stays": "Os ajustes, o nome e o horário dele são mantidos.",
+      "do": "Atualizar",
+      "later": "Agora não",
+      "more": "{{name}} quer fazer mais coisas",
+      "added": "Novo",
+      "before": "Como antes",
+      "allow": "Permitir e atualizar",
+      "keep": "Manter a sua",
+      "keep_note": "A sua versão continua funcionando como agora.",
+      "look": "Procurar uma nova versão",
+      "newest": "Você tem a versão mais recente.",
+      "have": "Você já tem esta versão.",
+      "older": "A página dele agora tem a versão {{version}}, mais antiga que a sua.",
+      "older_do": "Ver essa versão",
+      "gone": "A página dele não existe mais. O plugin continua funcionando.",
+      "silent": "{{host}} não responde agora, então não dá para saber se há uma nova versão.",
+      "done": "Atualizado para a versão {{version}}.",
+      "done_any": "Atualizado.",
+      "by_file": "Este plugin veio como arquivo. Para ter uma nova versão, use o novo arquivo."
+    },
+    "delete": {
+      "button": "Excluir este plugin",
+      "title": "Excluir {{name}}?",
+      "several": "Estes são excluídos, com os ajustes e o horário deles: {{names}}.",
+      "photos": "As fotos que você adicionou também são excluídas.",
+      "written": "O que você escreveu na página dele também é excluído.",
+      "back": "Para tê-lo de novo, é preciso instalá-lo outra vez.",
+      "stays_below": "Ele continua instalado, em “Você pode adicionar”.",
+      "done": "{{name}} foi excluído."
+    },
+    "no": {
+      "empty": {
+        "title": "Não há nenhum endereço aqui",
+        "text": "Copie o link inteiro e cole-o aqui. Ele começa com https."
+      },
+      "no_file": {
+        "title": "Nenhum arquivo foi escolhido",
+        "text": "Escolha antes o arquivo ZIP do plugin."
+      },
+      "host": {
+        "title": "O painel não consegue ler este endereço",
+        "text": "Ele consegue ler links do GitHub, do GitLab e do Codeberg. Baixe o plugin neste celular ou computador como arquivo ZIP e use esse arquivo."
+      },
+      "state": {
+        "title": "Este link leva a um único arquivo ou a um estado específico",
+        "text": "Use o link da página do plugin. Ou baixe-o como arquivo ZIP e use esse arquivo."
+      },
+      "part": {
+        "title": "Este link não está completo",
+        "text": "Ele leva a {{host}}, mas não à página de um plugin. Abra o plugin lá e copie o endereço da página dele."
+      },
+      "address": {
+        "title": "Não há nada neste link",
+        "text": "{{host}} não tem essa página. O link está completo? Talvez o dono mantenha a página privada: nesse caso, peça o plugin como arquivo."
+      },
+      "none": {
+        "title": "Não há nenhum plugin para o Inkberry neste link",
+        "text": "O painel abriu {{host}} e não encontrou nada feito para o Inkberry. Plugins para outros painéis não funcionam aqui. Peça a quem deu o link a página do próprio plugin."
+      },
+      "none_file": {
+        "title": "Não há nenhum plugin para o Inkberry neste arquivo",
+        "text": "O painel examinou {{name}} e não encontrou nada feito para o Inkberry. Plugins para outros painéis não funcionam aqui."
+      },
+      "file": {
+        "title": "Este arquivo não pode ser aberto",
+        "text": "{{name}} está danificado ou não é um arquivo ZIP. Baixe-o de novo. Seu computador o descompactou? Então compacte a pasta de novo em um arquivo ZIP."
+      },
+      "whole": {
+        "title": "O plugin não chegou inteiro",
+        "text": "Tente de novo daqui a pouco."
+      },
+      "large": {
+        "title": "Isto é grande demais para um plugin",
+        "text": "{{name}} tem mais de {{most}} MB. Peça ao autor um menor."
+      },
+      "many": {
+        "title": "São plugins demais de uma vez",
+        "text": "O painel aceita no máximo {{most}} de um mesmo lugar. Abra lá a pasta de um plugin e use o link dessa página."
+      },
+      "mistake": {
+        "title": "Há um erro neste plugin",
+        "text": "Assim ele não pode ser instalado. O autor pode corrigir. Envie estas linhas a ele:",
+        "reach": "Você encontra o autor em {{page}}."
+      },
+      "drawn": {
+        "title": "Não foi possível testar o plugin",
+        "text": "O painel não conseguiu desenhar a imagem dele. Tente de novo daqui a pouco."
+      },
+      "shut": {
+        "title": "Este plugin não pode funcionar aqui",
+        "text": "Ele tem um pequeno programa próprio, e o computador atrás da moldura não consegue isolá-lo. Por isso, ele não é instalado."
+      },
+      "newer": {
+        "title": "{{name}} precisa de uma versão mais nova do Inkberry",
+        "text": "Ele precisa pelo menos da versão {{needs}}, e o painel tem a {{has}}.",
+        "text_any": "Ele foi feito para uma versão posterior à {{has}}.",
+        "more": "Procurar uma nova versão do Inkberry"
+      },
+      "built_in": {
+        "title": "O nome dele já está em uso",
+        "text": "O plugin chama a si mesmo de “{{id}}”, como um dos que vêm com o Inkberry. Por isso, ele não pode ser instalado. O autor pode dar outro nome a ele."
+      },
+      "elsewhere": {
+        "title": "Você já tem {{name}} de outro lugar",
+        "text": "O seu vem de {{host}}, e só um dos dois pode estar aqui. Para ter este, exclua antes o seu. Os ajustes, o horário e o que você adicionou a ele são então excluídos.",
+        "more": "Ver o que você tem"
+      },
+      "full": {
+        "title": "Não cabem mais plugins no painel",
+        "text": "Exclua um de que você não precisa mais e tente de novo."
+      },
+      "scripts": {
+        "title": "Este plugin não funciona aqui",
+        "text": "O computador atrás da moldura é antigo demais para ele. É preciso um Raspberry Pi Zero 2 W, 3, 4 ou 5. O painel pode continuar o mesmo."
+      },
+      "withdrawn": {
+        "title": "Os criadores do Inkberry desaconselham este plugin",
+        "harmful": "Ele causa danos ou faz algo diferente do que diz.",
+        "broken": "Ele não funciona mais.",
+        "rights": "Ele usa coisas que pertencem a outras pessoas."
+      },
+      "differs": {
+        "title": "Este plugin mudou desde que foi examinado",
+        "text": "Por isso, ele não é instalado. Tente de novo amanhã: talvez a lista já esteja mais nova."
+      },
+      "network": {
+        "title": "Sem internet",
+        "text": "O painel não consegue carregar nada agora. Veja em um celular no seu Wi-Fi se a internet funciona. Para instalar um plugin de um arquivo, ela não é necessária."
+      },
+      "pause": {
+        "title": "{{host}} pede uma pausa",
+        "text": "Chegaram consultas demais da sua casa. Tente de novo depois das {{time}}. Ou baixe o plugin lá como arquivo ZIP e use esse arquivo.",
+        "text_any": "Chegaram consultas demais da sua casa. Tente de novo em uma hora. Ou baixe o plugin lá como arquivo ZIP e use esse arquivo."
+      },
+      "answer": {
+        "title": "{{host}} não responde",
+        "text": "Tente de novo em alguns minutos."
+      },
+      "slow": {
+        "title": "A internet é lenta demais para isto",
+        "text": "O plugin não chegou em {{minutes}} minutos. Baixe-o em um celular ou computador como arquivo ZIP e use esse arquivo."
+      },
+      "busy": {
+        "title": "O painel está lendo outro plugin",
+        "text": "Tente de novo em alguns minutos."
+      },
+      "card": {
+        "title": "Não há espaço no cartão de memória",
+        "text": "Exclua fotos ou plugins de que você não precisa mais e tente de novo."
+      },
+      "old": {
+        "title": "Esta página está desatualizada",
+        "text": "Verifique de novo o link ou o arquivo."
+      },
+      "changed": {
+        "title": "Enquanto isso, este plugin mudou",
+        "text": "Dê mais uma olhada nele."
+      },
+      "failed": {
+        "title": "Não foi possível instalar",
+        "text": "O painel não conseguiu gravar no cartão de memória. Seus plugins estão como antes."
+      }
+    }
+  }
+}

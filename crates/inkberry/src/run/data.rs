@@ -16,6 +16,25 @@ use super::json;
 use crate::fetch::ical::SHOWN_DAYS;
 use crate::problems::{Cause, Kind};
 
+/// The most values that the sources of a screen may have together. They stay in the memory, where each
+/// takes about 64 bytes and an object as much as ten, and a picture needs several copies of them.
+pub(super) const MOST_VALUES: usize = 30_000;
+pub(super) const OBJECT: usize = 10;
+
+pub(super) fn too_large() -> String {
+    format!("too large: more than {MOST_VALUES} values")
+}
+
+/// How many values it counts as.
+fn size(value: &Value) -> usize {
+    match value {
+        Value::String(text) => 1 + text.len() / 64,
+        Value::Array(all) => 1 + all.iter().map(size).sum::<usize>(),
+        Value::Object(all) => OBJECT + all.values().map(size).sum::<usize>(),
+        _ => 1,
+    }
+}
+
 /// The last good data that fit the setup.
 #[derive(Clone, Default)]
 pub(super) struct Data {
@@ -49,7 +68,16 @@ impl Data {
                     None => calendars,
                 });
             }
-            Feed::Source { .. } => {
+            Feed::Source { screen, .. } => {
+                let is_beside = |other: &Feed| match other {
+                    Feed::Source { screen: its, .. } => its == screen && other != feed,
+                    _ => false,
+                };
+                let beside = self.sources.iter().filter(|(other, _)| is_beside(other));
+                let beside: usize = beside.map(|(_, value)| size(value)).sum();
+                if beside + size(&value) > MOST_VALUES {
+                    return Err(Cause::new(Kind::Unreadable, too_large()));
+                }
                 self.sources.insert(feed.clone(), value);
             }
         }

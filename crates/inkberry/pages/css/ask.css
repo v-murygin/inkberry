@@ -1,5 +1,5 @@
 /* the question before something is taken away; its card is in why.css */
 .do.off { border-color: var(--bad); color: var(--bad); } .do.off:hover { box-shadow: inset 0 0 0 1px var(--bad); }
 .ask { max-width: 27rem; padding: 1.25rem; }
-.ask p { margin-top: .6rem; } .ask .dos { flex-wrap: nowrap; margin-top: 1.25rem; } .ask .off { background: var(--bad); color: var(--on-bad); }
+.ask p { margin-top: .6rem; } .ask .dos { margin-top: 1.25rem; } .ask .off { background: var(--bad); color: var(--on-bad); }
 .ask::backdrop { background: rgb(10 16 20 / .6); }

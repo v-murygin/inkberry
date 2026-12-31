@@ -1,4 +1,4 @@
-/* The day as HTML, which the program writes too: tests/day.rs. Classes tell the places: a6 a_30 to b9. */
+/* The day as HTML, which the program writes too: tests/day.rs. */
 /** Puts a sheet in its place, as its classes tell. */
 const spot = el => { const v = { a: 0, b: 0, i: 0, n: 1 }; for (const [, k, min, n] of el.className.matchAll(/\b([abin])(_?)(\d+)/g)) v[k] = k > "b" ? +n : v[k] + (min ? n / 1440 : n / 24); put(el, v); };
 const timeClass = (m, k) => { m = Math.round(m / 5) * 5; return k + Math.floor(m / 60) + (m % 60 ? ` ${k}_${m % 60}` : ""); };

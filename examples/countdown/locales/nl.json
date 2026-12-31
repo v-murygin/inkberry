@@ -1,0 +1,18 @@
+{
+  "name": "Aftellen",
+  "about": "Hoeveel dagen en weken het nog duurt tot een dag die je kiest.",
+  "another": "Nog een keer aftellen",
+  "label": { "title": "Waar je op wacht", "date": "De dag" },
+  "today": "Vandaag",
+  "choose": "Kies een dag op de pagina van deze plug-in",
+  "until_one": "dag tot: {{title}}",
+  "until_other": "dagen tot: {{title}}",
+  "left_one": "dag te gaan",
+  "left_other": "dagen te gaan",
+  "that_is": "Dat is",
+  "and": "en",
+  "weeks_one": "week",
+  "weeks_other": "weken",
+  "days_one": "dag",
+  "days_other": "dagen"
+}

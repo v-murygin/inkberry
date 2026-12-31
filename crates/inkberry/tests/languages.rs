@@ -7,6 +7,7 @@ mod layout;
 
 use std::cell::RefCell;
 use std::collections::BTreeSet;
+use std::path::Path;
 use std::{env, fs};
 
 use inkberry::display::png;
@@ -14,7 +15,7 @@ use inkberry::job::draw::{draw, draw_with};
 use inkberry::job::page_surface;
 use inkberry::job::template::fill;
 use inkberry::languages::{CLDR, LOCALES, layers};
-use inkberry::plugins::{Plugin, SIZES, SMALL, built_in, own, read_sample, sample_request};
+use inkberry::plugins::{Plugin, SIZES, SMALL, built_in, own, read, read_sample, sample_request};
 use inkberry::themes;
 use inkberry_core::data::Place;
 use inkberry_core::image::{Palette, dither};
@@ -160,6 +161,11 @@ fn a_plugin_reads_the_settings_of_the_panel() {
     request.plugin.template = "{{ tiles[0].fact }}".to_owned();
     let filled = fill(&request, &Value::Null).unwrap();
     assert_eq!(filled.html.trim(), "Tokyo metric");
+
+    // One that may not know its place does not get that of the panel.
+    request.parts[0].place = None;
+    let filled = fill(&request, &Value::Null).unwrap();
+    assert_eq!(filled.html.trim(), "metric");
 }
 
 /// Changes a text around its values, which stay `{{like_this}}`.
@@ -268,8 +274,8 @@ fn change_words(html: &str, words: &BTreeSet<String>, change: &dyn Fn(&str) -> S
 
 type Change<'a> = Option<&'a dyn Fn(&str) -> String>;
 
-/// Draws every sample of our plugins, Home and the notices in every look and shape, and gives what
-/// does not fit. With a change of its texts the language is an invented one. The pictures go into the
+/// Draws every sample of our plugins and examples, Home and the notices in every look and shape, and
+/// gives what does not fit. With a change of its texts the language is an invented one. The pictures go into the
 /// folder `LOOK`, if it is set.
 fn wrong_in(lang: &str, change: Change) -> Vec<String> {
     let words = own_words();
@@ -278,6 +284,7 @@ fn wrong_in(lang: &str, change: Change) -> Vec<String> {
         .into_iter()
         .map(|plugin| (plugin, true))
         .chain(built_in().into_iter().map(|plugin| (plugin, false)))
+        .chain(examples().map(|plugin| (plugin, false)))
     {
         let plugin = translated(plugin, lang, change);
         let sizes = SIZES.into_iter().chain(is_own.then_some(SMALL));
@@ -307,6 +314,13 @@ fn wrong_in(lang: &str, change: Change) -> Vec<String> {
         }
     }
     wrong
+}
+
+fn examples() -> impl Iterator<Item = Plugin> {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    ["countdown", "launches"]
+        .map(|name| read(&folder.join(name)).unwrap())
+        .into_iter()
 }
 
 fn translated(mut plugin: Plugin, lang: &str, change: Change) -> Plugin {

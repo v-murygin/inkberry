@@ -2,6 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+use inkberry::check::{Weight, for_others};
 use inkberry::languages::LOCALES;
 use inkberry::new::create;
 use inkberry::plugins::{Plugin, SIZES, built_in, read};
@@ -196,7 +197,7 @@ fn an_actions_label_needs_a_text_too() {
 fn each_view_needs_its_name() {
     let mine = mine("views");
     let manifest = mine.join("plugin.toml");
-    replace(&manifest, "api = 0", "api = 0\nviews = [\"one\", \"two\"]");
+    replace(&manifest, "api = 1", "api = 1\nviews = [\"one\", \"two\"]");
     let action =
         "[[action]]\nid = \"switch\"\nlabel = \"t:views\"\ndoes = \"switch-view\"\nrepeat = true";
     let text = fs::read_to_string(&manifest).unwrap();
@@ -225,7 +226,7 @@ fn a_layout_needs_a_known_theme() {
 #[test]
 fn check_speaks_json() {
     let mine = mine("json");
-    replace(&mine.join("plugin.toml"), "api = 0", "api = 1");
+    replace(&mine.join("plugin.toml"), "api = 1", "api = 2");
     let name = mine.to_str().unwrap();
     let (code, verdict) = verdict(name);
     assert_eq!(code, Some(1));
@@ -272,8 +273,8 @@ fn check_gives_hints() {
     let about = "a".repeat(161);
     replace(
         &manifest,
-        "api = 0",
-        &format!("about = \"{about}\"\nlooks = []\napi = 0"),
+        "api = 1",
+        &format!("about = \"{about}\"\nlooks = []\napi = 1"),
     );
     replace(&manifest, source, "");
     replace(
@@ -368,4 +369,171 @@ fn check_prints_a_line_for_each_problem_and_a_summary() {
     );
     assert_eq!(String::from_utf8_lossy(&output.stdout), expected);
     assert_eq!(output.status.code(), Some(1));
+}
+
+/// Whoever decides about a plugin reads these lines.
+#[test]
+fn a_plugin_cannot_forge_a_line() {
+    let mine = mine("forged");
+    let picture = "<img src=\"x\u{202e}y\u{1b}[2K\r\nmine: 0 pictures, no problems\">{{ text }}";
+    replace(&mine.join("template.html"), "{{ text }}", picture);
+    let output = check(&[mine.to_str().unwrap()]);
+    let said = String::from_utf8(output.stdout).unwrap();
+    assert!(said.contains("\\u{202e}y\\u{1b}[2K"), "{said}");
+    assert!(!said.contains(['\u{202e}', '\u{1b}', '\r']), "{said}");
+    assert!(!said.contains("\nmine: 0 pictures"), "{said}");
+}
+
+/// One that lacks nothing. A single look saves pictures.
+fn ready(test: &str) -> PathBuf {
+    let mine = mine(test);
+    let manifest = mine.join("plugin.toml");
+    replace(&manifest, "# author = ", "author = ");
+    replace(&manifest, "# licence = \"MIT\"", "licence = \"MIT\"");
+    let looks = r#"looks = ["calendar", "colour", "board"]"#;
+    replace(&manifest, looks, r#"looks = ["board"]"#);
+    fs::write(mine.join("LICENSE"), "MIT License").unwrap();
+    mine
+}
+
+#[test]
+fn check_alone_asks_for_no_licence() {
+    let mine = mine("private");
+    for plugin in ["weather", mine.to_str().unwrap()] {
+        let (code, verdict) = verdict(plugin);
+        assert_eq!((code, verdict.get("lacks")), (Some(0), None));
+    }
+}
+
+#[test]
+fn publishing_wants_what_the_design_lists() {
+    type Damage = fn(&Path);
+    let without = |mine: &Path, start: &str| {
+        let file = mine.join("plugin.toml");
+        let text = fs::read_to_string(&file).unwrap();
+        let lines = text.lines().filter(|line| !line.starts_with(start));
+        let left: Vec<_> = lines.collect();
+        assert_eq!(left.len() + 1, text.lines().count(), "{start}");
+        fs::write(file, left.join("\n")).unwrap();
+    };
+    let cases: [(&str, Damage, Weight, &str); 13] = [
+        ("version", |_| {}, Weight::ForALink, "no `version`: "),
+        ("author", |_| {}, Weight::ForALink, "no `author`: "),
+        ("about", |_| {}, Weight::ForALink, "no English `about`: "),
+        ("category", |_| {}, Weight::ForTheList, "no `category`: "),
+        ("licence", |_| {}, Weight::ForTheList, "no `licence`: "),
+        (
+            "english",
+            |mine| {
+                let folder = mine.join("locales");
+                let russian = "{ \"about\": \"Hello\" }";
+                fs::copy(folder.join("en.json"), folder.join("de.json")).unwrap();
+                fs::write(folder.join("en.json"), russian).unwrap();
+            },
+            Weight::ForALink,
+            "no English `name`: ",
+        ),
+        (
+            "sample",
+            |mine| fs::remove_dir_all(mine.join("samples")).unwrap(),
+            Weight::ForALink,
+            "no sample: ",
+        ),
+        (
+            "built-in",
+            |mine| replace(&mine.join("plugin.toml"), "\"mine\"", "\"weather\""),
+            Weight::ForALink,
+            "`weather` is the name of a built-in plugin",
+        ),
+        (
+            "own",
+            |mine| replace(&mine.join("plugin.toml"), "\"mine\"", "\"home\""),
+            Weight::ForALink,
+            "`home` is the name of a built-in plugin",
+        ),
+        (
+            "file",
+            |mine| fs::remove_file(mine.join("LICENSE")).unwrap(),
+            Weight::ForTheList,
+            "no file LICENSE: ",
+        ),
+        (
+            "credit",
+            |mine| {
+                let source = "[[sources]]\nname = \"a\"\nurl = \"https://api.example.com\"\n\
+                              format = \"json\"\nevery = \"1h\"\n";
+                let file = mine.join("plugin.toml");
+                let text = fs::read_to_string(&file).unwrap();
+                fs::write(file, text + source).unwrap();
+            },
+            Weight::ForTheList,
+            "no `[credit]`: ",
+        ),
+        (
+            "rates",
+            |mine| replace(&mine.join("plugin.toml"), "\"mine\"", "\"rates\""),
+            Weight::Hint,
+            "`rates` is the name of an example",
+        ),
+        (
+            "plants",
+            |mine| replace(&mine.join("plugin.toml"), "\"mine\"", "\"plants\""),
+            Weight::Hint,
+            "`plants` is the name of an example",
+        ),
+    ];
+    for (test, damage, weight, text) in cases {
+        let mine = ready(&format!("lacks-{test}"));
+        match ["version", "author", "about", "category", "licence"].contains(&test) {
+            true => without(&mine, &format!("{test} = ")),
+            false => damage(&mine),
+        }
+        let lacks = for_others(&read(&mine).unwrap(), &mine);
+        let [lack] = &lacks[..] else {
+            panic!("{test}: {lacks:?}");
+        };
+        assert_eq!(lack.weight, weight, "{test}");
+        assert!(lack.text.starts_with(text), "{lack:?}");
+    }
+}
+
+#[test]
+fn a_licence_needs_its_file() {
+    let mine = ready("licence-file");
+    let lacks = || for_others(&read(&mine).unwrap(), &mine).len();
+    assert_eq!(lacks(), 0);
+    // Only this name comes out of an archive, also where a Mac would find the other one.
+    // Not renamed: a folder of a Mac still shows the old name inside a container.
+    fs::remove_file(mine.join("LICENSE")).unwrap();
+    fs::write(mine.join("license"), "MIT").unwrap();
+    assert_eq!(lacks(), 1);
+    fs::remove_file(mine.join("license")).unwrap();
+    fs::create_dir(mine.join("LICENSE")).unwrap();
+    assert!(read(&mine).is_err(), "what is no file refuses the plugin");
+}
+
+#[test]
+fn publish_ends_with_an_error_only_if_something_for_a_link_is_missing() {
+    let mine = ready("publish");
+    let name = mine.to_str().unwrap();
+    let lines = |code: i32| {
+        let output = check(&[name, "--publish"]);
+        assert_eq!(output.status.code(), Some(code));
+        String::from_utf8(output.stdout).unwrap()
+    };
+    assert!(!lines(0).contains("for "));
+    fs::remove_file(mine.join("LICENSE")).unwrap();
+    assert!(lines(0).contains("for the list: no file LICENSE: "));
+    replace(&mine.join("plugin.toml"), "author = ", "# author = ");
+    assert!(lines(1).contains("for others: no `author`: "));
+
+    let output = check(&[name, "--publish", "--json"]);
+    let verdict: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(
+        (&verdict["ok"], &verdict["problems"]),
+        (&json!(false), &json!([]))
+    );
+    let weights = verdict["lacks"].as_array().unwrap().iter();
+    let weights: Vec<_> = weights.map(|lack| &lack["weight"]).collect();
+    assert_eq!(weights, ["for_a_link", "for_the_list"]);
 }

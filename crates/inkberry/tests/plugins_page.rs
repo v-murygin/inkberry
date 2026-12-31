@@ -6,10 +6,13 @@ mod common;
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::time::Instant;
 
 use axum::http::StatusCode;
 use axum::http::header::{CONTENT_TYPE, LOCATION};
 use inkberry::fetch::places::Found;
+use inkberry::others::{Look, Newer, News};
 use inkberry::plugins::Refused;
 use inkberry::problems::{Cause, Kind, Problem, Topic};
 use inkberry::run::Subject;
@@ -24,7 +27,9 @@ use jiff::Timestamp;
 use jiff::civil::time;
 use serde_json::json;
 
-use common::{Call, World, setup};
+use common::{
+    Call, RATES, RATES_PLACE, RATES_TEXTS, World, from_link, have, listed, plugin, setup,
+};
 
 const PAGES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/pages");
 /// A plugin that nobody has written, with everything that a page can show.
@@ -157,8 +162,8 @@ fn sample(change: impl FnOnce(&mut Setup)) -> World {
 /// Gives the board one plugin more, with the texts in `langs`.
 fn install(world: &World, manifest: &str, langs: &[(&str, &str)]) {
     let mut state = world.state.lock().unwrap();
-    let mut plugin = state.plugins["card"].clone();
-    plugin.manifest = Manifest::parse(manifest).unwrap();
+    let mut plugin = (*state.plugins["card"]).clone();
+    plugin.manifest = Arc::new(Manifest::parse(manifest).unwrap());
     let texts = langs.iter();
     plugin.texts = texts
         .map(|(lang, json)| (lang.to_string(), json.to_string()))
@@ -166,7 +171,7 @@ fn install(world: &World, manifest: &str, langs: &[(&str, &str)]) {
     let id = plugin.manifest.id.clone();
     let manifest = plugin.manifest.clone();
     state.setup.plugins.insert(id.clone(), manifest);
-    Arc::make_mut(&mut state.plugins).insert(id, plugin);
+    Arc::make_mut(&mut state.plugins).insert(id, Arc::new(plugin));
 }
 
 fn list(world: &World, screen: Screen) {
@@ -434,11 +439,10 @@ fn what_a_manifest_leaves_out() {
         &format!("{bare}{setting}"),
         &[("ru", r#"{ "name": "Пусто" }"#)],
     );
-    Arc::make_mut(&mut world.state.lock().unwrap().plugins)
-        .get_mut("bare")
-        .unwrap()
-        .samples
-        .clear();
+    let mut state = world.state.lock().unwrap();
+    let its = Arc::make_mut(&mut state.plugins).get_mut("bare");
+    Arc::make_mut(its.unwrap()).samples.clear();
+    drop(state);
     let html = page(&world, "/plugins/add/bare");
     assert!(
         html.contains("<h1>Add “Пусто”</h1></header>"),
@@ -857,8 +861,8 @@ fn looks_are_pictures() {
     // Without samples there are only names.
     let mut state = world.state.lock().unwrap();
     state.setup.settings.screens[0].place = None;
-    let plugins = Arc::make_mut(&mut state.plugins);
-    plugins.get_mut("weather").unwrap().samples.clear();
+    let weather = Arc::make_mut(&mut state.plugins).get_mut("weather");
+    Arc::make_mut(weather.unwrap()).samples.clear();
     drop(state);
     let html = page(&world, "/plugins/weather");
     assert!(pictures(&html).is_empty());
@@ -1362,6 +1366,9 @@ fn a_row_says_why_a_plugin_never_comes() {
     assert!(html.contains(taken));
     assert!(html.contains("<a href=\"/schedule?id=two#w-two\">show it instead of “Card 2”</a>"));
     assert!(html.contains("Button A and the phone open it at any time."));
+    // One that is not added yet has no row there, and its page would lose what was chosen.
+    let html = page(&world, "/plugins/add/card");
+    assert!(html.contains("hours of its own, or show it instead of “Card 2”. "));
     for address in [
         "/plugins/two/added",
         "/plugins/add/card",
@@ -1519,4 +1526,140 @@ fn every_page_leads_back() {
             }
         }
     }
+}
+
+fn news(world: &World, change: impl FnOnce(&mut News)) {
+    let mut state = world.state.lock().unwrap();
+    change(Arc::make_mut(&mut state.news));
+}
+
+#[test]
+fn the_list_shows_what_is_not_installed() {
+    let world = sample(|_| {});
+    news(&world, |news| news.list.entries = listed(3));
+    let manifest = RATES.replace("\"rates\"", "\"plugin-2\"");
+    have(&world, plugin(&manifest, RATES_TEXTS), None);
+    let html = page(&world, "/plugins");
+    let (_, more) = html.split_once("<h2 id=\"others\"").unwrap();
+    assert!(more.contains("looked through these. Before you install one"));
+    assert!(more.contains("Plugin 1") && more.contains("Plugin 3") && !more.contains("Plugin 2"));
+    assert!(more.contains("This list comes from GitHub"));
+}
+
+#[test]
+fn without_a_project_there_is_no_list() {
+    let html = page(&sample(|_| {}), "/plugins");
+    assert!(!html.contains("More plugins") && html.contains("<h2 id=\"give\""));
+}
+
+#[test]
+fn loading_and_silent_are_two() {
+    let world = sample(|_| {});
+    news(&world, |news| news.is_asking = true);
+    let loading = page(&world, "/plugins");
+    assert!(loading.contains("The panel is loading the list. <a href=\"/plugins\">Open the page"));
+    assert!(loading.contains("href=\"#others\"") && !loading.contains("Try again"));
+    news(&world, |news| {
+        (news.is_asking, news.is_silent) = (false, true)
+    });
+    let silent = page(&world, "/plugins");
+    assert!(silent.contains("<h2>The list does not come now</h2>"));
+    assert!(silent.contains("action=\"/catalog/look\"") && silent.contains(">Try again</button>"));
+    assert!(!silent.contains("is loading the list"));
+    // The list that is kept shows in both.
+    news(&world, |news| news.list.entries = listed(1));
+    let kept = page(&world, "/plugins");
+    assert!(kept.contains("Plugin 1") && !kept.contains("does not come now"));
+    news(&world, |news| {
+        *news = News::default();
+        news.list.is_newer = true;
+    });
+    let newer = page(&world, "/plugins");
+    assert!(newer.contains("This list needs a newer Inkberry"));
+    assert!(newer.contains("href=\"/settings/about\""));
+}
+
+#[test]
+fn an_update_stands_at_its_plugin() {
+    let world = tides();
+    have(
+        &world,
+        plugin(RATES, RATES_TEXTS),
+        Some(from_link(RATES_PLACE, "1a")),
+    );
+    let html = page(&world, "/plugins");
+    let link = "href=\"/origin/rates\" aria-label=\"Update or delete: Rates\">Update or delete<";
+    assert_eq!(html.matches(link).count(), 1, "{html}");
+    for (version, word) in [
+        ("1.3.0".parse().ok(), "Update to 1.3.0"),
+        (None, "Look at the new version"),
+    ] {
+        news(&world, |news| {
+            news.newer.insert("rates".to_owned(), Newer { version });
+        });
+        let html = page(&world, "/plugins");
+        let (own, offers) = html.split_once("You can add").unwrap();
+        for part in [own, offers] {
+            let form = between(part, "action=\"/origin/rates/update\">", "</form>");
+            assert!(
+                form.contains(&format!("aria-label=\"{word}: Rates\">{word}<")),
+                "{form}"
+            );
+        }
+        assert!(offers.contains("aria-label=\"Delete: Rates\">Delete<"));
+        assert!(!own.contains("/origin/tides") && !offers.contains("/origin/tides"));
+        let line = between(&html, "<nav", "</nav>");
+        assert!(!line.contains("class=\"help\""), "it is no problem");
+    }
+}
+
+#[test]
+fn an_author_is_named_only_for_others() {
+    let world = tides();
+    let ours = |plugin: &mut inkberry::plugins::Plugin| {
+        plugin.is_ours = true;
+        Arc::make_mut(&mut plugin.manifest).author = Some("Inkberry".to_owned());
+    };
+    {
+        let mut state = world.state.lock().unwrap();
+        let plugins = Arc::make_mut(&mut state.plugins);
+        ours(Arc::make_mut(plugins.get_mut("weather").unwrap()));
+    }
+    have(
+        &world,
+        plugin(RATES, RATES_TEXTS),
+        Some(from_link(RATES_PLACE, "1a")),
+    );
+    let html = page(&world, "/plugins");
+    assert_eq!(
+        html.matches("<p class=\"by\">by Mila Brandt</p>").count(),
+        2
+    );
+    assert!(!html.contains("by Inkberry"));
+}
+
+#[test]
+fn the_page_plugins_looks_once() {
+    let world = tides();
+    page(&world, "/plugins");
+    assert_eq!(world.calls(), [Call::Look(Look::Daily)]);
+    for address in [
+        "/",
+        "/plugins/tides",
+        "/plugins/add/tides",
+        "/install",
+        "/catalog",
+    ] {
+        page(&world, address);
+        assert!(
+            !world.calls().contains(&Call::Look(Look::Daily)),
+            "{address}"
+        );
+    }
+    // What comes in time is on the page, and what comes later is there the next time.
+    world.is_slow.store(true, Ordering::SeqCst);
+    let start = Instant::now();
+    page(&world, "/plugins");
+    let waited = start.elapsed().as_secs_f64();
+    assert!((2.9..6.0).contains(&waited), "{waited}");
 }

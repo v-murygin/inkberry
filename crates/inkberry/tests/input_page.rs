@@ -39,7 +39,7 @@ fn install(world: &World, plugin: inkberry::plugins::Plugin) {
     let id = plugin.manifest.id.clone();
     let manifest = plugin.manifest.clone();
     state.setup.plugins.insert(id.clone(), manifest);
-    Arc::make_mut(&mut state.plugins).insert(id, plugin);
+    Arc::make_mut(&mut state.plugins).insert(id, Arc::new(plugin));
 }
 
 fn list(world: &World, id: &str, plugin: &str) {
@@ -600,7 +600,7 @@ fn pictures_have_short_addresses() {
 fn every_plugin_with_an_input_has_a_page() {
     let world = world();
     let mut plugin = open_beside(Path::new(""), "tasks").unwrap();
-    plugin.manifest = Manifest::parse(
+    let manifest = Manifest::parse(
         r#"
         id = "gifts"
         api = 0
@@ -618,6 +618,7 @@ fn every_plugin_with_an_input_has_a_page() {
         "#,
     )
     .unwrap();
+    plugin.manifest = Arc::new(manifest);
     plugin.texts = Vec::new();
     install(&world, plugin);
     list(&world, "gifts", "gifts");

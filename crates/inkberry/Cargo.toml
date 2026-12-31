@@ -12,29 +12,33 @@ scripts = ["dep:rquickjs"]
 
 [dependencies]
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
+flate2 = "1.2.0"
 form_urlencoded = "1.2.3" # fields that come twice, which serde_urlencoded cannot read
 inkberry-core = { path = "../core" }
 jiff = "1.1.1"
 minijinja = { version = "3.1.0", default-features = false, features = ["builtins", "macros", "serde", "fuel", "debug", "multi_template"] }
 png = "0.18.1"
 qrcode = { version = "0.15.0", default-features = false }
+rawzip = "0.5.3" # reads ZIP from a file, with a fixed buffer
 ring = "0.17.14" # random numbers and SHA-256; rustls has it already
 rquickjs = { version = "0.15.0", default-features = false, features = ["std"], optional = true }
 rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
 serde = "1.0.230"
-serde_json = "1.0.157"
+serde_json = { version = "1.0.157", features = ["raw_value"] }
 signal-hook = "0.4.7"
 takumi = { version = "=2.24.2", default-features = false, features = ["raster-backend", "from-html", "svg-source", "png", "jpeg"] }
+tar = { version = "0.4.47", default-features = false } # only its entries, never `unpack`
 tokio = { version = "1.55.1", default-features = false, features = ["rt", "net", "sync", "time"] }
 ureq = { version = "3.6.1", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 gpiocdev = "0.8.0"
 i2cdev = "0.6.2"
+libc = "0.2.192" # the numbers for the filter of a picture process
 spidev = "0.7.1"
 
 [dev-dependencies]
-tokio = { version = "1.55.1", default-features = false, features = ["macros"] }
+tokio = { version = "1.55.1", default-features = false, features = ["macros", "test-util"] }
 tower = { version = "0.5.3", default-features = false, features = ["util"] }
 
 [lints]

@@ -1,0 +1,47 @@
+/* plugins by other people: the list, a link or a file, and what one may do */
+.what .by, .by { margin-top: 0; color: var(--quiet); font-size: .9rem; }
+.offers .dos { gap: 0 1.1rem; } .offers .dos .do { margin-bottom: .25rem; }
+.what .tap { font-weight: 600; }
+.list { margin-top: 2rem; }
+
+.give { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; margin-top: 1.5rem; }
+.give .answer + label { margin-top: 1.25rem; } .give [hidden] + label { margin-top: 0; }
+.give .linkbox { max-width: none; margin-top: 0; align-content: start; }
+/* The field for a file covers its paper, so a file can also be dropped there. Without script it is seen. */
+.take input { max-width: 100%; min-height: 2.75rem; }
+.take { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: .35rem .9rem; padding: 1.1rem; border: 2px dashed var(--edge); border-radius: .25rem; }
+.js .take input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; opacity: 0; cursor: pointer; }
+.take:has(:focus-visible) { outline: 3px solid var(--berry); outline-offset: 3px; } .take:hover .do { box-shadow: inset 0 0 0 1px var(--berry); }
+html:not(.js) .take :is(.do, .drop) { display: none; }
+.drop { display: none; }
+@media (hover: hover) and (min-width: 56em) { .take { grid-template-columns: auto 1fr; align-items: center; } .drop { display: block; } }
+
+.sees .set { padding-top: 2rem; } .sees p + p { margin-top: .6rem; }
+.may { margin-top: .9rem; }
+.may li { padding: .7rem 0; border-top: 1px solid var(--line); } .may li:last-child { border-bottom: 1px solid var(--line); }
+.may b { display: block; font: 700 1.25rem/1.25 var(--sign); overflow-wrap: anywhere; } .may small { display: block; margin-top: .15rem; }
+.may + p { margin-top: .8rem; }
+.origin { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .5rem 1.25rem; margin-top: .9rem; }
+.origin dt { color: var(--quiet); } .origin dd { overflow-wrap: anywhere; } .origin + p { margin-top: .9rem; }
+.origin a { position: relative; } .origin a::after { content: ""; position: absolute; inset: -.65rem 0; }
+.then { padding-top: .25rem; } .then .small { margin-top: .75rem; } .then > p + .dos { margin-top: 1rem; }
+.wants { padding: 1rem 1.1rem 0; background: var(--paper); border-left: .4rem solid var(--berry); } .wants h2, .was h2 { font-size: 1.375rem; }
+.wants .may { margin-top: .6rem; } .wants .may li:last-child { border-bottom: 0; } .was { margin-top: 1.75rem; }
+
+.allow { margin: 0 0 1.25rem; } .allow span { min-width: 0; max-width: 32rem; overflow-wrap: anywhere; }
+
+.pair2 { display: grid; gap: 1.5rem; max-width: 36rem; } .pair2 figcaption { margin-bottom: .5rem; font: 700 1.25rem/1.2 var(--sign); } .pair2 .print { padding: 2%; }
+@media (max-width: 55.99em) { .pair2 { grid-template-columns: 1fr 1fr; gap: .9rem; } }
+@media (min-width: 56em) { .give { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 1.25rem 2.5rem; } }
+
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+/* With large letters the button goes below the field. */
+.find { margin-top: 1.5rem; } .find > div { flex-wrap: wrap; } .find input { flex: 1 1 8rem; }
+/* The categories go on beyond the edge of a phone, and the last one fades away there. */
+.kinds { margin: 1.5rem 0 .25rem; mask: linear-gradient(90deg, #000 calc(100% - 3rem), transparent); }
+.kinds ul { display: flex; gap: .5rem; padding: 2px 3rem .5rem 2px; overflow-x: auto; } .kinds li { flex: none; }
+.kinds a { display: flex; align-items: center; gap: .4rem; min-height: 2.75rem; padding: 0 .9rem; border: 1.5px solid var(--edge); border-radius: .35rem; color: var(--ink); font-weight: 600; text-decoration: none; }
+.kinds a:hover { border-color: var(--berry); } .kinds [aria-current] { border-color: var(--berry); background: var(--berry); color: var(--on-berry); } .kinds [aria-current] small { color: inherit; }
+.pages { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem; margin-top: 2rem; }
+.sees .first { margin-top: 0; }
+@media (min-width: 45em) { .kinds { mask: none; } .kinds ul { flex-wrap: wrap; padding-right: 0; } }

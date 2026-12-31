@@ -12,10 +12,11 @@ use std::time::{Duration, Instant};
 use std::{io, mem};
 
 use axum::Router;
+use axum::body::Bytes;
 use inkberry_core::Map;
 use inkberry_core::app::{Blink, Event, Now, Setup};
 use inkberry_core::image::Frame;
-use inkberry_core::job::{JobRequest, Output, PluginEvent, PluginText, Surface};
+use inkberry_core::job::{JobError, JobRequest, Output, PluginEvent, PluginText, Surface};
 use inkberry_core::panel::{Description, Plan, eeprom_number, known};
 use inkberry_core::settings::{Document, Link, Settings};
 use jiff::tz::TimeZone;
@@ -30,17 +31,21 @@ use crate::fetch::{Fetch, places, whereabouts};
 use crate::job::run_job;
 use crate::keeper::{Keeper, Order, all, manifests, titles};
 use crate::light::{self, Signal};
+use crate::others::{self, Around, Look, Offer, Wanted, catalog, disk, look};
 use crate::photos::Photos;
-use crate::plugins::{self, Refused};
+use crate::plugins::{self, Refused, cut};
 use crate::problems::{self, Cause, Kind, Topic};
-use crate::release::{PROJECT, newest};
+use crate::release::{PROJECT, newest, own_version};
 use crate::run::{self, Message, Outside, Report};
 use crate::store::Store;
 use crate::themes::THEMES;
 use crate::web::auth::Auth;
 use crate::web::live::{self, Input, Live, Mirror, lock, panel_alone};
-use crate::web::site::{self, Answer, Links, State};
+use crate::web::site::{self, Answer, Drawing, Links, State};
 use crate::web::{Limits, for_phones, for_this_computer, serve};
+
+/// The most letters of a problem in the log.
+const LONGEST_LINE: usize = 300;
 
 /// Takes a line of the log.
 pub type Write = Box<dyn FnMut(&str) + Send>;
@@ -96,7 +101,8 @@ impl Shared {
             _ => false,
         };
         let problems = &mut lock(&self.state).problems;
-        problems.retain(|problem| !is_over(&problem.topic));
+        // The keeper knows when a plugin is no longer withdrawn.
+        problems.retain(|its| its.cause.kind == Kind::Withdrawn || !is_over(&its.topic));
     }
 
     /// Tells the pages whether the clock is set, and by whom.
@@ -154,9 +160,11 @@ pub fn run(
     let (phones, problems) = store.phones();
     log.lines(&problems);
     let copied = folder.join("plugins");
-    let (plugins, refused) = plugins::all(&copied);
-
+    if let Err(error) = disk::tidy_up(&copied) {
+        log.line(&format!("{}: {error}", copied.display()));
+    }
     let settings = document.settings.clone();
+    let (plugins, refused) = plugins::all(&copied, settings.language());
     let panel = board.description.panel(settings.rotation);
     let setup = Setup {
         settings,
@@ -168,6 +176,8 @@ pub fn run(
         state: Arc::new(Mutex::new(State {
             setup: setup.clone(),
             plugins: Arc::new(plugins.clone()),
+            sources: disk::sources(&copied),
+            news: Arc::default(),
             problems: Vec::new(),
             door: (None, board.name.clone()),
             clock: false,
@@ -189,6 +199,7 @@ pub fn run(
     shared.trouble(Topic::Settings, all(&settings_problems));
     shared.trouble(Topic::States, all(&states_problems));
     shared.note_refused(&refused);
+    drop(refused); // the pages have them
     for screen in &setup.settings.screens {
         if !plugins.contains_key(&screen.plugin) {
             let text = format!("screen `{}`: its plugin was not found", screen.id);
@@ -202,7 +213,7 @@ pub fn run(
     let colors = board.description.colors().to_vec();
     let keeper = Keeper {
         store,
-        plugins: copied,
+        plugins: copied.clone(),
         description: board.description,
         document,
         states: states.clone(),
@@ -220,14 +231,19 @@ pub fn run(
         light: signals.clone(),
         sender: sender.clone(),
     };
-    let links = Ways {
+    let ways = Ways {
         shared: shared.clone(),
         orders: orders.clone(),
         sender: sender.clone(),
         fetch: board.fetch.clone(),
         folder: folder.to_owned(),
-    }
-    .links();
+        plugins: copied,
+        program: board.program.clone(),
+        colors: colors.clone(),
+    };
+    let known = ways.around(&*board.fetch, |around| look::known(around, folder));
+    ways.order(Order::News(Arc::new(known), Box::new(|()| {})));
+    let links = ways.links();
     let router = site::router(
         shared.state.clone(),
         shared.live.clone(),
@@ -327,12 +343,55 @@ struct Ways {
     fetch: Arc<dyn Fetch>,
     /// With the settings.
     folder: PathBuf,
+    /// With the copied plugins.
+    plugins: PathBuf,
+    /// That draws.
+    program: PathBuf,
+    /// Those of the panel for photos.
+    colors: Vec<[u8; 3]>,
 }
 
 /// When the loop and the keeper have ended, what is sent to them is dropped, and with it the answer.
 impl Ways {
+    /// Gives what the functions of `others` need, as it is now.
+    fn around<T>(&self, fetch: &dyn Fetch, go: impl FnOnce(&Around) -> T) -> T {
+        let (installed, news, lang) = {
+            let state = lock(&self.shared.state);
+            let lang = state.setup.settings.language().to_owned();
+            (state.sources.clone(), state.news.clone(), lang)
+        };
+        go(&Around {
+            plugins: &self.plugins,
+            installed: &installed,
+            news: &news,
+            program: own_version(),
+            lang: &lang,
+            now: self.shared.clock.now(),
+            fetch,
+            draw: &|offer| self.draw(offer),
+        })
+    }
+
+    fn draw(&self, offer: &Offer) -> Result<Option<Bytes>, others::Fault> {
+        let setup = lock(&self.shared.state).setup.clone();
+        let drawn = others::draw(offer, &setup, &self.colors, &self.program);
+        self.note(&drawn);
+        drawn
+    }
+
+    /// The page only says that something went wrong on the board.
+    fn note<T>(&self, done: &Result<T, others::Fault>) {
+        if let Err(others::Fault::Failed(text) | others::Fault::NotDrawn(text)) = done {
+            let text = format!("a plugin cannot be installed: {text}");
+            self.shared.log.line(&cut(&text, LONGEST_LINE));
+        }
+    }
+
     fn links(self) -> Links {
-        fn link<A: 'static>(ways: &Arc<Ways>, go: fn(&Ways, A)) -> Box<dyn Fn(A) + Send + Sync> {
+        fn link<A: 'static>(
+            ways: &Arc<Ways>,
+            go: fn(&Arc<Ways>, A),
+        ) -> Box<dyn Fn(A) + Send + Sync> {
             let ways = ways.clone();
             Box::new(move |asked| go(&ways, asked))
         }
@@ -401,6 +460,61 @@ impl Ways {
                     ical::try_link(fetch, &link, &zone, now.ok_or(Fault::NoAnswer)?)
                 });
             }),
+            check_plugin: link(ways, |ways, (wanted, answer): (Wanted, _)| {
+                let its = ways.clone();
+                ways.aside(answer, move |fetch| {
+                    let done = its.around(fetch, |around| others::check(wanted, around));
+                    its.note(&done);
+                    done
+                });
+            }),
+            draw_offer: link(ways, |ways, (staged, offer, answer): Drawing| {
+                let its = ways.clone();
+                ways.aside(answer, move |_| {
+                    let offer = staged.offers.get(offer);
+                    its.draw(offer.ok_or(others::Fault::Expired)?)
+                });
+            }),
+            install: link(ways, |ways, (staged, offer, seen, answer)| {
+                ways.order(Order::Install {
+                    staged,
+                    offer,
+                    seen,
+                    answer,
+                });
+            }),
+            uninstall: link(ways, |ways, (plugin, answer)| {
+                ways.order(Order::Uninstall { plugin, answer });
+            }),
+            look: link(ways, |ways, (what, answer): (Look, Answer<()>)| {
+                let its = ways.clone();
+                let tell = Box::new(move |news| its.order(Order::News(Arc::new(news), answer)));
+                let its = ways.clone();
+                ways.aside(tell, move |fetch| {
+                    if PROJECT.is_some() && !matches!(what, Look::One(_)) {
+                        Arc::make_mut(&mut lock(&its.shared.state).news).is_asking = true;
+                    }
+                    let (news, before) = its.around(fetch, |around| {
+                        let news = look::look(what, around, &its.folder, PROJECT);
+                        (news, around.installed.clone())
+                    });
+                    let is_as_before = lock(&its.shared.state).sources == before;
+                    match is_as_before {
+                        true => news,
+                        // Something was installed or deleted meanwhile.
+                        false => its.around(fetch, |around| look::known(around, &its.folder)),
+                    }
+                });
+            }),
+            list_picture: link(ways, |ways, (name, answer): (String, Answer<_>)| {
+                let Some(project) = PROJECT else {
+                    return answer(None);
+                };
+                let folder = ways.folder.clone();
+                ways.aside(answer, move |fetch| {
+                    catalog::picture(&name, &folder, project, fetch)
+                });
+            }),
         }
     }
 
@@ -440,6 +554,7 @@ pub fn card(description: &Description, mode: &str) -> JobRequest {
     JobRequest {
         plugin: PluginText {
             id: "test-card".to_owned(),
+            is_ours: true,
             file: "test-card.html".to_owned(),
             template: include_str!("../templates/test-card.html").to_owned(),
             script: None,
@@ -638,8 +753,8 @@ fn describe(report: Report, buttons: &[String]) -> Option<String> {
         Report::Shown { fast, took } => {
             format!("shown in {:.3} s, {}", took.as_secs_f64(), mode(fast))
         }
-        Report::Failed { page, error } => format!("{}: {error}", page.name()),
-        Report::Problem(text) | Report::Empty(text) => text,
+        Report::Failed { page, error } => format!("{}: {}", page.name(), in_short(error)),
+        Report::Problem(text) | Report::Empty(text) => cut(&text, LONGEST_LINE),
         Report::Light(on) => format!("light {}", if on { "on" } else { "off" }),
         Report::Blink(Blink::Refused) => "two blinks".to_owned(),
         Report::Blink(Blink::Failed) => "three blinks".to_owned(),
@@ -654,6 +769,27 @@ fn describe(report: Report, buttons: &[String]) -> Option<String> {
         | Report::Photos(_)
         | Report::Due(_) => return None,
     })
+}
+
+/// Without the words of the plugin, because they can hold what a person has written: only the line of
+/// its script or template. The page "Problems" has all of it.
+fn in_short(error: &JobError) -> String {
+    let JobError::Failed(text) = error else {
+        return error.to_string();
+    };
+    let line = |file: String| {
+        let (_, rest) = text.rsplit_once(&file)?;
+        let end = rest.find(|letter: char| !letter.is_ascii_digit());
+        let number = &rest[..end.unwrap_or(rest.len())];
+        (!number.is_empty()).then(|| format!(", {file}{number}"))
+    };
+    let looks = THEMES
+        .iter()
+        .map(|theme| format!("themes/{}.html", theme.name));
+    let templates = ["template.html".to_owned()].into_iter().chain(looks);
+    let mut files = templates.map(|file| file + ", line ");
+    let place = line("main.js:".to_owned()).or_else(|| files.find_map(line));
+    format!("a mistake in the plugin{}", place.unwrap_or_default())
 }
 
 fn mode(fast: bool) -> &'static str {

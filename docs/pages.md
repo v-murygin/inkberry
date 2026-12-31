@@ -29,6 +29,7 @@ Both are variable, cut down to Latin and Cyrillic (32 and 53 KB), under the OFL.
 | `bad`, `on-bad` | #8c2529, #fff | #ffb3ae, #3a0d0f | a problem, and what takes something away; the mark on it |
 | `good` | #1f5a3c | #9bdcb8 | a success |
 
+- Beside these, `shade` and `deep` are for shadows, `bright` for the sun and `dim` for pictures in the dark.
 - Text has a contrast of at least 4.5:1 against wall and paper, edges 3:1. A colour never stands without words.
 - Sheets of the schedule have the inks of the panel: Today white, Weather blue, Calendar red, Tasks green, Photos slate, Note yellow. Any other plugin gets one of the six by its id, always the same.
 - Pictures of the panel have its inks as they were measured for photos, beside a lighter white. At night they are dimmed.
@@ -56,7 +57,7 @@ Both are variable, cut down to Latin and Cyrillic (32 and 53 KB), under the OFL.
 |---|---|
 | panel | frame, lamp, picture. A new picture is there as soon as the board has it and blinks for two seconds, not as long as the panel takes. Until the panel has finished, the title only says what comes, and one quiet line says that it is still drawing |
 | keys | the panel's buttons in their places. Letter and word in one line, centred under the middle of the button, without plate or frame. One without a use is quiet and not underlined |
-| print | a picture in a white mount; on a nail beside its settings, or standing on a shelf with its name. A plugin that waits for a calendar, a place or the first text or photo has its sample everywhere, and only its name if there is none |
+| print | a picture in a white mount; on a nail beside its settings, or standing on a shelf with its name. A plugin that waits for a calendar, a place or the first text or photo has its sample everywhere, and only its name if there is none. So has one whose address needs a setting, while it is being added |
 | shelf | what can be shown or added. A place whose print is on the panel stays empty and says so |
 | mark | an exclamation mark in a disc at the corner of a plugin's picture, 44 px to press. It opens a popover with the problem. In the line of pages it stands at Plugins for your plugins, at Settings for the panel itself |
 | slip | a piece of paper for one important thing: a trial, a question, an answer |
@@ -67,9 +68,13 @@ Both are variable, cut down to Latin and Cyrillic (32 and 53 KB), under the OFL.
 | slip for writing | paper with the coloured edge of the plugin: a note in its yellow, a list with ruled lines, the first task large as on the panel. An empty one shows an example on the print, not in the field |
 | wall of photos | prints in two columns, the newest first, in the colours of the panel. A tap leads to the page of one photo. The one on the panel hangs above them in the frame, with "Move the photo" |
 | placing a photo | the photo in the window of the panel, in its plain colours while it moves and in those of the panel 0.45 s after. Four choices in a line: Automatic, Whole, Fill the panel, By hand, with one sentence for the one that is on. Moving or scaling chooses By hand; only there two short lines with a drawing say how: fingers on a touch device, otherwise mouse and wheel. One finger moves, two scale; the arrow keys, `+` and `-` do the same. The window takes at most 62 percent of the height of a phone, so the page can be scrolled beside it. Without script the first three choices are there, with a button that shows the picture |
-| save line | appears after a change: small picture, "Not on the panel yet", Undo, Save. Later it says what happened |
+| save line | appears after a change: small picture, "Not on the panel yet", Undo, Save. On a phone the buttons stand below the words. Later it says what happened |
 | day | the hours with sky and sheets: a strip on Panel, the full height on Schedule. A plugin that waits for a calendar, a place or the first text or photo is not in it, as it is not on the panel |
 | fact | a row on Settings: small picture of the present value, name, value, the way to change it. The picture says nothing that the words do not say |
+| offer | a plugin in a list: its picture on the left, name, "by …", one sentence and its button on the right; below each other where there is no room. The same for our plugins, those of others and the list |
+| categories | a row of links above the whole list, "All" first, then those that have entries, each with their number. It scrolls sideways on a phone and fades out at the edge |
+| rights | what a plugin by somebody else may do: one line in large letters for each thing, below it in small ones what follows from it. What an update wants in addition stands before it on paper of its own |
+| paper for a file | a field with a dashed edge; the whole of it takes a file that is dropped. Without script it is the browser's own field |
 | dialog | the question before anything goes: what happens, the action in red, Cancel, which has the focus. A native popover over a dimmed page. What it confirms needs no Save |
 
 One filled button per part of a page, the others outlined. A red outline is for what takes something away. Two such buttons stand side by side, without text of their own: the dialog explains them.
@@ -88,6 +93,7 @@ One filled button per part of a page, the others outlined. A red outline is for 
 - Times are always HH:MM. `6`, `630`, `6.30`, `6,30` and `6:30` are read as 06:30, `24:00` as midnight.
 - No "please", "oops" or exclamation marks. Quotation marks are those of the language: “ ” in English, « » in Russian, which uses small «вы» and «ё».
 - Quote a provider's own words as its help page writes them.
+- **A plugin by somebody else:** the page says what the program knows and promises no more. "The makers of Inkberry have looked through this plugin", never "safe" or "tested". What it may do comes from its manifest and never from words of its author. Where nothing shuts plugins in, the page says that instead of "Everything else is closed to it".
 
 ## Languages
 
@@ -99,9 +105,14 @@ One filled button per part of a page, the others outlined. A red outline is for 
 ## Script and the content policy
 
 - **The program writes finished HTML.** Lists, times, sentences and states are in the page. Every page works without script, except for adding photos, which the phone has to make smaller; what is missing then is only comfort: the sun, dragging, holding a key, the picture that follows a choice.
-- **A form is one change.** It posts, and the answer is a 303 to the page of that thing. Only a search and a preview use GET. No GET changes anything.
+- **A form is one change.** It posts, and the answer is a 303 to the page of that thing. Only a search and a preview use GET. No GET changes anything. Photos and the file of a plugin have addresses of their own, because they do not fit into an ordinary form.
+- **What takes minutes has a page of its own.** Checking a plugin by somebody else leads at once to `/install/…`, which says that the panel is reading and loads itself again, without script too. The result is kept for 10 minutes, so a phone may go to sleep.
+- **What people agree to is what the page showed.** The form carries the version that was installed then. If it has changed, the page comes again and says so.
 - **A field that is saved at once** can stand inside a form, like the tick of a task. The script sends it alone, as a change of its own, and says right there that it is saved and how to take it back. It is no open change: Save does not appear for it, and Undo does not touch it. Without script it is a field like the others and goes with Save.
 - **What a dialog confirms counts at once,** as a change of its own. Other changes on the page stay unsaved and are not lost, and Undo does not touch what was confirmed. On the schedule one dialog serves all rows; without script its button acts at once, and the row offers the way back.
+- **Who leaves with open changes is asked.** The browser asks where it can. An iPhone does not, so `form.js` asks in the dialog when a link of the page is tapped, also about chosen photos. A page with such a form sets `leave` for `layout.html`. Safari's own Back button cannot be caught.
+- A page that comes back from the browser's cache is loaded again, because Safari empties some of its fields. Changes that were not saved are gone then. A refused page cannot be loaded again and goes back to its first entries.
+- What script gives the focus shows its ring only to the keyboard.
 - The policy forbids styles, handlers and scripts inside the HTML, also `style="…"`. A place on the day is therefore a class in steps of 5 minutes: `a6 a_30 b9` is 06:30 to 09:00. Script may set a style through the DOM.
 - `<script type="application/json">` holds data and sentences for script, never code. So no language stands in a `.js` file.
 - What page and script both write, such as the sheets of a day, is compared by a test.

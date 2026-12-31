@@ -1,0 +1,32 @@
+{#- The whole list of plugins by others, with a search, categories and pages. -#}
+{%- extends "layout.html" -%}
+{%- import "parts.html" as p -%}
+{%- import "entries.html" as e -%}
+{%- set css = ["parts", "form", "in", "plugin", "install"] -%}
+{%- set js = ["install"] -%}
+{%- block title %}{{ t("others.list.title") }}{% endblock -%}
+{%- block up %}{{ p.up("/plugins", t("pages.plugins")) }}{% endblock -%}
+{%- block content -%}
+{{ p.head(t("others.list.title"), t("others.list.lead") if kinds else "") }}
+{%- if kinds -%}
+<form class="find" role="search" action="/catalog"><label for="q">{{ t("others.whole.search") }}</label><div><input id="q" name="q" type="text" maxlength="100" autocomplete="off" enterkeyhint="search" value="{{ search }}">{% if category %}<input type="hidden" name="category" value="{{ category }}">{% endif %}<button class="do">{{ t("others.whole.search_do") }}</button></div></form>
+<nav class="kinds" aria-label="{{ t('others.list.title') }}"><ul>
+{%- for its in kinds -%}
+<li><a href="{{ its.address }}"{% if its.is_chosen %} aria-current="true"{% endif %}>{{ its.name }} <small>{{ its.count }}</small></a></li>
+{%- endfor -%}
+</ul></nav>
+{%- if entries -%}
+{{ e.cards(entries, here) }}
+{%- if pages > 1 -%}
+<nav class="pages" aria-label="{{ t('others.whole.pages', page=page, pages=pages) }}">{% if back %}<a class="do" href="{{ back }}" rel="prev">{{ t("others.whole.back") }}</a>{% endif %}<span>{{ t("others.whole.pages", page=page, pages=pages) }}</span>{% if next %}<a class="do" href="{{ next }}" rel="next">{{ t("others.whole.next") }}</a>{% endif %}</nav>
+{%- endif -%}
+<p class="small quiet list">{{ t("others.list.credit") }}</p>
+{%- else -%}
+<p class="gap2" role="status">{{ t("others.whole.nothing", words=search) }}</p><p class="gap dos"><a class="do" href="/catalog">{{ t("others.whole.clear") }}</a><a class="do" href="/install">{{ t("others.give.title") }}</a></p>
+{%- endif -%}
+{%- elif list -%}
+{{ e.none(list, "/catalog", "catalog") }}
+{%- else -%}
+<p class="gap2">{{ t("others.whole.nothing_here") }}</p><p class="gap"><a class="do" href="/install">{{ t("others.give.title") }}</a></p>
+{%- endif -%}
+{%- endblock -%}

@@ -12,6 +12,8 @@ function placing(w, h, wide, high) {
       size = Math.min(most, Math.max(least, size));
       return { x: inside(x, wide / (2 * size * fill * w)), y: inside(y, high / (2 * size * fill * h)), size };
     },
+    /** The size after a step. One that crosses "fills the panel" stops there. */
+    step: (size, by) => (size - 1) * (size * by - 1) < 0 ? 1 : size * by,
     /** Its left and upper edge and its scale, in dots of the panel. */
     lies({ x, y, size }) { const k = size * fill; return [wide / 2 - x * w * k, high / 2 - y * h * k, k]; },
   };
@@ -19,7 +21,7 @@ function placing(w, h, wide, high) {
 
 (() => {
   const form = $("#edit"), fit = form.elements.fit, box = $("[data-plain]", form), win = $(".window", box), print = $("#print"), bar = $("#bar"), told = $("#told"), { w, h, wide, high } = Object.fromEntries(["w", "h", "wide", "high"].map(k => [k, +box.dataset[k]]));
-  const { fill, least, most, ways, near, lies } = placing(w, h, wide, high);
+  const { fill, least, most, ways, near, step, lies } = placing(w, h, wide, high);
   const stored = () => near(Object.fromEntries(["x", "y", "size"].map(k => [k, +form.elements[k].value])));
   const read = () => fit.value === "hand" ? stored() : ways[fit.value];
   let place = read(), saved = place, own = fit.value === "hand" ? place : null, plain = [], timer, asked, url, from;
@@ -92,15 +94,15 @@ function placing(w, h, wide, high) {
   /* keys, the bar and the choices */
   win.addEventListener("keydown", e => {
     if (e.ctrlKey || e.metaKey || e.altKey || !plain.length) return;
-    const step = (e.shiftKey ? .1 : .02) / (place.size * fill), d = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key], k = { "+": 1.05, "=": 1.05, "-": 1 / 1.05, "_": 1 / 1.05 }[e.key];
+    const far = (e.shiftKey ? .1 : .02) / (place.size * fill), d = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key], k = { "+": 1.05, "=": 1.05, "-": 1 / 1.05, "_": 1 / 1.05 }[e.key];
     if (!d && !k) return; e.preventDefault();
-    if (d) hand({ x: place.x + d[0] * step * wide / w, y: place.y + d[1] * step * high / h, size: place.size }); else zoom(place.size * k);
+    if (d) hand({ x: place.x + d[0] * far * wide / w, y: place.y + d[1] * far * high / h, size: place.size }); else zoom(step(place.size, k));
   });
   let before; bar.addEventListener("pointerdown", () => { before = [fit.value, place, own]; });
   // The finger scrolls the page: it did not want to touch the bar.
   bar.addEventListener("pointercancel", () => { [fit.value, place, own] = before; go(place); form.dispatchEvent(new Event("input")); });
   bar.addEventListener("input", e => { e.stopPropagation(); zoom(snap(least * (most / least) ** (bar.value / 100))); });
-  document.addEventListener("click", e => { const b = e.target.closest("[data-zoom]"); if (b) zoom(place.size * b.dataset.zoom); });
+  document.addEventListener("click", e => { const b = e.target.closest("[data-zoom]"); if (b) zoom(step(place.size, b.dataset.zoom)); });
   const go = to => { place = to; write(); lay(); box.classList.remove("shown"); box.classList.toggle("glide", !calm.matches); moved(); };
   form.addEventListener("change", e => { if (e.target.name === "fit") go(fit.value === "hand" ? own ||= place : ways[fit.value]); });
 

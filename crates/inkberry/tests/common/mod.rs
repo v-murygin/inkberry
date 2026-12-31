@@ -8,6 +8,7 @@ pub fn request(template: &str) -> JobRequest {
     JobRequest {
         plugin: PluginText {
             id: "test".to_owned(),
+            is_ours: true,
             file: "template.html".to_owned(),
             template: template.to_owned(),
             script: None,

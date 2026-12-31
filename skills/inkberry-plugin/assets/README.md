@@ -1,0 +1,21 @@
+# NAME OF THE PLUGIN
+
+ONE SENTENCE: WHAT IT SHOWS. A plugin for [Inkberry](https://github.com/v-murygin/inkberry), the e-ink dashboard for Raspberry Pi.
+
+![The plugin on a panel](picture.png)
+
+## Install
+
+On the pages of your Inkberry, open **Plugins** and paste the address of this page under **From a link or a file**. You see what the plugin may do before you install it.
+
+## What it asks
+
+- `HOST`: WHAT IT FETCHES THERE, HOW OFTEN, AND WHICH SETTINGS GO THERE. (Or: It asks nobody.)
+
+## What you can set
+
+- SETTING: WHAT IT CHANGES
+
+## Licence
+
+LICENCE, see [LICENSE](LICENSE). The data are from SOURCE.

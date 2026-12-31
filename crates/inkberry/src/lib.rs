@@ -14,6 +14,7 @@ pub mod languages;
 pub mod light;
 pub mod memory;
 pub mod new;
+pub mod others;
 pub mod photos;
 pub mod plugins;
 pub mod problems;

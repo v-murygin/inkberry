@@ -26,7 +26,7 @@
     "asked_time": "Cela prend environ {{seconds}} secondes. Le panneau clignote, c’est normal.",
     "shown": "Le code est sur le panneau",
     "shown_until": "Il est valable jusqu’à {{time}}. Saisissez les 8 chiffres sous le carré.",
-    "shown_how": "Saisissez les 8 chiffres à côté du carré.",
+    "shown_how": "Saisissez les 8 chiffres affichés sur le panneau.",
     "wait_one": "Un code vient d’être affiché. Vous pourrez en redemander un dans {{count}} minute.",
     "wait_many": "Un code vient d’être affiché. Vous pourrez en redemander un dans {{count}} de minutes.",
     "wait_other": "Un code vient d’être affiché. Vous pourrez en redemander un dans {{count}} minutes.",

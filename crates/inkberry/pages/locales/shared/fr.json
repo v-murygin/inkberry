@@ -235,6 +235,11 @@
     "undo": "Annuler",
     "save": "Enregistrer"
   },
+  "leave": {
+    "title": "Quitter sans enregistrer ?",
+    "text": "Ce que vous avez modifié sur cette page sera perdu.",
+    "leave": "Quitter"
+  },
   "cancel": "Annuler",
   "picture": "Voici le résultat sur le panneau",
   "quoted": "« {{name}} »",

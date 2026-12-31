@@ -10,7 +10,9 @@ use std::slice;
 use std::time::{Duration, Instant};
 
 use inkberry::fetch::ical::{self, Broken, DAYS, Fault, LARGEST, Trial};
-use inkberry::fetch::{ErrorKind, Fetch, FetchError, FetchRequest, Site};
+use inkberry::fetch::{
+    ErrorKind, Fetch, FetchError, FetchRequest, Reach, Site, may_connect, where_is,
+};
 use inkberry_core::data::{CalendarEvent, Calendars, MOST_EVENTS};
 use inkberry_core::i18n::zone;
 use inkberry_core::manifest::Format;
@@ -1087,7 +1089,10 @@ struct Known(Vec<(&'static str, Result<String, ErrorKind>)>);
 impl Fetch for Known {
     fn fetch(&self, request: &FetchRequest) -> Result<Vec<u8>, FetchError> {
         let site = Site::of(&request.url).unwrap();
-        assert_eq!(request.sites, [site]);
+        assert_eq!(
+            (&request.sites, &request.at_home),
+            (&vec![site], &request.sites)
+        );
         assert_eq!(
             (request.format, request.largest),
             (Format::Calendar, LARGEST)
@@ -1095,15 +1100,23 @@ impl Fetch for Known {
         let known = self.0.iter().find(|(end, _)| request.url.ends_with(end));
         let (_, answer) = known.unwrap();
         let answer = answer.clone().map(String::into_bytes);
-        answer.map_err(|kind| FetchError {
-            kind,
-            text: "a.example: it failed".to_owned(),
-        })
+        answer.map_err(|kind| FetchError::new(kind, "a.example: it failed"))
     }
 }
 
 fn link(name: &str) -> Link {
     Link::new(&format!("https://a.example/secret/{name}")).unwrap()
+}
+
+/// On a server of one's own, with a certificate.
+#[test]
+fn a_calendar_at_home_by_https_still_opens() {
+    let link = Link::new("https://192.168.1.5/family.ics").unwrap();
+    let request = ical::request(&link).unwrap();
+    let site = Site::of(&request.url).unwrap();
+    assert!(site.https && request.at_home.contains(&site));
+    let place = where_is("192.168.1.5".parse().unwrap(), None);
+    assert!(may_connect(site.https, true, place, Reach::Home));
 }
 
 fn fetch_all(

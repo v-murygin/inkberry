@@ -50,6 +50,10 @@ pub enum Kind {
     Refused,
     /// A plugin with a script, but this program runs none.
     NeedsScripts,
+    /// A plugin by somebody else with a script, and nothing shuts it in.
+    NotConfined,
+    /// The makers of Inkberry advise against the plugin. It goes on.
+    Withdrawn,
     /// The site no longer has the data.
     Gone,
     /// The site does not let us have them.
@@ -85,6 +89,8 @@ impl From<&JobError> for Cause {
             JobError::TooMuchMemory => Kind::TooMuchMemory,
             JobError::Crashed => Kind::Stopped,
             JobError::Failed(_) => Kind::Mistake,
+            JobError::NotConfined => Kind::NotConfined,
+            JobError::NotStarted(_) => Kind::Stopped,
         };
         Cause::new(kind, error.to_string())
     }
@@ -96,7 +102,11 @@ impl From<FetchError> for Cause {
             ErrorKind::Status(404 | 410) => Kind::Gone,
             ErrorKind::Status(401 | 403) => Kind::Forbidden,
             ErrorKind::OtherType | ErrorKind::OtherSite | ErrorKind::TooLarge => Kind::Unreadable,
-            ErrorKind::Status(_) | ErrorKind::NoAnswer => Kind::NoAnswer,
+            ErrorKind::Status(_)
+            | ErrorKind::BeforeTheEnd
+            | ErrorKind::TooSlow
+            | ErrorKind::NotSaved
+            | ErrorKind::NoAnswer => Kind::NoAnswer,
         };
         Cause::new(kind, error.text)
     }
@@ -124,6 +134,8 @@ pub enum Remedy {
     /// Opens the page of this calendar.
     Calendar(String),
     CheckAgain,
+    /// Opens the page about this plugin by somebody else.
+    Origin(String),
     /// Reads the folders of the plugins again.
     ReadAgain,
     DrawAgain,
@@ -175,7 +187,10 @@ pub fn touches(problem: &Problem, setup: &Setup) -> Vec<String> {
         match &problem.topic {
             Topic::Screen(id) => screen.id == *id,
             // A folder with the name of a built-in plugin is refused, but that plugin goes on.
-            Topic::Plugin(id) => manifest.is_none() && screen.plugin == *id,
+            Topic::Plugin(id) => {
+                let is_gone = manifest.is_none() || problem.cause.kind == Kind::Withdrawn;
+                is_gone && screen.plugin == *id
+            }
             Topic::Data(feed) => manifest.is_some_and(|manifest| {
                 let feeds = feeds(settings, screen, manifest);
                 feeds.iter().any(|(its, _)| its == feed)
@@ -203,12 +218,14 @@ pub fn remedy(problem: &Problem, setup: &Setup) -> Option<Remedy> {
     let kind = problem.cause.kind;
     Some(match &problem.topic {
         Topic::Screen(id) if kind == Kind::Setting => Remedy::Settings(id.clone()),
+        Topic::Screen(_) if kind == Kind::NotConfined => return None,
         Topic::Screen(id) => Remedy::Show(id.clone()),
         Topic::Data(_) if kind == Kind::Setting => {
             Remedy::Settings(touches(problem, setup).into_iter().next()?)
         }
         Topic::Data(_) | Topic::Network | Topic::Saving => Remedy::CheckAgain,
         Topic::Calendar(name) => Remedy::Calendar(name.clone()),
+        Topic::Plugin(id) if kind == Kind::Withdrawn => Remedy::Origin(id.clone()),
         Topic::Plugin(_) if kind == Kind::NeedsScripts => return None,
         Topic::Plugin(_) => Remedy::ReadAgain,
         Topic::Panel => Remedy::DrawAgain,

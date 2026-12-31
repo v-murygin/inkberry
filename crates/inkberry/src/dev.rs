@@ -22,8 +22,8 @@ use jiff::{SignedDuration, Timestamp};
 use serde_json::Value;
 
 use crate::fetch::{self, Reach, TIME_LIMIT};
-use crate::job::own_program;
-use crate::plugins::{self, Plugin, open_beside, read_sample, title};
+use crate::job::{confine::CONFINES, own_program};
+use crate::plugins::{self, Plugin, Plugins, open_beside, read_sample, title};
 use crate::problems::{Cause, Kind};
 use crate::run::{Delivery, Message, Outside, Report, Supply, screen_title};
 use crate::themes::{self, THEMES};
@@ -49,11 +49,16 @@ pub fn run(name: &str, port: u16) -> Result<(), String> {
     let port = listener.local_addr().map_err(explain)?.port(); // the real one instead of 0
     let address = format!("localhost:{port}");
 
+    let mut plugins = files.plugins.values().map(|opened| &opened.plugin);
+    let is_open = !CONFINES && plugins.any(|plugin| !plugin.is_ours && plugin.script.is_some());
     let dev = Dev::start(files, address.clone());
     let page = dev.page.clone();
     let (sender, inputs) = channel();
     thread::spawn(move || dev.follow(inputs));
     println!("Open http://{address}");
+    if is_open {
+        eprintln!("This computer does not shut plugins in. Run only scripts that you trust.");
+    }
     let send = move |input| drop(sender.send(input)); // it fails only when the program ends
     let router = for_this_computer(router(page, send), port);
     serve(listener, router, Limits::default()).map_err(explain)
@@ -97,7 +102,7 @@ impl Files {
         if !is_list {
             settings.by_hand_minutes = 0; // a view stays while someone works on it
             settings.screens = vec![Screen {
-                id: plugins::open(name)?.manifest.id,
+                id: plugins::open(name)?.manifest.id.clone(),
                 plugin: name.to_owned(),
                 ..Screen::default()
             }];
@@ -247,13 +252,13 @@ impl Files {
 
     /// The files of the plugins, for the main loop. Of the photos only that of the chosen sample
     /// stays: a screen shows all that its plugin has.
-    fn copies(&self, sample: Option<&str>) -> BTreeMap<String, Plugin> {
+    fn copies(&self, sample: Option<&str>) -> Plugins {
         let plugins = self.plugins.iter().map(|(id, opened)| {
             let recording = sample.and_then(|name| opened.recordings.get(name));
             let photo = recording.and_then(|recording| recording.sample.photo.as_ref());
             let mut plugin = opened.plugin.clone();
             plugin.pictures.retain(|(name, _)| Some(name) == photo);
-            (id.clone(), plugin)
+            (id.clone(), Arc::new(plugin))
         });
         plugins.collect()
     }

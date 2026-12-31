@@ -11,7 +11,7 @@ You need no Rust. To improve a text, change it where it stands and open a pull r
 | `locales/` | weather, events, directions of the wind, the refresh button |
 | `crates/inkberry/own/*/locales/` | Home and the notices on the panel |
 | `crates/inkberry/pages/locales/*/` | the phone pages |
-| `plugins/*/locales/` | the built-in plugins |
+| `plugins/*/locales/`, `examples/*/locales/` | the built-in plugins and our two examples |
 | `locales/cldr/` | dates, numbers, units and lists. `tools/cldr` writes them from Unicode's [CLDR](https://cldr.unicode.org/); do not edit them |
 
 Each folder has one file for each language, called by its code: `en.json`, `pt-BR.json`, `zh-Hans.json`.
@@ -86,7 +86,7 @@ Fill in the column of your language first and then use these words everywhere. T
 | calendar | a list of events that is connected by a link; Calendar is the plugin that shows it | Kalender | calendario | calendrier; “agenda” only in the steps for Google | calendario | agenda | kalendarz; Kalendarz | calendário; “agenda” only in the steps for Google | календарь; Календарь | takvim; Takvim | 日历 |
 | event | one entry of a calendar | Termin | evento | événement | evento | afspraak | wydarzenie | evento | событие | etkinlik | 日程 |
 | busy | an event whose title is hidden | Beschäftigt | ocupado | occupé | occupato | Bezet | zajęte | ocupado | занято | meşgul | 忙碌 |
-| link | the address of a calendar | Link | enlace | lien | link | link | link | link | ссылка | bağlantı | 链接 |
+| link | the address of a calendar or of a plugin's page | Link | enlace | lien | link | link | link | link | ссылка | bağlantı | 链接 |
 | connect, disconnect | a calendar | verbinden, trennen | conectar, desconectar | connecter, déconnecter | collegare, scollegare | koppelen, ontkoppelen | podłącz, odłącz | conectar, desconectar | подключить, отключить | bağla, kaldır | 连接、断开 |
 | note | a few words for those at home; Note is the plugin | Notiz | nota | petit mot | biglietto | briefje | notatka; Notatka | recado | записка; Записка | not; Not | 留言 |
 | Got it | the button that takes a note from the panel: "I have read it" | Gelesen | Entendido | J’ai lu | Ho letto | Gelezen | Rozumiem | Entendi | Прочитано | Okudum | 知道了 |
@@ -106,6 +106,23 @@ Fill in the column of your language first and then use these words everywhere. T
 | sample | a picture with invented data | Beispiel | ejemplo | exemple | esempio | voorbeeld | przykład | exemplo | пример | örnek | 示例 |
 | save, undo, cancel | undo takes back what is not saved yet; cancel closes a question | speichern, rückgängig, abbrechen | guardar, deshacer, cancelar | enregistrer, annuler, annuler | salvare, annullare, annullare | opslaan, herstellen, annuleren | zapisz, cofnij, anuluj | salvar, desfazer, cancelar | сохранить, вернуть, отмена | kaydet, geri al, vazgeç | 保存、撤销、取消 |
 | add, delete, remove | a plugin, a photo or a task is deleted; a phone is removed | hinzufügen, löschen, entfernen | añadir, eliminar, quitar | ajouter, supprimer, retirer | aggiungere, eliminare, rimuovere | toevoegen, verwijderen, verwijderen | dodaj, usuń, usuń | adicionar, excluir, remover | добавить, удалить, убрать | ekle, sil, kaldır | 添加、删除、移除 |
+| install | to add a plugin by somebody else to the panel | installieren | instalar | installer | installare | installeren | zainstaluj | instalar | установить | yükle | 安装 |
+| update | to put a new version in the place of the old one | aktualisieren | actualizar | mettre à jour | aggiornare | bijwerken | zaktualizuj | atualizar | обновить | güncelle | 更新 |
+| version | the state of a plugin, with a number | Version | versión | version | versione | versie | wersja | versão | версия | sürüm | 版本 |
+| file | a ZIP file with a plugin in it | Datei | archivo | fichier | file | bestand | plik | arquivo | файл | dosya | 文件 |
+| From a link or a file | the part of the page where one adds such a plugin | Per Link oder Datei | Desde un enlace o un archivo | Depuis un lien ou un fichier | Da un link o da un file | Via link of bestand | Z linku lub pliku | De um link ou arquivo | По ссылке или из файла | Bağlantıdan veya dosyadan | 通过链接或文件安装 |
+| More plugins | the list that comes with Inkberry | Weitere Plugins | Más plugins | D’autres plugins | Altri plugin | Meer plug-ins | Więcej wtyczek | Mais plugins | Другие плагины | Diğer eklentiler | 更多插件 |
+| author | who has written the plugin | Autor | autor; “Creado por” before the name | auteur; “Créé par” before the name | autore; “Creato da” before the name | maker | autor | autor; “Criado por” before the name | автор | yazar; “Hazırlayan” before the name | 作者 |
+| the makers of Inkberry | who keeps the list | die Macher von Inkberry | los creadores de Inkberry | les créateurs d’Inkberry | i creatori di Inkberry | de makers van Inkberry | twórcy Inkberry | os criadores do Inkberry | создатели Inkberry | Inkberry geliştiricileri | Inkberry的开发者 |
+| look through | to read a plugin before it gets into the list; it does not promise that the plugin is safe | durchsehen | revisar | examiner | esaminare | bekijken | przejrzeć | examinar | просмотреть | gözden geçirmek | 查看 |
+| advise against | the makers warn of a plugin | abraten von | desaconsejar | déconseiller | sconsigliare | afraden | odradzać | desaconselhar | не советовать | kullanılmamasını önermek | 不建议使用 |
+| site | who is asked on the internet | Website | sitio | site | sito | website | strona | site | сайт | site | 网站 |
+| device | a thing in the network at home, such as an inverter or a lamp | Gerät | dispositivo | appareil | dispositivo | apparaat | urządzenie | dispositivo | устройство | cihaz | 设备 |
+| shut in | a plugin cannot reach anything that is not named | abschotten | aislar | isoler | isolare | afschermen | izolować | isolar | изолировать | yalıtmak | 隔离 |
+| small program | the script of a plugin | kleines Programm | pequeño programa | petit programme | piccolo programma | programmaatje | mały program | pequeno programa | небольшая программа | küçük yazılım; “program” is the schedule | 小型程序 |
+| allow | to let a plugin do more, or reach a device | erlauben | permitir | autoriser | consentire | toestaan | zezwól | permitir | разрешить | izin ver | 允许 |
+| memory card | where the board keeps everything | Speicherkarte | tarjeta de memoria | carte mémoire | scheda di memoria | geheugenkaart | karta pamięci | cartão de memória | карта памяти | hafıza kartı | 存储卡 |
+| Calendar, Weather, News, Work, Finance, Travel, Sport, Entertainment, Photos, Smart home, Other | the categories of the list, one familiar word each as in an app store | Kalender, Wetter, Nachrichten, Arbeit, Finanzen, Reisen, Sport, Unterhaltung, Fotos, Smart Home, Sonstiges | Calendario, Clima, Noticias, Trabajo, Finanzas, Viajes, Deportes, Entretenimiento, Fotos, Casa inteligente, Otros | Calendrier, Météo, Actualités, Travail, Finance, Voyages, Sport, Divertissement, Photos, Maison connectée, Autres | Calendario, Meteo, Notizie, Lavoro, Finanza, Viaggi, Sport, Intrattenimento, Foto, Casa intelligente, Altro | Agenda, Weer, Nieuws, Werk, Financiën, Reizen, Sport, Entertainment, Foto’s, Smart home, Overig | Kalendarz, Pogoda, Wiadomości, Praca, Finanse, Podróże, Sport, Rozrywka, Zdjęcia, Inteligentny dom, Inne | Calendário, Clima, Notícias, Trabalho, Finanças, Viagens, Esportes, Entretenimento, Fotos, Casa inteligente, Outros | Календарь, Погода, Новости, Работа, Финансы, Поездки, Спорт, Развлечения, Фото, Умный дом, Другое | Takvim, Hava durumu, Haberler, İş, Finans, Seyahat, Spor, Eğlence, Fotoğraflar, Akıllı ev, Diğer | 日历、天气、新闻、工作、财务、旅行、体育、娱乐、照片、智能家居、其他 |
 
 ## Languages that need more than texts
 

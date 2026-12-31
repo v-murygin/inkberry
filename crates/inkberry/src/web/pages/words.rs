@@ -13,7 +13,7 @@ use serde_json::json;
 
 use super::day::days;
 use super::form::{self, Form};
-use super::{Visit, calendars, languages, text};
+use super::{Visit, calendars, languages, others, text};
 use crate::fetch::escape_all;
 use crate::languages::formats;
 use crate::plugins::{LONGEST_ABOUT, Plugin, cut, find_text, own_text, title};
@@ -234,8 +234,8 @@ impl Visit {
         (plugins, panel)
     }
 
-    /// Everything that has a mark, by its id: `screens` of the list, and `folders` that were refused.
-    /// For the macros `mark` and `whys`.
+    /// Everything that has a mark, by its id: `screens` of the list, and `folders` of plugins that
+    /// were refused or that the makers advise against. For the macros `mark` and `whys`.
     pub(super) fn marks(&self) -> Value {
         let problems = &self.state.problems;
         let mut number = 0;
@@ -254,12 +254,13 @@ impl Visit {
             screens.extend(mark.map(|mark| (screen.id.clone(), mark)));
         }
         let mut folders = BTreeMap::new();
-        for refused in &self.state.refused {
-            let its = Topic::Plugin(refused.id.clone());
+        let refused = self.state.refused.iter().map(|refused| &refused.id);
+        for id in refused.chain(self.state.news.withdrawn.keys()) {
+            let its = Topic::Plugin(id.clone());
             let its = problems.iter().filter(|problem| problem.topic == its);
             let troubles = its.map(|problem| self.trouble(problem, None)).collect();
-            let mark = mark(refused.title(&self.lang), troubles);
-            folders.extend(mark.map(|mark| (refused.id.clone(), mark)));
+            let mark = mark(others::name(self, id), troubles);
+            folders.extend(mark.map(|mark| (id.clone(), mark)));
         }
         context! { screens, folders }
     }
@@ -279,6 +280,10 @@ impl Visit {
                 Remedy::Show(id) => form("/input", "show", id, "show"),
                 Remedy::Settings(id) => link(page(id), "settings"),
                 Remedy::Calendar(name) => link(calendars::address(from?, name), "calendar"),
+                Remedy::Origin(id) => {
+                    let label = self.text("others.manage_only");
+                    context! { address => others::address(id), label }
+                }
                 Remedy::CheckAgain => form("/problems/again", "do", "again", "check"),
                 Remedy::ReadAgain => form("/plugins/again", "do", "again", "check"),
                 Remedy::DrawAgain => form("/input", "do", "refresh", "draw"),
@@ -394,7 +399,8 @@ impl Visit {
             | Change::RemoveCalendar { .. }
             | Change::Rest { .. }
             | Change::Out { .. }
-            | Change::Start => Vec::new(),
+            | Change::Start
+            | Change::Uninstall { .. } => Vec::new(),
         }
     }
 
@@ -546,10 +552,21 @@ pub fn problem(problem: &Problem, state: &State, lang: &str) -> Trouble {
                     let names =
                         names.map(|name| self::say("quoted", json!({ "name": name }), lang));
                     let names = formats(lang).list(&names.collect::<Vec<_>>());
-                    say(&format!("title.{word}"), json!({ "names": names }))
+                    let names = json!({ "names": names });
+                    match kind {
+                        Kind::Withdrawn => self::say("others.withdrawn.title", names, lang),
+                        _ => say(&format!("title.{word}"), names),
+                    }
                 }
             };
-            let what = json!({ "host": host, "setting": setting });
+            let what = match kind {
+                Kind::NotConfined => self::say("others.not_shut", json!({}), lang),
+                Kind::Withdrawn => self::say("others.withdrawn.what", json!({}), lang),
+                _ => {
+                    let vars = json!({ "host": host, "setting": setting });
+                    say(&format!("what.{word}"), vars)
+                }
+            };
             let meanwhile = match (topic, kind, problem.kept) {
                 (Topic::Screen(_), Kind::Setting, _) => say("meanwhile.misfit", json!({})),
                 (Topic::Screen(_), ..) => {
@@ -567,10 +584,11 @@ pub fn problem(problem: &Problem, state: &State, lang: &str) -> Trouble {
                     };
                     say(key, json!({ "pause": pause }))
                 }
+                (_, Kind::Withdrawn, _) => self::say("others.withdrawn.meanwhile", json!({}), lang),
                 (_, Kind::NeedsScripts, _) => say("meanwhile.needs_scripts", json!({})),
                 _ => say("meanwhile.refused", json!({})),
             };
-            (title, say(&format!("what.{word}"), what), meanwhile)
+            (title, what, meanwhile)
         }
     };
     Trouble {
@@ -604,7 +622,8 @@ fn word(topic: &Topic, kind: Kind) -> &'static str {
         Kind::Mistake => "mistake",
         Kind::Setting => "setting",
         Kind::Refused => "refused",
-        Kind::NeedsScripts => "needs_scripts",
+        Kind::NeedsScripts | Kind::NotConfined => "needs_scripts",
+        Kind::Withdrawn => "withdrawn",
         Kind::Gone => "gone",
         Kind::Forbidden => "forbidden",
         Kind::Unreadable => "unreadable",
@@ -617,7 +636,9 @@ fn word(topic: &Topic, kind: Kind) -> &'static str {
 fn names(problem: &Problem, state: &State, lang: &str) -> Vec<String> {
     if let Topic::Plugin(id) = &problem.topic {
         let refused = state.refused.iter().find(|refused| refused.id == *id);
-        return vec![refused.map_or_else(|| id.clone(), |refused| refused.title(lang))];
+        let refused = refused.map(|refused| refused.title(lang));
+        let name = refused.or_else(|| Some(state.plugins.get(id)?.name(lang)));
+        return vec![name.unwrap_or_else(|| id.clone())];
     }
     let screens = touches(problem, &state.setup).into_iter();
     screens.map(|id| title_of(state, &id)).collect()
@@ -637,6 +658,7 @@ fn setting_label(state: &State, plugin: &str, key: &str, lang: &str) -> String {
 fn author(problem: &Problem, setup: &Setup) -> Option<String> {
     let id = match (&problem.topic, problem.cause.kind) {
         (_, Kind::NoAnswer | Kind::NeedsScripts | Kind::Plain) => return None,
+        (_, Kind::NotConfined | Kind::Withdrawn) => return None,
         (Topic::Data(_), Kind::Setting) => return None,
         (Topic::Plugin(id), _) => return Some(without_folder(id, &problem.cause.text)),
         (Topic::Screen(screen) | Topic::Data(Feed::Source { screen, .. }), _) => {

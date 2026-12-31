@@ -1,5 +1,4 @@
 /* What is on the panel when, and the same in words as in the program: tests/day.rs. */
-/* The page gives the plugins as {id, name, c, from, to, days}, with `rest`, `off` or `empty`. One without `from` is always there. */
 const { today } = data;
 const EVERY = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], WORK = EVERY.slice(0, 5), DAY = 1440;
 const q = name => say("quoted", { name }), names = l => l.map(i => q(i.name)).join(texts.list);

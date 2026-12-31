@@ -12,6 +12,8 @@ const say = (key, vars) => insert(key.split(".").reduce((x, k) => x[k], texts), 
 document.addEventListener("focusin", e => { e.target.closest(".ask") || $(".ask:popover-open")?.hidePopover(); });
 /* The answer after saving goes soon, or with a new change. */
 { const said = $(".said[data-said]"), gone = () => { said.hidden = true; }; if (said) { setTimeout(gone, 7000); addEventListener("input", gone); } }
+/* Else an iPhone swallows the tap after a drag that shows something. */
+addEventListener("touchstart", () => {});
 /* A board without a clock gets that of the phone. */
 if ("clock" in document.body.dataset) fetch("/clock", { method: "POST", body: new URLSearchParams({ now: Date.now() }) }).catch(() => {});
 document.addEventListener("submit", e => { if (e.submitter?.name === "now") e.submitter.value = Date.now(); }, true);

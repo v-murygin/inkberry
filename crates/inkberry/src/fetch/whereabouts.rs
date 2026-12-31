@@ -45,6 +45,7 @@ fn request() -> FetchRequest {
     FetchRequest {
         url: url.to_owned(),
         sites: vec![Site::of(url).expect("it is a valid address")],
+        at_home: Vec::new(),
         format: Format::Json,
         largest: LARGEST,
     }

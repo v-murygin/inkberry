@@ -26,7 +26,7 @@
     "asked_time": "Dit duurt ongeveer {{seconds}} seconden. Het paneel knippert, en dat is normaal.",
     "shown": "De code staat op het paneel",
     "shown_until": "Hij is geldig tot {{time}}. Typ de 8 cijfers onder het vierkant.",
-    "shown_how": "Typ de 8 cijfers naast het vierkant.",
+    "shown_how": "Typ de 8 cijfers die op het paneel staan.",
     "wait_one": "Er is net nog een code getoond. Over {{count}} minuut kun je er weer een vragen.",
     "wait_other": "Er is net nog een code getoond. Over {{count}} minuten kun je er weer een vragen.",
     "wait_not": "Wil je niet wachten? Houd knop {{button}} op het frame ongeveer een seconde ingedrukt: dat werkt altijd.",

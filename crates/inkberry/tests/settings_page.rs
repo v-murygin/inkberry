@@ -416,7 +416,7 @@ fn a_form_shows_what_is_set() {
     let world = with(calendar);
     Arc::make_mut(&mut world.state.lock().unwrap().plugins).insert(
         "calendar".to_owned(),
-        inkberry::plugins::open("calendar").unwrap(),
+        Arc::new(inkberry::plugins::open("calendar").unwrap()),
     );
     let buttons = page(&world, "buttons");
     let last = part(&buttons, "name=\"buttons.D\"", "</select>");
@@ -579,7 +579,7 @@ fn all_problems() -> Vec<Problem> {
 /// A plugin by somebody else that has a source and shows calendars, and one whose folder is wrong.
 fn strange() -> World {
     let world = with(|setup| {
-        let card = setup.plugins.get_mut("card").unwrap();
+        let card = Arc::make_mut(setup.plugins.get_mut("card").unwrap());
         let source = serde_json::json!([
             { "name": "rates", "url": "https://rates.example/?key=secret", "every": "1h", "format": "json" }
         ]);

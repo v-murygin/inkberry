@@ -1,0 +1,37 @@
+name: A plugin for the list
+description: Add a plugin to the list that every Inkberry shows, give it a new version, or report one.
+labels: [plugin]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Everybody can install a plugin from its link; the list only makes it easier to find. We read each version before it gets into the list, so it takes a while. To report a plugin that spies on people or harms them, use "Report a vulnerability" on the page "Security and quality" of this project instead.
+  - type: dropdown
+    id: what
+    attributes:
+      label: What is it about?
+      options:
+        - A new plugin
+        - A new version of a plugin that is in the list
+        - Something is wrong with a plugin that is in the list
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: Link
+      description: The page of the folder that has `plugin.toml`, on GitHub, GitLab or Codeberg. The name of its branch must not have a `/`.
+      placeholder: https://github.com/mila-example/inkberry-rates
+    validations:
+      required: true
+  - type: textarea
+    id: check
+    attributes:
+      label: What does `inkberry check LINK --publish` print?
+      description: For a new plugin or a new version. It has to end without a problem and without a line that begins with `for the list`.
+      render: text
+  - type: textarea
+    id: more
+    attributes:
+      label: What else should we know?
+      description: What is new, what is wrong, or whom the data are from and what their licence allows.

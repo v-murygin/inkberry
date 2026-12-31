@@ -26,7 +26,7 @@
     "asked_time": "Das dauert etwa {{seconds}} Sekunden. Das Panel blinkt dabei, das ist normal.",
     "shown": "Der Code ist auf dem Panel",
     "shown_until": "Er gilt bis {{time}}. Gib die 8 Ziffern ein, die unter dem Quadrat stehen.",
-    "shown_how": "Gib die 8 Ziffern ein, die neben dem Quadrat stehen.",
+    "shown_how": "Gib die 8 Ziffern vom Panel ein.",
     "wait_one": "Gerade erst wurde ein Code gezeigt. In {{count}} Minute kannst du wieder einen anfordern.",
     "wait_other": "Gerade erst wurde ein Code gezeigt. In {{count}} Minuten kannst du wieder einen anfordern.",
     "wait_not": "Willst du nicht warten? Halte Taste {{button}} am Rahmen etwa eine Sekunde gedrückt: Das geht immer.",

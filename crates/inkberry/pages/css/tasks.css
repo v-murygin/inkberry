@@ -1,6 +1,6 @@
 /* The page of a plugin with a list. */
 .sheetpaper { margin-top: .9rem; padding: 0; }
-.line { width: 100%; min-width: 0; min-height: 3rem; padding: .4rem .5rem !important; border: 0 !important; background: none !important; }
+.line { text-overflow: ellipsis; width: 100%; min-width: 0; min-height: 3rem; padding: .4rem .5rem !important; border: 0 !important; background: none !important; }
 .todo li { display: grid; grid-template-columns: 3rem minmax(0, 1fr) 3rem; border-bottom: 1px solid var(--line); background: var(--paper); }
 .todo li:nth-child(1 of :not([hidden])) .line { min-height: 3.75rem; font: 800 1.5rem/1.2 var(--sign); }
 .tick { display: grid; place-items: center; cursor: pointer; }

@@ -169,6 +169,29 @@ pub fn lower(text: &str, lang: &str) -> String {
     }
 }
 
+/// The key by which names are sorted: whether in capitals or not, and a letter with an accent beside
+/// the same one without. That is not the order of a dictionary in every language, and Chinese is in
+/// that of Unicode: more would need the tables of a collation.
+pub fn by_letters(name: &str, lang: &str) -> (String, String) {
+    let lower = lower(name, lang);
+    let plain = lower.chars().map(|letter| match letter {
+        'à'..='å' | 'ą' => 'a',
+        'ç' | 'ć' => 'c',
+        'è'..='ë' | 'ę' => 'e',
+        'ğ' => 'g',
+        'ì'..='ï' | 'ı' => 'i',
+        'ł' => 'l',
+        'ñ' | 'ń' => 'n',
+        'ò'..='ö' => 'o',
+        'ś' | 'ş' => 's',
+        'ù'..='ü' => 'u',
+        'ź' | 'ż' => 'z',
+        'ё' => 'е',
+        letter => letter,
+    });
+    (plain.collect(), lower)
+}
+
 fn has_dotless_i(lang: &str) -> bool {
     lang == "tr" || lang.starts_with("tr-")
 }

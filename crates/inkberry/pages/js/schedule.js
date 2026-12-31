@@ -4,6 +4,8 @@ const places = $$("[name=order]", form), rows = new Map($$("li", who).map(r => [
 let work = data, { on } = data, order = first, day = $("#week :checked").value;
 const find = id => work.list.find(i => i.id === id), isIn = id => rows.has(id) && !isOut(work, find(id));
 
+/* A ring only for the keyboard. */
+onkeydown = onpointerover = e => { still.focusVisible = !!e.key; };
 /** Who is out stands below the others and keeps its place in the order. */
 function place() {
   const a = document.activeElement, comes = today ? stretches(work, today).flatMap(x => x.who) : [], outs = order.filter(id => rows.has(id) && !isIn(id));
@@ -60,7 +62,7 @@ const above = id => { const by = hiddenBy(work, find(id)); if (by) order = order
 form.onchange = e => { const r = e.target.closest("li"); if (r) { on = r.dataset.id; if (e.target.value === "chosen") above(on); } draw(); check(); };
 function press(b, change) {
   change(); draw(); check(); const r = rows.get(b.value);
-  if (b.name === "give") lead(b.value); else [b, ...$$("summary, .sq, .lot button", r).reverse()].find(x => r.contains(x) && !x.disabled && x.checkVisibility()).focus({ preventScroll: /up|down/.test(b.name) });
+  if (b.name === "give") lead(b.value); else [b, ...$$("summary, .sq, .lot button", r).reverse()].find(x => r.contains(x) && !x.disabled && x.checkVisibility()).focus({ ...still, preventScroll: /up|down/.test(b.name) });
 }
 who.onclick = e => {
   const b = e.target.closest("button[name]"); if (!b) return; e.preventDefault();

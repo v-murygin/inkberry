@@ -17,10 +17,11 @@ use std::time::{Duration, Instant};
 
 use inkberry::display::Display;
 use inkberry::fetch::{Fetch, FetchError, FetchRequest, Live, Reach};
-use inkberry::job::line;
 use inkberry::job::template::fill;
+use inkberry::job::{alone, line};
+use inkberry::new::create;
 use inkberry::photos::{self, Held, Photos};
-use inkberry::plugins::{Plugin, open, open_beside};
+use inkberry::plugins::{Plugin, all, open, open_beside};
 use inkberry::problems::{Cause, Kind, Problem, Topic, note};
 use inkberry::run::{Delivery, Draft, Message, Outside, Report, Subject, Supply, draws, live, run};
 use inkberry::themes;
@@ -122,6 +123,14 @@ impl<F: Fn(&FetchRequest) -> Result<Vec<u8>, String> + Send + Sync> Fetch for An
 }
 
 type Plugins = BTreeMap<String, Plugin>;
+
+/// As the loop takes them.
+fn shared(plugins: &Plugins) -> inkberry::plugins::Plugins {
+    let plugins = plugins.iter();
+    plugins
+        .map(|(id, plugin)| (id.clone(), Arc::new(plugin.clone())))
+        .collect()
+}
 /// What `Report::List` says.
 type List = (Option<Option<Duration>>, bool, Vec<(String, String)>);
 
@@ -276,7 +285,8 @@ impl World {
         change(&mut outside, own);
         let own = sender.clone();
         let states = BTreeMap::new();
-        let thread = thread::spawn(move || run(setup, plugins, states, outside, own, messages));
+        let thread =
+            thread::spawn(move || run(setup, shared(&plugins), states, outside, own, messages));
         World {
             sender,
             start,
@@ -366,7 +376,7 @@ impl World {
     fn setup(&mut self, seconds: f64, setup: &Setup, plugins: &Plugins) {
         let message = Message::Setup {
             setup: Box::new(setup.clone()),
-            plugins: plugins.clone(),
+            plugins: shared(plugins),
             states: None,
             answer: None,
         };
@@ -378,7 +388,7 @@ impl World {
         let (said, hears) = channel();
         let message = Message::Setup {
             setup: Box::new(setup.clone()),
-            plugins: plugins.clone(),
+            plugins: shared(plugins),
             states: None,
             answer: Some(draws(move |draws| said.send(draws).unwrap())),
         };
@@ -605,7 +615,8 @@ fn only_weather() -> (Settings, Plugins) {
 fn plugin(id: &str, more: &str, template: &str) -> (String, Plugin) {
     let first = format!("id = \"{id}\"\napi = 0\nname = \"{id}\"\nupdate = \"1h\"\n");
     let plugin = Plugin {
-        manifest: Manifest::parse(&(first + more)).unwrap(),
+        manifest: Arc::new(Manifest::parse(&(first + more)).unwrap()),
+        is_ours: true,
         template: template.to_owned(),
         layouts: Vec::new(),
         script: None,
@@ -613,6 +624,7 @@ fn plugin(id: &str, more: &str, template: &str) -> (String, Plugin) {
         texts: Vec::new(),
         samples: Vec::new(),
         pictures: Vec::new(),
+        folder: None,
     };
     (id.to_owned(), plugin)
 }
@@ -829,7 +841,7 @@ fn an_old_fetch_does_not_win() {
             10.0,
             Message::Setup {
                 setup,
-                plugins,
+                plugins: shared(&plugins),
                 states,
                 answer: None,
             },
@@ -969,6 +981,161 @@ every = "1h"
     let supply = live(Arc::new(Live::new(Reach::ThisComputerToo, LIMIT)));
     let mut world = World::new(setup, plugins, supply);
     assert_eq!(html(&world.until_drawn()), "7, plain words, Berlin, 3");
+}
+
+/// Weather is weather somewhere, so it counts as asking.
+#[test]
+fn the_place_is_for_those_who_ask() {
+    let named = |id, more| {
+        let (id, mut plugin) = plugin(id, more, "{{ panel.place.name }}.");
+        plugin.summary = Some("{{ panel.place.name }}.".to_owned());
+        (id, plugin)
+    };
+    let plugins = Plugins::from([
+        named("nosy", ""),
+        named("place", "uses = [\"place\"]\n"),
+        named("weather", "uses = [\"weather\"]\n"),
+    ]);
+    let mut settings = list(&plugins, &["nosy", "place", "weather"]);
+    let own = Place {
+        name: "Hamburg".to_owned(),
+        ..settings.place.clone().unwrap()
+    };
+    settings.screens.push(Screen {
+        id: "nosy-2".to_owned(),
+        place: Some(own.clone()),
+        ..screen("nosy", "nosy")
+    });
+    settings.screens.push(Screen {
+        id: "place-2".to_owned(),
+        place: Some(own),
+        ..screen("place", "place")
+    });
+    let setup = setup(settings, &plugins, 4);
+    let mut world = World::new(setup, plugins, recorded());
+    world.until_picture();
+    for (seconds, screen, expected) in [
+        (100.0, "place", "Berlin."),
+        (200.0, "nosy", "."),
+        (300.0, "weather", "Berlin."),
+        (400.0, "nosy-2", "."),
+        (500.0, "place-2", "Hamburg."),
+    ] {
+        world.command(seconds, Command::Show(screen.to_owned()));
+        assert_eq!(html(&world.until_drawn()), expected, "{screen}");
+    }
+    world.command(600.0, Command::Home);
+    let mut home = world.until_drawn();
+    assert_eq!(home.plugin.id, "home");
+    home.plugin.template = "{% for tile in tiles %}{{ tile.fact }} {% endfor %}".to_owned();
+    let facts = fill(&home, &Value::Null).unwrap().html;
+    assert_eq!(facts.trim(), ". Berlin. Berlin. . Hamburg.");
+}
+
+/// 1 MB of small values takes many times as much in memory.
+#[test]
+fn a_source_with_too_many_values_is_too_large() {
+    let site = serve(|path, _| {
+        let (value, count) = path[1..].split_once('/').unwrap();
+        let value = match value {
+            "number" => ",0",
+            _ => ",{\"a\":0}",
+        };
+        let body = format!("[\"[,{{\\\"[,\"{}]", value.repeat(count.parse().unwrap()));
+        reply("200 OK\r\nContent-Type: application/json", &body)
+    });
+    let source = |id, path: &str| {
+        let url = &site.url;
+        let source = format!(
+            "[[sources]]\nname = \"rates\"\nurl = \"{url}/{path}\"\nformat = \"json\"\nevery = \"1h\"\n"
+        );
+        plugin(id, &source, "{{ data.rates|length }}")
+    };
+    // The list and the text are values too, and an object is as large as ten.
+    for more in ["number/29999", "object/2728"] {
+        let plugins = Plugins::from([source("most", "number/29998"), source("more", more)]);
+        let setup = setup(list(&plugins, &["most", "more"]), &plugins, 4);
+        let supply = live(Arc::new(Live::new(Reach::ThisComputerToo, LIMIT)));
+        let mut world = World::new(setup, plugins, supply);
+        assert_eq!(html(&world.until_drawn()), "29999");
+        let feed = Feed::Source {
+            screen: "more".to_owned(),
+            name: "rates".to_owned(),
+        };
+        let problems = world.until_problems(&[Topic::Data(feed)]);
+        let cause = Cause::new(Kind::Unreadable, "too large: more than 30000 values");
+        assert_eq!(problems[0].cause, cause);
+    }
+}
+
+#[test]
+fn two_pictures_are_never_made_at_once() {
+    let plugins = Plugins::from([plugin("first", "", "first"), plugin("second", "", "second")]);
+    let setup = setup(list(&plugins, &["first", "second"]), &plugins, 4);
+    let mut world = World::new(setup, plugins, nothing());
+    world.until_picture();
+    world.refreshes.recv_timeout(LIMIT).unwrap();
+    let other = alone();
+    world.command(100.0, Command::Show("second".to_owned()));
+    thread::sleep(Duration::from_millis(400));
+    world.settle(); // the loop goes on
+    assert_eq!(names(world.seen.make_contiguous()), ["light true"]);
+    drop(other);
+    assert_eq!(names(&world.until_picture())[1..], ["second", "fast"]);
+}
+
+/// One screen has too much for the memory, or takes too long.
+#[test]
+fn home_comes_without_what_spoils_it() {
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR"));
+    let program = folder.join("slow-summary");
+    let script = format!(
+        "#!/bin/sh\nrequest='{}'\ncat > \"$request\"\n\
+        if grep -q 'takes too long' \"$request\"; then exec sleep 30; fi\n\
+        exec '{}' \"$@\" < \"$request\"\n",
+        folder.join("slow-request").display(),
+        env!("CARGO_BIN_EXE_inkberry")
+    );
+    fs::write(&program, script).unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    let source = "[[sources]]\nname = \"words\"\nurl = \"https://example.com\"\n\
+        format = \"text\"\nevery = \"1h\"\n";
+    // Forty times what a source can have is more than one picture may.
+    for (summary, count, size, expected) in [
+        (
+            "{{ data.words|length }}",
+            40,
+            1 << 20,
+            "needed too much memory",
+        ),
+        ("takes too long", 1, 1, "took longer than 5 s"),
+    ] {
+        let ids: Vec<_> = (0..count).map(|number| format!("page{number}")).collect();
+        let plugins = ids.iter().map(|id| {
+            let (id, mut page) = plugin(id, source, "page");
+            page.summary = Some(summary.to_owned());
+            (id, page)
+        });
+        let plugins: Plugins = plugins.collect();
+        let ids: Vec<_> = ids.iter().map(String::as_str).collect();
+        let setup = setup(list(&plugins, &ids), &plugins, 4);
+        let supply = supply(move || Ok("a".repeat(size).into()));
+        let start = Some(START.parse().unwrap());
+        let its = program.clone();
+        let mut world = World::with(start, setup, plugins, supply, |outside, _| {
+            outside.program = its;
+        });
+        for _ in 0..count {
+            world.fetches.recv_timeout(LIMIT).unwrap();
+        }
+        world.settle();
+        world.command(100.0, Command::Home);
+        let seen =
+            world.until(|seen| matches!(seen, Seen::Drawn { screen, .. } if screen == "home"));
+        let problem = format!("problem: home: only the titles are there: {expected}");
+        assert!(names(&seen).contains(&problem), "{:?}", names(&seen));
+        world.until_picture();
+    }
 }
 
 #[cfg(feature = "scripts")]
@@ -1170,7 +1337,8 @@ fn a_stop_waits_for_the_panel() {
         let (sender, messages) = channel();
         let own = sender.clone();
         let states = BTreeMap::new();
-        let main = thread::spawn(move || run(setup, plugins, states, outside, own, messages));
+        let main =
+            thread::spawn(move || run(setup, shared(&plugins), states, outside, own, messages));
         begun.recv_timeout(LIMIT).unwrap();
         let last = match panics {
             true => Message::Event(Event::Command(Command::Refresh)),
@@ -1604,6 +1772,50 @@ fn a_draft_without_calendars_or_a_place_is_a_sample() {
     }
 }
 
+/// Of a plugin by somebody else only the panel's language stays in the memory, and no sample.
+#[test]
+fn a_draft_reads_from_the_card_what_the_panel_does_not_need() {
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("run-light");
+    let _ = fs::remove_dir_all(&folder); // an error means that there was none
+    create(&folder.join("card")).unwrap();
+    let color = "{{ '#f00' if t('name') == 'Karte' else '#00f' }}";
+    let page = format!("<body style=\"height: 100vh; background: {color}\"></body>");
+    fs::write(folder.join("card/template.html"), page).unwrap();
+    fs::write(folder.join("card/locales/de.json"), "{\"name\": \"Karte\"}").unwrap();
+    let (mut plugins, _) = all(&folder, "en");
+    let card = Arc::unwrap_or_clone(plugins.remove("card").unwrap());
+    let plugins = Plugins::from([("card".to_owned(), card)]);
+    let setup = setup(list(&plugins, &["card"]), &plugins, 4);
+    let world = World::new(setup.clone(), plugins, nothing());
+    let mut german = setup.settings;
+    german.lang = Some("de".to_owned());
+    for of in [Subject::Screen, Subject::Look, Subject::Sample] {
+        let ask = |settings| field_of(answer(&world.draft_of(of("card".to_owned()), settings)));
+        assert_eq!(ask(None), BLUE);
+        assert_eq!(ask(Some(german.clone())), RED);
+    }
+}
+
+/// Whoever adds it has not typed the address of the device yet.
+#[test]
+fn a_draft_whose_address_lacks_a_setting_is_a_sample() {
+    let more = "[[settings]]\nkey = \"host\"\ntype = \"text\"\ndefault = \"\"\n\
+        [[sources]]\nname = \"color\"\nurl = \"http://{{host}}/now\"\n\
+        format = \"text\"\nevery = \"30m\"\n";
+    let (id, mut page) = field_plugin("page", more, "data.color");
+    let sample = json!({ "now": START, "time_zone": "Europe/Berlin", "data": { "color": "#f00" } });
+    page.samples = vec![("day".to_owned(), sample.to_string())];
+    let plugins = Plugins::from([plugin("card", "", "card"), (id, page)]);
+    let setup = setup(list(&plugins, &["card", "page"]), &plugins, 4);
+    let world = World::new(setup.clone(), plugins, supply(|| Ok("#00f".into())));
+    for (host, color) in [("", RED), ("no host", RED), ("192.168.1.20", BLUE)] {
+        let mut settings = setup.settings.clone();
+        settings.screens[1].settings = Map::from_iter([("host".to_owned(), json!(host))]);
+        let draft = world.draft("page", Some(settings));
+        assert_eq!(field_of(answer(&draft)), color, "{host}");
+    }
+}
+
 #[test]
 fn pictures_are_kept() {
     let setting = "[[settings]]\nkey = \"text\"\ntype = \"text\"\ndefault = \"\"\n";
@@ -1795,7 +2007,7 @@ fn a_change_while_the_panel_draws_is_answered_after_it() {
     setup.settings.light = false;
     let message = Message::Setup {
         setup: Box::new(setup),
-        plugins,
+        plugins: shared(&plugins),
         states: None,
         answer: Some(draws(move |draws| said.send(draws).unwrap())),
     };
@@ -2383,7 +2595,7 @@ fn a_source_may_be_a_calendar() {
     let source = "[[sources]]\nname = \"trips\"\nurl = \"https://trips.example/\"\n\
         format = \"calendar\"\nevery = \"6h\"\n";
     let (id, mut page) = plugin("page", source, "{{ data.trips|length }}");
-    page.manifest.update_minutes = 30;
+    Arc::make_mut(&mut page.manifest).update_minutes = 30;
     let plugins = Plugins::from([(id, page)]);
     let mut setup = setup(list(&plugins, &["page"]), &plugins, 4);
     let trips = ics(&[

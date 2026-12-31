@@ -2,6 +2,7 @@ id = "note"
 api = 0
 name = "t:name"
 about = "t:about"
+category = "work"
 looks = ["calendar", "colour", "board"]
 update = "1d"
 

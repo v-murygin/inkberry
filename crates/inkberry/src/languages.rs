@@ -54,6 +54,13 @@ pub fn layers(texts: &[(impl AsRef<str>, impl AsRef<str>)], lang: &str) -> Vec<(
         .collect()
 }
 
+/// Leaves out the languages that `layers` puts behind English. Without English it leaves all.
+pub(crate) fn leave_out(texts: &mut Vec<(String, String)>, lang: &str) {
+    if texts.iter().any(|(name, _)| name == "en") {
+        texts.retain(|(name, _)| distance(name, lang) <= distance("en", lang));
+    }
+}
+
 fn distance(name: &str, lang: &str) -> u8 {
     match name {
         _ if name == lang => 0,

@@ -26,7 +26,7 @@
     "asked_time": "This takes about {{seconds}} seconds. The panel blinks, and that is normal.",
     "shown": "The code is on the panel",
     "shown_until": "It is valid until {{time}}. Type the 8 digits below the square.",
-    "shown_how": "Type the 8 digits beside the square.",
+    "shown_how": "Type the 8 digits from the panel.",
     "wait_one": "A code was shown a moment ago. You can ask again in {{count}} minute.",
     "wait_other": "A code was shown a moment ago. You can ask again in {{count}} minutes.",
     "wait_not": "Do not want to wait? Hold button {{button}} on the frame for about a second: that always works.",

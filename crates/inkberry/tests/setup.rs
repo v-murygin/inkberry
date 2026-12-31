@@ -35,7 +35,7 @@ fn world(setup: Setup, plugins: &[&str]) -> World {
     let world = World::new(setup);
     let opened = plugins.iter().map(|&id| {
         let plugin = open_beside(Path::new(NO_FOLDER), id).unwrap();
-        (id.to_owned(), plugin)
+        (id.to_owned(), Arc::new(plugin))
     });
     let mut state = world.state.lock().unwrap();
     state.plugins = Arc::new(opened.collect());

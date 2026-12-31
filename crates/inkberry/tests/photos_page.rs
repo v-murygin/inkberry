@@ -33,7 +33,7 @@ fn world(test: &str) -> World {
     let mut state = world.state.lock().unwrap();
     let manifest = plugin.manifest.clone();
     state.setup.plugins.insert("photos".to_owned(), manifest);
-    Arc::make_mut(&mut state.plugins).insert("photos".to_owned(), plugin);
+    Arc::make_mut(&mut state.plugins).insert("photos".to_owned(), Arc::new(plugin));
     state.setup.settings.screens.push(Screen {
         id: "photos".to_owned(),
         plugin: "photos".to_owned(),

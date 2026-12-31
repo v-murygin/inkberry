@@ -12,6 +12,7 @@ use inkberry_core::job::JobError;
 use inkberry_core::settings::Screen;
 
 use super::{Loop, Message, Report};
+use crate::job;
 use crate::photos::{Held, Photos, Refusal};
 use crate::web::site::Answer;
 
@@ -153,7 +154,7 @@ impl Loop {
         let effects = self.renew_photos();
         self.carry_out(effects);
         let is_there = page.screen().is_some_and(|id| self.album.has(id, name));
-        let error = JobError::Failed(format!("its photo: {error}"));
+        let error = JobError::NotStarted(format!("its photo: {error}"));
         match is_there {
             true => self.failed(page, error),
             false => self.tell(Event::Job(Err(error))),
@@ -190,7 +191,10 @@ impl Loop {
         let (program, held, now) = (self.program.clone(), upload.held, (self.clock)().wall);
         self.start(
             move |sender| {
-                let take = AssertUnwindSafe(|| photos.take(&program, held, now));
+                let take = AssertUnwindSafe(|| {
+                    let _alone = job::alone();
+                    photos.take(&program, held, now)
+                });
                 let taken = catch_unwind(take);
                 let taken = taken.unwrap_or(Err(Refusal::Failed(JobError::Crashed)));
                 let _ = sender.send(Message::Taken(taken));

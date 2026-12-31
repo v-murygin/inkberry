@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::sync::Arc;
 use std::time::Duration;
 
 use inkberry_core::Map;
@@ -148,10 +149,15 @@ does = "previous-page"
 repeat = true
 "#;
 
-fn plugin(id: &str, more: &str) -> (String, Manifest) {
+fn plugin(id: &str, more: &str) -> (String, Arc<Manifest>) {
     let first = format!("id = \"{id}\"\napi = 0\nname = \"{id}\"\nupdate = \"1h\"\n");
-    let manifest = Manifest::parse(&(first + more)).unwrap();
+    let manifest = Arc::new(Manifest::parse(&(first + more)).unwrap());
     (id.to_owned(), manifest)
+}
+
+/// To change the manifest of a plugin.
+fn manifest_of<'a>(setup: &'a mut Setup, id: &str) -> &'a mut Manifest {
+    Arc::make_mut(setup.plugins.get_mut(id).unwrap())
 }
 
 fn screen(id: &str, plugin: &str) -> Screen {
@@ -1239,7 +1245,7 @@ fn a_changed_picture_is_shown_at_the_full_hour() {
     world.expect(3000.0, &["2700 run a", "2700.2 show"]);
 
     let mut world = World::new(setup_with(|setup| {
-        setup.plugins.get_mut("a").unwrap().update_minutes = 30;
+        manifest_of(setup, "a").update_minutes = 30;
     }));
     world.skip(100.0);
     world.number = 1;
@@ -1252,7 +1258,7 @@ fn a_changed_picture_is_shown_at_the_full_hour() {
     world.expect_runs(10000.0, &runs);
 
     let mut world = World::new(setup_with(|setup| {
-        setup.plugins.get_mut("a").unwrap().update_minutes = 24 * 60;
+        manifest_of(setup, "a").update_minutes = 24 * 60;
     }));
     let midnight = 56700.0;
     world.expect_runs(midnight + 1.0, &["0 run a", "56700 run a"]);
@@ -2231,7 +2237,7 @@ fn a_place_of_its_own_has_its_own_time() {
         setup_with(|setup| {
             let daily = format!("uses = {uses}\n{}", &TODAY[TODAY.find("views").unwrap()..]);
             let (id, mut manifest) = plugin("t", &daily);
-            manifest.update_minutes = 24 * 60;
+            Arc::make_mut(&mut manifest).update_minutes = 24 * 60;
             setup.plugins.insert(id, manifest);
             setup.settings.screens = vec![screen("t", "t")];
             setup.settings.screens[0].place = Some(tokyo());
@@ -3894,7 +3900,7 @@ fn a_screen_stays_after_its_message() {
     let mut setup = typed(&["w", "n"]);
     setup.settings.screens[0].when = hours(9, 11);
     setup.settings.screens[1].when = hours(11, 13);
-    setup.plugins.get_mut("n").unwrap().update_minutes = 24 * 60;
+    manifest_of(&mut setup, "n").update_minutes = 24 * 60;
     let mut world = World::at_ten(setup, json!({}));
     world.message("n", "Hello", 3000.0);
     world.skip(5.0 * 3600.0);

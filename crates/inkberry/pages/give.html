@@ -1,0 +1,32 @@
+{#- What leads to a plugin by somebody else: `{% import "give.html" as g %}`. A page with `forms` has the
+    styles `g.css` and the scripts `g.js`. -#}
+{%- set css = ["form", "calendar", "broken", "install"] -%}
+{%- set js = ["link", "install"] -%}
+
+{#- parts.css; broken.css for the lines to the author. One of `Visit::fault`. -#}
+{%- macro why(fault) -%}
+<h2>{{ fault.title }}</h2>{{ under(fault) }}
+{%- endmacro -%}
+
+{#- The same without its title. -#}
+{%- macro under(fault) -%}
+{%- if fault.text or fault.more %}<p>{{ fault.text or "" }}{% if fault.more %}{{ t("space") if fault.text }}<a href="{{ fault.more.address }}">{{ fault.more.name }}</a>{% endif %}</p>{% endif -%}
+{%- if fault.lines %}<div class="author"><pre lang="en">{{ fault.lines }}</pre></div>{% endif -%}
+{%- if fault.author -%}
+{%- set around = t("others.no.mistake.reach")|split("{{page}}", 1)|list -%}
+<p>{{ around[0] }}<a href="{{ fault.author.address }}" rel="noopener noreferrer">{{ fault.author.name }}</a>{{ around[1] }}</p>
+{%- endif -%}
+{%- endmacro -%}
+
+{#- The way back to a check that runs or is kept. -#}
+{%- macro back(way) -%}
+{%- if way %}<div class="answer" role="status"><p>{% if way.text %}{{ way.text }}{{ t("space") }}{% endif %}<a href="{{ way.address }}">{{ way.name }}</a></p></div>
+{% endif -%}
+{%- endmacro -%}
+
+{#- A link or a file, from `Visit::forms`. -#}
+{%- macro forms(give) -%}
+{{ back(give.way) }}<div class="give"><form class="linkbox slip" id="link" method="post" action="/install/link" data-opening="{{ t('others.reading.title') }}" data-any><div class="answer no" id="answer" role="alert"{% if not give.link %} hidden{% endif %}>{% if give.link %}{{ why(give.link) }}{% endif %}</div>
+<label for="url">{{ t("others.give.link") }}</label><input id="url" name="link" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://" value="{{ give.pasted }}" aria-describedby="{% if give.link %}answer {% endif %}url-note"{% if give.is_link_wrong and give.link %} aria-invalid="true"{% endif %}><p class="small quiet" id="url-note">{{ t("others.give.link_note") }}</p><p class="dos"><button class="do main">{{ t("others.give.again") if give.link else t("others.give.check") }}</button></p><p role="status" data-status></p><template><h2>{{ t("others.no.empty.title") }}</h2><p>{{ t("others.no.empty.text") }}</p></template></form>
+<form class="linkbox slip" id="file" method="post" action="/install/file" enctype="multipart/form-data" data-reading="{{ t('others.give.reading_file') }}">{% if give.file %}<div class="answer no" id="file-answer" role="alert">{{ why(give.file) }}</div>{% endif %}<label for="archive">{{ t("others.give.file") }}</label><div class="take"><input id="archive" name="archive" type="file" accept=".zip,application/zip" aria-describedby="{% if give.file %}file-answer {% endif %}archive-note"><span class="do" aria-hidden="true">{{ t("others.give.choose") }}</span><span class="drop quiet" aria-hidden="true">{{ t("others.give.drop") }}</span></div><p class="small quiet" id="archive-note">{{ t("others.give.file_note") }}</p><noscript><p><button class="do">{{ t("others.give.check_file") }}</button></p></noscript><p role="status" data-status></p></form></div>
+{%- endmacro -%}

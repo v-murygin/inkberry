@@ -85,7 +85,7 @@ impl Store {
     pub fn save_phones(&self, phones: &[Phone]) -> Result<(), String> {
         let path = self.phones_path();
         let text = serde_json::to_string(phones).expect("phones have only text as keys");
-        replace(&path, &text, None).map_err(|error| explain(&path, &error))
+        replace(&path, text.as_bytes(), None).map_err(|error| explain(&path, &error))
     }
 
     /// When GitHub was asked for the newest version. None: never, or the file cannot be read.
@@ -97,7 +97,7 @@ impl Store {
     pub fn save_asked(&self, asked: &Asked) -> Result<(), String> {
         let path = self.asked_path();
         let text = serde_json::to_string(asked).expect("a time and a version become JSON");
-        replace(&path, &text, None).map_err(|error| explain(&path, &error))
+        replace(&path, text.as_bytes(), None).map_err(|error| explain(&path, &error))
     }
 
     fn settings_path(&self) -> PathBuf {
@@ -164,11 +164,12 @@ fn write<T>(path: &Path, text: &str, parse: fn(&str) -> Result<T, String>) -> Re
         Ok(_) => ".old",
         Err(_) => ".bad",
     };
-    replace(path, text, Some(&beside(path, aside))).map_err(|error| explain(path, &error))
+    replace(path, text.as_bytes(), Some(&beside(path, aside)))
+        .map_err(|error| explain(path, &error))
 }
 
 /// `aside`: where the old file goes.
-fn replace(path: &Path, text: &str, aside: Option<&Path>) -> io::Result<()> {
+pub(crate) fn replace(path: &Path, content: &[u8], aside: Option<&Path>) -> io::Result<()> {
     let new = beside(path, ".new");
     unless_missing(fs::remove_file(&new))?; // with its rights, which may be others
     let mut file = OpenOptions::new()
@@ -176,7 +177,7 @@ fn replace(path: &Path, text: &str, aside: Option<&Path>) -> io::Result<()> {
         .create_new(true)
         .mode(0o600)
         .open(&new)?;
-    file.write_all(text.as_bytes())?;
+    file.write_all(content)?;
     file.sync_all()?;
     if let Some(aside) = aside {
         unless_missing(fs::rename(path, aside))?;

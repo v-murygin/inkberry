@@ -8,7 +8,6 @@ const why = (key, name) => insert(esc(wrong[key]), { name: `<b>${esc(name)}</b>`
 /* After these the others would fare no better. */
 const ENDS = ["too_many", "card_full", "gone", "silent"];
 let sending = false;
-addEventListener("beforeunload", e => { if (sending) e.preventDefault(); });
 
 const shrink = file => shrinkPhoto(file, Math.max(width, height));
 /** Its `page`, or the key of the reason `why` the board did not take it. */
@@ -66,6 +65,7 @@ async function add(files) {
 
 /* A plugin that is not there yet: the photos wait here until its form is saved. */
 const chosen = [];
+if (form) opens.push(() => sending || chosen.length);
 async function choose(files) {
   const wall = $(".wallof"), nail = $("#print"), lines = [];
   for (const file of files) {
@@ -82,10 +82,10 @@ async function choose(files) {
 }
 async function save() {
   sending = true; const answer = await fetch("/change", { method: "POST", headers: { accept: "application/json" }, body: new URLSearchParams(new FormData(form)) }).catch(() => {});
-  if (!answer?.ok) { sending = false; if (answer) form.submit(); else $("[data-progress]").innerHTML = box([why("silent")]); return; }
+  if (!answer?.ok) { sending = false; if (answer) { leaving = 1; form.submit(); } else $("[data-progress]").innerHTML = box([why("silent")]); return; }
   const { screen } = await answer.json(), said = await sendAll(chosen, screen);
   if (said.lines.length) keep(said);
-  location.href = address(screen) + (said.lines.length ? "" : "/added");
+  leaving = 1; location.href = address(screen) + (said.lines.length ? "" : "/added");
 }
 if (data.photos && !screen) form.addEventListener("submit", e => {
   if (e.defaultPrevented || e.submitter?.hasAttribute("formaction") || !chosen.length) return;

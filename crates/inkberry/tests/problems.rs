@@ -64,6 +64,8 @@ fn every_error_has_its_kind() {
         (JobError::TooMuchMemory, Kind::TooMuchMemory),
         (JobError::Crashed, Kind::Stopped),
         (JobError::Failed("line 3".to_owned()), Kind::Mistake),
+        (JobError::NotConfined, Kind::NotConfined),
+        (JobError::NotStarted("no memory".to_owned()), Kind::Stopped),
     ] {
         assert_eq!(Cause::from(&error), Cause::new(kind, error.to_string()));
     }
@@ -76,18 +78,20 @@ fn every_error_has_its_kind() {
         (ErrorKind::OtherType, Kind::Unreadable),
         (ErrorKind::OtherSite, Kind::Unreadable),
         (ErrorKind::TooLarge, Kind::Unreadable),
+        (ErrorKind::BeforeTheEnd, Kind::NoAnswer),
+        (ErrorKind::TooSlow, Kind::NoAnswer),
         (ErrorKind::NoAnswer, Kind::NoAnswer),
     ] {
         let text = "a.example: no".to_owned();
         let cause = Cause::new(kind, text.clone());
-        assert_eq!(Cause::from(FetchError { kind: error, text }), cause);
+        assert_eq!(Cause::from(FetchError::new(error, text)), cause);
     }
 }
 
 /// `card` with a source at this address, which can have the setting `text` in it.
 fn with_source(url: &str) -> Setup {
     let mut setup = setup();
-    let card = setup.plugins.get_mut("card").unwrap();
+    let card = Arc::make_mut(setup.plugins.get_mut("card").unwrap());
     card.sources = serde_json::from_value(json!([
         { "name": "rates", "url": url, "format": "json", "every": "1h" }
     ]))
@@ -177,7 +181,9 @@ fn full() -> Setup {
         "id = \"agenda\"\napi = 0\nname = \"Agenda\"\nupdate = \"1h\"\nuses = [\"calendars\"]\n\
          [[settings]]\nkey = \"of\"\ntype = \"calendar\"\ndefault = []\n",
     );
-    setup.plugins.insert("agenda".to_owned(), agenda.unwrap());
+    setup
+        .plugins
+        .insert("agenda".to_owned(), Arc::new(agenda.unwrap()));
     let screen = |id: &str, plugin: &str| Screen {
         id: id.to_owned(),
         plugin: plugin.to_owned(),
@@ -232,7 +238,7 @@ fn every_topic() -> Vec<Topic> {
     ]
 }
 
-const EVERY_KIND: [Kind; 12] = [
+const EVERY_KIND: [Kind; 14] = [
     Kind::TookTooLong,
     Kind::TooMuchMemory,
     Kind::Stopped,
@@ -240,6 +246,8 @@ const EVERY_KIND: [Kind; 12] = [
     Kind::Setting,
     Kind::Refused,
     Kind::NeedsScripts,
+    Kind::NotConfined,
+    Kind::Withdrawn,
     Kind::Gone,
     Kind::Forbidden,
     Kind::Unreadable,
@@ -266,6 +274,8 @@ fn a_problem_marks_what_it_touches() {
     // A copied folder with the name of a built-in plugin, which goes on.
     let folder = Topic::Plugin("weather".to_owned());
     assert_eq!(marks(folder.clone()), none);
+    let withdrawn = about(folder.clone(), Kind::Withdrawn);
+    assert_eq!(touches(&withdrawn, &setup), ["weather", "elsewhere"]);
     for topic in &every_topic()[7..] {
         assert_eq!(marks(topic.clone()), none, "{topic:?}");
     }
@@ -303,6 +313,9 @@ fn each_problem_has_one_remedy() {
     let folder = || Topic::Plugin("rates".to_owned());
     assert_eq!(does(folder(), Kind::Refused), Some(Remedy::ReadAgain));
     assert_eq!(does(folder(), Kind::NeedsScripts), None);
+    let origin = Remedy::Origin("rates".to_owned());
+    assert_eq!(does(folder(), Kind::Withdrawn), Some(origin));
+    assert_eq!(does(screen(), Kind::NotConfined), None);
     for (topic, expected) in [
         (Topic::Panel, Some(Remedy::DrawAgain)),
         (Topic::Clock, Some(Remedy::TakeTime)),

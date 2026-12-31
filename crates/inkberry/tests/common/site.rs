@@ -4,20 +4,24 @@ use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::extract::connect_info::MockConnectInfo;
-use axum::http::header::{ACCEPT, ACCEPT_LANGUAGE, COOKIE, HOST, HeaderMap, HeaderName, ORIGIN};
+use axum::http::header::{
+    ACCEPT, ACCEPT_LANGUAGE, CONTENT_TYPE, COOKIE, HOST, HeaderMap, HeaderName, LOCATION, ORIGIN,
+};
 use axum::http::{Request, StatusCode};
 use inkberry::display::png;
 use inkberry::fetch::ical::{Fault, Trial};
 use inkberry::fetch::places::Found;
 use inkberry::languages::LOCALES;
+use inkberry::others::disk::Aside;
+use inkberry::others::{self, Follow, From, Host, Offer, Place, Repo, Source, Staged, Wanted};
 use inkberry::photos;
-use inkberry::plugins::open_beside;
+use inkberry::plugins::{Plugin, Plugins, open_beside};
 use inkberry::problems::{Cause, Kind, Problem, Topic};
 use inkberry::run::Subject;
 use inkberry::themes;
@@ -32,7 +36,7 @@ use inkberry_core::change::{Edit, Refusal};
 use inkberry_core::data::{CalendarEvent, Calendars};
 use inkberry_core::image::{Frame, Palette};
 use inkberry_core::input::{self, Entry};
-use inkberry_core::manifest::Manifest;
+use inkberry_core::manifest::{Category, Manifest};
 use inkberry_core::panel::Panel;
 use inkberry_core::settings::{Calendar, Link, Screen, Settings};
 use jiff::Timestamp;
@@ -71,6 +75,8 @@ pub const ADDRESSES: &[&str] = &[
     "/setup/place",
     "/setup/ready",
     "/setup/done",
+    "/install",
+    "/catalog",
 ];
 
 /// What the pages have asked for.
@@ -105,6 +111,15 @@ pub enum Call {
     SaveAgain,
     /// The address behind a link.
     Try(String),
+    /// A link, `listed ID`, `newer ID`, or `file NAME` with what is in it.
+    Check(String),
+    /// The place of an offer.
+    DrawOffer(usize),
+    /// The id of a plugin by somebody else.
+    Install(String, others::Seen),
+    Uninstall(String),
+    Look(others::Look),
+    ListPicture(String),
 }
 
 pub struct World {
@@ -129,6 +144,11 @@ pub struct World {
     pub trial: Arc<Mutex<Result<Trial, Fault>>>,
     /// What every plugin looks like.
     pub drawn: Arc<Mutex<Vec<u8>>>,
+    /// What is behind the next link to a plugin, or in its file.
+    pub offers: Arc<Mutex<Result<Vec<Offered>, others::Fault>>>,
+    /// What comes of drawing the next offers, and of installing and deleting. No picture: false.
+    pub offer_drawn: Arc<Mutex<Result<bool, others::Fault>>>,
+    pub installed: Arc<Mutex<Result<(), others::Fault>>>,
     /// The token of a phone that is signed in.
     pub token: String,
     /// The first language that the browser wants.
@@ -139,7 +159,7 @@ pub struct World {
     pub kind: String,
     /// Whether somebody says what the newest version is.
     pub knows_newest: Arc<AtomicBool>,
-    /// Whether entries and photos are answered only by what is in `late`.
+    /// Whether entries, photos, checks and looks are answered only by what is in `late`.
     pub is_slow: Arc<AtomicBool>,
     pub late: Late,
 }
@@ -159,6 +179,12 @@ impl Answer {
         header.map_or("", |header| header.to_str().unwrap())
     }
 
+    /// Where it leads.
+    pub fn next(&self) -> &str {
+        assert_eq!(self.status, StatusCode::SEE_OTHER, "{}", self.text());
+        self.header(LOCATION)
+    }
+
     pub fn text(&self) -> String {
         String::from_utf8(self.body.clone()).unwrap()
     }
@@ -172,7 +198,9 @@ pub fn setup() -> Setup {
     let plugins = plugins().into_iter();
     Setup {
         settings,
-        plugins: plugins.map(|(id, plugin)| (id, plugin.manifest)).collect(),
+        plugins: plugins
+            .map(|(id, plugin)| (id, plugin.manifest.clone()))
+            .collect(),
         panel: Panel {
             width: 800,
             height: 480,
@@ -186,10 +214,100 @@ pub fn setup() -> Setup {
     }
 }
 
-fn plugins() -> BTreeMap<String, inkberry::plugins::Plugin> {
+fn plugins() -> Plugins {
     let ids = ["weather", "card"].into_iter();
-    ids.map(|id| (id.to_owned(), open_beside(Path::new(STARTER), id).unwrap()))
-        .collect()
+    let open = |id| Arc::new(open_beside(Path::new(STARTER), id).unwrap());
+    ids.map(|id| (id.to_owned(), open(id))).collect()
+}
+
+/// A plugin by somebody else, or why it cannot be one, and where it comes from.
+pub type Offered = (Result<Arc<Plugin>, others::Fault>, Source);
+
+/// The plugin of a manifest that no folder has, with its texts by language.
+pub fn plugin(manifest: &str, texts: &[(&str, &str)]) -> Plugin {
+    let texts = texts.iter();
+    Plugin {
+        manifest: Manifest::parse(manifest)
+            .map(Arc::new)
+            .unwrap_or_else(|error| panic!("{error}: {manifest}")),
+        texts: texts
+            .map(|(lang, json)| (lang.to_string(), json.to_string()))
+            .collect(),
+        ..open_beside(Path::new(STARTER), "card").unwrap()
+    }
+}
+
+/// Asks one site for what stands in two of its settings.
+pub const RATES: &str = r#"
+id = "rates"
+api = 1
+name = "t:name"
+about = "t:about"
+version = "1.2.0"
+author = "Mila Brandt"
+update = "6h"
+
+[[settings]]
+key = "base"
+label = "t:base"
+type = "text"
+default = "EUR"
+
+[[settings]]
+key = "quotes"
+label = "t:quotes"
+type = "text"
+default = "USD"
+
+[[sources]]
+name = "rates"
+url = "https://api.frankfurter.dev/v1/latest?base={{base}}&symbols={{quotes}}"
+format = "json"
+every = "6h"
+"#;
+pub const RATES_TEXTS: &[(&str, &str)] = &[
+    (
+        "en",
+        r#"{ "name": "Rates", "about": "What your money costs in other currencies.",
+             "base": "One unit of", "quotes": "Costs in, with commas" }"#,
+    ),
+    (
+        "ru",
+        r#"{ "name": "Курсы", "about": "Сколько стоят деньги в других валютах.",
+             "base": "Единица", "quotes": "Стоит, через запятую" }"#,
+    ),
+];
+pub const RATES_PLACE: &str = "github.com/mila-example/inkberry-rates";
+
+/// `place`: with its host, like `RATES_PLACE`.
+pub fn from_link(place: &str, sha256: &str) -> Source {
+    let (host, path) = place.split_once('/').unwrap();
+    let host = Host::ALL.into_iter().find(|its| its.name() == host);
+    Source {
+        format: 1,
+        sha256: sha256.to_owned(),
+        date: Some("2026-12-14".parse().unwrap()),
+        listed: false,
+        from: From::Link {
+            place: Place {
+                repo: Repo {
+                    host: host.unwrap(),
+                    path: path.to_owned(),
+                },
+                follow: Follow::Head,
+                folder: String::new(),
+            },
+            commit: "0123456789abcdef0123456789abcdef01234567".to_owned(),
+        },
+    }
+}
+
+pub fn from_file(name: &str, sha256: &str) -> Source {
+    let name = name.to_owned();
+    Source {
+        from: From::File { name },
+        ..from_link(RATES_PLACE, sha256)
+    }
 }
 
 /// A picture in all six colours.
@@ -241,6 +359,11 @@ impl World {
         let newest_answers = Mutex::new(Vec::new());
         let is_slow = Arc::new(AtomicBool::new(false));
         let late = Late::default();
+        let rates = Arc::new(plugin(RATES, RATES_TEXTS));
+        let offers = Ok(vec![(Ok(rates), from_link(RATES_PLACE, "1a"))]);
+        let offers = Arc::new(Mutex::new(offers));
+        let offer_drawn = Arc::new(Mutex::new(Ok(true)));
+        let installed = Arc::new(Mutex::new(Ok(())));
         let later = || {
             let (is_slow, late) = (is_slow.clone(), late.clone());
             move |answer: Box<dyn FnOnce() + Send>| match is_slow.load(Ordering::SeqCst) {
@@ -249,10 +372,13 @@ impl World {
             }
         };
         let (enter_later, upload_later) = (later(), later());
+        let (check_later, look_later) = (later(), later());
         let (time, result, found) = (now.clone(), saved.clone(), places.clone());
         let state = Arc::new(Mutex::new(State {
             setup: setup.clone(),
             plugins: Arc::new(plugins()),
+            sources: BTreeMap::new(),
+            news: Arc::default(),
             problems: Vec::new(),
             door: (Some("192.0.2.10:8080".to_owned()), "inkberry".to_owned()),
             clock: true,
@@ -274,6 +400,14 @@ impl World {
         let its_result = entered.clone();
         let (adds, wall, name) = (is_real.clone(), state.clone(), uploaded.clone());
         let (removes, its_wall) = (is_real.clone(), state.clone());
+        let (check, draw_offer, list_picture) = (log(&calls), log(&calls), log(&calls));
+        let (put, take, look) = (log(&calls), log(&calls), log(&calls));
+        let (behind_it, looks_like, list_drawn) =
+            (offers.clone(), offer_drawn.clone(), drawn.clone());
+        let (offer_picture, its_folder) = (drawn.clone(), state.clone());
+        let (comes, goes) = (installed.clone(), installed.clone());
+        let (puts, takes) = (is_real.clone(), is_real.clone());
+        let (with_it, without_it) = (state.clone(), state.clone());
         let links = Links {
             now: Box::new(move || *time.lock().unwrap()),
             send: Box::new(move |event| send(Call::Send(event))),
@@ -365,6 +499,74 @@ impl World {
                 tries(Call::Try(link.url().to_owned()));
                 answer(behind.lock().unwrap().clone());
             }),
+            check_plugin: Box::new(move |(wanted, answer)| {
+                check(Call::Check(match wanted {
+                    Wanted::Link(link) => link,
+                    Wanted::Listed(id) => format!("listed {id}"),
+                    Wanted::Newer(id) => format!("newer {id}"),
+                    Wanted::File { name, aside } => {
+                        let content = std::fs::read(aside.archive()).unwrap();
+                        format!("file {name}: {}", String::from_utf8_lossy(&content))
+                    }
+                }));
+                let staged = behind_it.lock().unwrap().clone().map(|offers| {
+                    let plugins = its_folder.lock().unwrap().data.join("plugins");
+                    let aside = Aside::new(&plugins).unwrap();
+                    let folder = aside.folder().to_owned();
+                    let offers = offers.into_iter().enumerate();
+                    let offers = offers.map(|(place, (plugin, source))| Offer {
+                        plugin,
+                        folder: folder.join(place.to_string()),
+                        source,
+                        picture: OnceLock::new(),
+                    });
+                    Staged::new(aside, offers.collect())
+                });
+                check_later(Box::new(move || answer(staged)));
+            }),
+            draw_offer: Box::new(move |(staged, offer, answer)| {
+                draw_offer(Call::DrawOffer(offer));
+                let picture = offer_picture.lock().unwrap().clone();
+                let has_one = looks_like.lock().unwrap().clone();
+                let drawn = has_one.map(|has_one| has_one.then(|| picture.into()));
+                answer(staged.offers[offer].picture.get_or_init(|| drawn).clone());
+            }),
+            install: Box::new(move |(staged, offer, seen, answer)| {
+                let offer = &staged.offers[offer];
+                let plugin = offer.plugin.clone().unwrap();
+                let id = plugin.manifest.id.clone();
+                put(Call::Install(id.clone(), seen));
+                let result = comes.lock().unwrap().clone();
+                if result.is_ok() && puts.load(Ordering::SeqCst) {
+                    let state = &mut *with_it.lock().unwrap();
+                    let manifest = plugin.manifest.clone();
+                    state.setup.plugins.insert(id.clone(), manifest);
+                    Arc::make_mut(&mut state.plugins).insert(id.clone(), plugin);
+                    state.sources.insert(id, Some(offer.source.clone()));
+                }
+                answer(result);
+            }),
+            uninstall: Box::new(move |(id, answer)| {
+                take(Call::Uninstall(id.clone()));
+                let result = goes.lock().unwrap().clone();
+                if result.is_ok() && takes.load(Ordering::SeqCst) {
+                    let state = &mut *without_it.lock().unwrap();
+                    state.setup.settings.screens.retain(|its| its.plugin != id);
+                    state.setup.plugins.remove(&id);
+                    Arc::make_mut(&mut state.plugins).remove(&id);
+                    state.refused.retain(|its| its.id != id);
+                    state.sources.remove(&id);
+                }
+                answer(result);
+            }),
+            look: Box::new(move |(what, answer)| {
+                look(Call::Look(what));
+                look_later(Box::new(move || answer(())));
+            }),
+            list_picture: Box::new(move |(name, answer)| {
+                list_picture(Call::ListPicture(name));
+                answer(Some(list_drawn.lock().unwrap().clone().into()));
+            }),
         };
 
         let live = Arc::new(Mutex::new(Live::new(setup.panel.clone(), Vec::new())));
@@ -385,6 +587,9 @@ impl World {
             located,
             trial,
             drawn,
+            offers,
+            offer_drawn,
+            installed,
             token: token.unwrap(),
             accepts: "en".to_owned(),
             origin: "http://192.0.2.10:8080".to_owned(),
@@ -418,6 +623,7 @@ impl World {
             refused: None,
             carried: None,
             newest: None,
+            check: None,
         }
     }
 
@@ -435,7 +641,51 @@ impl World {
         self.ask("POST", address, &format!("inkberry={}", self.token), form)
     }
 
+    /// Sends a file as a browser does.
+    pub fn send_file(&self, name: &str, content: &str) -> Answer {
+        let body = format!(
+            "--edge\r\nContent-Disposition: form-data; name=\"archive\"; filename=\"{name}\"\r\n\
+             Content-Type: application/zip\r\n\r\n{content}\r\n--edge--\r\n"
+        );
+        let kind = "multipart/form-data; boundary=edge";
+        let cookies = format!("inkberry={}", self.token);
+        self.ask_with("POST", "/install/file", &cookies, kind, &body)
+    }
+
     pub fn ask(&self, method: &str, address: &str, cookies: &str, body: &str) -> Answer {
+        self.ask_with(method, address, cookies, "text/plain", body)
+    }
+
+    fn ask_with(
+        &self,
+        method: &str,
+        address: &str,
+        cookies: &str,
+        kind: &str,
+        body: &str,
+    ) -> Answer {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .unwrap();
+        runtime.block_on(self.answer(method, address, cookies, kind, body))
+    }
+
+    /// Like `ask`, in a runtime that goes on.
+    pub async fn send(&self, method: &str, address: &str, body: &str) -> Answer {
+        let cookies = format!("inkberry={}", self.token);
+        self.answer(method, address, &cookies, "text/plain", body)
+            .await
+    }
+
+    async fn answer(
+        &self,
+        method: &str,
+        address: &str,
+        cookies: &str,
+        kind: &str,
+        body: &str,
+    ) -> Answer {
         let request = Request::builder()
             .method(method)
             .uri(address)
@@ -444,25 +694,20 @@ impl World {
             .header(ACCEPT, &self.kind)
             .header(ACCEPT_LANGUAGE, &self.accepts)
             .header(COOKIE, cookies)
+            .header(CONTENT_TYPE, kind)
             .body(Body::from(body.to_owned()))
             .unwrap();
         let from = IpAddr::from([192, 0, 2, 20]);
         let to = SocketAddr::from(([192, 0, 2, 10], 8080));
         let connection = MockConnectInfo(Connection::new(from, to, Limits::default()));
         let router = self.router.clone().layer(connection);
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_time()
-            .build()
-            .unwrap();
-        runtime.block_on(async {
-            let answer = router.oneshot(request).await.unwrap();
-            let (parts, body) = answer.into_parts();
-            Answer {
-                status: parts.status,
-                headers: parts.headers,
-                body: to_bytes(body, usize::MAX).await.unwrap().to_vec(),
-            }
-        })
+        let answer = router.oneshot(request).await.unwrap();
+        let (parts, body) = answer.into_parts();
+        Answer {
+            status: parts.status,
+            headers: parts.headers,
+            body: to_bytes(body, usize::MAX).await.unwrap().to_vec(),
+        }
     }
 }
 
@@ -510,12 +755,12 @@ pub fn with_inputs(test: &str) -> World {
     let _ = std::fs::remove_dir_all(&data); // an error means that there was none
     let mut state = world.state.lock().unwrap();
     for manifest in MADE_UP {
-        let mut plugin = state.plugins["card"].clone();
-        plugin.manifest = Manifest::parse(manifest).unwrap();
+        let mut plugin = (*state.plugins["card"]).clone();
+        plugin.manifest = Arc::new(Manifest::parse(manifest).unwrap());
         let id = plugin.manifest.id.clone();
         let manifest = plugin.manifest.clone();
         state.setup.plugins.insert(id.clone(), manifest);
-        Arc::make_mut(&mut state.plugins).insert(id.clone(), plugin);
+        Arc::make_mut(&mut state.plugins).insert(id.clone(), Arc::new(plugin));
         state.setup.settings.screens.push(Screen {
             id: id.clone(),
             plugin: id,
@@ -587,7 +832,7 @@ pub fn with_calendars() -> World {
         let plugin = open_beside(Path::new(""), id).unwrap();
         let manifest = plugin.manifest.clone();
         state.setup.plugins.insert(id.to_owned(), manifest);
-        Arc::make_mut(&mut state.plugins).insert(id.to_owned(), plugin);
+        Arc::make_mut(&mut state.plugins).insert(id.to_owned(), Arc::new(plugin));
     }
     let calendar = |name: &str, link| Calendar {
         name: name.to_owned(),
@@ -622,4 +867,77 @@ pub fn broken(name: &str, kind: Kind) -> Problem {
         since: Some("2026-12-28T20:40:00Z".parse().unwrap()),
         kept: None,
     }
+}
+
+/// Which plugins the list has: this many, called `Plugin 1` and so on.
+pub fn listed(count: usize) -> Vec<others::Entry> {
+    let words = |text: String| [("en".to_owned(), text)].into();
+    let entry = |number| others::Entry {
+        id: format!("plugin-{number}"),
+        category: Category::ALL[number % 3],
+        place: match from_link(&format!("github.com/ana-example/plugin-{number}"), "").from {
+            From::Link { place, .. } => place,
+            From::File { .. } => unreachable!("it is a link"),
+        },
+        commit: "0123456789abcdef0123456789abcdef01234567".to_owned(),
+        sha256: format!("a{number}"),
+        version: "1.0.0".parse().unwrap(),
+        author: "Ana Ferreira".to_owned(),
+        name: words(format!("Plugin {number}")),
+        about: words(format!("What number {number} shows.")),
+        picture: format!("plugin-{number}.png"),
+    };
+    (1..=count).map(entry).collect()
+}
+
+/// Gives the board a plugin by somebody else, and a screen with it.
+pub fn have(world: &World, plugin: Plugin, source: Option<Source>) {
+    let state = &mut *world.state.lock().unwrap();
+    let id = plugin.manifest.id.clone();
+    let manifest = plugin.manifest.clone();
+    state.setup.plugins.insert(id.clone(), manifest);
+    Arc::make_mut(&mut state.plugins).insert(id.clone(), Arc::new(plugin));
+    state.sources.insert(id.clone(), source);
+    state.setup.settings.screens.push(Screen {
+        id: id.clone(),
+        plugin: id,
+        ..Screen::default()
+    });
+}
+
+/// A page as text, with the slashes that the templates write as codes.
+pub fn page(answer: &Answer) -> String {
+    answer.text().replace("&#x2f;", "/")
+}
+
+/// The words of a page, without its tags.
+pub fn words(html: &str) -> String {
+    let html = html.split("<script type=").next().unwrap();
+    let (before, html) = html.split_once('<').unwrap_or((html, ""));
+    let parts = html.split('<').map(|part| match part.split_once('>') {
+        Some((_, words)) => words,
+        None => "",
+    });
+    let parts = [before].into_iter().chain(parts);
+    let pairs = [
+        ("&quot;", "\""),
+        ("&#x27;", "'"),
+        ("&#x2f;", "/"),
+        ("&lt;", "<"),
+        ("&gt;", ">"),
+        ("&amp;", "&"),
+    ];
+    let words = parts.collect::<Vec<_>>().join("");
+    let pairs = pairs.into_iter();
+    pairs.fold(words, |text, (code, letter)| text.replace(code, letter))
+}
+
+/// What stands between two pieces of a page.
+pub fn between<'a>(html: &'a str, from: &str, to: &str) -> &'a str {
+    let rest = html.split_once(from);
+    let (_, rest) = rest.unwrap_or_else(|| panic!("no {from} in {html}"));
+    let (part, _) = rest
+        .split_once(to)
+        .unwrap_or_else(|| panic!("no {to} in {rest}"));
+    part
 }

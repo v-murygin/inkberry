@@ -446,7 +446,7 @@ pub(in crate::web) fn typed<'a>(
         return Ok(None);
     };
     let entry = read_entry(form, manifest)?;
-    Ok(entry.map(|entry| (manifest, entry)))
+    Ok(entry.map(|entry| (&**manifest, entry)))
 }
 
 fn message(form: &Form) -> Result<Entry, Refusal> {
@@ -715,6 +715,7 @@ pub(super) fn hidden(change: &Change, settings: &Settings, path: &str) -> Vec<(S
         Change::Calendar { .. } => "calendar",
         Change::RenameCalendar { .. } => "calendar-name",
         Change::RemoveCalendar { .. } => "calendar-remove",
+        Change::Uninstall { .. } => "uninstall", // no form of `/change` has it
     };
     let mut fields = vec![
         ("change".to_owned(), kind.to_owned()),

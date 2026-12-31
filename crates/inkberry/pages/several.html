@@ -1,0 +1,29 @@
+{#- Which plugin, if there are several behind a link or in a file. -#}
+{%- extends "layout.html" -%}
+{%- import "parts.html" as p -%}
+{%- import "give.html" as g -%}
+{%- set css = ["parts", "plugin", "broken", "install"] -%}
+{%- block title %}{{ t("others.several.title") }}{% endblock -%}
+{%- block up %}{{ p.up(up, up_name) }}{% endblock -%}
+{%- block content -%}
+{{ p.head(t("others.several.title"), t("others.several.lead")) }}
+<ul class="offers">
+{%- for its in offers -%}
+{%- set title = its.title or its.fault.title -%}
+<li><div class="pic">{% if its.src %}{{ p.print(its.src) }}{% else %}{{ p.bare(title) }}{% endif %}</div><div class="what">
+{%- if its.title %}<h3{{ p.tongue(its.lang) }}>{{ its.title }}</h3>{% endif -%}
+{%- if its.fault -%}
+{%- if its.title %}<p class="has">{{ its.fault.title }}</p>{% else %}<h3>{{ its.fault.title }}</h3>{% endif -%}
+{{ g.under(its.fault) }}
+{%- else -%}
+{%- if its.about %}<p{{ p.tongue(its.about_lang) }}>{{ its.about }}</p>{% endif -%}
+{%- if its.word -%}
+<p><a class="do" href="{{ its.address }}" aria-label="{{ its.word }}{{ t('colon') }}{{ its.title }}">{{ its.word }}</a></p>
+{%- else -%}
+<p class="has">{{ t("others.several.installed") }}</p>
+{%- endif -%}
+{%- endif -%}
+</div></li>
+{%- endfor -%}
+</ul>
+{%- endblock -%}

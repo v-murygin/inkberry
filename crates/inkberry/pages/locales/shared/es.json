@@ -235,6 +235,11 @@
     "undo": "Deshacer",
     "save": "Guardar"
   },
+  "leave": {
+    "title": "¿Salir sin guardar?",
+    "text": "Se perderá lo que has cambiado en esta página.",
+    "leave": "Salir"
+  },
   "cancel": "Cancelar",
   "picture": "Así se ve en el panel",
   "quoted": "“{{name}}”",

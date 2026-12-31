@@ -288,6 +288,29 @@ fn the_page_and_the_program_count_the_same() {
     }
 }
 
+#[cfg(feature = "scripts")]
+#[test]
+fn a_step_never_skips_a_full_panel() {
+    use rquickjs::{Context, Runtime};
+
+    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/pages/js/place.js");
+    let script = fs::read_to_string(script).unwrap();
+    let (sums, _) = script.split_once("\n(() => {").unwrap();
+    let context = Context::full(&Runtime::new().unwrap()).unwrap();
+    for (size, by, expected) in [
+        (0.95, 1.1, 1.0),
+        (1.05, 0.9091, 1.0),
+        (1.0, 1.1, 1.1),
+        (1.0, 0.9091, 0.9091),
+        (0.8, 1.1, 0.88),
+        (1.5, 0.9091, 1.36365),
+    ] {
+        let source = format!("{sums}\nplacing(1600, 900, 800, 480).step({size}, {by})");
+        let found: f64 = context.with(|ctx| ctx.eval(source).unwrap());
+        assert!((found - expected).abs() < 1e-9, "{size} * {by}: {found}");
+    }
+}
+
 #[test]
 fn no_line_of_labels() {
     let plugin = open("photos").unwrap();
@@ -412,7 +435,7 @@ fn a_sample_brings_its_photo() {
     assert!(blue([0x28, 0x5f, 0xb9, 255]) && !blue([0, 0, 255, 255]));
 
     type Damage = fn(&Path);
-    let cases: [(&str, Damage, &str); 6] = [
+    let cases: [(&str, Damage, &str); 7] = [
         (
             "outside",
             |samples| name_photo(samples, "../wide.png"),
@@ -441,6 +464,15 @@ fn a_sample_brings_its_photo() {
             "text",
             |samples| fs::write(samples.join("wide.png"), "no picture").unwrap(),
             "wide.png",
+        ),
+        (
+            "empty",
+            |samples| {
+                let mut file = fs::read(samples.join("wide.png")).unwrap();
+                file[16..24].fill(0); // width and height
+                fs::write(samples.join("wide.png"), file).unwrap();
+            },
+            "wide.png: not a PNG",
         ),
         (
             "folder",

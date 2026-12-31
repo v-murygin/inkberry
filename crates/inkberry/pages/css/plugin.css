@@ -12,18 +12,16 @@
 /* The print goes from its nail to the shelf, while the page changes. */
 #edit .hung .print, .placed .print { view-transition-name: print; }
 .placed .shelf, .cannot .shelf { grid-template-columns: 1fr; max-width: 34rem; } .placed .stand, .cannot .stand { padding-inline: 9%; } :is(.placed, .cannot) .stand::after { margin-inline: -10.9%; } .cannot .print img { opacity: .4; }
-.loose .print { transform: rotate(-3.5deg); }
 .under { margin-top: .5rem; } .set .credit { margin-top: 1.5rem; }
-/* The catalogue: smaller than your own plugins, and each with its button. */
-.offers { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem 3rem; margin-top: 1.75rem; } .offers li { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 1.1rem; align-items: start; }
-.pic { position: relative; } .pic .bang { top: -1.1rem; right: -1.1rem; } .pic .print { padding: 4px; } .offers .what { padding: 0; } .offers h3 { font-size: 1.375rem; } .offers .has { color: var(--quiet); font-weight: 600; } .offers .do { margin-top: .5rem; }
+/* The catalogue: smaller than your own plugins, and each with its button. With large letters there is
+   no room beside the picture, so the words go below it. */
+.offers { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem 3rem; margin-top: 1.75rem; } .offers li { display: flex; flex-wrap: wrap; gap: 1.1rem; align-items: start; }
+.pic { position: relative; flex: 0 1 7.5rem; } .pic .bang { top: -1.1rem; right: -1.1rem; } .pic .print { padding: 4px; } .offers .what { flex: 1 1 8.5rem; min-width: 0; padding: 0; } .offers h3 { font-size: 1.375rem; } .offers .has { color: var(--quiet); font-weight: 600; } .offers .do { margin-top: .5rem; }
 
 .shelf.big { grid-template-columns: minmax(0, 1fr); row-gap: 2.5rem; }
 .big .print { padding: 2.2%; } .big .stand { padding-inline: 5%; } .big .stand::after { margin-inline: -5.6%; height: 1.25rem; }
 .what { padding: .5rem 5% 0; } .what h3 { font-size: 1.625rem; } .what h3 a { overflow-wrap: anywhere; display: inline-flex; align-items: center; min-height: 2.75rem; }
 .what p { margin-top: .25rem; } .what .gap { margin-top: .8rem; } .what .when { font-weight: 600; margin-top: 0; }
-/* With letters of double size there is no room beside the picture. */
-@media (max-width: 17em) { .offers li { grid-template-columns: minmax(0, 1fr); } .pic { max-width: 7.5rem; } }
 @media (min-width: 45em) { .shelf.big { grid-template-columns: repeat(2, minmax(0, 1fr)); } .offers { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 @media (min-width: 56em) {
   .offers { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -39,4 +37,4 @@
   .live > div:has(.print) { display: grid; grid-template-columns: 6rem 1fr 1fr; gap: .35rem .75rem; }
   .live .print { grid-row: 1 / 3; width: 6rem; } .live .print ~ p { grid-column: 2 / 4; } .said .print ~ p { grid-row: 1 / 3; }
 }
-@media (max-width: 23em) { .live > div:has(.print) { grid-template-columns: 4.25rem 1fr 1fr; } .live .print { width: 4.25rem; } .live .do { padding-inline: .5rem; } }
+@media (max-width: 23em) { .live > div:has(.print) { grid-template-columns: 4.25rem 1fr 1fr; gap: .35rem; } .live .print { width: 4.25rem; } .live .do { padding-inline: .5rem; } }

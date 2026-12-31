@@ -28,6 +28,7 @@ pub fn request(place: &Place) -> FetchRequest {
     FetchRequest {
         sites: vec![Site::of(&url).expect("only its query varies, and that is escaped")],
         url,
+        at_home: Vec::new(),
         format: Format::Json,
         largest: LARGEST,
     }

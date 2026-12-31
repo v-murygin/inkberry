@@ -703,6 +703,40 @@ if [ -e $source/target/release-files/SHA256SUMS ] && [ "$(/usr/bin/dpkg --print-
   runuser -u _inkberry -- /usr/local/bin/inkberry render weather --out /tmp/pictures >$fake/out 2>&1 ||
     complain "the program does not draw"
   echo "real release: installed, draws"
+
+  # What a phone does with a plugin in a file: it sends it, reads the page before and accepts.
+  test_name="a plugin from a file"
+  pages=http://localhost:8080
+  set_up
+  hash=$(printf phone | sha256sum | cut -d ' ' -f 1)
+  echo "[{\"id\":1,\"hash\":\"$hash\",\"name\":\"Phone\",\"since\":null,\"seen\":null}]" >$data/phones.json
+  chown -R _inkberry $data
+  tar -czf /tmp/countdown.tar.gz -C $source/examples countdown
+  runuser -u _inkberry -- /usr/local/bin/inkberry run $data --virtual >$fake/out 2>&1 &
+  board=$!
+  # Prints where the answer leads to. The page comes into $fake/page.
+  phone() {
+    /usr/bin/curl --silent --cookie inkberry=phone --header "Origin: $pages" --max-time 60 \
+      --retry 20 --retry-connrefused --retry-delay 1 \
+      --output $fake/page --write-out '%{redirect_url}' "$@" || complain "the pages do not answer"
+  }
+  check=$(phone --form archive=@/tmp/countdown.tar.gz $pages/install/file)
+  before=
+  for _ in $(seq 30); do
+    before=$(phone "$check")
+    [ -z "$before" ] || break
+    /usr/bin/sleep 1 # it is still reading
+  done
+  is "$before" "$check/0"
+  phone "$before" >/dev/null
+  grep -q 'name="seen" value="none"' $fake/page || complain "there is no page before"
+  gone $data/plugins/countdown
+  is "$(phone --data seen=none "$before")" "$pages/plugins/add/countdown?installed"
+  there $data/plugins/countdown/plugin.toml
+  there $data/plugins/countdown/.source.json
+  kill $board
+  wait $board || true
+  echo "real release: installs a plugin from a file"
 fi
 
 # ---- The files themselves

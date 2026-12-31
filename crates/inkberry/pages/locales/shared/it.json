@@ -235,6 +235,11 @@
     "undo": "Annulla",
     "save": "Salva"
   },
+  "leave": {
+    "title": "Uscire senza salvare?",
+    "text": "Quello che hai modificato in questa pagina andrà perso.",
+    "leave": "Esci"
+  },
   "cancel": "Annulla",
   "picture": "Ecco come appare sul pannello",
   "quoted": "«{{name}}»",

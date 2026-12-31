@@ -6,7 +6,7 @@ The version stands in `Cargo.toml` as `version`. The release is called the same 
 
 ## 1. Raise the version
 
-Not for the very first release. Change `version` in `Cargo.toml`, run `cargo check` so that `Cargo.lock` follows, and bring the change into `main`.
+Not for the very first release. Change `version` in `Cargo.toml` and run `cargo check` so that `Cargo.lock` follows. The version also stands in `docs/plugins.md` and in `skills/inkberry-plugin/SKILL.md`; `./verify` finds a place that was forgotten. Bring the change into `main`.
 
 ## 2. Fetch the files that were checked
 
@@ -29,7 +29,7 @@ Not for the very first release. Change `version` in `Cargo.toml`, run `cargo che
 
 1. **Choose a tag**: type `v0.1.0`, **Create new tag**. **Target**: `main`, or under **Recent commits** the commit from step 2 if `main` has moved on.
 2. Title: `Inkberry 0.1.0`. In the description, say what is new, which boards and panels have been tried, and which have not.
-3. Drag in all four files: `inkberry-arm64.tar.gz`, `inkberry-armv6.tar.gz`, `SHA256SUMS` and `install.sh`. Do not rename them, because the installer asks for these names.
+3. Drag in all five files: `inkberry-arm64.tar.gz`, `inkberry-armv6.tar.gz`, `inkberry-plugin-skill.zip`, `SHA256SUMS` and `install.sh`. Do not rename them, because the installer and [the page for AI assistants](plugins-for-assistants.md) ask for these names.
 4. Leave **This is a pre-release** unticked: the installer finds only the latest full release. Tick **Set as latest release**.
 5. **Publish release**.
 

@@ -164,6 +164,67 @@ mod with_scripts {
         }
     }
 
+    /// The C library reads it from a file, which the job can do only before it is shut in.
+    #[test]
+    fn a_script_has_the_local_time() {
+        let hour = |zone: &str, month: u8| {
+            let mut request = scripted(&format!(
+                "export const run = () => (
+                    {{ state: {{ hour: new Date(Date.UTC(2026, {month}, 15, 12)).getHours() }} }})"
+            ));
+            request.locale.time_zone = zone.to_owned();
+            run(&request).unwrap().state["hour"].clone()
+        };
+        for (zone, winter, summer) in [
+            ("UTC", 12, 12),
+            ("Europe/Berlin", 13, 14),
+            ("America/New_York", 7, 8),
+            ("Australia/Sydney", 23, 22),
+        ] {
+            assert_eq!(
+                (hour(zone, 0), hour(zone, 6)),
+                (winter.into(), summer.into())
+            );
+        }
+    }
+
+    /// The messages stay short, or the main program would refuse them.
+    #[test]
+    fn a_long_mistake_is_cut_but_says_where() {
+        for error in ["new Error(all)", "all", "{ toString: () => all }"] {
+            let message = failure(&format!(
+                "export function run() {{\n  const all = 'no '.repeat(2e6); throw {error}; }}"
+            ));
+            assert!(message.chars().count() < 500, "{}", message.len());
+            assert!(message.contains("no no no"), "{message}");
+            assert_eq!(message.contains("main.js:2:"), error.starts_with("new"));
+        }
+    }
+
+    #[test]
+    fn a_script_gives_back_only_so_much() {
+        let give = |key: &str, count: usize| {
+            run_body(&format!(
+                "return {{ {key}: {{ all: 'a'.repeat({count}) }} }};"
+            ))
+        };
+        assert!(give("state", 60_000).is_ok() && give("items", 250_000).is_ok());
+        assert!(give("view", 2_000_000).is_ok(), "it stays in the job");
+        for (key, count, expected) in [
+            ("state", 70_000, "`state` has more than 64 KB"),
+            (
+                "items",
+                300_000,
+                "`state` and `items` have more than 256 KB",
+            ),
+        ] {
+            let Err(JobError::Failed(message)) = give(key, count) else {
+                panic!("{key}")
+            };
+            assert_eq!(message, expected);
+        }
+    }
+
     #[test]
     fn chance_depends_on_the_request() {
         let numbers = "[Math.random(), Math.random(), Math.random()]";
@@ -313,7 +374,7 @@ fn a_script_needs_a_program_that_runs_it() {
     let text = fs::read_to_string(&manifest).unwrap();
     fs::write(&manifest, format!("script = \"main.js\"\n{text}")).unwrap();
     fs::write(folder.join("card/main.js"), "").unwrap();
-    let (plugins, refused) = all(&folder);
+    let (plugins, refused) = all(&folder, "en");
     let has_scripts = cfg!(feature = "scripts");
     assert_eq!(plugins.contains_key("card"), has_scripts);
     // Tasks is the one built-in plugin with a script.

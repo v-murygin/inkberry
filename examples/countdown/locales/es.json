@@ -1,0 +1,22 @@
+{
+  "name": "Cuenta regresiva",
+  "about": "Los días y las semanas que faltan para un día que tú eliges.",
+  "another": "Otra cuenta regresiva",
+  "label": { "title": "Qué esperas", "date": "El día" },
+  "today": "Hoy",
+  "choose": "Elige un día en la página de este plugin",
+  "until_one": "día para: {{title}}",
+  "until_many": "de días para: {{title}}",
+  "until_other": "días para: {{title}}",
+  "left_one": "día restante",
+  "left_many": "de días restantes",
+  "left_other": "días restantes",
+  "that_is": "Es decir",
+  "and": "y",
+  "weeks_one": "semana",
+  "weeks_many": "de semanas",
+  "weeks_other": "semanas",
+  "days_one": "día",
+  "days_many": "de días",
+  "days_other": "días"
+}

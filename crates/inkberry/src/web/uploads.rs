@@ -38,7 +38,7 @@ pub(super) const PLACES: usize = 2;
 /// why: an answer before the end of a request can get lost.
 const MOST: usize = MOST_BYTES as usize + (2 << 20);
 /// How many pieces wait in memory for the card.
-const PIECES: usize = 4;
+pub(super) const PIECES: usize = 4;
 /// Of a picture whose address changes with it. The name of a photo is never used twice.
 const KEEP: HeaderValue = HeaderValue::from_static("private, max-age=86400");
 
@@ -132,11 +132,7 @@ async fn hold(
     };
     let place = site.places.clone().try_acquire_owned().map_err(|_| BUSY)?;
     let (sender, arriving) = mpsc::channel(PIECES);
-    let holding = spawn_blocking(move || {
-        let rest = Bytes::new();
-        let held = photos.hold(Arriving { arriving, rest });
-        (held, place)
-    });
+    let holding = spawn_blocking(move || (photos.hold(Arriving::new(arriving)), place));
     // Whoever does not want the rest has a reason, which is the result.
     while let Some(piece) = pieces.next().await
         && sender.send(piece).await.is_ok()
@@ -151,15 +147,15 @@ async fn hold(
 }
 
 /// The body of a request.
-struct Pieces {
-    body: Body,
+pub(super) struct Pieces {
+    pub body: Body,
     /// How long nothing may come.
-    patience: Duration,
-    end: Option<End>,
+    pub patience: Duration,
+    pub end: Option<End>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum End {
+pub(super) enum End {
     Whole,
     /// The phone has gone or is silent.
     Cut,
@@ -167,7 +163,7 @@ enum End {
 
 impl Pieces {
     /// Never an empty one. None: `end` says why.
-    async fn next(&mut self) -> Option<Bytes> {
+    pub async fn next(&mut self) -> Option<Bytes> {
         while self.end.is_none() {
             let frame = poll_fn(|context| Pin::new(&mut self.body).poll_frame(context));
             match timeout(self.patience, frame).await {
@@ -185,9 +181,16 @@ impl Pieces {
 
 /// What comes through the channel, for the thread that writes it. An empty piece is the end; if the
 /// channel ends without one, a part is missing.
-struct Arriving {
+pub(super) struct Arriving {
     arriving: mpsc::Receiver<Bytes>,
     rest: Bytes,
+}
+
+impl Arriving {
+    pub fn new(arriving: mpsc::Receiver<Bytes>) -> Arriving {
+        let rest = Bytes::new();
+        Arriving { arriving, rest }
+    }
 }
 
 impl Read for Arriving {

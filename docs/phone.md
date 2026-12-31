@@ -23,6 +23,24 @@ JPEG and PNG work everywhere, a HEIC file only in a browser that can read it; ot
 
 What you write and the photos stay on the memory card of the board. Nothing of it is sent anywhere, or written into the log. Deleting a plugin deletes them too.
 
+## Plugins by other people
+
+**Plugins** has two ways to more of them. Under **More plugins** stands the list of those that the makers of Inkberry have looked through, with a search and categories; it is not there as long as nothing is in it. Under **From a link or a file** you give the panel the address of a plugin's page on GitHub, GitLab or Codeberg, or a ZIP file.
+
+1. The panel reads the plugin, on a slow line for a few minutes. You can leave the page meanwhile.
+2. It shows a picture and says what the plugin may do: which sites it asks and what they learn, whether it reads your calendars or knows your place, and whether it reaches a device in your home. Such a device needs a tick, because some do something as soon as they are asked.
+3. After **Install** you choose its look and its hours, as for every other plugin.
+
+"Looked through" means that people have read this version. It is no promise that the plugin is safe. All others nobody has read; they too can do only what stands there.
+
+**A new version** is offered at the plugin, and installed only when you press the button. If it wants to do more than before, that stands first. The page also says whether the makers have looked through this version. Settings, hours, photos and what you have written stay. A plugin from a file, or from a link to one fixed version, does not look for new ones.
+
+**Update or delete** at a plugin leads to the page that says where it comes from. "Delete this plugin" there removes it with all its copies, their settings, photos and texts. On the page of one copy, the same button removes only that copy, and the plugin stays installed.
+
+If the makers advise against a plugin that you have, it gets a mark that says why. It goes on until you delete it.
+
+The panel keeps at most 40 plugins by others. A plugin with a program of its own does not run on a Zero W or another board of the first generation.
+
 ## If the address has changed
 
 The router may give the board another address, and a saved page then leads nowhere. Hold the first button: the panel shows the present one. The phone signs in again there, because a browser keeps a sign-in for each address by itself. The name beside the address, like `inkberry.local`, stays the same, but not every phone finds it.
@@ -45,11 +63,15 @@ Under names that the board does not know as its own, it shows no pages. This kee
 | you search for a town | Open-Meteo | what you have typed |
 | you connect a calendar | the address in its link | nothing more than the link |
 | a plugin has a source of its own | that address | what its author has written into it, perhaps settings of yours |
+| you check a link, or install or update a plugin by somebody else | GitHub, GitLab or Codeberg, wherever it lies | which plugin you want |
+| you open **Plugins**, about once a day; again after an hour if nobody has answered | GitHub for the list "More plugins", and the host of every plugin that you have installed by its link | that someone looks for a new version of it |
+| you press "Look for a new version" or "Try again" there | the same, at most once a minute | the same |
+| you see a plugin of the list for the first time | GitHub, for its picture | which part of the list you look at |
 | you press "Find my place" | [GeoJS](https://www.geojs.io/) | the internet address of your home, from which it tells the town. What it finds is only a proposal |
-| you open **Settings, About** | GitHub, at most once a day | that someone looks for a newer version. A program built without the address of its project asks nobody |
+| you open **Settings, About** | GitHub, at most once a day | that someone looks for a newer version. A program built without the address of its project asks nobody, and has no list of plugins |
 
 As with every request, each of them also sees the internet address of your home. The phone itself asks only the board.
 
 ## Without script, without the internet
 
-Every page works without script, except for adding photos; only comfort is missing, such as dragging the hours of a plugin. Without the internet the pages stay as they are, and the panel goes on with the data that it has. A change that does not reach the board is not lost: the page keeps what you have typed and says that it is not saved.
+Every page works without script, except for adding photos; only comfort is missing, such as dragging the hours of a plugin. Without the internet the pages stay as they are, and the panel goes on with the data that it has. Plugins can then be deleted, and installed from a file. A change that does not reach the board is not lost: the page keeps what you have typed and says that it is not saved.

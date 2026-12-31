@@ -235,6 +235,11 @@
     "undo": "Desfazer",
     "save": "Salvar"
   },
+  "leave": {
+    "title": "Sair sem salvar?",
+    "text": "O que você alterou nesta página será perdido.",
+    "leave": "Sair"
+  },
   "cancel": "Cancelar",
   "picture": "É assim que fica no painel",
   "quoted": "“{{name}}”",

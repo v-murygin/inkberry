@@ -161,9 +161,13 @@ fn own_folders() -> Vec<PathBuf> {
     folders
 }
 
+/// Of the built-in plugins and of our examples.
 fn plugin_folders() -> Vec<PathBuf> {
-    let plugins = names(&root().join("plugins")).into_iter();
-    let folders = plugins.map(|name| Path::new("plugins").join(name).join("locales"));
+    let plugins = ["plugins", "examples"].map(|folder| {
+        let names = names(&root().join(folder)).into_iter();
+        names.map(move |name| Path::new(folder).join(name).join("locales"))
+    });
+    let folders = plugins.into_iter().flatten();
     folders
         .filter(|folder| root().join(folder).is_dir())
         .collect()
@@ -172,19 +176,19 @@ fn plugin_folders() -> Vec<PathBuf> {
 #[test]
 fn every_language_says_what_english_says() {
     let mut found = Vec::new();
-    let own = own_folders();
-    let langs = own
+    let folders = [own_folders(), plugin_folders()].concat();
+    let langs = folders
         .iter()
         .flat_map(|folder| languages(&root().join(folder)));
     let langs: BTreeSet<_> = langs.collect();
     for lang in &langs {
-        for folder in &own {
+        for folder in &folders {
             if !root().join(folder).join(format!("{lang}.json")).is_file() {
                 found.push(format!("{}/{lang}.json is missing", folder.display()));
             }
         }
     }
-    for folder in own.into_iter().chain(plugin_folders()) {
+    for folder in folders {
         let path = root().join(&folder);
         let english = read(&path, "en");
         for lang in languages(&path) {

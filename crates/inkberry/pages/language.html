@@ -2,6 +2,7 @@
 {%- import "parts.html" as p -%}
 {%- set css = ["form", "parts", "settings"] -%}
 {%- set js = ["form", "language"] -%}
+{%- set leave = true -%}
 {%- block title %}{{ t("settings.names.language") }}{% endblock -%}
 {%- block up %}{{ p.up("/settings", t("pages.settings")) }}{% endblock -%}
 {%- block content -%}

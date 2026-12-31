@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::mem;
+use std::sync::Arc;
 use std::time::Duration;
 
 use jiff::civil::Date;
@@ -53,7 +54,7 @@ pub struct Now {
 pub struct Setup {
     pub settings: Settings,
     /// By their ids.
-    pub plugins: BTreeMap<String, Manifest>,
+    pub plugins: BTreeMap<String, Arc<Manifest>>,
     pub panel: Panel,
 }
 
@@ -547,7 +548,7 @@ impl Setup {
     /// The screens whose plugins exist.
     pub fn list(&self) -> impl Iterator<Item = (&Screen, &Manifest)> {
         let screens = self.settings.screens.iter();
-        screens.filter_map(|screen| Some((screen, self.plugins.get(&screen.plugin)?)))
+        screens.filter_map(|screen| Some((screen, self.plugins.get(&screen.plugin)?.as_ref())))
     }
 
     /// None if it is not in the list or its plugin does not exist.

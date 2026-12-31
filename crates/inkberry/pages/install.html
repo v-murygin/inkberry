@@ -1,0 +1,12 @@
+{#- The two ways to a plugin by somebody else, and why the last one led nowhere. -#}
+{%- extends "layout.html" -%}
+{%- import "parts.html" as p -%}
+{%- import "give.html" as g -%}
+{%- set css = ["parts"] + g.css -%}
+{%- set js = g.js -%}
+{%- block title %}{{ t("others.give.title") }}{% endblock -%}
+{%- block up %}{{ p.up("/plugins", t("pages.plugins")) }}{% endblock -%}
+{%- block content -%}
+{{ p.head(t("others.give.title"), t("others.give.lead")) }}
+{{ g.forms(give) }}
+{%- endblock -%}

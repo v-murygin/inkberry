@@ -238,6 +238,11 @@
     "undo": "Cofnij",
     "save": "Zapisz"
   },
+  "leave": {
+    "title": "Wyjść bez zapisywania?",
+    "text": "To, co zmieniono na tej stronie, przepadnie.",
+    "leave": "Wyjdź"
+  },
   "cancel": "Anuluj",
   "picture": "Tak to wygląda na panelu",
   "quoted": "„{{name}}”",

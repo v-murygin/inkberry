@@ -1,0 +1,57 @@
+{#- The page on which one agrees to a plugin by somebody else, or to another version of it. -#}
+{%- extends "layout.html" -%}
+{%- import "parts.html" as p -%}
+{%- import "give.html" as g -%}
+{%- import "rights.html" as r -%}
+{%- set css = ["parts", "form", "broken", "install"] -%}
+{%- set shown = name if fault else title -%}
+
+{%- macro figure(src, word) -%}
+<figure><figcaption>{{ word }}</figcaption>{% if src %}{{ p.print(src, word) }}{% else %}{{ p.bare(name) }}{% endif %}</figure>
+{%- endmacro -%}
+
+{%- block title %}{{ shown }}{% endblock -%}
+{%- block up -%}
+{{ p.up(up, up_name) }}
+{%- endblock -%}
+{%- block content -%}
+<header><h1>{{ shown }}</h1>{% if lead %}<p class="lead"{{ p.tongue(lead_lang) }}>{{ lead }}</p>{% endif %}</header>
+{%- if refusal %}<div class="answer no" role="alert">{{ g.why(refusal) }}</div>{% endif -%}
+<div class="duo sees">
+{%- if is_update and picture.src -%}
+<div class="stick pair2">{{ figure(now, t("others.update.now")) }}{{ figure(picture.src, t("others.update.after")) }}</div>
+{%- elif picture.src -%}
+<div class="stick">{% call p.hung(picture.src) %}{% endcall %}<p class="small quiet gap">{{ t("plugins.sample") }}</p></div>
+{%- else -%}
+<div class="stick"><div class="hung"><i class="nail"></i>{{ p.bare(name) }}</div>{% if picture.reason %}<p class="quiet gap">{{ picture.reason }}</p>{% endif %}</div>
+{%- endif -%}
+<div>
+{%- if fault -%}
+<div class="answer no first" role="alert">{{ g.why(fault) }}</div><p class="gap2"><a class="do" href="{{ up }}">{{ t("others.see.other") }}</a></p>
+{%- else -%}
+{%- if is_more -%}
+<section class="wants"><h2>{{ t("others.update.added") }}</h2>{{ r.may(new) }}</section>
+{%- if same %}<section class="was"><h2>{{ t("others.update.before") }}</h2>{{ r.may(same) }}</section>{% endif -%}
+{%- elif is_known -%}
+<section class="set"><h2>{{ t("others.see.may") }}</h2><p class="gap">{{ t("others.update.same") }}</p>{{ r.may(rights.may) }}</section>
+{%- else -%}
+{{ r.all(rights) }}
+{%- endif -%}
+<section class="set"><h2>{{ t("others.see.from") }}</h2>{{ r.lines(origin) }}<p>{{ looked_through }}</p>{% if follow.kind == "tag" %}{{ r.fixed(follow) }}{% endif %}</section>
+<form class="set then" method="post" action="{{ address }}"><input type="hidden" name="seen" value="{{ seen }}">
+{%- if ticks -%}
+<div class="pick allow">
+{%- for words in ticks -%}
+<label><input type="checkbox" name="home" value="{{ loop.index0 }}" required><span><b>{{ words }}</b><small>{{ t("others.allow.why") }}</small></span></label>
+{%- endfor -%}
+</div>{% if is_missing %}<p class="wrong" id="wrong" role="alert">{{ t("others.allow.missing") }}</p>{% endif %}
+{%- endif -%}
+{%- if is_update -%}
+<p>{{ t("others.update.stays") }}</p><p class="dos"><button class="do main">{{ t("others.update.allow") if is_more else t("others.update.do") }}</button><a class="do" href="/plugins">{{ t("others.update.keep") if is_more else t("others.update.later") }}</a></p>{% if is_more %}<p class="small quiet">{{ t("others.update.keep_note") }}</p>{% endif %}
+{%- else -%}
+<p class="dos"><button class="do main">{{ t("others.see.install") }}</button><a class="do" href="{{ up }}">{{ t("cancel") }}</a></p><p class="small quiet">{{ t("others.see.next") }}</p>
+{%- endif -%}
+</form>
+{%- endif -%}
+</div></div>
+{%- endblock -%}

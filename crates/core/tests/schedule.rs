@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::time::Duration;
 
 use inkberry_core::app::Setup;
@@ -81,7 +82,10 @@ fn list(change_every: u32, screens: &[(&str, &str)]) -> Setup {
     let settings = entries.fold(settings, |settings, entry| settings + &entry);
     let plugins = screens.iter().map(|(id, _)| {
         let manifest = format!("id = \"{id}\"\napi = 0\nname = \"{id}\"\nupdate = \"1h\"\n");
-        (id.to_string(), Manifest::parse(&manifest).unwrap())
+        (
+            id.to_string(),
+            Arc::new(Manifest::parse(&manifest).unwrap()),
+        )
     });
     Setup {
         settings: Settings::parse(&settings, &[]).unwrap(),
@@ -348,7 +352,7 @@ fn one_that_waits_never_comes() {
         let uses = format!(
             "id = \"{id}\"\napi = 0\nname = \"{id}\"\nupdate = \"1h\"\nuses = [\"{uses}\"]\n"
         );
-        let manifest = Manifest::parse(&uses).unwrap();
+        let manifest = Arc::new(Manifest::parse(&uses).unwrap());
         setup.plugins.insert(id.to_owned(), manifest);
     }
     assert_eq!(parts(&setup, 29, ""), ["00:00 today"]);

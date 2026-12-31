@@ -1,0 +1,14 @@
+{
+  "name": "倒数日",
+  "about": "距离你选择的日子还有多少天、多少周。",
+  "another": "另一个倒数日",
+  "label": { "title": "你在期待什么", "date": "日期" },
+  "today": "就是今天",
+  "choose": "在插件页面上选择日期",
+  "until_other": "天后：{{title}}",
+  "left_other": "天后",
+  "that_is": "也就是",
+  "and": "零",
+  "weeks_other": "周",
+  "days_other": "天"
+}
