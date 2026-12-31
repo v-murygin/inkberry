@@ -203,7 +203,11 @@ fn settings_are_about_the_device() {
             ">Agenda<",
         ),
         ("place", "Berlin", "<time>08:15</time>"),
-        ("language", "English, °C and km/h", "/samples/weather"),
+        (
+            "language",
+            "English, °C and km/h Change",
+            "/samples/weather",
+        ),
         ("panel", "Buttons below", "data-turn=\"0\""),
         ("problems", "None", "Everything works"),
         (
@@ -221,6 +225,7 @@ fn settings_are_about_the_device() {
         let settings = &mut state.setup.settings;
         settings.lang = Some("ru".to_owned());
         settings.imperial = true;
+        settings.twelve_hours = true;
         settings.rotation = Turn::Right;
         settings.place = Some(Place {
             time_zone: "America/New_York".to_owned(),
@@ -231,7 +236,11 @@ fn settings_are_about_the_device() {
     for (name, says, shows) in [
         ("place", "Hamburg", "<time>02:15</time>"),
         ("place", "Hamburg", "view night"),
-        ("language", "Русский, °F и мили в час", "/samples/weather"),
+        (
+            "language",
+            "Русский, °F и мили в час, 12-часовые часы",
+            "/samples/weather",
+        ),
         ("panel", "Кнопки слева", "data-turn=\"90\""),
     ] {
         let (picture, text) = row(&list, name);
@@ -342,12 +351,14 @@ fn a_form_shows_what_is_set() {
         let settings = &mut setup.settings;
         settings.lang = Some("ru".to_owned());
         settings.imperial = true;
+        settings.twelve_hours = true;
         settings.rotation = Turn::Left;
         (settings.fast, settings.light, settings.labels) = (false, true, false);
     });
     let language = Change::Language {
         lang: "ru".to_owned(),
         imperial: Some(true),
+        twelve_hours: Some(true),
     };
     assert_eq!(change(&world, &page(&world, "language")), language);
     let panel = Change::Panel {
@@ -474,7 +485,7 @@ fn a_refused_form_is_there_again() {
     for refusal in [Refusal::Changed, Refusal::NotSaved(String::new())] {
         *world.saved.lock().unwrap() = Err(refusal);
         for form in [
-            "change=language&seen=7&lang=ru&units=imperial".to_owned(),
+            "change=language&seen=7&lang=ru&units=imperial&clock=12".to_owned(),
             "change=panel&seen=7&rotation=270&light=on".to_owned(),
             "change=buttons&seen=7&buttons.B=refresh&buttons.C=screen.two&buttons.D=nothing"
                 .to_owned(),
@@ -489,6 +500,40 @@ fn a_refused_form_is_there_again() {
             assert!(is_its_own, "{form}: {page}");
             assert_eq!(page.matches("<h1>").count(), 1, "{form}: {page}");
         }
+    }
+}
+
+#[test]
+fn each_clock_shows_what_it_does_to_a_time() {
+    for (lang, examples) in [
+        (
+            "en",
+            [
+                "24 hours, for example 18:30",
+                "12 hours, for example 6:30 PM",
+            ],
+        ),
+        ("tr", ["24 saat, örneğin 18:30", "12 saat, örneğin ÖS 6:30"]),
+    ] {
+        let world = with(|setup| setup.settings.lang = Some(lang.to_owned()));
+        let page = page(&world, "language").replace('\u{202f}', " ");
+        let mut shown = page.split("name=\"clock\"").skip(1);
+        for example in examples {
+            assert!(shown.next().unwrap().contains(example), "{example}: {page}");
+        }
+    }
+}
+
+/// Another phone has chosen the other clock since the page was made.
+#[test]
+fn a_late_form_shows_both_clocks() {
+    let world = world();
+    *world.saved.lock().unwrap() = Err(Refusal::Changed);
+    let form = "change=language&seen=7&lang=en&units=metric&clock=12";
+    let page = world.post("/change", form).text();
+    let text = words(main(&page));
+    for clock in ["Clock 12 hours", "Clock 24 hours"] {
+        assert!(text.contains(clock), "{clock}: {text}");
     }
 }
 

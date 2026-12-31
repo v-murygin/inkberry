@@ -12,6 +12,7 @@ const THEMES: [&str; 2] = ["plain", "loud"];
 const EVERYTHING: &str = r#"
 lang = "ru"
 imperial = true
+twelve_hours = true
 change_every_minutes = 30
 by_hand_minutes = 5
 fast = false
@@ -55,6 +56,7 @@ fn new_settings_are_written_and_read() {
     let expected = Settings {
         lang: Some("ru".to_owned()),
         imperial: true,
+        twelve_hours: true,
         region: Some("DE".to_owned()),
         time_zone: Some("Europe/Paris".to_owned()),
         place: Some(Place {
@@ -111,9 +113,23 @@ fn new_settings_are_written_and_read() {
         region: Some("DE".to_owned()),
         time_zone: "Europe/Berlin".to_owned(),
         imperial: true,
+        twelve_hours: true,
         place: settings.place.clone(),
     };
     assert_eq!(settings.locale(), locale);
+}
+
+#[test]
+fn the_clock_has_24_hours_until_somebody_chooses() {
+    // As a hand has written it, and a file without it.
+    for text in ["twelve_hours = false", "lang = \"en\"\nregion = \"US\""] {
+        let mut read = document(text);
+        assert_eq!(read.unknown(), [""; 0]);
+        assert!(!read.settings.locale().twelve_hours, "{text}");
+        read.settings.twelve_hours = true;
+        let again = document(&read.text().unwrap());
+        assert!(again.settings.locale().twelve_hours, "{text}");
+    }
 }
 
 #[test]
@@ -455,6 +471,7 @@ fn a_file_of_an_early_version_keeps_its_looks() {
     let first = after["screens"][0].as_table_mut().unwrap();
     assert_eq!(first.remove("theme"), Some("loud".into()));
     after.remove("light"); // is newer
+    after.remove("twelve_hours");
     after.remove("calendars");
     assert_eq!(after, before);
 }

@@ -61,6 +61,7 @@
   "things": {
     "language": "Langue",
     "units": "Unités",
+    "clock": "Horloge",
     "zone": "Fuseau horaire",
     "place": "Lieu",
     "look": "Style",
@@ -86,6 +87,10 @@
   "units": {
     "metric": "°C et km/h",
     "imperial": "°F et mi/h"
+  },
+  "clock": {
+    "12": "12 heures",
+    "24": "24 heures"
   },
   "looks": {
     "colour": "Aplats de couleur",

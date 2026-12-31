@@ -93,7 +93,7 @@ body { position: relative; }
 .hour { width: {{ (100 / (12 if detailed else 6 if is_portrait else 8))|round(2) }}%; display: flex; flex-direction: column; align-items: center; white-space: nowrap; }
 .hour .icon { width: 3.8rem; height: 3.8rem; }
 .hour b { margin-top: .6rem; font-size: {{ "2.4rem" if crowded else "2.6rem" }}; letter-spacing: -.03em; }
-.time { margin-top: .5rem; font-size: 2.4rem; }
+.time { max-width: 92%; margin-top: .5rem; font-size: 2.4rem; text-fit: shrink; }
 .detailed .time { font-size: 1.9rem; }
 .dry { align-items: center; }
 .dry .hour .icon { width: 4.2rem; height: 4.2rem; }
@@ -155,7 +155,7 @@ body { position: relative; }
   .detailed { flex: 1; height: auto; flex-direction: column; margin: 1.4rem var(--side) 0; }
   .detailed .hour { flex: 1; width: auto; max-height: 4rem; flex-direction: row; }
   .detailed .hour .icon { width: 2.8rem; height: 2.8rem; margin-right: 1.4rem; }
-  .detailed .time { order: -1; width: 7.2rem; margin: 0; font-size: 2.2rem; }
+  .detailed .time { order: -1; box-sizing: border-box; width: 7.2rem; margin: 0; padding-right: .6rem; font-size: 2.2rem; }
   .detailed .hour b { width: 6rem; margin: 0; font-size: 2.4rem; text-align: right; }
   .bar { height: 100%; }
   .detailed .bar { flex-direction: row-reverse; justify-content: flex-end; border-bottom: none; border-left: .3rem solid var(--ink); }

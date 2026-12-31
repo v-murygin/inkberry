@@ -769,6 +769,7 @@ mod tests {
         let change = Change::Language {
             lang: "de".to_owned(),
             imperial: None,
+            twelve_hours: None,
         };
         edit(&mut keeper, change).unwrap();
         let news = lock(&keeper.shared.state).news.clone();

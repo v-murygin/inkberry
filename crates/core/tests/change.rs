@@ -215,6 +215,7 @@ fn different_things_do_not_meet() {
     let lang = Change::Language {
         lang: "ru".to_owned(),
         imperial: None,
+        twelve_hours: None,
     };
     for (first, second) in [
         (timed(Some("loud"), None), place(berlin(), "DE")),
@@ -523,6 +524,7 @@ fn what_a_form_does_not_show_stays() {
         Change::Language {
             lang: "ru".to_owned(),
             imperial: None,
+            twelve_hours: None,
         },
     );
     let expected = Settings {
@@ -746,6 +748,7 @@ fn wrong_fields_are_named() {
     let lang = Change::Language {
         lang: "xx".to_owned(),
         imperial: None,
+        twelve_hours: None,
     };
     let at = |latitude, longitude| {
         let place = Place {
@@ -940,6 +943,31 @@ fn the_first_list() {
     // Two phones at the last step of the setup.
     let late = form(&empty, Change::Start);
     assert_eq!(apply(&first, late), Ok(first.settings.clone()));
+}
+
+/// Neither a country nor a language says how many hours a clock has.
+#[test]
+fn only_its_own_field_changes_the_clock() {
+    let language = |lang: &str, twelve_hours| Change::Language {
+        lang: lang.to_owned(),
+        imperial: Some(true),
+        twelve_hours,
+    };
+    let mut setup = setup();
+    setup.settings.place = None;
+    for twelve_hours in [false, true] {
+        let chosen = after(&setup, language("en", Some(twelve_hours)));
+        assert_eq!(chosen.settings.twelve_hours, twelve_hours);
+        for change in [language("ru", None), place(berlin(), "US")] {
+            let new = after(&chosen, change).settings;
+            assert_eq!(new.twelve_hours, twelve_hours);
+        }
+        // Somebody else has just chosen the other one.
+        let late = form(&setup, language("en", Some(twelve_hours)));
+        let mut other = setup.clone();
+        other.settings.twelve_hours = !setup.settings.twelve_hours;
+        assert!(apply(&other, late).is_err());
+    }
 }
 
 #[test]

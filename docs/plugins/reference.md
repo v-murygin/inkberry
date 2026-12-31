@@ -392,7 +392,7 @@ These filters write values in the language of the page, and in the time zone and
 
 | Filter | For example |
 |---|---|
-| `now\|time` | 10:15 |
+| `now\|time` | 10:15, or 10:15 AM for a user of 12 hours, and 6 PM for a full hour |
 | `now\|date("full")` | Wednesday 30 December; also `"long"`, `"short"`, `"day_month"`, `"month_year"`, `"long_year"`, `"weekday"`, `"weekday_long"`, `"day"`, `"month"`, `"iso"` |
 | `"2027-06-19"\|days_until` | 171, the days from today; 0 is today, below 0 is over, and `none` stands for a missing or empty date |
 | `1.0674\|number(2)` | 1.07, or 1,07 in Russian |
@@ -404,7 +404,7 @@ These filters write values in the language of the page, and in the time zone and
 
 Choose the style of a date for what it says and leave its parts together: Chinese and German order them in another way. `date("day")` and `date("month")` are for a page that sets the parts in different sizes.
 
-`time` wants a text with a zone, like `2026-12-30T09:15:00Z` or `…+01:00`; `date` also takes `2026-12-30`. Many services leave the zone out. If their time is UTC, add it: `(value ~ "Z")|time`. If it is already the local time, cut it out: `value[11:16]`. A number in quotation marks has to become one first: `value|float|number(2)`. Only a script can read seconds since 1970, or add days to a date other than today.
+`time` wants a text with a zone, like `2026-12-30T09:15:00Z` or `…+01:00`; `date` also takes `2026-12-30`. Many services leave the zone out. If their time is UTC, add it: `(value ~ "Z")|time`. If it is already the local time, cut it out: `value[11:16]`, which always has 24 hours. A number in quotation marks has to become one first: `value|float|number(2)`. Only a script can read seconds since 1970, or add days to a date other than today.
 
 What is different from Jinja2 in Python:
 
@@ -457,15 +457,16 @@ The user says once where the panel hangs and how it counts. Templates, `summary.
 | `panel.language` | the language of the panel, such as `"en"`, `"pt-BR"` or `"zh-Hans"` |
 | `panel.page_language` | the language in which this plugin appears |
 | `panel.units` | `"metric"` or `"imperial"` |
+| `panel.clock` | 12 or 24, the hours of the clock that the user has chosen |
 | `panel.place` | `name`, `latitude`, `longitude`, `time_zone`; only with `"place"` or `"weather"` in `uses`, and empty as long as nobody has chosen a place |
 | `panel.region` | the country as `"DE"`, if it is known |
 | `panel.time_zone` | such as `"Europe/Berlin"` |
 | `panel.first_weekday` | 1 for Monday to 7 for Sunday, by the region |
 | `panel.width`, `panel.height`, `panel.color` | the page, as above; `summary.txt` has no page and does not see them |
 
-If a copy of the plugin has a place or units of its own, `panel` has those. The clock always has 24 hours: there is no setting for it. Nothing else is handed out: no links of calendars, and nothing of other plugins.
+If a copy of the plugin has a place or units of its own, `panel` has those. Nothing else is handed out: no links of calendars, and nothing of other plugins.
 
-You rarely need this, because the filters follow it by themselves. It is for a service that has texts or units of its own. An address may contain `{{panel.language}}` and `{{panel.units}}`; the data are then fetched again when the user chooses others. The place goes to nobody but the weather service.
+You rarely need this, because the filters follow it by themselves. It is for a service that has texts or units of its own. An address may contain `{{panel.language}}` and `{{panel.units}}`; the data are then fetched again when the user chooses others. `panel.clock` is only for the page: it cannot stand in an address, and a script that asks does not know it. The place goes to nobody but the weather service.
 
 ## Themes and sizes
 

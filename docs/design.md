@@ -143,7 +143,7 @@ Built-in plugins are folders like all others and have no private powers. What th
 - **Looks** are fonts, colours by meaning and shared parts. A plugin that is built from the parts is right in every theme, also in one that comes later.
 - **What people type** on the phone, a text or a list, is declared in the manifest as `[[input]]`. The program makes the page and keeps the entries in the state of the screen, so script and phone change the same object. Everything that concerns one screen is handled in order: a change from the phone waits for a running script and is applied to its result.
 - **Photos** are turned and made smaller on the phone, without what the camera has noted. The board takes them in with a short process of its own and refuses anything larger.
-- English is the main language. A text that a plugin lacks in the chosen one appears in English, and without English in the first language that has it. Dates and numbers follow the language in which the plugin appears.
+- English is the main language. A text that a plugin lacks in the chosen one appears in English, and without English in the first language that has it. Dates and numbers follow the language in which the plugin appears. Whether the clock has 12 or 24 hours is one setting of the whole frame, and the unit of the wind one of Weather: neither follows the country or the language.
 - The fonts do not have every character. Signs that are missing are left out and words become "…", never empty boxes.
 - Pages use only the pure colours of the panel: every other one becomes a pattern of dots, which looks dirty in text and areas. Only photos are meant to be dithered, and that to the measured colours of the panel.
 

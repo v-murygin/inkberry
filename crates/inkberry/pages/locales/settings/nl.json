@@ -13,6 +13,7 @@
       "lead": "Voor het hele huis. De instellingen van één plug-in vind je onder {{link}}.",
       "plugins": "“Plug-ins”",
       "itself": "het paneel zelf",
+      "clock": "12-uursklok",
       "several": "{{count}}: {{names}}",
       "more": "{{count}}: {{names}} en andere",
       "in_one": "{{count}} ingelogd",
@@ -108,7 +109,8 @@
     },
     "language": {
       "lead": "Voor het paneel en voor deze pagina’s.",
-      "units": "Temperatuur en wind"
+      "units": "Temperatuur en wind",
+      "clock": "{{hours}}, bijvoorbeeld {{time}}"
     },
     "panel": {
       "picture": "Zo komt het paneel te hangen",

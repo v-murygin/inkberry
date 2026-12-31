@@ -13,6 +13,7 @@
       "lead": "Para a casa toda. Os ajustes de cada plugin estão em {{link}}.",
       "plugins": "“Plugins”",
       "itself": "o próprio painel",
+      "clock": "relógio de 12 horas",
       "several": "{{count}}: {{names}}",
       "more": "{{count}}: {{names}} e outros",
       "in_one": "{{count}} com acesso",
@@ -109,7 +110,8 @@
     },
     "language": {
       "lead": "Para o painel e para estas páginas.",
-      "units": "Temperatura e vento"
+      "units": "Temperatura e vento",
+      "clock": "{{hours}}, por exemplo {{time}}"
     },
     "panel": {
       "picture": "É assim que o painel vai ficar pendurado",

@@ -1,7 +1,7 @@
 //! Reads what a form sends. Every form has the hidden fields `change`, its kind, and `seen`; those
 //! of the setup have `setup` as well. Its other fields:
 //!
-//! - `language`: `lang`; `units`, `metric` or `imperial`, if it shows them
+//! - `language`: `lang`; `units`, `metric` or `imperial`, and `clock`, `12` or `24`, if it shows them
 //! - `zone`: `time_zone`
 //! - `place`: `place`, as `place` gives it
 //! - `panel`: `rotation` in degrees; the boxes `fast` and `light` if the panel has them
@@ -371,6 +371,7 @@ pub fn read(form: &Form, state: &State, today: Option<Date>) -> Result<Edit, Ref
         "language" => Change::Language {
             lang: text("lang")?,
             imperial: form.get("units").map(|units| units == "imperial"),
+            twelve_hours: form.get("clock").map(|clock| clock == "12"),
         },
         "zone" => Change::Zone(text("time_zone")?),
         "place" => {

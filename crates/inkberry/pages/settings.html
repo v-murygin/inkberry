@@ -39,7 +39,7 @@
 <span class="sign"><b>{{ town or t("settings.place.none") }}</b>{% if town and time %}<time>{{ time }}</time>{% endif %}</span>
 {%- endcall -%}
 {%- set units = "imperial" if imperial else "metric" -%}
-{%- call row("language", [language, t("units." ~ units)]|join(t("list")), "change", "piece") -%}
+{%- call row("language", ([language, t("units." ~ units)] + ([t("settings.list.clock")] if twelve_hours else []))|join(t("list")), "change", "piece") -%}
 {{ p.print("/samples/weather") }}
 {%- endcall -%}
 {%- call row("panel", t("settings.panel." ~ ("keys." if buttons else "bare.") ~ turn), "change", "hangs") -%}

@@ -60,6 +60,7 @@
   "things": {
     "language": "Sprache",
     "units": "Einheiten",
+    "clock": "Uhr",
     "zone": "Zeitzone",
     "place": "Ort",
     "look": "Stil",
@@ -85,6 +86,10 @@
   "units": {
     "metric": "°C und km/h",
     "imperial": "°F und mi/h"
+  },
+  "clock": {
+    "12": "12 Stunden",
+    "24": "24 Stunden"
   },
   "looks": {
     "colour": "Farbflächen",

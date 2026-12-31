@@ -115,7 +115,7 @@ body { --paper: #fff; --ink: #000; flex-direction: row; }
       {%- if name and size == "tall" %}
       <div class="key{% if name|length > 1 %} long{% endif %}">{{ name }}</div>
       {%- endif %}
-      <div><div class="fact{% if tile.fact|length > 8 %} words{% endif %}">{{ tile.fact }}</div><div class="rest">{{ tile.rest }}</div></div>
+      <div><div class="fact{% if tile.fact|length > (11 if panel.clock == 12 else 8) %} words{% endif %}">{{ tile.fact }}</div><div class="rest">{{ tile.rest }}</div></div>
       {%- endif %}
     </div>
     {%- endfor %}

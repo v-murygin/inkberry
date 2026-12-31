@@ -34,6 +34,7 @@ pub enum Change {
     Language {
         lang: String,
         imperial: Option<bool>,
+        twelve_hours: Option<bool>,
     },
     /// The phone's, when the setup goes on without a place.
     Zone(String),
@@ -174,9 +175,15 @@ impl Change {
             })
         };
         let thing = match self {
-            Change::Language { imperial, .. } => {
-                json!([settings.lang, shown(*imperial, settings.imperial)])
-            }
+            Change::Language {
+                imperial,
+                twelve_hours,
+                ..
+            } => json!([
+                settings.lang,
+                shown(*imperial, settings.imperial),
+                shown(*twelve_hours, settings.twelve_hours)
+            ]),
             Change::Zone(_) => json!(settings.time_zone),
             Change::Place { .. } => json!(settings.place),
             Change::Panel { fast, light, .. } => json!([
@@ -214,10 +221,15 @@ impl Change {
     fn make(self, setup: &Setup, langs: &[&str], themes: &[&str]) -> Result<Settings, Refusal> {
         let mut settings = setup.settings.clone();
         match self {
-            Change::Language { lang, imperial } => {
+            Change::Language {
+                lang,
+                imperial,
+                twelve_hours,
+            } => {
                 check(langs.contains(&lang.as_str()), "lang", "unknown")?;
                 settings.lang = Some(lang);
                 settings.imperial = imperial.unwrap_or(settings.imperial);
+                settings.twelve_hours = twelve_hours.unwrap_or(settings.twelve_hours);
             }
             Change::Zone(zone) => {
                 check_zone(&zone)?;

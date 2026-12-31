@@ -60,6 +60,7 @@
   "things": {
     "language": "Taal",
     "units": "Eenheden",
+    "clock": "Klok",
     "zone": "Tijdzone",
     "place": "Plaats",
     "look": "Stijl",
@@ -85,6 +86,10 @@
   "units": {
     "metric": "°C en km/u",
     "imperial": "°F en mi/h"
+  },
+  "clock": {
+    "12": "12 uur",
+    "24": "24 uur"
   },
   "looks": {
     "colour": "Kleurvlakken",

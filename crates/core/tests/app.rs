@@ -2186,6 +2186,7 @@ fn an_address_follows_the_settings_of_the_panel() {
         })
     };
     assert_eq!(same(&|its| its.fast = false), [true; 3]);
+    assert_eq!(same(&|its| its.twelve_hours = true), [true; 3]);
     let german = |its: &mut Settings| its.lang = Some("de".to_owned());
     assert_eq!(same(&german), [false, false, true]);
     assert_eq!(same(&|its| its.imperial = true), [false, false, true]);
@@ -2205,6 +2206,7 @@ fn what_a_script_has_asked_follows_all_that_it_knows() {
         same_data(&Feed::Source { screen, name }, &setup, &other)
     };
     assert!(same(&|its| its.settings.fast = !its.settings.fast));
+    assert!(same(&|its| its.settings.twelve_hours = true));
     assert!(!same(&|its| its.settings.lang = Some("de".to_owned())));
     assert!(!same(&|its| its.settings.place = Some(tokyo())));
     assert!(!same(&|its| its.panel.width += 1));

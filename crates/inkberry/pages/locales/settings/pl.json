@@ -13,6 +13,7 @@
       "lead": "Dla całego domu. Ustawienia poszczególnych wtyczek są na stronie {{link}}.",
       "plugins": "„Wtyczki”",
       "itself": "sam panel",
+      "clock": "zegar 12-godzinny",
       "several": "{{count}}: {{names}}",
       "more": "{{count}}: {{names}} i inne",
       "in_one": "Zalogowane: {{count}}",
@@ -110,7 +111,8 @@
     },
     "language": {
       "lead": "Dla panelu i dla tych stron.",
-      "units": "Temperatura i wiatr"
+      "units": "Temperatura i wiatr",
+      "clock": "{{hours}}, na przykład {{time}}"
     },
     "panel": {
       "picture": "Tak będzie wisieć panel",

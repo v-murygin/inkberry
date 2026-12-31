@@ -13,6 +13,7 @@
       "lead": "Pour toute la maison. Les réglages de chaque plugin se trouvent dans {{link}}.",
       "plugins": "« Plugins »",
       "itself": "le panneau lui-même",
+      "clock": "horloge sur 12 heures",
       "several": "{{count}} : {{names}}",
       "more": "{{count}} : {{names}} et d’autres",
       "in_one": "{{count}} appareil connecté",
@@ -109,7 +110,8 @@
     },
     "language": {
       "lead": "Pour le panneau et pour ces pages.",
-      "units": "Température et vent"
+      "units": "Température et vent",
+      "clock": "{{hours}}, par exemple {{time}}"
     },
     "panel": {
       "picture": "Voici comment le panneau sera accroché",

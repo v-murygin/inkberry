@@ -61,6 +61,7 @@
   "things": {
     "language": "Idioma",
     "units": "Unidades",
+    "clock": "Relógio",
     "zone": "Fuso horário",
     "place": "Local",
     "look": "Visual",
@@ -86,6 +87,10 @@
   "units": {
     "metric": "°C e km/h",
     "imperial": "°F e mph"
+  },
+  "clock": {
+    "12": "12 horas",
+    "24": "24 horas"
   },
   "looks": {
     "colour": "Campos de cor",

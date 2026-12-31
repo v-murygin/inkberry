@@ -23,6 +23,7 @@ pub fn request(template: &str) -> JobRequest {
             region: None,
             time_zone: "Europe/Berlin".to_owned(),
             imperial: false,
+            twelve_hours: false,
             place: None,
         },
         surface: Surface {

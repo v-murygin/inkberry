@@ -392,6 +392,7 @@ fn of_panel(locale: &Locale, page_lang: &str) -> Value {
         "language": locale.lang,
         "page_language": page_lang,
         "units": units(locale),
+        "clock": if locale.twelve_hours { 12 } else { 24 },
         "place": locale.place,
         "region": locale.region,
         "time_zone": locale.time_zone,

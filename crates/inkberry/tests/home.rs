@@ -392,6 +392,19 @@ fn long_names_do_not_break_home() {
     }
 }
 
+/// The longest time that a language has is still a figure and not a text.
+#[test]
+fn home_writes_times_of_12_hours_as_large_as_others() {
+    let summary = "{{ '2026-12-29T09:45:00Z'|time }}\nDentist";
+    let mut requests = everywhere(&[part("Today", Some(summary))]);
+    for request in &mut requests {
+        request.locale.twelve_hours = true;
+        assert!(!page(request).contains("fact words"), "{}", request.theme);
+    }
+    assert!(page(&requests[0]).contains("10:45\u{202f}AM"));
+    assert_fine(&requests, "12 hours");
+}
+
 #[test]
 fn home_without_a_network_says_so() {
     for (lang, text) in [("en", "No network"), ("ru", "Нет сети")] {
