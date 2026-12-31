@@ -238,7 +238,7 @@ fn settings_are_about_the_device() {
         ("place", "Hamburg", "view night"),
         (
             "language",
-            "Русский, °F и мили в час, 12-часовые часы",
+            "Русский, °F и мили в час, 12-часовой формат",
             "/samples/weather",
         ),
         ("panel", "Кнопки слева", "data-turn=\"90\""),
