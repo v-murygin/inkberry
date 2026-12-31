@@ -1,0 +1,44 @@
+name: cache
+
+# Keeps the built libraries for the pull requests, which only read them. It builds them anew when a
+# version has changed, or when GitHub has deleted them because nobody has used them for a week.
+on:
+  push:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+jobs:
+  cache:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: libraries
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/linux
+          key: libraries-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'tools/linux') }} # as in verify.yml
+          lookup-only: true
+      - if: steps.libraries.outputs.cache-hit != 'true'
+        run: |
+          tools/linux sh -c '
+            set -e
+            cargo clippy --workspace --all-targets --locked
+            cargo clippy -p inkberry --no-default-features --all-targets --locked
+            cargo test --workspace --locked --no-run
+            cargo test -p inkberry --no-default-features --locked --no-run
+            cargo clean -p inkberry -p inkberry-core # these change every time
+          '
+          du -sh target/linux
+      - if: steps.libraries.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/linux
+          key: libraries-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'tools/linux') }}
