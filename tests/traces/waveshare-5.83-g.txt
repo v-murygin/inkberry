@@ -1,0 +1,30 @@
+# Recorded by record.py from Waveshare's epd5in83g.py: init(), display and sleep.
+# E-paper_Separate_Program/5in83_e-Paper_G/RaspberryPi_JetsonNano/python/lib/waveshare_epd/epd5in83g.py
+# in github.com/waveshareteam/e-Paper, revision d28b3c4cfc78eef1c6cd6e6e3013654e449d2864
+# (text of the MIT licence in the file)
+pins RST 17 DC 25 CS 8 BUSY 24 PWR 18
+spi 4000000
+power on
+pause 200
+reset 2 300
+ready high
+4d 78
+00 2f 29
+e3 88
+50 37
+61 02 88 01 e0
+65 00 10 00 00
+e9 01
+30 08
+04
+pause 100
+ready high
+10 <77760 bytes, crc32 ef2394a6>
+12 00
+pause 100
+ready high
+02 00
+pause 100
+07 a5
+pause 2000
+power off

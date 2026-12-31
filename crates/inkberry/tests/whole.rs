@@ -500,7 +500,7 @@ impl Place {
 
 /// It may draw again at once.
 fn inky() -> Description {
-    let mut inky = known().swap_remove(0);
+    let mut inky = known()[0].clone();
     inky.min_interval_s = 0;
     inky
 }

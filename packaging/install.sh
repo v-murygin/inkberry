@@ -309,11 +309,13 @@ firmly onto all its pins, switch it on, and repeat the installation."
   if ! (: </dev/tty >/dev/tty) 2>/dev/null; then
     no_answer
   fi
+  say "
+The panel does not say which one it is. $again
+" >/dev/tty
+  ask_for_size
   last=$(($(say "$panels" | wc -l) + 1))
   {
     say "
-The panel does not say which one it is. $again
-
 Which panel is it?"
     say "$panels" | cut -d : -f 2- | awk '{ print "  " NR ")" $0 }'
     say "  $last) It is not in this list
@@ -336,15 +338,33 @@ have, because others use other pins."
   keep_choice "$panel"
 }
 
+# Leaves only the panels of one size in the list: there are too many for one screen.
+ask_for_size() {
+  all=$panels
+  while :; do
+    printf 'Its size in inches, such as 7.5, or 0 if you do not know it: ' >/dev/tty
+    read -r size </dev/tty || no_answer
+    size=$(say "$size" | tr , . | sed 's/\.0$//')
+    case $size in
+      0) return ;;
+      '' | *[!0-9.]*) ;;
+      *)
+        panels=$(say "$all" | grep -F -e " $size\"") && return
+        ;;
+    esac
+    panels=$all
+    say "The sizes are $(say "$all" | sed 's/.* \([0-9.]*\)".*/\1/' | LC_ALL=C sort -nu | tr '\n' ' ')" >/dev/tty
+  done
+}
+
 no_answer() {
   fail "Inkberry is installed, but the panel does not say which one it is, and nobody has answered.
 $again
 
-For another panel, repeat it with the line that belongs to yours:
-$(say "$panels" | while IFS= read -r line; do
-    say "${line#*: }:
-  $(repeat_with "${line%%:*}")"
-  done)"
+For another panel, repeat it with the name of yours, such as waveshare-7.5-v2, in place of NAME.
+The names are in https://github.com/v-murygin/inkberry/blob/main/docs/hardware/README.md, and
+\`inkberry panel list\` prints them.
+  $(repeat_with NAME)"
 }
 
 not_in_list() {

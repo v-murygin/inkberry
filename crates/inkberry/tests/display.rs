@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use inkberry::display::{Absent, Display, Times, Wall, Wires, carry_out, hurried};
 use inkberry_core::image::{Frame, Palette};
-use inkberry_core::panel::{Op, Plan, known};
+use inkberry_core::panel::{Chips, Op, Plan, known};
 use inkberry_core::settings::Turn;
 
 /// What BUSY says so many milliseconds after the last command, which is none after a reset.
@@ -47,7 +47,7 @@ fn wires(panel: &Shared) -> Wires {
             panel.resets.push((held, now));
             Ok(())
         }),
-        send: Box::new(move |command, _| {
+        send: Box::new(move |_, command, _| {
             let mut panel = send.lock().unwrap();
             if panel.broken == Some(command) {
                 panel.failed = Some(panel.now);
@@ -71,6 +71,7 @@ fn wires(panel: &Shared) -> Wires {
 fn plan() -> Plan {
     let ms = Duration::from_millis;
     let send = |command, data: &[u8]| Op::Send {
+        to: Chips::First,
         command,
         data: data.to_vec(),
     };
@@ -321,11 +322,11 @@ fn the_times_are_real() {
     let mut wires = wires(&panel);
     let mut send = wires.send;
     let pause = Duration::from_millis(20);
-    wires.send = Box::new(move |command, data| {
+    wires.send = Box::new(move |to, command, data| {
         if command == 0x10 {
             std::thread::sleep(pause);
         }
-        send(command, data)
+        send(to, command, data)
     });
     let start = std::time::Instant::now();
     let times = carry_out(&plan(), &mut wires).unwrap();
@@ -335,18 +336,18 @@ fn the_times_are_real() {
 
 #[test]
 fn a_wall_shows_what_its_viewer_sees() {
-    let mut description = known().swap_remove(0);
+    let mut description = known()[0].clone();
     (description.width, description.height) = (4, 2);
     let panel = panel(good, None);
     let mut wires = wires(&panel);
     let mut send = wires.send;
     let pictures = Arc::new(Mutex::new(Vec::new()));
     let sent = pictures.clone();
-    wires.send = Box::new(move |command, data| {
+    wires.send = Box::new(move |to, command, data| {
         if command == 0x10 {
             sent.lock().unwrap().push(data.to_vec());
         }
-        send(command, data)
+        send(to, command, data)
     });
     let mut wall = Wall { description, wires };
     let mut show = |width, height| {
@@ -374,7 +375,7 @@ fn a_panel_that_is_not_there_can_hurry() {
         assert_eq!(panel.fast, fast, "{}", real.id);
     }
 
-    let panel = hurried(known().swap_remove(0)).panel(Turn::None);
+    let panel = hurried(known()[0].clone()).panel(Turn::None);
     let frame = Frame {
         width: 1,
         height: 1,

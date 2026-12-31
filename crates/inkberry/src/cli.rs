@@ -367,7 +367,7 @@ fn run_folder(folder: &Path, options: &[&str]) -> ExitCode {
 /// Has a page for this computer, one port higher than the others, in place of the panel. `is_slow`:
 /// it takes as long as a real one.
 fn run_virtual(folder: &Path, name: Option<&str>, port: u16, is_slow: bool) -> Result<(), String> {
-    let first = known().swap_remove(0);
+    let first = &known()[0];
     let mut description = board::choose(Some(name.unwrap_or(&first.id)), Err(String::new()))?;
     if !is_slow {
         description = hurried(description);
@@ -428,7 +428,7 @@ fn list_panels() -> ExitCode {
         id, name, tested, ..
     } in known()
     {
-        let note = if tested { "" } else { " (untested)" };
+        let note = if *tested { "" } else { " (untested)" };
         println!("{id}: {name}{note}");
     }
     ExitCode::SUCCESS

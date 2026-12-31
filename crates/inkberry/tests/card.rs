@@ -26,7 +26,7 @@ const BLACK: u8 = 0;
 fn bench(refresh: Refresh, see: Sender<Seen>) -> Bench {
     let light = see.clone();
     Bench {
-        description: known().swap_remove(0),
+        description: known()[0].clone(),
         wires: wires(refresh, see),
         light: Some(Box::new(move |on| drop(light.send(Seen::Light(on))))),
         program: PathBuf::from(PROGRAM),
@@ -50,9 +50,9 @@ fn the_card_is_drawn() {
     fs::create_dir_all(&pictures).unwrap();
     for description in known() {
         for mode in ["normal", "fast", "partial"] {
-            let request = card(&description, mode);
+            let request = card(description, mode);
             let (reply, pixels) = run_job(Path::new(PROGRAM), &request).unwrap();
-            assert_eq!(reply.problems, [""; 0]);
+            assert_eq!(reply.problems, [""; 0], "{}", description.id);
             let (width, height) = (description.width, description.height);
             assert_eq!((reply.width, reply.height), (width, height));
             let frame = Frame {
@@ -74,7 +74,9 @@ fn the_card_is_drawn() {
                     .pixels
                     .iter()
                     .filter(|&&pixel| usize::from(pixel) == color);
-                assert!(count.count() > 1000, "no field of colour {color}");
+                let least = 1000.min(frame.pixels.len() / 50);
+                let id = &description.id;
+                assert!(count.count() > least, "{id}: no field of colour {color}");
             }
         }
     }

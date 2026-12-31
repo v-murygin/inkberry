@@ -1,0 +1,68 @@
+# Pins, commands and values: Waveshare's epd7in5e.py and epdconfig.py in
+# github.com/waveshareteam/7.5inch_e-Paper_E,
+# example/RaspberryPi_JetsonNano/python/lib/waveshare_epd, revision
+# 71c0e67865b35c1a3deb12ac6797eb600afe10ca (Apache License 2.0).
+id = "waveshare-7.5-e"
+name = 'Waveshare 7.5" E, Spectra 6'
+family = "uc"
+tested = false
+width = 1024
+height = 600
+palette = "Spectra6"
+# For photos: see inky-impression-7.3-e673.toml. Nobody has measured this panel.
+measured = [[38, 27, 44], [200, 200, 200], [214, 197, 1], [140, 28, 19], [33, 81, 159], [52, 101, 71]]
+# Waveshare's manuals: at least 180 s.
+min_interval_s = 180
+
+[pins]
+cs = 8
+second_cs = 7
+dc = 25
+reset = 17
+busy = 24
+power = 18
+spi_hz = 4_000_000
+
+[refresh]
+limit_s = 46
+closing = [{ both = [0x02, 0x00] }, "ready", { pause_ms = 10 }, { both = [0x07, 0xA5] }]
+
+[refresh.normal]
+seconds = 23.0
+start = [
+  { reset_ms = [20, 20] },
+  { both = [0xAA, 0x49, 0x55, 0x20, 0x08, 0x09, 0x18] },
+  { both = [0x00, 0x5F, 0x69] },
+  "ready",
+  { pause_ms = 10 },
+  { both = [0xE0, 0x01] },
+  "ready",
+  { pause_ms = 10 },
+  { both = [0x01, 0x3F] },
+  { both = [0x03, 0x00, 0x54, 0x00, 0x44] },
+  { both = [0x05, 0x40, 0x1F, 0x1F, 0x2C] },
+  { both = [0x06, 0x6F, 0x1F, 0x16, 0x25] },
+  { both = [0x08, 0x6F, 0x1F, 0x1F, 0x22] },
+  { both = [0x13, 0x00, 0x04] },
+  { both = [0x30, 0x08] },
+  { both = [0x41, 0x00] },
+  { both = [0x50, 0x3F] },
+  { both = [0x60, 0x02, 0x00] },
+  { both = [0x61, 0x02, 0x00, 0x02, 0x58] },
+  "ready",
+  { pause_ms = 10 },
+  { both = [0x84, 0x01] },
+  { both = [0x86, 0x00] },
+  { both = [0xE3, 0x2F] },
+  { both = [0xE5, 0x00] },
+  { picture = 0x10, bits = 4, values = [0, 1, 2, 3, 5, 6], columns = [0, 512] },
+  { picture = 0x10, to = "second", bits = 4, values = [0, 1, 2, 3, 5, 6], columns = [512, 1024] },
+]
+powered = [
+  { both = [0x04] },
+  "ready",
+  { pause_ms = 10 },
+  { both = [0x12, 0x00] },
+  "refreshed",
+  { pause_ms = 10 },
+]

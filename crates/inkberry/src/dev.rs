@@ -556,7 +556,7 @@ impl Dev {
 
 /// Those of the panel that the page imitates.
 fn colors() -> Vec<[u8; 3]> {
-    let mut panels = known().into_iter();
+    let mut panels = known().iter();
     let panel = panels.find(|panel| panel.palette == Palette::Spectra6);
     panel.map_or_else(Vec::new, |panel| panel.colors().to_vec())
 }

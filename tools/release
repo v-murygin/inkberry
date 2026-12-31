@@ -52,6 +52,8 @@ OTHERS = {
         "packaging/licences/inky.txt",
     "Waveshare e-Paper, commands and values for its panels | MIT | https://github.com/waveshareteam/e-Paper":
         "packaging/licences/waveshare.txt",
+    "Waveshare e-Paper E, commands and values for its panels of 7.09, 7.5 and 8.14 inches | Apache-2.0 | https://github.com/waveshareteam":
+        "packaging/licences/waveshare-apache.txt",
     "epaper-dithering, measured colours of a panel | MIT | https://github.com/OpenDisplay/epaper-dithering":
         "packaging/licences/epaper-dithering.txt",
     "esp32-photoframe, measured colours of a panel | MIT | https://github.com/aitjcize/esp32-photoframe":

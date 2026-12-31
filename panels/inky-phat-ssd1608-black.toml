@@ -1,0 +1,50 @@
+# Pins, commands and values: Pimoroni's inky 2.8.0, inky/inky_ssd1608.py and inky/eeprom.py (MIT).
+id = "inky-phat-ssd1608-black"
+name = 'Inky pHAT 2.13", black and white (SSD1608)'
+family = "ssd"
+tested = false
+width = 250
+height = 122
+turn = 270
+palette = "Mono"
+# Waveshare's manuals: at least 180 s. Pimoroni names no time.
+min_interval_s = 180
+eeprom = [10]
+
+[pins]
+cs = 8
+dc = 22
+reset = 27
+busy = 17
+spi_hz = 488_000
+
+[refresh]
+closing = ["ready"]
+
+[refresh.normal]
+seconds = 15.0
+start = [
+  { reset_ms = [500, 500] },
+  [0x12],
+  { pause_ms = 1000 },
+  "ready",
+  [0x01, 0xF9, 0x00, 0x00],
+  [0x3A, 0x1B],
+  [0x3B, 0x0B],
+  [0x11, 0x03],
+  [0x44, 0x00, 0x10],
+  [0x45, 0x00, 0x00, 0xF9, 0x00],
+  [0x2C, 0x70],
+  [
+    0x32, 0x02, 0x02, 0x01, 0x11, 0x12, 0x12, 0x22, 0x22, 0x66, 0x69, 0x69, 0x59, 0x58,
+    0x99, 0x99, 0x88, 0x00, 0x00, 0x00, 0x00, 0xF8, 0xB4, 0x13, 0x51, 0x35, 0x51, 0x51,
+    0x19, 0x01, 0x00,
+  ],
+  [0x3C, 0x01],
+  [0x4E, 0x00],
+  [0x4F, 0x00, 0x00],
+  { picture = 0x24, bits = 1, values = [0, 1], columns = [-8, 128], fill = 1 },
+  { picture = 0x26, bits = 1, values = [0, 0], columns = [0, 136] },
+  "ready",
+]
+powered = [[0x20], "refreshed"]

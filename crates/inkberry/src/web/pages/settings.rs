@@ -48,7 +48,7 @@ const MOST_DEVICES: usize = 4;
 const OFL: &str = "OFL-1.1";
 /// What the program has from others, with licence and address. Without a licence it belongs to
 /// everybody. `tools/release` has the same list, and the licences themselves.
-const PARTS: [(&str, &str, &str); 16] = [
+const PARTS: [(&str, &str, &str); 17] = [
     ("Inter", OFL, "https://rsms.me/inter/"),
     ("Rubik", OFL, "https://github.com/googlefonts/rubik"),
     ("Bitter", OFL, "https://github.com/solmatas/BitterPro"),
@@ -69,6 +69,11 @@ const PARTS: [(&str, &str, &str); 16] = [
         "Waveshare e-Paper",
         "MIT",
         "https://github.com/waveshareteam/e-Paper",
+    ),
+    (
+        "Waveshare e-Paper E",
+        "Apache-2.0",
+        "https://github.com/waveshareteam",
     ),
     (
         "epaper-dithering",

@@ -305,10 +305,9 @@ new_board "a panel without an EEPROM"
 restart_board
 cp /root/after.txt $boot
 touch $fake/no-eeprom
-typing '3\n' || complain "the installer failed"
-says '  1) Inky 7", six colours'
-says '  3) Wave 7.5", black and white (untested)'
-says '  4) It is not in this list'
+typing '7,5\n1\n' || complain "the installer failed"
+says '  1) Wave 7.5", black and white (untested)'
+says '  2) It is not in this list'
 says "$command ask"
 is "$(cat $fake/tested)" "panel test --panel wave-7.5"
 is "$(tail -n 1 $choice)" 'PANEL="--panel wave-7.5"'
@@ -330,13 +329,22 @@ is "$(cat $fake/tested)" "panel test --panel wave-7.3"
 is "$(tail -n 1 $choice)" 'PANEL="--panel wave-7.3"'
 
 test_name="another choice, by number"
-typing 'x\n\n0\n9\n99999999999999999999\n2 3\n$\n1\n' --panel ask || complain "the installer failed"
+typing 'x\n\n.\n5\n7\nx\n\n0\n9\n99999999999999999999\n2 3\n$\n1\n' --panel ask || complain "the installer failed"
+says 'The sizes are 7 7.3 7.5'
 is "$(cat $fake/tested)" "panel test --panel inky-7"
+
+test_name="another choice, without the size"
+typing '0\n2\n' --panel ask || complain "the installer failed"
+says '  1) Inky 7", six colours'
+says '  4) It is not in this list'
+is "$(cat $fake/tested)" "panel test --panel wave-7.3"
 
 test_name="no answer"
 cp $choice /root/choice
 if typing '' --panel ask; then complain "the installer should have failed"; fi
-says "$command wave-7.5"
+says "$command NAME"
+if typing '7.5\n' --panel ask; then complain "the installer should have failed"; fi
+says "$command NAME"
 cmp -s $choice /root/choice || complain "the choice has changed"
 
 test_name="a panel that is found again"
@@ -351,13 +359,12 @@ for typed in 4 none; do
   cp /root/after.txt $boot
   touch $fake/no-eeprom
   if [ $typed = 4 ]; then
-    if typing '4\n'; then complain "the installer should have failed"; fi
+    if typing '0\n4\n'; then complain "the installer should have failed"; fi
     says "cannot drive"
     gone $fake/enabled.inkberry
   else
     fails
-    says "Wave 7.5\", black and white (untested):"
-    says "$command wave-7.5"
+    says "$command NAME"
   fi
   gone $choice
   gone $fake/tested
@@ -367,7 +374,7 @@ test_name="the command for a release in a folder"
 mkdir -p "/root/my release #1"
 cp $release/*.* $release/SHA256SUMS "/root/my release #1"
 fails --from "/root/my release #1"
-says "sudo sh '/root/my release #1/install.sh' --from '/root/my release #1' --panel wave-7.5"
+says "sudo sh '/root/my release #1/install.sh' --from '/root/my release #1' --panel NAME"
 
 new_board "a panel by name at the first installation"
 touch $fake/no-eeprom

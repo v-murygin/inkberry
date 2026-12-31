@@ -225,3 +225,29 @@ fn a_look_needs_a_colour_for_each_ink() {
     let unknown = Look::new(Palette::Spectra6, &[], Smooth);
     assert_eq!(unknown.colors, Palette::Spectra6.colors());
 }
+
+/// The colours of all palettes, in the order of the largest.
+#[test]
+fn every_palette_has_its_inks_in_every_profile() {
+    let all = Palette::Acep7.colors();
+    for palette in [
+        Palette::Mono,
+        Palette::Bwr,
+        Palette::Bwy,
+        Palette::Bwry,
+        Palette::Spectra6,
+        Palette::Acep7,
+    ] {
+        for profile in [Smooth, Grainy, Pale, Natural] {
+            let colors = palette.colors().to_vec();
+            let look = Look { colors, profile };
+            for (ink, &color) in palette.colors().iter().enumerate() {
+                assert!(all.contains(&color));
+                let frame = dither_photo(&flat(color), 40, palette, &look);
+                let same = count(&frame.pixels, ink as u8);
+                let place = format!("{palette:?} {profile:?} {color:?}");
+                assert!(same * 2 > frame.pixels.len(), "{place}: {same}");
+            }
+        }
+    }
+}

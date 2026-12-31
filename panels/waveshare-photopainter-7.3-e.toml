@@ -1,0 +1,51 @@
+# Pins, commands and values: Waveshare's epd7in3e.py and epdconfig.py in
+# github.com/waveshareteam/RPi_Zero_PhotoPainter, Waveshare_E-Paper/lib/waveshare_epd, revision
+# d47d28d715d9dd9ff9e40a9a1019b9568bcbb867 (text of the MIT licence in the file).
+# The driver switches the high voltage on twice, the first time long before the refresh. Here it is
+# on only for the refresh, as in Pimoroni's driver for the same kind of panel.
+# The board is that of the 7.3" E with another pin for the supply.
+id = "waveshare-photopainter-7.3-e"
+name = 'Waveshare PhotoPainter 7.3" for the Raspberry Pi Zero, Spectra 6'
+family = "uc"
+tested = false
+width = 800
+height = 480
+palette = "Spectra6"
+# For photos: see inky-impression-7.3-e673.toml.
+measured = [[38, 27, 44], [200, 200, 200], [214, 197, 1], [140, 28, 19], [33, 81, 159], [52, 101, 71]]
+# Waveshare's manuals: at least 180 s.
+min_interval_s = 180
+
+[pins]
+cs = 8
+dc = 25
+reset = 17
+busy = 24
+power = 27
+spi_hz = 4_000_000
+
+[refresh]
+closing = [[0x02, 0x00], "ready", [0x07, 0xA5]]
+
+[refresh.normal]
+seconds = 12.0
+start = [
+  { reset_ms = [2, 20] },
+  "ready",
+  { pause_ms = 30 },
+  [0xAA, 0x49, 0x55, 0x20, 0x08, 0x09, 0x18],
+  [0x01, 0x3F],
+  [0x00, 0x5F, 0x69],
+  [0x03, 0x00, 0x54, 0x00, 0x44],
+  [0x05, 0x40, 0x1F, 0x1F, 0x2C],
+  [0x06, 0x6F, 0x1F, 0x17, 0x49],
+  [0x08, 0x6F, 0x1F, 0x1F, 0x22],
+  [0x30, 0x03],
+  [0x50, 0x3F],
+  [0x60, 0x02, 0x00],
+  [0x61, 0x03, 0x20, 0x01, 0xE0],
+  [0x84, 0x01],
+  [0xE3, 0x2F],
+  { picture = 0x10, bits = 4, values = [0, 1, 2, 3, 5, 6] },
+]
+powered = [[0x04], "ready", [0x12, 0x00], "refreshed"]

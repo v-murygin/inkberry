@@ -1,0 +1,42 @@
+# Recorded by record.py from Waveshare's epd9in7e.py: init(), display and sleep.
+# example/RaspberryPi_JetsonNano/python/lib/waveshare_epd/epd9in7e.py
+# in github.com/waveshareteam/9.7inch_e-Paper_E, revision 0a0581a2c9e7d186a64bb679179a91e316b2f1a8
+# (text of the MIT licence in the file)
+pins RST 17 DC 25 CS 8 BUSY 24 PWR 18
+spi 4000000
+power on
+reset 20 10
+reset 20 10
+ready high
+pause 20
+74 00 0c 0c d9 dd dd 15 15 55
+f0 49 55 13 5d 05 10
+a4 03 00 01 03 00 03 00 00 00
+00 df 6b
+a5 44 54 00
+30 08
+50 37
+60 03 03
+03 00 c0 03 a8
+86 00
+e3 22
+e0 00
+61 04 60 03 10
+01 0f 02 28 30 28 42
+e7 01
+b6 07
+06 d0 18
+b7 01
+05 d0 18
+b0 01
+b1 02
+04
+ready high
+pause 20
+10 <439040 bytes, crc32 aca499a8>
+12 00
+ready high
+pause 20
+02 01
+ready high
+pause 20

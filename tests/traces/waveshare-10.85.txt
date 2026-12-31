@@ -1,0 +1,41 @@
+# Recorded by record.py from Waveshare's epd10in85.py: init(), display and sleep.
+# E-paper_Separate_Program/10.85inch_e-Paper/RaspberryPi/python/lib/waveshare_epd/epd10in85.py
+# in github.com/waveshareteam/e-Paper, revision d28b3c4cfc78eef1c6cd6e6e3013654e449d2864
+# (text of the MIT licence in the file)
+pins RST 17 DC 25 CS 8 CS2 7 BUSY 24 PWR 18
+spi 4000000
+power on
+pause 200
+reset 2 200
+ready high
+both 4d 55
+both a6 38
+both b4 5d
+both b6 80
+both b7 00
+both f7 02
+both ae a0
+both e0 01
+both 00 9f 0d
+both 06 57 24 28 32 08 48
+both 61 02 a8 01 e0
+both 62 00 00 00 00
+both 60 31
+both 50 97
+both e8 01
+both 04
+pause 200
+ready high
+10 <40800 bytes, crc32 9c7da0b3>
+13 <40800 bytes, crc32 c0d9086c>
+second 10 <40800 bytes, crc32 9c7da0b3>
+second 13 <40800 bytes, crc32 497f0254>
+both 12
+pause 100
+ready high
+both 02
+pause 200
+ready high
+both 07 a5
+pause 2000
+power off

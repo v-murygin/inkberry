@@ -1,0 +1,22 @@
+# Recorded by record.py from Pimoroni's inky 2.8.0, inky/inky_uc8159.py (MIT)
+pins RST 27 DC 22 CS 8 BUSY 17
+spi 3000000
+reset 100 100
+ready high 1000
+61 02 58 01 c0
+00 ef 08
+01 37 00 23 23
+30 3c
+41 00
+50 37
+60 22
+65 00
+e3 aa
+03 00
+10 <134400 bytes, crc32 e8c6b5ac>
+04
+ready high 200
+12
+ready high 32000
+02
+ready high 200

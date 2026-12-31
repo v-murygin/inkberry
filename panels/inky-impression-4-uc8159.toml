@@ -1,0 +1,42 @@
+# Pins, commands and values: Pimoroni's inky 2.8.0, inky/inky_uc8159.py and inky/eeprom.py (MIT).
+id = "inky-impression-4-uc8159"
+name = 'Inky Impression 4", seven colours'
+family = "uc"
+tested = false
+width = 640
+height = 400
+palette = "Acep7"
+# Waveshare's manuals: at least 180 s. Pimoroni names no time.
+min_interval_s = 180
+eeprom = [15, 16]
+
+[pins]
+cs = 8
+dc = 22
+reset = 27
+busy = 17
+spi_hz = 3_000_000
+buttons = [{ name = "A", pin = 5 }, { name = "B", pin = 6 }, { name = "C", pin = 16 }, { name = "D", pin = 24 }]
+
+[refresh]
+limit_s = 60
+closing = [[0x02], "ready"]
+
+[refresh.normal]
+seconds = 30.0
+start = [
+  { reset_ms = [100, 100] },
+  "ready",
+  [0x61, 0x02, 0x80, 0x01, 0x90],
+  [0x00, 0xAF, 0x08],
+  [0x01, 0x37, 0x00, 0x23, 0x23],
+  [0x30, 0x3C],
+  [0x41, 0x00],
+  [0x50, 0x37],
+  [0x60, 0x22],
+  [0x65, 0x00],
+  [0xE3, 0xAA],
+  [0x03, 0x00],
+  { picture = 0x10, bits = 4, values = [0, 1, 5, 4, 3, 2, 6] },
+]
+powered = [[0x04], "ready", [0x12], "refreshed"]

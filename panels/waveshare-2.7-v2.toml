@@ -1,0 +1,69 @@
+# Pins, commands and values: Waveshare's epd2in7_V2.py and epdconfig.py in
+# github.com/waveshareteam/e-Paper, RaspberryPi_JetsonNano/python/lib/waveshare_epd, revision
+# d28b3c4cfc78eef1c6cd6e6e3013654e449d2864 (text of the MIT licence in the file).
+id = "waveshare-2.7-v2"
+name = 'Waveshare 2.7" V2, black and white'
+family = "ssd"
+tested = false
+width = 264
+height = 176
+turn = 90
+palette = "Mono"
+# Waveshare's manuals: at least 180 s.
+min_interval_s = 180
+
+[pins]
+cs = 8
+dc = 25
+reset = 17
+busy = 24
+power = 18
+spi_hz = 4_000_000
+# KEY1 to KEY4 on the HAT, by 2.7inch_e-Paper_HAT_Schematic.pdf.
+buttons = [{ name = "1", pin = 5 }, { name = "2", pin = 6 }, { name = "3", pin = 13 }, { name = "4", pin = 19 }]
+
+[refresh]
+closing = ["ready", [0x10, 0x01]]
+
+[refresh.normal]
+seconds = 6.0
+start = [
+  { pause_ms = 200 },
+  { reset_ms = [2, 200] },
+  "ready",
+  [0x12],
+  "ready",
+  [0x45, 0x00, 0x00, 0x07, 0x01],
+  [0x4F, 0x00, 0x00],
+  [0x11, 0x03],
+  { picture = 0x24, bits = 1, values = [0, 1] },
+  [0x22, 0xF7],
+]
+powered = [[0x20], "refreshed"]
+
+[refresh.fast]
+# The maker does not say. No longer than a normal one.
+seconds = 6.0
+start = [
+  { pause_ms = 200 },
+  { reset_ms = [2, 200] },
+  "ready",
+  [0x12],
+  "ready",
+  [0x12],
+  "ready",
+  [0x18, 0x80],
+  [0x22, 0xB1],
+  [0x20],
+  "ready",
+  [0x1A, 0x64, 0x00],
+  [0x45, 0x00, 0x00, 0x07, 0x01],
+  [0x4F, 0x00, 0x00],
+  [0x11, 0x03],
+  [0x22, 0x91],
+  [0x20],
+  "ready",
+  { picture = 0x24, bits = 1, values = [0, 1] },
+  [0x22, 0xC7],
+]
+powered = [[0x20], "refreshed"]

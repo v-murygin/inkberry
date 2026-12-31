@@ -1,0 +1,31 @@
+# Recorded by record.py from Waveshare's epd2in13.py: init(epd.lut_full_update), display and sleep.
+# RaspberryPi_JetsonNano/python/lib/waveshare_epd/epd2in13.py
+# in github.com/waveshareteam/e-Paper, revision d28b3c4cfc78eef1c6cd6e6e3013654e449d2864
+# (text of the MIT licence in the file)
+pins RST 17 DC 25 CS 8 BUSY 24 PWR 18
+spi 4000000
+power on
+pause 200
+reset 5 200
+01 f9 00 00
+0c d7 d6 9d
+2c a8
+3a 1a
+3b 08
+3c 03
+11 03
+32 22 55 aa 55 aa 55 aa 11 00 00 00 00 00 00 00 00 1e 1e 1e 1e 1e 1e 1e 1e 01 00 00 00 00 00
+44 00 0f
+45 00 00 fa 00
+4e 00
+4f 00 00
+ready low
+24 <4000 bytes, crc32 9a0a92ce>
+22 c4
+20
+ff
+ready low
+10 01
+pause 100
+pause 2000
+power off

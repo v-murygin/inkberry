@@ -1,0 +1,45 @@
+# Pins, commands and values: Waveshare's epd4in01f.py and epdconfig.py in
+# github.com/waveshareteam/e-Paper, RaspberryPi_JetsonNano/python/lib/waveshare_epd, revision
+# d28b3c4cfc78eef1c6cd6e6e3013654e449d2864 (text of the MIT licence in the file).
+# The driver waits for the other level of BUSY after 02. Here a pause stands for that.
+id = "waveshare-4.01-f"
+name = 'Waveshare 4.01" F, seven colours'
+family = "uc"
+tested = false
+width = 640
+height = 400
+palette = "Acep7"
+# Waveshare's manuals: at least 180 s.
+min_interval_s = 180
+
+[pins]
+cs = 8
+dc = 25
+reset = 17
+busy = 24
+power = 18
+spi_hz = 4_000_000
+
+[refresh]
+limit_s = 60
+closing = [[0x02], { pause_ms = 500 }, [0x07, 0xA5]]
+
+[refresh.normal]
+seconds = 30.0
+start = [
+  { pause_ms = 200 },
+  { reset_ms = [1, 200] },
+  "ready",
+  [0x00, 0x2F, 0x00],
+  [0x01, 0x37, 0x00, 0x05, 0x05],
+  [0x03, 0x00],
+  [0x06, 0xC7, 0xC7, 0x1D],
+  [0x41, 0x00],
+  [0x50, 0x37],
+  [0x60, 0x22],
+  [0x61, 0x02, 0x80, 0x01, 0x90],
+  [0xE3, 0xAA],
+  [0x61, 0x02, 0x80, 0x01, 0x90],
+  { picture = 0x10, bits = 4, values = [0, 1, 5, 4, 3, 2, 6] },
+]
+powered = [[0x04], "ready", [0x12], "refreshed"]

@@ -13,7 +13,7 @@ fn without_a_panel_there_are_errors() {
         eprintln!("not checked: this computer has pins, and tests leave them alone");
         return;
     }
-    let description = known().swap_remove(0);
+    let description = known()[0].clone();
     let pins = &description.pins;
     let no_chip = [
         wires(&description).err(),

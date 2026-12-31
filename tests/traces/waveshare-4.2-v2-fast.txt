@@ -1,0 +1,32 @@
+# Recorded by record.py from Waveshare's epd4in2_V2.py: init_fast(epd.Seconds_1_5S), display_Fast and sleep.
+# RaspberryPi_JetsonNano/python/lib/waveshare_epd/epd4in2_V2.py
+# in github.com/waveshareteam/e-Paper, revision d28b3c4cfc78eef1c6cd6e6e3013654e449d2864
+# (text of the MIT licence in the file)
+pins RST 17 DC 25 CS 8 BUSY 24 PWR 18
+spi 4000000
+power on
+pause 100
+reset 2 100
+ready low
+12
+ready low
+21 40 00
+3c 05
+1a 6e
+22 91
+20
+ready low
+11 03
+44 00 31
+45 00 00 2b 01
+4e 00
+4f 00 00
+ready low
+24 <15000 bytes, crc32 d20e9edb>
+26 <15000 bytes, crc32 d20e9edb>
+22 c7
+20
+ready low
+10 01
+pause 2000
+power off

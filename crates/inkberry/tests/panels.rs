@@ -18,20 +18,27 @@ use inkberry::fetch::{Fetch, FetchError, FetchRequest};
 use inkberry::new::create;
 use inkberry::run::Message;
 use inkberry_core::image::Frame;
-use inkberry_core::panel::{Description, Op, Plan, known};
+use inkberry_core::panel::{Chips, Description, Family, Op, Plan, known};
 use panel::{Refresh, Seen, commands, wires};
 
 const POWER_ON: u8 = 0x04;
+/// Switches the high voltage on, refreshes, and switches it off, on the few that use it.
+const AUTO: u8 = 0x17;
+/// The same on the other family, whose command before it names the parts.
+const ACTIVATE: u8 = 0x20;
+const SEQUENCE: u8 = 0x22;
+/// The parts that need the high voltage.
+const DANGEROUS: u8 = 0x44;
 const REFRESH: u8 = 0x12;
 const POWER_OFF: u8 = 0x02;
 
 fn known_as(id: &str) -> Description {
-    let mut known = known().into_iter();
-    known.find(|panel| panel.id == id).unwrap()
+    let mut known = known().iter();
+    known.find(|panel| panel.id == id).unwrap().clone()
 }
 
 /// Every way of a picture onto every panel.
-fn plans() -> Vec<(String, Plan)> {
+fn plans() -> Vec<(String, Family, Plan)> {
     let mut plans = Vec::new();
     for panel in known() {
         let frame = Frame {
@@ -45,7 +52,8 @@ fn plans() -> Vec<(String, Plan)> {
             ("fast", panel.plan(&frame, true)),
             ("partial", panel.partial_plan(&frame, &frame)),
         ] {
-            plans.extend(plan.ok().map(|plan| (format!("{} {mode}", panel.id), plan)));
+            let name = format!("{} {mode}", panel.id);
+            plans.extend(plan.ok().map(|plan| (name, panel.family, plan)));
         }
     }
     plans
@@ -76,27 +84,52 @@ struct World {
     /// The high voltage. A command to switch it on may have arrived although it failed; one to
     /// switch it off may not.
     high: bool,
+    /// When a refresh of the kind that switches it off by itself does so, unless it is stuck.
+    auto_off: Option<Duration>,
+    is_stuck: bool,
+    /// The last command 22.
+    parts: Option<u8>,
 }
 
-fn faulty(fault: Fault, world: &Arc<Mutex<World>>) -> Wires {
+impl World {
+    fn is_high(&self) -> bool {
+        let is_over = self.auto_off.is_some_and(|end| self.now >= end);
+        self.high && (self.is_stuck || !is_over)
+    }
+}
+
+fn faulty(fault: Fault, family: Family, world: &Arc<Mutex<World>>) -> Wires {
     let [reset, send, busy, sleep] = std::array::from_fn(|_| world.clone());
     Wires {
         reset: Box::new(move |_| {
             reset.lock().unwrap().high = false;
             Ok(())
         }),
-        send: Box::new(move |command, _| {
+        send: Box::new(move |_, command, data| {
             let mut world = send.lock().unwrap();
             let place = world.tried.len();
             let now = world.now;
             world.tried.push((command, now));
-            world.high |= command == POWER_ON;
+            if family == Family::Ssd && command == SEQUENCE {
+                world.parts = Some(data[0]);
+            }
+            let is_auto = match family {
+                Family::Uc => command == AUTO,
+                Family::Ssd => {
+                    command == ACTIVATE && world.parts.is_none_or(|parts| parts & DANGEROUS != 0)
+                }
+            };
+            if is_auto {
+                world.auto_off = Some(now + Duration::from_secs(1));
+            }
+            world.high |= is_auto || family == Family::Uc && command == POWER_ON;
             if matches!(fault, Fault::Send(broken) if broken == place) {
                 world.failed = true;
                 return Err("not sent".to_owned());
             }
-            world.high &= command != POWER_OFF;
-            if command == REFRESH && !matches!(fault, Fault::Silent) {
+            // A busy panel does not listen.
+            world.high &= family != Family::Uc || command != POWER_OFF || world.is_stuck;
+            if (is_auto || command == REFRESH) && !matches!(fault, Fault::Silent) {
                 world.busy_until = now + Duration::from_secs(1);
             }
             Ok(())
@@ -106,7 +139,7 @@ fn faulty(fault: Fault, world: &Arc<Mutex<World>>) -> Wires {
             let sent = world.tried.len();
             match fault {
                 Fault::Stuck(after) if sent >= after => {
-                    world.failed = true;
+                    (world.failed, world.is_stuck) = (true, true);
                     Ok(true)
                 }
                 Fault::Unreadable(after) if sent >= after => {
@@ -129,15 +162,15 @@ fn count(plan: &Plan) -> usize {
 #[test]
 fn the_high_voltage_goes_off_whatever_fails() {
     let plans = plans();
-    assert_eq!(plans.len(), 7); // one panel has a partial refresh
-    for (name, plan) in plans {
+    assert_eq!(plans.len(), 2 * known().len() + 1); // one panel has a partial refresh
+    for (name, family, plan) in plans {
         let faults = (0..=count(&plan)).flat_map(|n| {
             let faults = [Fault::Send(n), Fault::Stuck(n), Fault::Unreadable(n)];
             faults.into_iter()
         });
         for fault in faults.chain([Fault::None, Fault::Silent]) {
             let world = Arc::default();
-            let result = carry_out(&plan, &mut faulty(fault, &world));
+            let result = carry_out(&plan, &mut faulty(fault, family, &world));
             let world = world.lock().unwrap();
             let about = format!("{name}, {fault:?}: {:02x?}", world.tried);
             assert_eq!(
@@ -145,9 +178,21 @@ fn the_high_voltage_goes_off_whatever_fails() {
                 world.failed || matches!(fault, Fault::Silent),
                 "{about}"
             );
-            assert!(!world.high, "{about}");
+            assert!(!world.is_high(), "{about}");
 
             let is = |wanted: u8| move |&(command, _): &(u8, Duration)| command == wanted;
+            if world.auto_off.is_some() {
+                let refresh = if family == Family::Uc { AUTO } else { ACTIVATE };
+                let is_after = |(_, at): &&(u8, Duration)| Some(*at) >= world.auto_off;
+                assert!(
+                    !world.tried.iter().filter(is_after).any(is(refresh)),
+                    "{about}"
+                );
+                continue;
+            }
+            if family == Family::Ssd {
+                continue; // 04 and 02 are others there
+            }
             let Some(on) = world.tried.iter().position(is(POWER_ON)) else {
                 assert!(!world.tried.iter().any(is(REFRESH)), "{about}");
                 continue;
@@ -164,6 +209,7 @@ fn the_high_voltage_goes_off_whatever_fails() {
 #[test]
 fn a_pause_is_kept() {
     let send = |command| Op::Send {
+        to: Chips::First,
         command,
         data: Vec::new(),
     };
@@ -174,7 +220,7 @@ fn a_pause_is_kept() {
         closing: Vec::new(),
     };
     let world = Arc::default();
-    carry_out(&plan, &mut faulty(Fault::None, &world)).unwrap();
+    carry_out(&plan, &mut faulty(Fault::None, Family::Uc, &world)).unwrap();
     let tried = &world.lock().unwrap().tried;
     assert_eq!(*tried, [(0x06, Duration::ZERO), (0x01, pause)]);
 }
@@ -187,13 +233,14 @@ fn a_panel_without_an_eeprom_is_named() {
         assert_eq!(choose(Some(id), Ok([0xff; 29])).unwrap().id, id);
         let error = choose(None, none()).unwrap_err();
         assert!(error.starts_with("the EEPROM of the panel, "), "{error}");
-        assert!(error.contains("--panel") && error.contains(id), "{error}");
+        assert!(
+            error.contains("--panel") && error.contains("inkberry panel list"),
+            "{error}"
+        );
     }
     let error = choose(Some("waveshare"), none()).unwrap_err();
     assert!(error.contains("`waveshare`"), "{error}");
-    for panel in known() {
-        assert!(error.contains(&panel.id), "{error}");
-    }
+    assert!(error.contains("inkberry panel list"), "{error}");
 }
 
 #[test]
@@ -207,10 +254,10 @@ fn an_eeprom_beats_a_wrong_name() {
     let error = choose(Some("waveshare-7.5-v2"), Ok(eeprom)).unwrap_err();
     assert!(error.contains("Inky Impression"), "{error}");
     // Other pins on an Inky of an unknown kind are no better.
-    eeprom[6] = 21;
+    eeprom[6] = 13;
     for name in [None, Some(inky), Some("waveshare-7.5-v2")] {
         let error = choose(name, Ok(eeprom)).unwrap_err();
-        assert!(error.contains("number 21 is not known yet"), "{error}");
+        assert!(error.contains("number 13 is not known yet"), "{error}");
         assert!(!error.contains("--panel"), "{error}");
     }
 }

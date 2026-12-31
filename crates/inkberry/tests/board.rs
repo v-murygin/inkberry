@@ -61,7 +61,7 @@ fn only(plugin: &str) -> String {
 }
 
 fn inky() -> Description {
-    known().swap_remove(0)
+    known()[0].clone()
 }
 
 struct World {
@@ -196,8 +196,8 @@ fn an_unknown_panel_is_left_alone() {
         let id = recognise(&eeprom(number)).unwrap().id;
         assert_eq!(id, "inky-impression-7.3-e673");
     }
-    let error = recognise(&eeprom(21)).unwrap_err();
-    assert!(error.contains("21"), "{error}");
+    let error = recognise(&eeprom(13)).unwrap_err();
+    assert!(error.contains("13"), "{error}");
     recognise(&[0xff; 29]).unwrap_err();
 }
 

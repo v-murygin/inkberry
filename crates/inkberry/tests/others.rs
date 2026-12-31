@@ -557,7 +557,7 @@ fn a_sample_that_fails_never_replaces_a_plugin() {
 /// Of a panel in this language.
 fn setup(lang: &str) -> Setup {
     let settings = Settings::parse(&format!("lang = \"{lang}\""), &[]).unwrap();
-    let description = known().swap_remove(0);
+    let description = known()[0].clone();
     Setup {
         panel: description.panel(settings.rotation),
         plugins: BTreeMap::new(),

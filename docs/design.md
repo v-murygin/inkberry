@@ -54,7 +54,7 @@ crates/core/      logic only: no hardware, network, files, web or drawing
   job  data       messages to the short process; shared data
   rights          what a plugin may do, read from its manifest
   image           palettes, dithering
-  panel           descriptions, one planner for each family of controllers
+  panel           descriptions, and the plan of a refresh
 crates/inkberry/  the program
   run             main loop: carries out effects, turns results into events
   job             the short process: data, script, template, picture
@@ -74,7 +74,7 @@ skills/           how an AI assistant makes a plugin
 - `crates/core` forbids unsafe code. The program denies it except in three small files that cannot do without: `job/limit.rs`, an allocator that counts; `job/confine.rs`, the filter of the kernel; and `memory.rs`, a setting of the C library.
 - Code blocks and runs on threads: the main loop, buttons, light, panel, files, web, and a short one for each job and each fetch, so that a slow site or a slow card holds up no picture. `async` stays inside `web`.
 - There are three traits of our own, for what tests have to replace: `Fetch`, `Display`, and `Git` for the command that keeps the list of plugins.
-- One list each names the languages (`languages.rs`), the themes (`themes.rs`) and the panels (`FILES` in `panel.rs`). Besides, the code names only the theme that counts without a choice, `calendar`.
+- One list each names the languages (`languages.rs`), the themes (`themes.rs`) and the panels (`FILES` in `panel/files.rs`). Besides, the code names only the theme that counts without a choice, `calendar`.
 
 ## From an event to a picture
 
@@ -208,11 +208,11 @@ A plugin comes from its link, from a ZIP file or from the list, and all three go
 
 ## Panels
 
-Each panel is a file in `panels/` with its size, palette, pins, buttons, light, times and commands. A **family** is a controller, not a model, and has a planner in `crates/core/src/panel/`. [CONTRIBUTING.md](../CONTRIBUTING.md#add-a-panel) says how to add one.
+Each panel is a file in `panels/` with its size, palette, pins, buttons, light, times and the steps of a refresh. A **family** is the way in which a controller switches the high voltage, not a model. `crates/core/src/panel/steps.rs` turns the steps into a plan and refuses a file that breaks the rules of its family. [CONTRIBUTING.md](../CONTRIBUTING.md#add-a-panel) says how to add one.
 
-- A planner turns a picture into a list of operations: reset, command with data, pause, wait until ready. The list can be tested without hardware.
+- A plan is a list of operations for one picture: reset, command with data, pause, wait until ready. The list can be tested without hardware.
 - A plan has a start, a refresh, which begins by switching the high voltage on, and closing operations. **After the start, the closing ones always run,** whatever has failed, because the voltage must not stay on.
-- The program waits up to 40 seconds for a refresh, since the cold makes it slower. A panel that never says that it is busy gets this time in full.
+- The program waits up to 40 seconds for a refresh, or longer if the file says so, since the cold makes it slower. A panel that never says that it is busy gets this time in full.
 - Only the pins that the file names are touched. Buttons are not taken for granted: on some boards the same pin means something else.
 - `tested = true` is only for a panel that somebody has seen working.
 - When the program is stopped, it lets a refresh finish first.
@@ -222,6 +222,6 @@ Each panel is a file in `panels/` with its size, palette, pins, buttons, light, 
 - `./verify` runs everything that a change must pass.
 - The core is tested with lists of events and the effects that they must have, also with jumps of the clock, presses while the panel draws, and 0 to 5 buttons.
 - Pages are compared with reference pictures, with a small tolerance. They are made on Linux in a container only, because each system draws a little differently. Dithering is compared exactly.
-- Plans for panels are compared with traces of the maker's own driver, in `tests/traces/`.
+- The plan of every panel is compared with a trace of the maker's own driver, in `tests/traces/`. A list in the test names the few places where Inkberry departs from it.
 - There are plugins that hang, crash and eat memory, damaged files and archives, and sites and redirects that are not allowed. A test cuts the power at every step of an update.
-- The reference pictures show 800×480 and 480×800, every look, colour and black and white, and more than one language. 1600×1200 is only checked for errors. Home and the notices also have a layout for 250×122.
+- The reference pictures show 800×480 and 480×800, every look, colour and black and white, and more than one language. 1600×1200 is only checked for errors. Home and the notices also have a layout for 250×122. On other sizes the pages shrink or grow, and nobody looks at them.
