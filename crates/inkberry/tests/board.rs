@@ -97,6 +97,7 @@ impl World {
             listener: TcpListener::bind("127.0.0.1:0").map_err(|error| error.to_string()),
             name: "inkberry".to_owned(),
             address: Box::new(|| None),
+            boot: None,
             alone: None,
             log: Box::new(move |line| {
                 let (time, text) = line.split_once(' ').unwrap();

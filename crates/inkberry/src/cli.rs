@@ -442,6 +442,7 @@ fn on_this_computer(
         listener: listener.map_err(|error| format!("port {port}: {error}")),
         name: board::host_name(),
         address: Box::new(board::address),
+        boot: board::boot(),
         alone: None,
         log: Box::new(|line| {
             let _ = writeln!(io::stderr(), "{line}"); // the terminal may be gone

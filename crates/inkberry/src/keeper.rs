@@ -24,7 +24,7 @@ use crate::plugins::{self, Plugins};
 use crate::problems::{Cause, Kind, Problem, Topic};
 use crate::release::own_version;
 use crate::run::{Message, draws, screen_title};
-use crate::store::Store;
+use crate::store::{Store, Told};
 use crate::themes;
 use crate::web::auth::Phone;
 use crate::web::live::lock;
@@ -50,6 +50,8 @@ pub enum Order {
     },
     Edit(Box<Edit>, Answer<Result<Saved, Refusal>>),
     Phones(Vec<Phone>),
+    /// The panel shows this from now on.
+    Told(Told),
     /// Reads the folders of copied plugins again.
     Again(Answer<()>),
     /// Puts an offer in its place, if what is there now is what the page has `seen`.
@@ -151,6 +153,11 @@ impl Keeper {
                 self.phones = phones;
                 let saved = self.store.save_phones(&self.phones);
                 let _ = self.note(saved, now);
+            }
+            Order::Told(told) => {
+                if self.store.told().as_ref() != Some(&told) {
+                    let _ = self.store.save_told(&told); // then it is shown once more
+                }
             }
             Order::Again(answer) => {
                 self.read_plugins();

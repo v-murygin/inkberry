@@ -3075,7 +3075,7 @@ fn home_is_not_drawn_for_nothing() {
     world.expect(1870.0, &["1830 run home", "1830.2 show"]);
     world.number = 2;
     world.panel_broken = true;
-    world.event(Event::Door, 1880.0);
+    world.event(Event::Door { tell: false }, 1880.0);
     world.until(1900.0);
     world.panel_broken = false;
     let repeated = [
@@ -3092,7 +3092,7 @@ fn home_is_not_drawn_for_nothing() {
     let mut world = World::new(setup());
     world.job_time = 2.0;
     world.command(Command::Home, 100.0);
-    world.event(Event::Door, 101.0);
+    world.event(Event::Door { tell: false }, 101.0);
     let runs = ["0 run a", "100 run home new", "102 run home"];
     world.expect_runs(150.0, &runs);
 }
@@ -3356,13 +3356,168 @@ fn a_notice_that_fails_is_tried_again() {
 fn a_notice_follows_the_address() {
     let mut world = World::new(only(0));
     world.skip(29.0);
-    world.event(Event::Door, 30.0);
+    world.event(Event::Door { tell: false }, 30.0);
     world.expect(100.0, &["30 run start"]);
 
     let mut world = World::new(setup());
     world.skip(29.0);
-    world.event(Event::Door, 30.0);
+    world.event(Event::Door { tell: false }, 30.0);
     world.expect(1000.0, &[]);
+}
+
+const TELL: Event = Event::Door { tell: true };
+
+/// Without buttons, and with an address that nobody has seen.
+fn untold(setup: Setup) -> World {
+    let mut world = World::new(setup);
+    world.send(TELL);
+    world
+}
+
+#[test]
+fn a_new_address_comes_by_itself() {
+    // Before everything else, with the code that still counts.
+    let mut world = untold(five(0));
+    let first = ["0 run home", "0.2 show", "79.2 run a", "79.4 show"];
+    world.expect(2600.0, &first);
+
+    // The interval of the panel holds for it.
+    let mut world = World::new(five(0));
+    world.event(TELL, 100.0);
+    let later = ["0 run a", "199.2 run home", "278.4 run a"];
+    world.expect_runs(2600.0, &later);
+
+    // The one before has come back.
+    let mut world = World::new(five(0));
+    world.event(TELL, 100.0);
+    world.event(Event::Door { tell: false }, 150.0);
+    world.expect_runs(2600.0, &["0 run a"]);
+}
+
+#[test]
+fn it_comes_before_the_first_screen_that_is_being_made() {
+    let mut world = World::new(five(0));
+    world.send(Event::Tick);
+    world.event(TELL, 0.1);
+    world.expect_runs(100.0, &["0 run a", "0.2 run home", "79.4 run a"]);
+}
+
+#[test]
+fn an_address_that_changes_all_the_time() {
+    let mut world = untold(five(0));
+    for minute in 1..=24 * 60 {
+        // Each has another picture.
+        world.number = minute;
+        world.event(TELL, minute as f64 * 60.0);
+    }
+    let pages = world.jobs.iter().map(|job| name(&job.page));
+    let mut pages: Vec<_> = pages.collect();
+    pages.dedup();
+    let count = pages.iter().filter(|page| **page == "home").count();
+    assert!((20..=25).contains(&count), "{count}");
+
+    // The program has run before since the board was switched on.
+    let mut world = World::new(five(0));
+    world.app.has_told(world.now);
+    world.send(TELL);
+    let runs = ["0 run a", "2700 run a", "3600 run home", "3679.2 run a"];
+    world.expect_runs(3700.0, &runs);
+}
+
+#[test]
+fn an_address_in_a_picture_with_the_code_is_told() {
+    let mut world = World::at(five(0), None);
+    world.send(TELL);
+    world.until(300.0);
+    world.now.wall = Some(START.parse().unwrap());
+    world.expect_runs(2900.0, &["180 run no-clock", "300 run a"]);
+
+    // That was not Home by itself, so the next one need not wait for an hour.
+    world.event(TELL, 2900.0);
+    world.expect_runs(2990.0, &["2900 run home", "2979.2 run a"]);
+
+    let mut world = World::new(five(0));
+    world.until(99.0);
+    world.command(Command::Home, 100.0);
+    world.event(TELL, 101.0);
+    let runs = [
+        "0 run a",
+        "100 run home new",
+        "109.7 run home",
+        "169.7 run a",
+    ];
+    world.expect_runs(2600.0, &runs);
+}
+
+#[test]
+fn a_new_address_while_home_tells_one() {
+    let mut world = untold(five(0));
+    world.until(10.0);
+    world.number = 1;
+    world.event(TELL, 12.0);
+    let runs = ["0 run home", "19.2 run home", "79.2 run a"];
+    world.expect_runs(2600.0, &runs);
+
+    // It was drawn for the old one only, so the new one is still to be told, but not at once.
+    let mut world = untold(five(0));
+    world.event(TELL, 12.0);
+    world.failing.insert("home");
+    world.until(100.0);
+    world.failing.clear();
+    let runs = ["0 run home", "19.2 run home", "19.4 run a", "2700 run a"];
+    world.expect_runs(3600.0, &runs);
+    world.expect_runs(3700.0, &["3619.2 run home", "3698.4 run a"]);
+}
+
+#[test]
+fn home_by_itself_lies_over_everything_for_a_minute() {
+    // Nobody's time is now, or everything was taken out.
+    for setup in [at_night(), out(&["a", "b", "c", "w"])] {
+        let mut world = untold(setup.clone());
+        world.expect_runs(1000.0, &["0 run home", "79.2 run a"]);
+        let mut world = World::new(setup);
+        world.command(Command::Show("c".to_owned()), 500.0);
+        world.skip(999.0);
+        world.event(TELL, 1000.0);
+        let runs = ["1000 run home", "1079.2 run c"];
+        world.expect_runs(2000.0, &runs);
+    }
+
+    let mut world = World::new(five(0));
+    world.command(Command::Show("c".to_owned()), 100.0);
+    world.event(TELL, 300.0);
+    let by_hand = ["0 run a", "100 run c", "300 run home", "379.2 run c"];
+    world.expect_runs(690.0, &by_hand);
+
+    let mut world = World::at_ten(typed(&["w", "n"]), json!({}));
+    world.send(TELL);
+    world.message("n", "Hello", 30.0);
+    world.expect_runs(200.0, &["0 run home", "79.2 run n"]);
+}
+
+#[test]
+fn what_fails_does_not_bring_home_more_often() {
+    let mut world = World::new(five(0));
+    world.failing.insert("home");
+    world.send(TELL);
+    let failed = [
+        "0 run home",
+        "0.2 run a",
+        "199.4 run home",
+        "259.6 run home",
+    ];
+    world.expect_runs(300.0, &failed);
+    world.failing.clear();
+    world.expect_runs(2600.0, &["2059.8 run home", "2139 run a"]);
+
+    // Only the first try is one more than without it.
+    let mut world = untold(five(0));
+    world.panel_broken = true;
+    let tries = ["0 run home", "79.2 run a", "278.4 run a", "477.6 run a"];
+    world.expect_runs(600.0, &tries);
+    world.panel_broken = false;
+    let mended = ["676.8 run a", "876 run home", "955.2 run a"];
+    world.expect_runs(2600.0, &mended);
 }
 
 #[test]
@@ -4641,7 +4796,8 @@ fn random_event(world: &mut World, dice: &mut Dice, buttons: usize) -> bool {
         16 => world.command(Command::Code { new: true }, now),
         17 => world.command(Command::Code { new: false }, now),
         18 => {
-            let event = [Event::Door, Event::SignedIn][dice.below(2) as usize].clone();
+            let tell = dice.below(2) == 0;
+            let event = [Event::Door { tell }, Event::SignedIn][dice.below(2) as usize].clone();
             world.event(event, now);
         }
         _ => {

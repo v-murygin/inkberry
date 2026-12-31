@@ -39,6 +39,8 @@ const NO_CLOCK: Duration = Duration::from_secs(3 * 60);
 /// How long Home stays, and how long if a phone needs its code.
 const HOME: Duration = MINUTE;
 const HOME_FOR_CODE: Duration = Duration::from_secs(10 * 60);
+/// How long Home at least does not open by itself again.
+const TELL_AGAIN: Duration = Duration::from_secs(60 * 60);
 /// How far ahead a message may have been sent, because the clock has been corrected since.
 const CORRECTED: SignedDuration = SignedDuration::from_mins(5);
 
@@ -175,7 +177,10 @@ pub enum Event {
     /// A phone has used the code on the panel.
     SignedIn,
     /// The address of the board has changed.
-    Door,
+    Door {
+        /// Nobody has seen it yet, nor can ask for it at the panel: Home opens by itself.
+        tell: bool,
+    },
     /// Someone wants these data fetched now. The panel need not refresh for it.
     Renew(Feed),
     /// Somebody has typed or chosen something.
@@ -340,6 +345,12 @@ pub struct App {
     home: Option<Home>,
     /// The next picture of Home or a notice needs another code.
     new_code: bool,
+    /// Home has to open by itself for the address.
+    untold: bool,
+    /// It has, but the panel has not shown it yet.
+    telling: bool,
+    /// When it may do so again.
+    tells_again: Duration,
     /// When a notice may say that the clock is not set.
     clock_waits: Duration,
     /// Set until the choice by hand has given a picture or an error.
@@ -694,6 +705,9 @@ impl App {
             by_hand: None,
             home: None,
             new_code: false,
+            untold: false,
+            telling: false,
+            tells_again: Duration::ZERO,
             clock_waits: NO_CLOCK,
             attempt: None,
             listed: None,
@@ -719,6 +733,12 @@ impl App {
         };
         app.renew(setup, Some(states));
         app
+    }
+
+    /// The program has run before since the board was switched on: Home may have opened by itself
+    /// just now.
+    pub fn has_told(&mut self, now: Now) {
+        self.tells_again = now.steady + TELL_AGAIN;
     }
 
     pub fn setup(&self) -> &Setup {
@@ -843,7 +863,10 @@ impl App {
             Event::SignedIn => {
                 self.home.take_if(|home| home.for_code);
             }
-            Event::Door => self.renew_address(),
+            Event::Door { tell } => {
+                self.untold = tell;
+                self.renew_address();
+            }
             Event::Entry {
                 number,
                 screen,
@@ -864,6 +887,7 @@ impl App {
         }
         self.home
             .take_if(|home| home.end().is_some_and(|end| end <= now.steady));
+        self.tell_address();
         self.answer_entries();
         self.start();
         self.answer()
@@ -896,6 +920,7 @@ impl App {
             self.rested,
             self.listed_since + every,
             self.own.retry,
+            self.tells_again,
             self.clock_waits,
         ]
         .into_iter()
@@ -1141,6 +1166,43 @@ impl App {
             for_code,
             shown: None,
         });
+    }
+
+    /// Opens Home by itself if the address is a new one. Presses go first.
+    fn tell_address(&mut self) {
+        // What is made before the first picture can wait.
+        let is_free = self.running.is_none() || self.picture.is_none();
+        let has_failed = self.picture.is_some() && self.shown.is_none();
+        let from = self.rested.max(self.own.retry).max(self.tells_again);
+        if !self.untold
+            || self.now.wall.is_none()
+            || self.home.is_some()
+            || self.notice().is_some()
+            || self.asked
+            || self.drawing.is_some()
+            || !is_free
+            || has_failed
+            || from > self.now.steady
+        {
+            return;
+        }
+        if let Some(job) = &mut self.running {
+            job.old = true;
+        }
+        self.telling = true;
+        self.open_home(false, false);
+    }
+
+    /// Home and notices have the address.
+    fn note_told(&mut self) {
+        if self.on_panel().is_none_or(|page| page.screen().is_some()) {
+            return;
+        }
+        if mem::take(&mut self.telling) {
+            self.tells_again = self.now.steady + TELL_AGAIN;
+        }
+        // If it has changed since the job began, only the next picture has the new one.
+        self.untold &= self.renewed;
     }
 
     /// Whether a code is on the panel or on its way there.
@@ -2083,6 +2145,7 @@ impl App {
             let fast = asked && self.setup.settings.fast && self.setup.panel.fast.is_some();
             self.effects.push(Effect::Show { fast });
         } else {
+            self.note_told();
             self.begin_home();
         }
     }
@@ -2131,7 +2194,9 @@ impl App {
         }
         self.rested = self.now.steady + self.setup.panel.min_interval;
         self.begin_home();
-        if !ok {
+        if ok {
+            self.note_told();
+        } else {
             self.shown = None;
             if let Some(picture) = &mut self.picture {
                 picture.outdated = true;

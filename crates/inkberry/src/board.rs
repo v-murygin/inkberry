@@ -9,7 +9,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
-use std::{io, mem};
+use std::{fs, io, mem};
 
 use axum::Router;
 use axum::body::Bytes;
@@ -37,7 +37,7 @@ use crate::plugins::{self, Refused, cut};
 use crate::problems::{self, Cause, Kind, Topic};
 use crate::release::{PROJECT, newest, own_version};
 use crate::run::{self, Message, Outside, Report, Workshop};
-use crate::store::Store;
+use crate::store::{Store, Told};
 use crate::themes::THEMES;
 use crate::web::auth::Auth;
 use crate::web::live::{self, Input, Live, Mirror, lock, panel_alone};
@@ -65,6 +65,8 @@ pub struct Board {
     pub name: String,
     /// Its address there, if it has one.
     pub address: Box<dyn FnMut() -> Option<Ipv4Addr> + Send>,
+    /// Another one each time that the board is switched on. None: nobody knows.
+    pub boot: Option<String>,
     /// For the page with the panel alone, on this computer.
     pub alone: Option<TcpListener>,
     pub log: Write,
@@ -159,6 +161,10 @@ pub fn run(
     log.lines(&states_problems);
     let (phones, problems) = store.phones();
     log.lines(&problems);
+    let boot = board.boot;
+    let told = store
+        .told()
+        .filter(|told| Some(&told.boot) == boot.as_ref());
     let copied = folder.join("plugins");
     if let Err(error) = disk::tidy_up(&copied) {
         log.line(&format!("{}: {error}", copied.display()));
@@ -298,10 +304,12 @@ pub fn run(
                 clock.look_at_clock();
                 clock.clock.now()
             }),
-            report: reporter(shared, signals.clone(), orders),
+            report: reporter(shared, signals.clone(), orders, boot),
             auth,
             name: board.name,
             address: Box::new(address),
+            tells: setup.panel.buttons.is_empty(),
+            told: told.map(|told| told.address),
             data: Some(folder.to_owned()),
             colors,
             check: false,
@@ -686,6 +694,7 @@ fn reporter(
     shared: Shared,
     light: Sender<Signal>,
     orders: Sender<Order>,
+    boot: Option<String>,
 ) -> Box<dyn FnMut(Report) + Send> {
     let buttons = lock(&shared.state).setup.panel.buttons.clone();
     Box::new(move |report| {
@@ -723,6 +732,12 @@ fn reporter(
             }
             Report::Photos(photos) => lock(&shared.state).photos = (*photos).clone(),
             Report::Due(due) => lock(&shared.state).due = (*due).clone(),
+            Report::Told(address) => {
+                if let Some(boot) = boot.clone() {
+                    let address = (*address).to_owned();
+                    let _ = orders.send(Order::Told(Told { address, boot }));
+                }
+            }
             Report::Calendars { calendars, opened } => {
                 let state = &mut *lock(&shared.state);
                 state.calendars = Arc::new(calendars.clone());
@@ -771,7 +786,8 @@ fn describe(report: Report, buttons: &[String]) -> Option<String> {
         | Report::List { .. }
         | Report::Entered { .. }
         | Report::Photos(_)
-        | Report::Due(_) => return None,
+        | Report::Due(_)
+        | Report::Told(_) => return None,
     })
 }
 
@@ -951,6 +967,12 @@ pub fn address() -> Option<Ipv4Addr> {
         IpAddr::V4(address) if !address.is_loopback() => Some(address),
         _ => None,
     }
+}
+
+/// Changes only when the computer starts anew, not with the program.
+pub fn boot() -> Option<String> {
+    let id = fs::read_to_string("/proc/sys/kernel/random/boot_id").ok()?;
+    Some(id.trim().to_owned())
 }
 
 /// The name of this computer, without what the network adds. Empty if it has none.

@@ -287,6 +287,7 @@ fn board(id: &str, refresh: Refresh, see: Sender<Seen>) -> Board {
         listener: Err("no pages in this test".to_owned()),
         name: "inkberry".to_owned(),
         address: Box::new(|| None),
+        boot: None,
         alone: None,
         log: Box::new(move |line| drop(log.send(Seen::Log(line.to_owned())))),
     }
