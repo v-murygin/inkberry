@@ -351,6 +351,8 @@ pub struct App {
     telling: bool,
     /// When it may do so again.
     tells_again: Duration,
+    /// The address has changed since the last picture was made.
+    moved: bool,
     /// When a notice may say that the clock is not set.
     clock_waits: Duration,
     /// Set until the choice by hand has given a picture or an error.
@@ -708,6 +710,7 @@ impl App {
             untold: false,
             telling: false,
             tells_again: Duration::ZERO,
+            moved: false,
             clock_waits: NO_CLOCK,
             attempt: None,
             listed: None,
@@ -865,6 +868,7 @@ impl App {
             }
             Event::Door { tell } => {
                 self.untold = tell;
+                self.moved = true;
                 self.renew_address();
             }
             Event::Entry {
@@ -1201,8 +1205,8 @@ impl App {
         if mem::take(&mut self.telling) {
             self.tells_again = self.now.steady + TELL_AGAIN;
         }
-        // If it has changed since the job began, only the next picture has the new one.
-        self.untold &= self.renewed;
+        // Then only the next picture has the new one.
+        self.untold &= self.moved;
     }
 
     /// Whether a code is on the panel or on its way there.
@@ -2138,6 +2142,7 @@ impl App {
             outdated: job.outdated,
         });
         self.renewed = false;
+        self.moved = false;
         let asked = mem::take(&mut self.asked);
         if self.shown != picture {
             self.shown = picture;

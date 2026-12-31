@@ -3470,6 +3470,16 @@ fn a_new_address_while_home_tells_one() {
 }
 
 #[test]
+fn new_settings_do_not_make_the_address_new() {
+    let mut world = untold(five(0));
+    let mut other = five(0);
+    other.settings.labels = !other.settings.labels;
+    world.change(5.0, other, None);
+    world.command(Command::List, 6.0);
+    world.expect_runs(6000.0, &["0 run home", "19.2 run a", "2700 run a"]);
+}
+
+#[test]
 fn home_by_itself_lies_over_everything_for_a_minute() {
     // Nobody's time is now, or everything was taken out.
     for setup in [at_night(), out(&["a", "b", "c", "w"])] {
