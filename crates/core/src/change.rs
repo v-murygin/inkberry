@@ -13,9 +13,10 @@ use crate::app::Setup;
 use crate::data::{Place, Shared};
 use crate::i18n;
 use crate::image::Palette;
-use crate::manifest::{Ability, Manifest, Setting};
+use crate::manifest::{Ability, Manifest, Setting, SettingKind};
 use crate::panel::Panel;
-use crate::settings::{Calendar, Hours, Role, Screen, Settings, Turn};
+use crate::rights::Rights;
+use crate::settings::{Calendar, Hours, Role, Screen, Secret, Settings, Turn};
 
 const MOST_SCREENS: usize = 40;
 const MOST_CALENDARS: usize = 10;
@@ -88,6 +89,8 @@ pub enum Change {
         imperial: Option<Option<bool>>,
         /// Those that the form shows.
         settings: Map,
+        /// New ones by their keys; none takes one away. Those that are not named stay.
+        secrets: BTreeMap<String, Option<Secret>>,
     },
     Remove {
         id: String,
@@ -131,7 +134,7 @@ pub enum Refusal {
     Wrong {
         /// Like `theme`, `days`, `days.weather`, `buttons.B` or `settings.text`.
         field: String,
-        /// The key of a text: `unknown`, `too_long`, `too_many`, `out_of_range`, `no_day`,
+        /// The key of a text: `unknown`, `no_address`, `too_long`, `too_many`, `out_of_range`, `no_day`,
         /// `no_name`, `taken` or `first`, for the button that has no other role.
         reason: &'static str,
     },
@@ -158,11 +161,15 @@ impl Change {
     /// A hash of what it changes, as it is now.
     pub fn seen(&self, settings: &Settings) -> u64 {
         let shown = |option: Option<bool>, now: bool| option.map(|_| now);
-        // No form shows whether it rests.
+        // No form shows whether it rests, and of a secret only whether it is there.
         let screen = |id: &String| {
             let screen = settings.screens.iter().find(|screen| screen.id == *id);
             screen.map(|screen| Screen {
                 rests_on: None,
+                secrets: {
+                    let secrets = screen.secrets.keys();
+                    secrets.map(|key| (key.clone(), Secret::hidden())).collect()
+                },
                 ..screen.clone()
             })
         };
@@ -270,6 +277,7 @@ impl Change {
                 place,
                 imperial,
                 settings: values,
+                secrets,
             } => {
                 let screen = match id {
                     Some(id) => find(&mut settings.screens, &id)?,
@@ -279,7 +287,23 @@ impl Change {
                 let manifest = setup.plugins.get(&plugin);
                 let manifest = manifest.ok_or_else(|| wrong("plugin", "unknown"))?;
                 check_values(&values, manifest, &setup.panel)?;
+                let old = screen.settings.clone();
                 screen.settings.extend(values);
+                // Otherwise whoever changes the address could send the secret to a site of their own.
+                if leads_elsewhere(manifest, &old, &screen.settings) {
+                    screen.secrets.clear();
+                }
+                // In an older version of the plugin the key was a text.
+                let is_secret = |key: &String| manifest.secrets().any(|its| its.key == *key);
+                screen.settings.retain(|key, _| !is_secret(key));
+                for (key, secret) in secrets {
+                    let is_known = manifest.secrets().any(|setting| setting.key == key);
+                    check(is_known, &format!("secret.{key}"), "unknown")?;
+                    match secret {
+                        Some(secret) => screen.secrets.insert(key, secret),
+                        None => screen.secrets.remove(&key),
+                    };
+                }
                 if let Some(name) = name {
                     let name = name.trim();
                     check(name.chars().count() <= LONGEST_NAME, "name", "too_long")?;
@@ -552,12 +576,36 @@ fn add<'a>(screens: &'a mut Vec<Screen>, plugin: &str) -> Result<&'a mut Screen,
     }))
 }
 
+/// Whether a host that a person types is another one now.
+fn leads_elsewhere(manifest: &Manifest, old: &Map, new: &Map) -> bool {
+    let rights = Rights::of(manifest);
+    let mut keys = rights.home.iter().chain(&rights.sites);
+    keys.any(|asks| {
+        let Some(key) = &asks.host_from else {
+            return false;
+        };
+        let site = |settings: &Map| {
+            let typed = manifest.settings_with(settings).remove(key);
+            let typed = typed.and_then(|typed| Some(typed.as_str()?.trim().to_ascii_lowercase()));
+            let typed = typed.unwrap_or_default();
+            let (scheme, rest) = typed.split_once("://").unwrap_or(("", &typed));
+            let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+            format!("{scheme}://{host}")
+        };
+        site(old) != site(new)
+    })
+}
+
 fn check_values(values: &Map, manifest: &Manifest, panel: &Panel) -> Result<(), Refusal> {
     for (key, value) in values {
         let field = format!("settings.{key}");
         let is_offered = offered(manifest, panel).any(|setting| setting.key == *key);
+        let is_address = |its: &Setting| its.key == *key && its.kind == SettingKind::Address;
         let alone = Map::from_iter([(key.clone(), value.clone())]);
         let fits = manifest.misfits(&alone).is_empty();
+        if !fits && manifest.settings.iter().any(is_address) {
+            return Err(wrong(field, "no_address"));
+        }
         check(is_offered && fits, &field, "unknown")?;
         let texts = value
             .as_array()

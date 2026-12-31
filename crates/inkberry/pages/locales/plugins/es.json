@@ -48,6 +48,13 @@
       "back": "Volver a {{name}} sin otro lugar"
     },
     "units": "Las mismas que todo el panel: {{units}}",
+    "secret": {
+      "saved": "Guardado. Ninguna página lo vuelve a mostrar. Lo que escribas aquí lo sustituye.",
+      "moved": "Si cambias la dirección, escribe también esto otra vez.",
+      "optional": "El plugin también funciona sin esto.",
+      "forget": "Quitar lo guardado",
+      "again": "La clave o contraseña que escribiste no está guardada. Escríbela otra vez: ninguna página la muestra."
+    },
     "name": {
       "copy": "Para que puedas distinguirlo del primero."
     },

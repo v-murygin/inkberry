@@ -48,6 +48,13 @@
       "back": "Torna a {{name}} senza un altro luogo"
     },
     "units": "Le stesse di tutto il pannello: {{units}}",
+    "secret": {
+      "saved": "Salvato. Nessuna pagina lo mostra più. Ciò che scrivi qui lo sostituisce.",
+      "moved": "Se cambi l’indirizzo, riscrivi anche questo.",
+      "optional": "Il plugin funziona anche senza.",
+      "forget": "Rimuovi ciò che è salvato",
+      "again": "La chiave o la password che hai scritto non è salvata. Scrivila di nuovo: nessuna pagina la mostra."
+    },
     "name": {
       "copy": "Per distinguerlo dal primo."
     },

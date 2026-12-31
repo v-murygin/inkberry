@@ -15,6 +15,7 @@ import io
 import json
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import time
@@ -22,6 +23,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
+import zlib
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from html import unescape
@@ -74,13 +76,34 @@ def small_objects():
     return json.dumps([{"n": number} for number in range(340)]).encode()
 
 
+def large_picture():
+    """A PNG of 3000x2000, which has to be made smaller."""
+    def chunk(kind, content):
+        sum = zlib.crc32(kind + content)
+        return struct.pack(">I", len(content)) + kind + content + struct.pack(">I", sum)
+
+    rows = (b"\0" + bytes(x % 251 for x in range(9000))) * 2000
+    head = struct.pack(">IIBBBBB", 3000, 2000, 8, 2, 0, 0, 0)
+    chunks = [(b"IHDR", head), (b"IDAT", zlib.compress(rows)), (b"IEND", b"")]
+    return b"\x89PNG\r\n\x1a\n" + b"".join(chunk(*its) for its in chunks)
+
+
+PICTURE = b""
+
+
 class Beside(BaseHTTPRequestHandler):
     def do_GET(self):
-        is_calendar = self.path.endswith(".ics")
+        kind, content = "application/json", b""
+        if self.path.endswith(".ics"):
+            kind, content = "text/calendar", calendar()
+        elif self.path.endswith(".png"):
+            kind, content = "image/png", PICTURE
+        elif self.path.endswith("large"):
+            content = json.dumps(["x" * 1000] * 900).encode()
         self.send_response(200)
-        self.send_header("Content-Type", "text/calendar" if is_calendar else "application/json")
+        self.send_header("Content-Type", kind)
         self.end_headers()
-        self.wfile.write(calendar() if is_calendar else small_objects())
+        self.wfile.write(content or small_objects())
 
     def log_message(self, *_):
         pass
@@ -196,6 +219,26 @@ def sources(address):
     return "".join(source.format(number, address, number) for number in range(8))
 
 
+# Four answers of nearly 1 MB and a picture, every minute.
+ASKS = """
+inkberry = "0.2.0"
+[[settings]]
+key = "address"
+type = "address"
+[[sources]]
+name = "all"
+load = "load.js"
+every = "1m"
+"""
+LOAD = """export async function load({ settings: { address } }) {
+  const all = [];
+  for (let n = 0; n < 4; n++) all.push(...(await (await fetch(`${address}/${n}/large`)).json()));
+  const picture = await (await fetch(`${address}/a.png`)).picture();
+  return { count: all.length, picture };
+}"""
+SHOWS = '{{ data.all.count }}<img src="{{ data.all.picture }}" style="width: 60vw">'
+
+
 def large_manifest():
     """50 choices, which are 32 KB together."""
     options = ", ".join(f'"o-{number:02}"' for number in range(70))
@@ -276,6 +319,16 @@ def inside(address):
             time.sleep(REST)
             say(f"after {pages} pages")
 
+        home = prepare(address, ["asks"])
+        list_file = home / "settings.toml"
+        its = f'plugin = "asks"\nsettings = {{ address = "http://{address}:9000" }}\n'
+        list_file.write_text(list_file.read_text().replace('plugin = "asks"\n', its))
+        put(home / "plugins", plugin("asks", ASKS, SHOWS) | {"asks/load.js": LOAD})
+        with running("A script with large answers and a picture", home) as say:
+            pages = visit_all(browser)
+            time.sleep(REST)
+            say(f"after {pages} pages")
+
         home = prepare(address)
         for number in range(39):
             put(home / "plugins", plugin(f"large-{number}", large_manifest()))
@@ -308,6 +361,7 @@ def inside(address):
 if sys.argv[1:2] == ["inside"]:
     inside(sys.argv[2])
 elif sys.argv[1:] == ["beside"]:
+    PICTURE = large_picture()
     HTTPServer(("", 9000), Beside).serve_forever()
 else:
     outside()

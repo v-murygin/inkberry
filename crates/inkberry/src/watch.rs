@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-const ENDINGS: [&str; 5] = ["toml", "html", "js", "svg", "json"];
+const ENDINGS: [&str; 6] = ["toml", "html", "js", "py", "svg", "json"];
 
 /// Path, time and size of every file.
 type Files = BTreeSet<(PathBuf, SystemTime, u64)>;

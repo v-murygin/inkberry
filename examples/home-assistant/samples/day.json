@@ -1,0 +1,19 @@
+{
+  "now": "2027-01-04T07:30:00Z",
+  "time_zone": "Europe/Berlin",
+  "settings": {
+    "address": "http://homeassistant.local:8123",
+    "entities": "sensor.living_room, sensor.humidity, switch.coffee, sensor.power, sensor.garden"
+  },
+  "data": {
+    "home": {
+      "states": [
+        { "name": "Living room", "value": "21.4", "unit": "°C" },
+        { "name": "Humidity", "value": "43", "unit": "%" },
+        { "name": "Coffee machine", "value": "on", "unit": "" },
+        { "name": "Power now", "value": "412", "unit": "W" },
+        { "name": "Garden", "value": null, "unit": "°C" }
+      ]
+    }
+  }
+}

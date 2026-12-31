@@ -38,7 +38,7 @@ fn address(host: &str) -> Option<IpAddr> {
 }
 
 /// `134744072` and `0x08080808` are other ways to write 8.8.8.8.
-fn is_number(host: &str) -> bool {
+pub(crate) fn is_number(host: &str) -> bool {
     host.starts_with("0x") || host.bytes().all(|byte| byte.is_ascii_digit())
 }
 
@@ -48,6 +48,34 @@ pub enum Host<'a> {
     Fixed(&'a str),
     /// The key of the setting that is all of it.
     Typed(&'a str),
+}
+
+/// The longest address that a person can type.
+pub const LONGEST_TYPED: usize = 1000;
+
+/// An address as a person types it, perhaps without `https://`, made whole; at home it gets `http://`.
+/// None if it is no address that can be asked.
+pub fn whole(typed: &str) -> Option<String> {
+    let typed = typed.trim();
+    let url = match typed.split_once("://") {
+        Some((scheme, rest)) => format!("{}://{rest}", scheme.to_ascii_lowercase()),
+        None => {
+            let host = typed.split('/').next().unwrap_or_default();
+            let name = host.split(':').next().unwrap_or_default();
+            let scheme = if is_home(name) { "http" } else { "https" };
+            format!("{scheme}://{typed}")
+        }
+    };
+    is_whole(&url).then_some(url)
+}
+
+/// Whether it is a complete address with a host in it. Nothing at home is needed for `https`.
+pub fn is_whole(url: &str) -> bool {
+    let is_visible = url.bytes().all(|byte| byte.is_ascii_graphic());
+    is_visible
+        && url.len() <= LONGEST_TYPED
+        && !url.contains("{{")
+        && matches!(host_of(url), Ok(Host::Fixed(_)))
 }
 
 /// Reads the host, with nothing in it that could be read in two ways.

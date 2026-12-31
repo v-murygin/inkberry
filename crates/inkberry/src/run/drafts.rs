@@ -19,7 +19,7 @@ use super::request::Request;
 use super::{Delivery, Draft, Loop, Message, NO_CLOCK, Subject, json, reason, supply_one};
 use crate::display;
 use crate::fetch::unfilled;
-use crate::job::{self, Photo};
+use crate::job::{self, Shown};
 use crate::problems::{Cause, Kind};
 use crate::web::site::Answer;
 
@@ -210,8 +210,8 @@ impl Loop {
         let has_samples = !self.plugins[&its.plugin].samples.is_empty();
         let locale = setup.settings.locale_of(its, manifest);
         let mut sources = manifest.sources.iter();
-        let lacks_setting = sources
-            .any(|source| unfilled(manifest, &source.name, &its.settings, &locale).is_some());
+        let lacks_setting =
+            sources.any(|source| unfilled(manifest, &source.name, its, &locale).is_some());
         if has_samples && (lacks_setting || missing(&setup.settings, its, manifest).any()) {
             return self.like_sample(&setup, screen).map(of_sample);
         }
@@ -315,8 +315,13 @@ impl Loop {
             data: Data::default(),
             failed: BTreeMap::new(),
         };
-        for (feed, Delivery { value, problems }) in deliveries {
-            let kept = value.map(|value| fetched.data.keep(&feed, value, now));
+        for (feed, delivery) in deliveries {
+            let Delivery {
+                value,
+                pictures,
+                problems,
+            } = delivery;
+            let kept = value.map(|value| fetched.data.keep_with(&feed, value, pictures, now));
             let reasons = match kept {
                 Some(Ok(())) => continue,
                 Some(Err(cause)) => vec![cause.text],
@@ -330,12 +335,12 @@ impl Loop {
         });
     }
 
-    fn start_draft(&mut self, (request, photo): Request) {
+    fn start_draft(&mut self, (request, shown): Request) {
         self.is_working = true;
         let program = self.program.clone();
         self.start(
             move |sender| {
-                let result = catch_unwind(AssertUnwindSafe(|| draw(&program, &request, photo)));
+                let result = catch_unwind(AssertUnwindSafe(|| draw(&program, &request, shown)));
                 let result = result.unwrap_or_else(|panic| Err(reason(panic)));
                 let _ = sender.send(Message::Drafted(result));
             },
@@ -375,9 +380,9 @@ fn with(setup: &Setup, settings: Option<&Settings>) -> Setup {
     setup
 }
 
-fn draw(program: &Path, request: &JobRequest, photo: Option<Photo>) -> Result<Vec<u8>, String> {
+fn draw(program: &Path, request: &JobRequest, shown: Option<Shown>) -> Result<Vec<u8>, String> {
     let _alone = job::alone();
-    let (reply, pixels) = job::run(program, request, photo).map_err(|error| error.to_string())?;
+    let (reply, pixels) = job::run(program, request, shown).map_err(|error| error.to_string())?;
     Ok(png(&reply, pixels, request))
 }
 

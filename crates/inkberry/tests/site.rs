@@ -103,6 +103,7 @@ fn every_form_becomes_its_change() {
         place: None,
         imperial: None,
         settings: Map::new(),
+        secrets: BTreeMap::new(),
     };
     let town = |form: &str, place| {
         let Change::Screen { plugin, .. } = weather(None) else {
@@ -119,6 +120,7 @@ fn every_form_becomes_its_change() {
             place: Some(place),
             imperial: None,
             settings: Map::new(),
+            secrets: BTreeMap::new(),
         };
         (
             format!("change=screen&id=weather&plugin=weather&{form}"),
@@ -164,6 +166,7 @@ fn every_form_becomes_its_change() {
             place: None,
             imperial: None,
             settings: Map::new(),
+            secrets: BTreeMap::new(),
         };
         (
             format!("change=screen&plugin=weather&when=off{when}"),
@@ -319,6 +322,7 @@ fn every_form_becomes_its_change() {
                 place: None,
                 imperial: None,
                 settings: map(json!({ "text": "A & B", "color": "blue" })),
+                secrets: BTreeMap::new(),
             },
         ),
         (
@@ -490,6 +494,7 @@ fn what_the_panel_cannot_is_not_a_change() {
         place: None,
         imperial: None,
         settings: map(json!({ "text": "Hi" })),
+        secrets: BTreeMap::new(),
     };
     let calls = [panel, screen].map(|change| Call::Change(Edit { change, seen: 0 }));
     assert_eq!(world.calls(), calls);

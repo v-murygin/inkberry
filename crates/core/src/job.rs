@@ -75,6 +75,8 @@ pub struct PluginText {
     pub file: String,
     pub template: String,
     pub script: Option<String>,
+    /// The name of its file. Its ending says in which language it is.
+    pub script_file: Option<String>,
     /// Pairs of language and JSON. The first is the language in which the page appears.
     pub texts: Vec<(String, String)>,
 }

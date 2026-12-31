@@ -13,7 +13,7 @@ You need no Rust. To improve a text, change it where it stands and open a pull r
 | `locales/` | weather, events, directions of the wind, the refresh button |
 | `crates/inkberry/own/*/locales/` | Home and the notices on the panel |
 | `crates/inkberry/pages/locales/*/` | the phone pages |
-| `plugins/*/locales/`, `examples/*/locales/` | the built-in plugins and our two examples |
+| `plugins/*/locales/`, `examples/*/locales/` | the built-in plugins and our examples |
 | `locales/cldr/` | dates, numbers, units and lists. `tools/cldr` writes them from Unicode's [CLDR](https://cldr.unicode.org/); do not edit them |
 
 Each folder has one file for each language, called by its code: `en.json`, `pt-BR.json`, `zh-Hans.json`.

@@ -16,9 +16,8 @@ use inkberry::fetch::{
     for_source, join, may_connect, redirected, where_is,
 };
 use inkberry::problems::{Cause, Kind};
-use inkberry_core::Map;
 use inkberry_core::manifest::{Format, Manifest};
-use inkberry_core::settings::Settings;
+use inkberry_core::settings::{Screen, Settings};
 use serde_json::json;
 use server::{read_head, redirect, reply, serve, untouched, url_of};
 
@@ -261,8 +260,11 @@ fn manifest() -> Manifest {
 }
 
 fn source(name: &str, settings: serde_json::Value) -> Result<FetchRequest, Cause> {
-    let settings: Map = serde_json::from_value(settings).unwrap();
-    for_source(&manifest(), name, &settings, &Settings::default().locale())
+    let screen = Screen {
+        settings: serde_json::from_value(settings).unwrap(),
+        ..Screen::default()
+    };
+    for_source(&manifest(), name, &screen, &Settings::default().locale())
 }
 
 #[test]
@@ -330,7 +332,7 @@ fn an_address_has_the_language_and_the_units() {
     let mut url = |lang: Option<&str>, imperial| {
         settings.lang = lang.map(str::to_owned);
         settings.imperial = imperial;
-        let request = for_source(&news, "news", &Map::new(), &settings.locale());
+        let request = for_source(&news, "news", &Screen::default(), &settings.locale());
         request.unwrap().url
     };
     assert_eq!(

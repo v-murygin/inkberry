@@ -766,9 +766,13 @@ fn a_file_that_is_in_the_list_counts_as_looked_through() {
     // From now on it follows the list, also to another place.
     let new = plugin("rates", "author = \"Mila\"\n");
     const MOVED: &str = "codeberg.org/mila-example/rates";
+    const COPY: &str = "github.com/jo-example/rates";
     let commit = board.hosts.push(MOVED, MAIN, &new);
     let moved = place(Host::Codeberg, "mila-example/rates", "");
     board.have(REPO);
+    board.hosts.push(COPY, MAIN, &files);
+    let copied = refused(board.link(COPY));
+    assert!(matches!(copied, Fault::Elsewhere { .. }), "{copied:?}");
     board.news.list.entries = vec![entry("rates", moved, &commit, &hash_of(&new))];
     let staged = board.check(Wanted::Newer("rates".to_owned())).unwrap();
     assert_eq!(staged.offers[0].source.from.to_string(), MOVED);

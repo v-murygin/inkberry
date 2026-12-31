@@ -46,6 +46,13 @@
       "back": "Back to {{name}} without another place"
     },
     "units": "The same as the whole panel: {{units}}",
+    "secret": {
+      "saved": "Saved. No page shows it again. What you enter here takes its place.",
+      "moved": "If you change the address, enter this again too.",
+      "optional": "The plugin also works without it.",
+      "forget": "Remove what is saved",
+      "again": "The key or password that you typed is not saved. Enter it again: no page shows it."
+    },
     "name": {
       "copy": "So that you can tell it from the first one."
     },

@@ -15,6 +15,7 @@ On the pages of your Inkberry, open **Plugins** and paste the address of this pa
 ## What you can set
 
 - SETTING: WHAT IT CHANGES
+- KEY: WHERE PEOPLE GET IT, AND WHAT IT MAY DO. (Leave this line out if it needs none.)
 
 ## Licence
 

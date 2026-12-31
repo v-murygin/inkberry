@@ -20,6 +20,8 @@ const BASE_CSS: &str = "html, body { margin: 0 } body { font-family: Inter }";
 pub struct Picture {
     /// Opaque RGBA.
     pub rgba: Vec<u8>,
+    /// For each pixel whether a picture from the network shows there; empty if none does.
+    pub covered: Vec<bool>,
     pub problems: Vec<String>,
 }
 
@@ -36,14 +38,56 @@ pub fn draw_with(
     check: bool,
     photo: Option<Vec<u8>>,
 ) -> Result<Picture, String> {
+    let files = Files {
+        photo,
+        pictures: Vec::new(),
+    };
+    draw_files(html, surface, lang, check, files)
+}
+
+/// The files of all pictures that the page can show.
+#[derive(Default)]
+pub struct Files {
+    /// For `<img src="photo">`.
+    pub photo: Option<Vec<u8>>,
+    /// Those from the network, by what stands for them.
+    pub pictures: Vec<(String, Vec<u8>)>,
+}
+
+/// Like `draw`, with these pictures.
+pub fn draw_files(
+    html: &str,
+    surface: &Surface,
+    lang: &str,
+    check: bool,
+    files: Files,
+) -> Result<Picture, String> {
     let mut images = HashMap::new();
-    if let Some(photo) = photo {
+    if let Some(photo) = files.photo {
         let photo = ImageSource::from_bytes(&photo).map_err(|_| "the photo cannot be read")?;
         images.insert(Arc::from("photo"), photo);
     }
+    // The same page with nothing in the place of these pictures shows what they cover.
+    let mut empty = HashMap::new();
+    for (name, file) in files.pictures {
+        if !html.contains(&name) {
+            continue; // each takes much memory
+        }
+        let unread = |_| "a picture from the network cannot be read";
+        let picture = ImageSource::from_bytes(&file).map_err(unread)?;
+        if let ImageSource::Bitmap(bitmap) = &picture {
+            let (width, height) = (bitmap.width(), bitmap.height());
+            let nothing = format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}"/>"#
+            );
+            let nothing = ImageSource::from_bytes(nothing.as_bytes()).map_err(unread)?;
+            empty.insert(Arc::from(name.as_str()), nothing);
+        }
+        images.insert(Arc::from(name.as_str()), picture);
+    }
     let lang = Lang::parse(lang).map_err(|error| error.to_string())?;
     let fonts = fonts(html)?;
-    let parse = |html: &str| {
+    let parse = |html: &str, images: &HashMap<Arc<str>, ImageSource>| {
         let options = FromHtmlOptions::builder().document(true).build();
         let page = takumi::parse_html(html, options).map_err(|error| error.to_string())?;
         let css = [BASE_CSS]
@@ -62,13 +106,14 @@ pub fn draw_with(
     };
 
     let html = &without_fillers(html);
-    let mut page = parse(html)?;
+    let mut page = parse(html, &images)?;
     let mut needs = takumi::needs(page.clone());
     needs
         .images
         .retain(|name| !images.contains_key(name.as_str())); // it lists all that a page uses
     if !needs.missing_characters.is_empty() {
-        page = parse(&without(html, &needs.missing_characters))?;
+        let html = without(html, &needs.missing_characters);
+        page = parse(&html, &images)?;
         // What is left was written as an escape, like `&#128512;` or `\1F600`.
         let escaped = takumi::needs(page.clone()).missing_characters;
         if !escaped.is_empty() {
@@ -84,9 +129,21 @@ pub fn draw_with(
         let root = takumi::measure(page.clone()).map_err(|error| error.to_string())?;
         problems.extend(overflow(&root, surface, !images.is_empty()));
     }
-    let bitmap = takumi::render(page).map_err(|error| error.to_string())?;
+    let render = |page| takumi::render(page).map_err(|error| error.to_string());
+    let rgba = over_white(render(page)?.into_raw());
+    let mut covered = Vec::new();
+    if !empty.is_empty() {
+        images.retain(|name, _| !empty.contains_key(name)); // two pages at once need less without them
+        images.extend(empty);
+        let html = without(html, &needs.missing_characters);
+        let bare = over_white(render(parse(&html, &images)?)?.into_raw());
+        let (with, _) = rgba.as_chunks::<4>();
+        let (bare, _) = bare.as_chunks::<4>();
+        covered = with.iter().zip(bare).map(|(a, b)| a != b).collect();
+    }
     Ok(Picture {
-        rgba: over_white(bitmap.into_raw()),
+        rgba,
+        covered,
         problems,
     })
 }

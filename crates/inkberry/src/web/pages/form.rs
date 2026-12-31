@@ -13,9 +13,10 @@
 //!   `down`, which move the screen that they name, `instead`, which moves it above the one that leaves
 //!   it no time, and `give`, which gives it hours of its own as well
 //! - `screen`: `id` unless it is a new one; `plugin`; `settings.key` for each setting that the panel
-//!   can use, for each calendar again, and once empty so that none can be chosen; if the form shows
-//!   them `when`, `day`, `from` and `to` as above, `theme`, `view`, `name`, which may be empty,
-//!   `place`, `panel` or `own`, with `town`, as `place` gives it, and `units`, `home`, `metric` or
+//!   can use, for each calendar again, and once empty so that none can be chosen; `secret.key` for
+//!   each secret, empty if it stays, and the box `forget.key`, which takes it away: neither ever
+//!   comes back to a page; if the form shows them `when`, `day`, `from` and `to` as above, `theme`,
+//!   `view`, `name`, which may be empty, `place`, `panel` or `own`, with `town`, as `place` gives it, and `units`, `home`, `metric` or
 //!   `imperial`
 //!
 //!   What people type into a plugin is in the same form, and `read_entry` reads it. For a text:
@@ -41,10 +42,11 @@ use std::collections::BTreeMap;
 use inkberry_core::Map;
 use inkberry_core::change::{Change, Edit, Refusal, offered};
 use inkberry_core::data::Place;
+use inkberry_core::home::whole;
 use inkberry_core::input::{Entry, LineButton, Seen, SentLine};
-use inkberry_core::manifest::{InputKind, Manifest, SettingKind};
+use inkberry_core::manifest::{InputKind, Manifest, Setting, SettingKind};
 use inkberry_core::schedule::hidden_by;
-use inkberry_core::settings::{Hours, Role, Settings, Turn};
+use inkberry_core::settings::{Hours, Role, Secret, Settings, Turn};
 use jiff::civil::{Date, Time};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -60,6 +62,11 @@ use crate::web::site::{Saved, State};
 const ARROWS: [&str; 4] = ["up", "down", "give", "instead"];
 /// Those of `now`.
 const NOW: [&str; 4] = ["rest", "wake", "out", "back"];
+
+/// How the fields with secrets begin.
+const SECRET: &str = "secret.";
+/// And those that say that one was typed and has to be typed again.
+pub(super) const AGAIN: &str = "again.";
 
 /// The fields of a form or an address, in order. A name can come more than once.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -106,6 +113,23 @@ impl Form {
         fields.cloned().collect()
     }
 
+    /// Whether it says how a plugin is set.
+    pub(in crate::web) fn has_settings(&self) -> bool {
+        self.0.iter().any(|(name, _)| name.starts_with("settings."))
+    }
+
+    /// Nobody may read a secret from a page or from a preview. What is left says that one was typed.
+    pub(in crate::web) fn drop_secrets(&mut self) {
+        for (name, value) in &mut self.0 {
+            if let Some(key) = name.strip_prefix(SECRET)
+                && !value.trim().is_empty()
+            {
+                (*name, *value) = (format!("{AGAIN}{key}"), "on".to_owned());
+            }
+        }
+        self.0.retain(|(name, _)| !name.starts_with(SECRET));
+    }
+
     /// Before it comes again: the person has now seen how things are, and arrows have done their
     /// work. A list gets the screens that have come meanwhile, and loses those that have gone.
     /// Without the new time of a message its text would be refused for ever.
@@ -119,6 +143,7 @@ impl Form {
             let new: Vec<_> = new.map(|screen| screen.id.clone()).collect();
             self.set("order", order.into_iter().chain(new));
         }
+        self.drop_secrets();
         if let Ok(edit) = read(self, state, today) {
             let seen = edit.change.seen(&state.setup.settings);
             self.set("seen", [seen.to_string()]);
@@ -397,6 +422,7 @@ pub fn read(form: &Form, state: &State, today: Option<Date>) -> Result<Edit, Ref
                 place: own_place(form)?,
                 imperial: own_units(form)?,
                 settings: settings(form, &plugin, state),
+                secrets: secrets(form, &plugin, state)?,
                 plugin,
             }
         }
@@ -631,6 +657,11 @@ fn settings(form: &Form, plugin: &str, state: &State) -> Map {
         let value = match setting.kind {
             SettingKind::Bool => value.is_some().into(),
             SettingKind::Text | SettingKind::Date | SettingKind::Choice => value?.into(),
+            SettingKind::Address => match value?.trim() {
+                "" => "".into(),
+                typed => whole(typed).unwrap_or_else(|| typed.to_owned()).into(),
+            },
+            SettingKind::Secret => return None, // see `secrets`
             SettingKind::Calendar => {
                 value?;
                 let names = form.all(&name).filter(|name| !name.is_empty());
@@ -640,6 +671,32 @@ fn settings(form: &Form, plugin: &str, state: &State) -> Map {
         Some((setting.key.clone(), value))
     });
     settings.collect()
+}
+
+/// The secrets that somebody has typed or taken away.
+fn secrets(
+    form: &Form,
+    plugin: &str,
+    state: &State,
+) -> Result<BTreeMap<String, Option<Secret>>, Refusal> {
+    let Some(manifest) = state.setup.plugins.get(plugin) else {
+        return Ok(BTreeMap::new());
+    };
+    let mut secrets = BTreeMap::new();
+    for Setting { key, .. } in manifest.secrets() {
+        let field = format!("{SECRET}{key}");
+        let typed = form.get(&field).map(str::trim).unwrap_or_default();
+        if !typed.is_empty() {
+            let secret = Secret::new(typed).map_err(|_| Refusal::Wrong {
+                field,
+                reason: "no_secret",
+            })?;
+            secrets.insert(key.clone(), Some(secret));
+        } else if form.has(&format!("forget.{key}")) {
+            secrets.insert(key.clone(), None);
+        }
+    }
+    Ok(secrets)
 }
 
 /// What a setting becomes with these names: all calendars are none, so that later ones are shown,
@@ -752,6 +809,9 @@ pub(in crate::web) fn propose(
     today: Option<Date>,
     on_panel: Option<String>,
 ) -> Result<(Settings, Option<String>), Refusal> {
+    let mut form = form.clone();
+    form.drop_secrets(); // half a key would be tried on its site with every letter
+    let form = &form;
     let settings = apply(form, state, today)?;
     let mut ids = settings.screens.iter().map(|screen| &screen.id);
     let old = &state.setup.settings.screens;

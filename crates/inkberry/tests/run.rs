@@ -2,6 +2,8 @@
 
 #[path = "common/server.rs"]
 mod server;
+#[path = "common/supply.rs"]
+mod supply;
 
 use std::collections::{BTreeMap, VecDeque};
 use std::fs;
@@ -23,7 +25,7 @@ use inkberry::new::create;
 use inkberry::photos::{self, Held, Photos};
 use inkberry::plugins::{Plugin, all, open, open_beside};
 use inkberry::problems::{Cause, Kind, Problem, Topic, note};
-use inkberry::run::{Delivery, Draft, Message, Outside, Report, Subject, Supply, draws, live, run};
+use inkberry::run::{Delivery, Draft, Message, Outside, Report, Subject, Supply, draws, run};
 use inkberry::themes;
 use inkberry::web::auth::{Auth, Denied};
 use inkberry_core::Map;
@@ -43,6 +45,7 @@ use serde_json::{Value, json};
 use takumi::prelude::{Bitmap, ImageSource, OutputFormat};
 
 use server::{redirect, reply, serve, untouched, url_of};
+use supply::live;
 
 const STARTER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/starter");
 const FORECAST: &str = include_str!("data/open-meteo.json");
@@ -2703,21 +2706,21 @@ fn the_same_calendar_again_does_not_touch_the_panel() {
 #[test]
 fn links_stay_secret() {
     let elsewhere = TcpListener::bind("127.0.0.1:0").unwrap();
-    let to = format!("{}/secret", url_of(&elsewhere));
+    let to = format!("{}/s3cret", url_of(&elsewhere));
     let good = ics(&[("Dinner", "20261230T0800", "20261230T0900")]);
     let site = serve(move |path, _| match path {
-        "/secret/good" => reply("200 OK\r\nContent-Type: text/calendar", &good),
-        "/secret/page" => reply("200 OK\r\nContent-Type: text/calendar", "<html>secret"),
-        "/secret/moved" => redirect(&to),
-        _ => reply("404 Not Found", "secret"),
+        "/s3cret/good" => reply("200 OK\r\nContent-Type: text/calendar", &good),
+        "/s3cret/page" => reply("200 OK\r\nContent-Type: text/calendar", "<html>s3cret"),
+        "/s3cret/moved" => redirect(&to),
+        _ => reply("404 Not Found", "s3cret"),
     });
     let (mut setup, plugins) = only("calendar", &["good", "page", "moved", "gone"]);
     for Calendar { name, link } in &mut setup.settings.calendars {
-        *link = Link::new(&format!("{}/secret/{name}", site.url)).unwrap();
+        *link = Link::new(&format!("{}/s3cret/{name}", site.url)).unwrap();
     }
     let broken = Calendar {
         name: "broken".to_owned(),
-        link: Link::new("https://secret@secret/ secret").unwrap(),
+        link: Link::new("https://s3cret@s3cret/ s3cret").unwrap(),
     };
     setup.settings.calendars.push(broken);
     let supply = live(Arc::new(Live::new(Reach::ThisComputerToo, LIMIT)));
@@ -2750,7 +2753,7 @@ fn links_stay_secret() {
     told += &error;
     told += &format!("{:?}", world.until_problems(&topics));
     told += &format!("{:?} {setup:?}", world.stop());
-    assert!(!told.contains("secret"), "{told}");
+    assert!(!told.contains("s3cret"), "{told}");
     assert!(untouched(&elsewhere));
 }
 

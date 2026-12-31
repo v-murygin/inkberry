@@ -69,6 +69,7 @@ fn asks(whom: &str, every_minutes: u32) -> Asks {
         settings: Vec::new(),
         language: false,
         units: false,
+        by_script: false,
         every_minutes,
     }
 }
@@ -238,4 +239,58 @@ fn what_is_new_is_told_apart() {
     let new = moved.beyond(&all);
     assert_eq!(new.home, [asks("http://192.168.1.20/relay", 5)]);
     assert_eq!((new.sites, new.uses), (vec![], vec![]));
+}
+
+#[test]
+fn a_script_that_asks_shows_all_that_it_can_send() {
+    let text = r#"
+id = "news"
+api = 1
+name = "News"
+update = "1h"
+sites = ["api.example.com", "*.example.org"]
+
+[[settings]]
+key = "key"
+type = "secret"
+
+[[settings]]
+key = "feed"
+type = "address"
+
+[[sources]]
+name = "news"
+load = "load.js"
+every = "6h"
+
+[[sources]]
+name = "more"
+load = "load.js"
+every = "1h"
+"#;
+    let of_script = |whom: &str, host_from: Option<&str>| Asks {
+        host_from: host_from.map(str::to_owned),
+        settings: vec!["key".to_owned(), "feed".to_owned()],
+        language: true,
+        units: true,
+        by_script: true,
+        ..asks(whom, 60)
+    };
+    let expected = Rights {
+        sites: vec![
+            of_script("api.example.com", None),
+            of_script("*.example.org", None),
+        ],
+        home: vec![of_script("{{feed}}", Some("feed"))],
+        uses: Vec::new(),
+        writes: false,
+        script: true,
+    };
+    let all = rights(text);
+    assert_eq!(all, expected);
+
+    // One more site is a new right, and so is a script where only an address was.
+    let fewer = rights(&text.replace(", \"*.example.org\"", ""));
+    assert_eq!(all.beyond(&fewer).sites, [of_script("*.example.org", None)]);
+    assert!(fewer.beyond(&all).is_none());
 }

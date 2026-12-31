@@ -28,7 +28,11 @@ Start the assistant anew and describe it, for example:
 
 > Make an Inkberry plugin that shows the next three departures from my stop. The data are at this address: …
 
+> Make an Inkberry plugin that shows my open tasks from this service. It needs a key. This is its documentation: …
+
 It asks what is missing, writes the plugin, draws it and looks at the pictures. For that it needs the program `inkberry` and tells you how to get it.
+
+**If the service needs a key,** keep it to yourself. You put it into the environment of a terminal, and `inkberry load` asks the service there; [web.md](web.md), under "Try it", says how. The assistant gets what it prints, in which the key is replaced by "…". Look through it first, because the rest of the answer can be private as well.
 
 ## In a chat window
 
@@ -38,4 +42,4 @@ Without the program, pack the folder of the plugin as a ZIP file and drop it on 
 
 ## Before you use the result
 
-Look at what the plugin may do. The panel shows it before you install one, and on your computer it stands in `plugin.toml`: the `[[sources]]` are the sites and devices that it asks. Do not give an assistant keys or links to your calendars.
+Look at what the plugin may do. The panel shows it before you install one, and on your computer it stands in `plugin.toml`: the `[[sources]]` and `sites` are the sites and devices that it asks. Read a script that asks too: it can send the settings, also a key, to each of these sites. Do not give an assistant keys or links to your calendars.

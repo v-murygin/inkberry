@@ -1,0 +1,12 @@
+{
+  "name": "Home Assistant",
+  "about": "Состояния ваших устройств из вашего Home Assistant.",
+  "another": "Другие устройства",
+  "home": "Дома",
+  "address": "Адрес, например http://homeassistant.local:8123",
+  "token": "Токен доступа",
+  "entities": "Объекты через запятую",
+  "on": "вкл.",
+  "off": "выкл.",
+  "refresh": "Обновить"
+}

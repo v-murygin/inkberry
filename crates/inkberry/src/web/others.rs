@@ -542,7 +542,7 @@ impl Open {
     async fn draw(&self, site: &Site) -> Result<Option<Bytes>, Fault> {
         let offer = &self.staged.offers[self.offer];
         let plugin = offer.plugin.as_ref().expect("`find` has looked");
-        let is_open = plugin.manifest.script.is_some() && !CONFINES;
+        let is_open = plugin.manifest.has_code() && !CONFINES;
         if is_open || plugin.samples.is_empty() {
             return Ok(None);
         }

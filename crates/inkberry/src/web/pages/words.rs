@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use inkberry_core::Map;
 use inkberry_core::app::{Feed, Setup, feeds, missing};
 use inkberry_core::change::{Change, Refusal, offered};
+use inkberry_core::manifest::SettingKind;
 use inkberry_core::settings::{Hours, Role, Screen, Settings, Turn, Weekday, look};
 use jiff::Timestamp;
 use jiff::civil::Time;
@@ -315,6 +316,7 @@ impl Visit {
                 return self.text(&format!("calendars.wrong.{reason}"));
             }
             ("too_long", "name") => (reason, json!({ "count": 40 })),
+            ("no_secret", _) => (reason, json!({ "count": 2000 })),
             ("too_long", _) => (reason, json!({ "count": 1000 })),
             ("out_of_range", "change_every_minutes") => {
                 let least = self.state.setup.panel.min_interval.as_secs().div_ceil(60);
@@ -435,7 +437,8 @@ impl Visit {
             lines.push((self.text("things.view"), view));
         }
         let values = plugin.manifest.settings_with(&screen.settings);
-        for setting in offered(&plugin.manifest, &self.state.setup.panel) {
+        let offered = offered(&plugin.manifest, &self.state.setup.panel);
+        for setting in offered.filter(|its| its.kind != SettingKind::Secret) {
             let label = setting.label.as_ref().unwrap_or(&setting.key);
             let value = match &values[&setting.key] {
                 serde_json::Value::Bool(is) => self.yes(*is),
@@ -562,6 +565,22 @@ pub fn problem(problem: &Problem, state: &State, lang: &str) -> Trouble {
             let what = match kind {
                 Kind::NotConfined => self::say("others.not_shut", json!({}), lang),
                 Kind::Withdrawn => self::say("others.withdrawn.what", json!({}), lang),
+                _ if let Some(keys) = problems::keys(problem, setup) => {
+                    let labels = keys.keys.iter().map(|key| {
+                        let label = setting_label(state, &keys.plugin, key, lang);
+                        self::say("quoted", json!({ "name": label }), lang)
+                    });
+                    let labels = formats(lang).list_with_and(&labels.collect::<Vec<_>>());
+                    let key = if keys.are_missing {
+                        "no_key"
+                    } else {
+                        "wrong_key"
+                    };
+                    say(
+                        &format!("what.{key}"),
+                        json!({ "host": host, "settings": labels }),
+                    )
+                }
                 _ => {
                     let vars = json!({ "host": host, "setting": setting });
                     say(&format!("what.{word}"), vars)
@@ -575,6 +594,7 @@ pub fn problem(problem: &Problem, state: &State, lang: &str) -> Trouble {
                 }
                 (Topic::Data(_), _, Some(kept)) => moment("meanwhile.old_data", kept),
                 (Topic::Data(_), Kind::Setting, None) => say("meanwhile.no_setting", json!({})),
+                (Topic::Data(_), Kind::NotConfined, None) => say("meanwhile.refused", json!({})),
                 (Topic::Data(_), ..) => say("meanwhile.no_data", json!({})),
                 (Topic::Calendar(name), ..) => {
                     let pause = minutes_in_words(calendar_minutes(setup), lang);
@@ -616,6 +636,8 @@ fn calendar_minutes(setup: &Setup) -> u32 {
 fn word(topic: &Topic, kind: Kind) -> &'static str {
     match kind {
         Kind::Setting if matches!(topic, Topic::Screen(_)) => "misfit",
+        Kind::TookTooLong if matches!(topic, Topic::Data(_)) => "slow_data",
+        Kind::Stopped if matches!(topic, Topic::Data(_)) => "stopped_data",
         Kind::TookTooLong => "took_too_long",
         Kind::TooMuchMemory => "too_much_memory",
         Kind::Stopped => "stopped",
@@ -706,7 +728,12 @@ fn gone(visit: &Visit, form: &Form) -> Option<String> {
 
 /// What `refused.html` and `complaint` need.
 pub(super) fn refused(visit: &Visit, form: &Form, refusal: &Refusal) -> Value {
-    let page = context! { title => heading(visit, form), page => format!("/{}", form.page()) };
+    let is_lost = form.0.iter().any(|(name, _)| name.starts_with(form::AGAIN));
+    let page = context! {
+        title => heading(visit, form),
+        page => format!("/{}", form.page()),
+        is_lost,
+    };
     let more = match refusal {
         Refusal::Changed if let Some(gone) = gone(visit, form) => {
             context! { kind => "gone", gone }
@@ -721,7 +748,10 @@ pub(super) fn refused(visit: &Visit, form: &Form, refusal: &Refusal) -> Value {
             let is_now = form.get("change") == Some("now");
             let is_text = field.starts_with("input.text") || field.starts_with("input.new");
             let is_input = field.starts_with("input");
-            let is_hidden = is_now || HIDDEN.contains(&field.as_str()) || is_input && !is_text;
+            // Another phone has brought a version of the plugin without this field.
+            let is_gone = field.starts_with("secret.") && *reason == "unknown";
+            let is_hidden =
+                is_now || is_gone || HIDDEN.contains(&field.as_str()) || is_input && !is_text;
             context! { kind => "wrong", field, sentence, is_hidden }
         }
         Refusal::NotSaved(_) => context! { kind => "not_saved" },

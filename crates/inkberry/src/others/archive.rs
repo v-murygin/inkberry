@@ -15,8 +15,8 @@ use rawzip::{CompressionMethod, MAX_CENTRAL_DIRECTORY_RECORD_SIZE, ZipArchive};
 use tar::EntryType;
 
 use crate::plugins::{
-    LARGEST_MANIFEST, LARGEST_TEXT, LARGEST_WHOLE, LINK, MOST_FILES, is_wanted, largest, photo_of,
-    script_of, too_large,
+    LARGEST_MANIFEST, LARGEST_TEXT, LARGEST_WHOLE, LINK, MOST_FILES, Scripts, is_wanted, largest,
+    photo_of, pictures_of, scripts_of, too_large,
 };
 
 /// The most bytes of an archive, and of everything in it that is unpacked.
@@ -76,7 +76,7 @@ impl From<rawzip::Error> for Problem {
 pub fn read(archive: &Path, below: &str, into: &Path) -> Result<Vec<Found>, Problem> {
     let seen = look(archive)?;
     let manifests = seen.manifests.iter();
-    let plugins = manifests.filter_map(|(folder, script)| {
+    let plugins = manifests.filter_map(|(folder, scripts)| {
         let path = match &*seen.top {
             "" => folder,
             top => folder.strip_prefix(top)?.trim_start_matches('/'),
@@ -87,14 +87,14 @@ pub fn read(archive: &Path, below: &str, into: &Path) -> Result<Vec<Found>, Prob
         };
         let is_below = below.is_empty() || rest.is_empty() || rest.starts_with('/');
         let depth = rest.split('/').filter(|part| !part.is_empty()).count();
-        (is_below && depth <= DEEPEST).then_some((folder, path, script))
+        (is_below && depth <= DEEPEST).then_some((folder, path, scripts))
     });
     let mut plugins: BTreeMap<_, _> = plugins
         .enumerate()
-        .map(|(number, (folder, path, script))| {
+        .map(|(number, (folder, path, scripts))| {
             let plugin = Taken {
                 path,
-                script: script.as_deref(),
+                scripts,
                 folder: into.join(number.to_string()),
                 files: BTreeSet::new(),
                 size: 0,
@@ -119,8 +119,11 @@ pub fn read(archive: &Path, below: &str, into: &Path) -> Result<Vec<Found>, Prob
                 Some(cut) => (&entry.path[..cut], &entry.path[cut + 1..]),
                 None => ("", &*entry.path),
             };
-            let is_photo = file.starts_with("samples/") && seen.photos.contains(&entry.path);
-            let is_wanted = is_photo || is_wanted(file, plugins.get(folder)?.script);
+            let scripts = plugins.get(folder)?.scripts;
+            let is_named = seen.photos.contains(&entry.path)
+                || scripts.ask && seen.pictures.contains(&entry.path);
+            let is_wanted =
+                file.starts_with("samples/") && is_named || is_wanted(file, &scripts.files);
             is_wanted.then(|| (folder.to_owned(), file.to_owned()))
         });
         if let Some((folder, file)) = found
@@ -142,10 +145,12 @@ pub fn read(archive: &Path, below: &str, into: &Path) -> Result<Vec<Found>, Prob
 struct Seen {
     /// The top folder that all entries share, if there is one.
     top: String,
-    /// The folders that have a `plugin.toml`, with the script that it names.
-    manifests: BTreeMap<String, Option<String>>,
+    /// The folders that have a `plugin.toml`, with the scripts that it names.
+    manifests: BTreeMap<String, Scripts>,
     /// The paths of the photos that samples name.
     photos: BTreeSet<String>,
+    /// The same of the pictures in their data.
+    pictures: BTreeSet<String>,
 }
 
 fn look(archive: &Path) -> Result<Seen, Problem> {
@@ -176,10 +181,14 @@ fn look(archive: &Path) -> Result<Seen, Problem> {
         };
         let content = content.and_then(|content| String::from_utf8(content).ok());
         if !is_sample {
-            let script = content.and_then(|content| script_of(&content));
-            seen.manifests.insert(folder.to_owned(), script);
-        } else if let Some(photo) = content.and_then(|content| photo_of(&content)) {
-            seen.photos.insert(format!("{folder}/{photo}"));
+            let scripts = content.map(|content| scripts_of(&content));
+            seen.manifests
+                .insert(folder.to_owned(), scripts.unwrap_or_default());
+        } else if let Some(content) = content {
+            let path = |name| format!("{folder}/{name}");
+            seen.photos.extend(photo_of(&content).map(path));
+            seen.pictures
+                .extend(pictures_of(&content).into_iter().map(path));
         }
         Ok(())
     })?;
@@ -192,7 +201,7 @@ fn look(archive: &Path) -> Result<Seen, Problem> {
 /// A plugin while its files are taken.
 struct Taken<'a> {
     path: &'a str,
-    script: Option<&'a str>,
+    scripts: &'a Scripts,
     folder: PathBuf,
     /// In small letters: some cards do not tell capitals apart.
     files: BTreeSet<String>,

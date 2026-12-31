@@ -1,0 +1,12 @@
+{
+  "name": "Home Assistant",
+  "about": "Les états de vos appareils, depuis votre propre Home Assistant.",
+  "another": "Autres appareils",
+  "home": "À la maison",
+  "address": "Adresse, par exemple http://homeassistant.local:8123",
+  "token": "Jeton d’accès",
+  "entities": "Entités, séparées par des virgules",
+  "on": "allumé",
+  "off": "éteint",
+  "refresh": "Actualiser"
+}

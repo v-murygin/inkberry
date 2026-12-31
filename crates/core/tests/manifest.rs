@@ -214,8 +214,9 @@ fn the_manifest_of_the_spec() {
         panic!("{:?}", manifest.sources);
     };
     assert_eq!(source.name, "rates");
-    assert_eq!(source.url, "https://api.example.com/latest");
-    assert_eq!(source.format, Format::Json);
+    let address = source.address().unwrap();
+    assert_eq!(address.url, "https://api.example.com/latest");
+    assert_eq!(address.format, Format::Json);
     assert_eq!(source.every_minutes, 360);
 
     let [action] = &manifest.actions[..] else {
@@ -533,7 +534,7 @@ fn http_stays_at_home() {
         "https://example.com",
     ] {
         let manifest = parse(url).expect(url);
-        assert_eq!(manifest.sources[0].url, url);
+        assert_eq!(manifest.sources[0].address().unwrap().url, url);
     }
     for url in [
         "http://example.com",
@@ -918,7 +919,7 @@ fn an_address_may_contain_settings() {
     let address = "https://example.com/{{large}}?large={{ large }}";
     let source = SOURCE.replace("https://example.com", address);
     let manifest = Manifest::parse(&with_more(&format!("{SETTING}\n{source}"))).unwrap();
-    assert_eq!(manifest.sources[0].url, address);
+    assert_eq!(manifest.sources[0].address().unwrap().url, address);
 }
 
 #[test]
@@ -1002,7 +1003,10 @@ fn settings_that_do_not_fit_are_explained() {
 fn a_source_may_use_plain_http() {
     let text = with_more(&SOURCE.replace("https://example.com", "http://192.168.1.20"));
     let manifest = Manifest::parse(&text).unwrap();
-    assert_eq!(manifest.sources[0].url, "http://192.168.1.20");
+    assert_eq!(
+        manifest.sources[0].address().unwrap().url,
+        "http://192.168.1.20"
+    );
 }
 
 #[test]
@@ -1180,4 +1184,208 @@ fn parts_that_do_not_fit_together_are_refused() {
             format!("source `{name}`: shared data has this name")
         );
     }
+}
+
+/// A source that asks by its script, with everything that belongs to it.
+const LOAD: &str = r#"sites = ["api.example.com", "*.example.org", "api.example.net:8443"]
+
+[[settings]]
+key = "key"
+type = "secret"
+
+[[settings]]
+key = "feed"
+type = "address"
+optional = true
+
+[[sources]]
+name = "news"
+load = "load.js"
+every = "1h""#;
+
+#[test]
+fn a_source_can_be_a_script() {
+    let manifest = Manifest::parse(&with_more(LOAD)).unwrap();
+    let source = manifest.sources.last().unwrap();
+    assert_eq!(source.load().unwrap().file, "load.js");
+    assert_eq!((source.address(), source.is_calendar()), (None, false));
+    assert_eq!(manifest.code_files(), ["load.js"]);
+    assert!(manifest.script.is_none() && manifest.has_code());
+
+    let sites: Vec<_> = manifest.sites.iter().map(ToString::to_string).collect();
+    let expected = ["api.example.com", "*.example.org", "api.example.net:8443"];
+    assert_eq!(sites, expected);
+    let secrets: Vec<_> = manifest.secrets().map(|its| &*its.key).collect();
+    assert_eq!(secrets, ["key"]);
+}
+
+#[test]
+fn a_site_covers_exact_hosts() {
+    let covers = |site: &str, host: &str, port| {
+        let site: inkberry_core::sites::SiteName = site.parse().unwrap();
+        site.covers(host, port)
+    };
+    assert!(covers("API.example.com", "api.example.com", 443));
+    assert!(!covers("example.com", "api.example.com", 443));
+    assert!(!covers("example.com", "example.com", 8443));
+    assert!(covers("example.com:8443", "example.com", 8443));
+    assert!(covers("*.example.com", "a.b.example.com", 443));
+    assert!(!covers("*.example.com", "example.com", 443));
+    assert!(!covers("*.example.com", "notexample.com", 443));
+    assert!(!covers("*.example.com", ".example.com", 443));
+}
+
+#[test]
+fn a_site_is_a_public_host() {
+    for wrong in [
+        "",
+        "*",
+        "*.com",
+        "com",
+        "localhost",
+        "nas.local",
+        "*.lan",
+        "192.168.1.5",
+        "8.8.8.8",
+        "[::1]",
+        "134744072",
+        "1.0x7f",
+        "https://example.com",
+        "example.com/x",
+        "a.*.example.com",
+        "example..com",
+        "example.com.",
+        "user@example.com",
+        "example.com:0",
+        "example.com:99999",
+        "exämple.com",
+    ] {
+        let sites = LOAD.replacen("api.example.com", wrong, 1);
+        let error = Manifest::parse(&with_more(&sites)).unwrap_err().to_string();
+        let is_at_home = ["localhost", "nas.local", "*.lan", "192.168.1.5"].contains(&wrong);
+        assert!(!is_at_home || error.contains("at home"), "{wrong}: {error}");
+        assert!(wrong != "*.com" || !error.contains("at home"), "{error}");
+    }
+}
+
+#[test]
+fn what_belongs_to_a_load_is_checked() {
+    let changed = |from: &str, to: &str| {
+        assert!(LOAD.contains(from), "{from}");
+        let text = with_more(&LOAD.replacen(from, to, 1));
+        Manifest::parse(&text).unwrap_err()
+    };
+    let load = "load = \"load.js\"";
+    let url = "url = \"https://api.example.com/\"\nformat = \"json\"";
+    for (from, to, expected) in [
+        (load, "", "it needs a `url` and a `format`, or a `load`"),
+        (
+            load,
+            "url = \"https://api.example.com/\"",
+            "it needs a `format`",
+        ),
+        (
+            load,
+            "load = \"load.rb\"",
+            "ends neither with .js nor with .py",
+        ),
+        (load, "load = \"../load.js\"", ""),
+        (
+            load,
+            &format!("{load}\n{url}"),
+            "neither `url` nor `format`",
+        ),
+        (load, url, "`sites` are for a source with `load`"),
+        (
+            "type = \"secret\"",
+            "type = \"secret\"\ndefault = \"x\"",
+            "no default",
+        ),
+        (
+            "type = \"address\"",
+            "type = \"address\"\ndefault = \"\"",
+            "no default",
+        ),
+        ("type = \"secret\"", "type = \"text\"", "it needs a default"),
+        (
+            "type = \"secret\"",
+            "type = \"text\"\ndefault = \"\"\noptional = true",
+            "only a secret or an address is optional",
+        ),
+    ] {
+        let error = changed(from, to);
+        assert!(error.contains(expected), "{to}: {error}");
+    }
+    let only_address = "[[settings]]\nkey = \"feed\"\ntype = \"address\"";
+    let error = Manifest::parse(&with_more(only_address)).unwrap_err();
+    assert!(
+        error.contains("an address is for a source with `load`"),
+        "{error}"
+    );
+}
+
+fn keep(value: Value) -> Map {
+    serde_json::from_value(value).unwrap()
+}
+
+/// Everything that draws or shows takes its settings from here.
+#[test]
+fn a_secret_is_never_a_setting() {
+    let manifest = Manifest::parse(&with_more(LOAD)).unwrap();
+    let chosen: Map = keep(json!({ "key": "abc", "feed": "https://a.example/x" }));
+    let settings = manifest.settings_with(&chosen);
+    assert_eq!(settings.get("key"), None);
+    assert_eq!(settings["feed"], "https://a.example/x");
+    assert_eq!(manifest.settings_with(&Map::new())["feed"], "");
+    let misfits = manifest.misfits(&chosen);
+    assert!(
+        misfits.len() == 1 && misfits[0].contains("`secrets`"),
+        "{misfits:?}"
+    );
+    for wrong in [
+        "example.com",
+        "ftp://a.example",
+        "https://a b",
+        "https://{{key}}/",
+    ] {
+        let chosen = keep(json!({ "feed": wrong }));
+        assert_eq!(manifest.misfits(&chosen).len(), 1, "{wrong}");
+    }
+}
+
+/// A secret can stand in an ordinary address, but never be its host.
+#[test]
+fn a_secret_in_an_address() {
+    let with = |url: &str| {
+        let setting = "[[settings]]\nkey = \"key\"\ntype = \"secret\"";
+        let source = format!("name = \"a\"\nurl = \"{url}\"\nformat = \"json\"\nevery = \"1h\"");
+        Manifest::parse(&with_more(&format!("{setting}\n[[sources]]\n{source}")))
+    };
+    assert!(with("https://api.example.com/?key={{key}}").is_ok());
+    assert!(with("https://{{key}}/").is_err());
+}
+
+#[test]
+fn an_older_program_names_what_it_lacks() {
+    let needs: Vec<_> = came_later(&with_more(LOAD), |_| false, inkberry_core::manifest::LATER)
+        .into_iter()
+        .map(|(name, version)| format!("{name} {version}"))
+        .collect();
+    let expected = [
+        "sites 0.2.0",
+        "sources.load 0.2.0",
+        "settings.type=address 0.2.0",
+        "settings.type=secret 0.2.0",
+    ];
+    assert_eq!(needs, expected);
+    let script = |file: &str, more: &str| {
+        let text = with_more(&format!("script = \"{file}\"\n{more}"));
+        assert!(Manifest::parse(&text).is_ok(), "{file}");
+        let later = came_later(&text, |_| false, inkberry_core::manifest::LATER);
+        later.into_iter().map(|(name, _)| *name).collect::<Vec<_>>()
+    };
+    assert_eq!(script("main.py", ""), ["script=*.py"]);
+    assert_eq!(script("main.py", "inkberry = \"0.2.0\""), [""; 0]);
+    let none = came_later(SPEC, |_| false, inkberry_core::manifest::LATER);
+    assert!(none.is_empty());
 }

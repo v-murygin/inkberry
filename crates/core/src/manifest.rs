@@ -3,6 +3,7 @@
 use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::path::Path;
+use std::sync::Arc;
 
 use jiff::civil::{Date, Time};
 use serde::de::Error;
@@ -11,17 +12,31 @@ use serde_json::{Value, json};
 
 use crate::Map;
 use crate::data::Shared;
-use crate::home::{Host, host_of, is_home};
+use crate::home::{Host, host_of, is_home, is_whole};
 use crate::image::Profile;
 use crate::input::FITS;
 use crate::settings::Screen;
+use crate::sites::SiteName;
 use crate::version::Version;
 
 /// The newest format that this program reads.
 pub const FORMAT: u32 = 1;
 /// Keys and files that came after format 1, each with its version of Inkberry. A key has its tables
-/// in front, like `sources.method`; a file or folder begins with a slash, like `/fonts`. None yet.
-pub const LATER: &[(&str, Version)] = &[];
+/// in front, like `sources.method`, and perhaps the value that is new, like `settings.type=secret` or
+/// `script=*.py` for its end; a file or folder begins with a slash, like `/fonts`.
+pub const LATER: &[(&str, Version)] = &[
+    ("sites", ASKS),
+    ("sources.load", ASKS),
+    ("settings.type=address", ASKS),
+    ("settings.type=secret", ASKS),
+    ("script=*.py", ASKS),
+];
+/// Since then plugins ask by themselves, and there is Python.
+const ASKS: Version = Version {
+    major: 0,
+    minor: 2,
+    patch: 0,
+};
 
 /// What is read before the rest, with unknown keys passed over: a plugin for a newer Inkberry can
 /// have some.
@@ -99,6 +114,9 @@ pub struct Manifest {
     pub labels: bool,
     /// Which settings steer the photos.
     pub photos: Option<PhotoKeys>,
+    /// Those that its scripts may ask, see `Load`.
+    #[serde(default)]
+    pub sites: Vec<SiteName>,
     #[serde(default)]
     pub sources: Vec<Source>,
     pub credit: Option<Credit>,
@@ -217,6 +235,8 @@ pub struct PhotoKeys {
 }
 
 const MOST_SOURCES: usize = 8;
+/// So a person can read them all.
+const MOST_SITES: usize = 20;
 /// All manifests stay in the memory.
 const MOST_SETTINGS: usize = 50;
 const MOST_OPTIONS: usize = 100;
@@ -249,7 +269,12 @@ pub struct Setting {
     /// The page shows each option as a picture of the plugin.
     #[serde(default)]
     pub pictures: bool,
+    /// A secret and an address have none: a person types them.
+    #[serde(default)]
     pub default: Value,
+    /// Of a secret or an address: the plugin has something to show without it.
+    #[serde(default)]
+    pub optional: bool,
     /// Without it the setting is not shown.
     pub needs: Option<Ability>,
 }
@@ -265,6 +290,10 @@ pub enum SettingKind {
     Choice,
     /// The names of some of the user's calendars; none means all.
     Calendar,
+    /// A key or password. It is in `Screen::secrets`, never among the settings.
+    Secret,
+    /// A whole address, which a script may ask because a person has typed it.
+    Address,
 }
 
 /// What a panel may be able to do.
@@ -285,6 +314,10 @@ impl Setting {
                 Value::Array(names) => names.iter().all(Value::is_string),
                 _ => value.is_string(),
             },
+            SettingKind::Secret => false,
+            SettingKind::Address => value
+                .as_str()
+                .is_some_and(|its| its.is_empty() || is_whole(its)),
         }
     }
 
@@ -293,6 +326,7 @@ impl Setting {
         match (self.kind, value.as_str()) {
             (SettingKind::Calendar, Some("")) => json!([]),
             (SettingKind::Calendar, Some(name)) => json!([name]),
+            (SettingKind::Address, None) => json!(""),
             _ => value.clone(),
         }
     }
@@ -310,6 +344,19 @@ impl Setting {
             return explain(&format!(
                 "{count} options, at most {MOST_OPTIONS} are possible"
             ));
+        }
+        if matches!(self.kind, SettingKind::Secret | SettingKind::Address) {
+            return match (&self.default, self.needs) {
+                (Value::Null, None) => Ok(()),
+                (Value::Null, Some(_)) => explain("it cannot have `needs`"),
+                _ => explain("it has no default: a person types it"),
+            };
+        }
+        if self.optional {
+            return explain("only a secret or an address is optional");
+        }
+        if self.default.is_null() {
+            return explain("it needs a default");
         }
         if !self.fits(&self.default) {
             return explain("the default does not fit its type");
@@ -330,16 +377,75 @@ fn is_day(text: &str) -> bool {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(try_from = "Written")]
 pub struct Source {
-    #[serde(deserialize_with = "name")]
     pub name: String,
+    pub from: Origin,
+    pub every_minutes: u32,
+}
+
+/// Where the data of a source come from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Origin {
+    Address(Address),
+    Script(Load),
+}
+
+/// What the program fetches by itself.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Address {
     /// `{{key}}` in it stands for a setting, or for one of `OF_PANEL`.
-    #[serde(deserialize_with = "address")]
     pub url: String,
     pub format: Format,
+}
+
+/// A script that asks the plugin's `sites` and the addresses that a person has typed. What its function
+/// `load` returns are the data.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Load {
+    /// Its name in the folder of the plugin.
+    pub file: String,
+    /// What is in it. Whoever reads the folder puts it here: with another one the data are others.
+    pub code: Arc<str>,
+}
+
+/// A source as the manifest has it.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Written {
+    #[serde(deserialize_with = "name")]
+    name: String,
+    #[serde(default, deserialize_with = "some_address")]
+    url: Option<String>,
+    format: Option<Format>,
+    #[serde(default, deserialize_with = "file_name")]
+    load: Option<String>,
     #[serde(rename = "every", deserialize_with = "minutes")]
-    pub every_minutes: u32,
+    every_minutes: u32,
+}
+
+impl TryFrom<Written> for Source {
+    type Error = String;
+
+    fn try_from(written: Written) -> Result<Source, String> {
+        let name = written.name;
+        let explain = |problem: &str| Err(format!("source `{name}`: {problem}"));
+        let from = match (written.url, written.format, written.load) {
+            (Some(url), Some(format), None) => Origin::Address(Address { url, format }),
+            (Some(_), None, None) => return explain("it needs a `format`"),
+            (None, _, None) => return explain("it needs a `url` and a `format`, or a `load`"),
+            (None, None, Some(file)) => Origin::Script(Load {
+                file,
+                code: Arc::default(),
+            }),
+            (.., Some(_)) => return explain("with `load` it has neither `url` nor `format`"),
+        };
+        Ok(Source {
+            name,
+            from,
+            every_minutes: written.every_minutes,
+        })
+    }
 }
 
 /// What an address can take from the settings of the panel. The place is not among them: nothing
@@ -347,25 +453,47 @@ pub struct Source {
 pub const OF_PANEL: [&str; 2] = ["panel.language", "panel.units"];
 
 impl Source {
-    /// Whether its address changes with the settings of the panel.
+    /// None: a script asks.
+    pub fn address(&self) -> Option<&Address> {
+        match &self.from {
+            Origin::Address(address) => Some(address),
+            Origin::Script(_) => None,
+        }
+    }
+
+    pub fn load(&self) -> Option<&Load> {
+        match &self.from {
+            Origin::Address(_) => None,
+            Origin::Script(load) => Some(load),
+        }
+    }
+
+    /// Whether what comes of it are events of a calendar.
+    pub fn is_calendar(&self) -> bool {
+        self.address()
+            .is_some_and(|address| address.format == Format::Calendar)
+    }
+}
+
+impl Address {
+    /// Whether it changes with the settings of the panel.
     pub fn reads_panel(&self) -> bool {
         self.keys().any(|key| OF_PANEL.contains(&key))
     }
 
-    /// Those in its address, in their order.
+    /// Those in it, in their order.
     pub fn keys(&self) -> impl Iterator<Item = &str> {
         let keys = self.url.split("{{").skip(1);
         keys.filter_map(|key| Some(key.split_once("}}")?.0.trim()))
     }
 
-    /// Whether it asks a device at home: a host that a person types, or one that can only be there.
+    /// Whether it leads to a device at home: a host that a person types, or one that can only be there.
     /// All others are sites.
     pub fn is_at_home(&self) -> bool {
         !matches!(host_of(&self.url), Ok(Host::Fixed(host)) if !is_home(host))
     }
 
-    /// The address with a value in the place of each `{{key}}`. `value` gets the address up to
-    /// there and the key.
+    /// With a value in the place of each `{{key}}`. `value` gets the address up to there and the key.
     pub fn fill_url(
         &self,
         value: impl Fn(&str, &str) -> Result<String, String>,
@@ -449,11 +577,37 @@ impl Manifest {
         views.next().or(first)
     }
 
+    /// The scripts that ask, by their sources.
+    pub fn loads(&self) -> impl Iterator<Item = &Load> {
+        self.sources.iter().filter_map(Source::load)
+    }
+
+    /// Whether anything of it is a program.
+    pub fn has_code(&self) -> bool {
+        self.script.is_some() || self.loads().next().is_some()
+    }
+
+    /// Of all its scripts the names, each once.
+    pub fn code_files(&self) -> Vec<&str> {
+        let loads = self.loads().map(|load| load.file.as_str());
+        let mut files: Vec<_> = self.script.as_deref().into_iter().chain(loads).collect();
+        files.sort_unstable();
+        files.dedup();
+        files
+    }
+
+    /// The secrets that it has, by their keys.
+    pub fn secrets(&self) -> impl Iterator<Item = &Setting> {
+        let settings = self.settings.iter();
+        settings.filter(|setting| setting.kind == SettingKind::Secret)
+    }
+
     /// Every setting that the plugin declares: the chosen value if it fits the type, else the
-    /// default.
+    /// default. Never a secret.
     pub fn settings_with(&self, chosen: &Map) -> Map {
         let settings = self.settings.iter();
         settings
+            .filter(|setting| setting.kind != SettingKind::Secret)
             .map(|setting| {
                 let value = chosen.get(&setting.key);
                 let value = value.filter(|value| setting.fits(value));
@@ -490,6 +644,11 @@ impl Manifest {
                 SettingKind::Date => "a date like `2027-06-19`",
                 SettingKind::Calendar => "a list of calendars",
                 SettingKind::Choice => &format!("one of `{}`", setting.options.join("`, `")),
+                SettingKind::Address => "an address like `https://example.com/feed`",
+                SettingKind::Secret => {
+                    "a setting like others: leave it out of a sample, and in a list write it under \
+                     `secrets`"
+                }
             };
             (!setting.fits(value)).then(|| format!("the setting `{key}` is not {expected}"))
         };
@@ -501,6 +660,7 @@ impl Manifest {
         for (count, most, what) in [
             (self.settings.len(), MOST_SETTINGS, "settings"),
             (self.sources.len(), MOST_SOURCES, "sources"),
+            (self.sites.len(), MOST_SITES, "sites"),
         ] {
             if count > most {
                 return Err(format!("{count} {what}, at most {most} are possible"));
@@ -542,6 +702,7 @@ impl Manifest {
             self.check_source(source)
                 .map_err(|problem| format!("source `{}`: {problem}", source.name))?;
         }
+        self.check_loads()?;
         unique("look", self.looks.iter().flatten())?;
         unique("view", self.views.iter())?;
         unique("setting", self.settings.iter().map(|setting| &setting.key))?;
@@ -608,18 +769,50 @@ impl Manifest {
         Ok(())
     }
 
+    /// Everything that says whom scripts may ask needs one that does.
+    fn check_loads(&self) -> Result<(), String> {
+        if self.loads().next().is_some() {
+            return Ok(());
+        }
+        if !self.sites.is_empty() {
+            return Err("`sites` are for a source with `load`, and there is none".to_owned());
+        }
+        let mut settings = self.settings.iter();
+        match settings.find(|setting| setting.kind == SettingKind::Address) {
+            Some(Setting { key, .. }) => Err(format!(
+                "setting `{key}`: an address is for a source with `load`, and there is none"
+            )),
+            None => Ok(()),
+        }
+    }
+
     fn check_source(&self, source: &Source) -> Result<(), String> {
         // Templates see both kinds of data side by side.
         if serde_json::from_value::<Shared>(source.name.as_str().into()).is_ok() {
             return Err("shared data has this name".to_owned());
         }
+        let address = match &source.from {
+            Origin::Address(address) => address,
+            Origin::Script(Load { file, .. }) => {
+                return match file.ends_with(".js") || file.ends_with(".py") {
+                    true => Ok(()),
+                    false => Err(format!("`{file}` ends neither with .js nor with .py")),
+                };
+            }
+        };
         let find = |key: &str| self.settings.iter().find(|setting| setting.key == key);
-        source.fill_url(|_, key| match find(key) {
+        address.fill_url(|_, key| match find(key) {
             Some(Setting {
                 kind: SettingKind::Calendar,
                 ..
             }) => Err(format!(
                 "`{key}` has names of calendars, which go to nobody"
+            )),
+            Some(Setting {
+                kind: SettingKind::Address,
+                ..
+            }) => Err(format!(
+                "`{key}` is a whole address, which only a script can ask, see `load`"
             )),
             None if !OF_PANEL.contains(&key) => Err(format!(
                 "its address needs a setting `{}`",
@@ -627,8 +820,8 @@ impl Manifest {
             )),
             _ => Ok(String::new()),
         })?;
-        match host_of(&source.url)? {
-            Host::Fixed(host) if source.url.starts_with("http://") && !is_home(host) => Err(
+        match host_of(&address.url)? {
+            Host::Fixed(host) if address.url.starts_with("http://") && !is_home(host) => Err(
                 "with http:// only a device in the home network can be asked, other sites need \
                  https://"
                     .to_owned(),
@@ -670,14 +863,36 @@ pub fn came_later<'a>(
         .collect()
 }
 
+/// `key` can have a value behind it, like `settings.type=secret` or `script=*.py`.
+fn has_key(all: &toml::Value, key: &str) -> bool {
+    match key.split_once('=') {
+        Some((key, value)) => holds(all, key, Some(value)),
+        None => holds(all, key, None),
+    }
+}
+
 /// Of a list, one that has it is enough.
-fn has_key(value: &toml::Value, key: &str) -> bool {
+fn holds(value: &toml::Value, key: &str, wanted: Option<&str>) -> bool {
     if let toml::Value::Array(all) = value {
-        return all.iter().any(|value| has_key(value, key));
+        return all.iter().any(|value| holds(value, key, wanted));
     }
     match key.split_once('.') {
-        Some((table, key)) => value.get(table).is_some_and(|value| has_key(value, key)),
-        None => value.get(key).is_some(),
+        Some((table, key)) => {
+            let table = value.get(table);
+            table.is_some_and(|value| holds(value, key, wanted))
+        }
+        None => {
+            let is_wanted = |value: &toml::Value| match wanted {
+                None => true,
+                Some(its) => value
+                    .as_str()
+                    .is_some_and(|value| match its.strip_prefix('*') {
+                        Some(end) => value.ends_with(end),
+                        None => value == its,
+                    }),
+            };
+            value.get(key).is_some_and(is_wanted)
+        }
     }
 }
 
@@ -809,10 +1024,10 @@ fn file_name<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String
     }
 }
 
-fn address<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+fn some_address<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
     let url = visible(deserializer)?;
     if url.starts_with("https://") || url.starts_with("http://") {
-        Ok(url)
+        Ok(Some(url))
     } else {
         Err(D::Error::custom(
             "the address does not start with https:// or http://",

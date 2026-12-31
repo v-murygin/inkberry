@@ -46,6 +46,13 @@
       "back": "Terug naar {{name}} zonder andere plaats"
     },
     "units": "Dezelfde als het hele paneel: {{units}}",
+    "secret": {
+      "saved": "Opgeslagen. Geen enkele pagina toont het nog. Wat je hier invult, komt ervoor in de plaats.",
+      "moved": "Verander je het adres, vul dit dan ook opnieuw in.",
+      "optional": "De plug-in werkt ook zonder.",
+      "forget": "Verwijder wat is opgeslagen",
+      "again": "De sleutel of het wachtwoord dat je invulde, is niet opgeslagen. Vul het opnieuw in: geen enkele pagina toont het."
+    },
     "name": {
       "copy": "Zodat je hem van de eerste kunt onderscheiden."
     },

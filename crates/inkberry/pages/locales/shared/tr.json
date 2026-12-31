@@ -40,6 +40,8 @@
   "wrong": {
     "unknown": "Bu burada mümkün değil. Başka bir şey seçin.",
     "too_long": "Bu çok uzun. En fazla {{count}} karakter olabilir.",
+    "no_address": "Bu tam bir adres değil. Şöyle yazın: https://example.com/feed",
+    "no_secret": "Bu bir anahtar veya parola olamaz. En fazla {{count}} karakterlik tek bir satır olmalı.",
     "too_many": "Liste dolu. Önce bir eklentiyi silin.",
     "out_of_range": "Bu yer haritada yok.",
     "minutes": "Dakika olarak bir sayı girin: en az {{from}}, en çok {{to}}.",
@@ -136,8 +138,10 @@
     "source": "Kaynak",
     "title": {
       "took_too_long": "{{names}}: çizimi çok uzun sürüyor",
+      "slow_data": "{{names}}: yüklenmesi çok uzun sürüyor",
       "too_much_memory": "{{names}}: çok fazla bellek istiyor",
       "stopped": "{{names}}: eklentide hata",
+      "stopped_data": "{{names}}: yükleme yarıda kaldı",
       "mistake": "{{names}}: eklentide hata",
       "setting": "{{names}}: bir ayar eksik",
       "misfit": "{{names}}: bir ayar uymuyor",
@@ -152,8 +156,10 @@
     },
     "what": {
       "took_too_long": "Resim zamanında hazır olmadı.",
+      "slow_data": "Veriler zamanında hazır olmadı.",
       "too_much_memory": "Bir eklentinin kullanabileceğinden fazla bellek istedi.",
       "stopped": "Eklenti durdu ve resim çizmedi.",
+      "stopped_data": "Yükleme, veriler gelmeden durdu.",
       "mistake": "Eklentide bir hata var. Onu eklentinin yazarı düzeltebilir.",
       "setting": "Boş veya yanlış doldurulmuş: “{{setting}}”.",
       "misfit": "“{{setting}}” için geçersiz bir değer var.",
@@ -161,6 +167,8 @@
       "needs_scripts": "Çerçevenin arkasındaki bilgisayar bu eklenti için çok eski.",
       "gone": "{{host}} bu adreste artık bir şey olmadığını söylüyor.",
       "forbidden": "{{host}} panele erişim vermiyor.",
+      "wrong_key": "{{host}} panele erişim vermiyor. Şunu kontrol edin: {{settings}}.",
+      "no_key": "{{host}} panele erişim vermiyor. Boş bırakılmış: {{settings}}.",
       "unreadable": "{{host}} eklentinin ihtiyacından başka bir şey gönderiyor.",
       "no_answer": "{{host}} yanıt vermiyor.",
       "plain": "Verileri şu anda yüklenemiyor."

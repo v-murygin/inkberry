@@ -41,6 +41,8 @@
   "wrong": {
     "unknown": "Ce n’est pas possible ici. Choisissez autre chose.",
     "too_long": "C’est trop long. Le maximum est de {{count}} caractères.",
+    "no_address": "Ce n’est pas une adresse complète. Écrivez-la ainsi : https://example.com/feed",
+    "no_secret": "Ce ne peut pas être une clé ni un mot de passe. Il faut une seule ligne de {{count}} caractères au maximum.",
     "too_many": "La liste est pleine. Supprimez d’abord un plugin.",
     "out_of_range": "Ce lieu n’est pas sur la carte.",
     "minutes": "Indiquez un nombre de minutes entre {{from}} et {{to}}.",
@@ -139,8 +141,10 @@
     "source": "La source",
     "title": {
       "took_too_long": "{{names}} : trop lent à dessiner",
+      "slow_data": "{{names}} : trop lent à charger",
       "too_much_memory": "{{names}} : besoin de trop de mémoire",
       "stopped": "{{names}} : une erreur dans le plugin",
+      "stopped_data": "{{names}} : chargement interrompu",
       "mistake": "{{names}} : une erreur dans le plugin",
       "setting": "{{names}} : il manque un réglage",
       "misfit": "{{names}} : un réglage ne convient pas",
@@ -155,8 +159,10 @@
     },
     "what": {
       "took_too_long": "L’image n’était pas prête à temps.",
+      "slow_data": "Les données n’étaient pas prêtes à temps.",
       "too_much_memory": "Il lui fallait plus de mémoire qu’un plugin ne peut en avoir.",
       "stopped": "Le plugin s’est arrêté et n’a pas dessiné d’image.",
+      "stopped_data": "Le chargement s’est arrêté avant l’arrivée des données.",
       "mistake": "Il y a une erreur dans le plugin. Son auteur peut la corriger.",
       "setting": "Non rempli, ou mal rempli : « {{setting}} ».",
       "misfit": "« {{setting}} » a une valeur impossible.",
@@ -164,6 +170,8 @@
       "needs_scripts": "L’ordinateur derrière le cadre est trop ancien pour ce plugin.",
       "gone": "{{host}} répond qu’il n’y a plus rien à cette adresse.",
       "forbidden": "{{host}} refuse l’accès au panneau.",
+      "wrong_key": "{{host}} refuse l’accès au panneau. Vérifiez {{settings}}.",
+      "no_key": "{{host}} refuse l’accès au panneau. Rien n’est indiqué sous {{settings}}.",
       "unreadable": "{{host}} envoie autre chose que ce dont le plugin a besoin.",
       "no_answer": "{{host}} ne répond pas.",
       "plain": "Impossible de charger ses données pour l’instant."

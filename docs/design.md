@@ -9,6 +9,7 @@ This page is for people who change the program. It says how the parts work toget
 - [What the panel shows](#what-the-panel-shows)
 - [Buttons](#buttons)
 - [Plugins](#plugins)
+- [Scripts that ask](#scripts-that-ask)
 - [Plugins by other people](#plugins-by-other-people)
 - [Phone pages](#phone-pages)
 - [Network and time](#network-and-time)
@@ -38,7 +39,8 @@ It does not try to be everything. There is no server of the project, no account,
 | Structure | two crates | logic that touches neither hardware nor network can be tested on any computer. More crates would only add ceremony |
 | Drawing | HTML and CSS through [Takumi](https://github.com/kane50613/takumi), without a browser | a browser needs far more time and memory than a small board has |
 | A picture | a short process of its own | it costs about 0.1 seconds, ends hangs and crashes, and gives its memory back |
-| Code in plugins | JavaScript in QuickJS | most people know it. Engines have security holes, so it runs only in the short process |
+| Code in plugins | JavaScript in QuickJS, and Python in [Monty](https://github.com/pydantic/monty) | most people know one of them. Engines have security holes, so they run only in the short process, see [Two languages](#two-languages) |
+| Web services for plugins | a script of the plugin names the requests, the program sends them | anybody can connect any service without a change of the program, and still no code of a stranger has a network |
 | Phone pages | finished HTML with a little script | small, and can be tested as text |
 | Sign-in | a code on the panel | proves that the person is at the device, and nobody can forget it |
 | Translations | JSON files with plural forms, as in i18next | tools for translators know them |
@@ -52,13 +54,16 @@ crates/core/      logic only: no hardware, network, files, web or drawing
   app             the state machine: events in, effects out
   schedule  buttons  settings  change  manifest  i18n
   job  data       messages to the short process; shared data
+  load  sites     what a script asks and gets; the hosts that it may ask
   rights          what a plugin may do, read from its manifest
   image           palettes, dithering
   panel           descriptions, and the plan of a refresh
 crates/inkberry/  the program
   run             main loop: carries out effects, turns results into events
-  job             the short process: data, script, template, picture
+  job             the short process: data, script, template, picture; or a script that asks
   fetch           the only way out to the network
+  pictures        those that scripts have fetched
+  trial           `inkberry load`, for authors
   others          plugins by other people: link, archive, folder, list
   keeper  store   changes and saves settings; files that survive a loss of power
   hw              the only code that touches pins (Linux)
@@ -66,12 +71,12 @@ crates/inkberry/  the program
   web             server, sign-in, pages
   own/  pages/    Home and notices; templates, styles and scripts of the phone pages
 panels/  plugins/  themes/  locales/  fonts/
-examples/         two plugins that others install by their link
+examples/         plugins that others install by their link
 catalog/          the list of plugins that every board reads
 skills/           how an AI assistant makes a plugin
 ```
 
-- `crates/core` forbids unsafe code. The program denies it except in three small files that cannot do without: `job/limit.rs`, an allocator that counts; `job/confine.rs`, the filter of the kernel; and `memory.rs`, a setting of the C library.
+- `crates/core` forbids unsafe code. The program denies it except where it cannot do without: `job/limit.rs`, an allocator that counts; `job/confine.rs`, the filter of the kernel; `memory.rs`, a setting of the C library; and one line of `job/script.rs`, which reads the bytes that a script gives to `fetch`.
 - Code blocks and runs on threads: the main loop, buttons, light, panel, files, web, and a short one for each job and each fetch, so that a slow site or a slow card holds up no picture. `async` stays inside `web`.
 - There are three traits of our own, for what tests have to replace: `Fetch`, `Display`, and `Git` for the command that keeps the list of plugins.
 - One list each names the languages (`languages.rs`), the themes (`themes.rs`) and the panels (`FILES` in `panel/files.rs`). Besides, the code names only the theme that counts without a choice, `calendar`.
@@ -80,7 +85,7 @@ skills/           how an AI assistant makes a plugin
 
 **One way in.** Buttons, phone, timers and results are events in one queue. `App` in the core gets the time and one event, and answers with effects: run a job, show the picture, light, blink, fetch, save a state. It never reads a clock and never waits, so tests need no waiting either. The time is a steady clock and the wall clock, which is absent until it is set.
 
-**A job makes one picture.** The program starts itself as a short process and sends it the files of the plugin, the event, settings, state, data, language, time and panel over a pipe. Back come a picture, a new state and the item that each action refers to. The process needs no files and no network, and [cannot reach them](#plugins-by-other-people). It is stopped after 5 seconds or when it takes more than 32 MB. Only one job for the panel runs at a time.
+**A job makes one picture.** The program starts itself as a short process and sends it the files of the plugin, the event, settings, state, data, language, time and panel over a pipe. Back come a picture, a new state and the item that each action refers to. The process needs no files and no network, and [cannot reach them](#plugins-by-other-people). Pictures from the network and photos come over the same pipe. It is stopped after 5 seconds or when it takes more than 32 MB. Only one job for the panel runs at a time.
 
 - The state is saved only if the job succeeded.
 - A press or a change of settings makes a running job old: its state counts, its picture does not.
@@ -130,7 +135,7 @@ A **screen** is a plugin with its settings; the phone pages say "plugin" for it.
 
 Built-in plugins are folders like all others and have no private powers. What they need, every plugin can have.
 
-- **The program fetches, the plugin draws.** A manifest names sources and shared data. A script makes no requests and gets only what was fetched.
+- **The program fetches, the plugin draws.** A manifest names sources and shared data. What draws, the page and the function `run`, makes no requests and gets only what was fetched. A source is an address, or a script that says what to ask, see [Scripts that ask](#scripts-that-ask).
 - **Shared data** are metric, sorted and the same for every provider, so that a provider can be replaced. Before each picture they are cut to the present: no past hour is called "Now".
 - **Calendars** are one list behind all plugins that show events. Each screen chooses which it shows.
 - **A plugin says nothing about its problems.** The program finds them, sorts them by general kinds, and one function writes the sentences for all pages.
@@ -142,6 +147,47 @@ Built-in plugins are folders like all others and have no private powers. What th
 - The fonts do not have every character. Signs that are missing are left out and words become "…", never empty boxes.
 - Pages use only the pure colours of the panel: every other one becomes a pattern of dots, which looks dirty in text and areas. Only photos are meant to be dithered, and that to the measured colours of the panel.
 
+## Scripts that ask
+
+A `url` in the manifest is enough for one plain GET. For a key in a header, a POST, several requests in a row or a picture, a source has a script with the function `load`. [plugins/reference.md](plugins/reference.md#scripts-that-ask) says what it can use. It runs in the short process, shut in like everything of a plugin, and only its answer goes into the data.
+
+**No process waits for the network.** A script calls `fetch`. If the answer is there, it goes on. If not, the request is noted, and as soon as nothing else can go on, the process ends and names what it has noted. The program sends that and starts the script again from the beginning, now with all answers so far, until `load` returns.
+
+- So a slow site holds no memory of an engine, the 5 seconds of a process count only calculating, and the process needs no way back to the program while it runs.
+- The price is that a script with five requests in a row runs six times. In Python all requests are in a row, because `fetch` waits there. That is cheap beside the requests.
+- It works because a run repeats exactly: the clock stands still, and chance gives the same numbers. An answer belongs to a request that is the same in method, address, headers and body, and is used once. No request is sent twice for it.
+- From its first answer on, one `load` runs at a time, because the answers can take several megabytes. Until then it holds up no other, so a device that is switched off does not stop the rest.
+- If a request gets no answer, the script runs again before the others of the same round are sent. They would often wait just as long, and are sent only if the script goes on without it.
+
+**Whom a script may ask** stands in the manifest and in the settings, never in the script: the hosts of `sites`, with `https` and never at home, and the addresses that a person has typed into a setting of the type `address`, which may be at home. `crates/inkberry/src/fetch/exchange.rs` checks this before each request and after each redirect. A redirect leads only to the same ones. From a typed address it may also lead to the same host with or without `www.` and from `http` to `https`, because people type addresses like that. When the host or port changes, headers that can hold a key stay behind, and a request that would take its body along is refused, because the body can hold one too. The script cannot set headers that decide where a request ends or whom it asks.
+
+**What a script knows, it can send** to each of these sites. No filter could prevent that, so it gets little and people read it before:
+
+- It gets the settings of its screen with their secrets, and language, units, country, time zone, first weekday and size of the panel. Not the place, calendars, photos, what people have written, or the state.
+- `rights` therefore counts all settings as known to every site that a script may ask, whatever it really sends.
+
+**Keys** are settings of the type `secret`. They have a type of their own that never prints itself, like the links of calendars, and lie beside the settings of the screen, under `secrets`. So whoever gets the settings, such as a page, a template, `run`, Home or the phone, does not get them. A form shows only whether there is one, and a key that is just being typed is never tried in a preview. What a source brings and what a script prints or throws is searched for the keys, and they are replaced. In messages this happens in the short process, before a text is cut, and also finds the beginning of a key, because the engine quotes parts of what it cannot read. This is for mistakes such as a service that repeats a key: a script that wants to hide one in its data can do so, but only its own sites and the panel ever see it. A plugin of the same name that comes from somewhere else, and each one from a file, begins without the keys: they were given to somebody else, and it could send them to sites of its own. The settings file is not encrypted, since the board would need the key for that beside it.
+
+**A key belongs to the address beside it.** When the scheme, host or port of an address that a person has typed changes, the core drops the keys of that screen, unless new ones come in the same form. Otherwise anybody who is signed in could have a key that they cannot read sent to a site of their own. For the same reason a preview by GET with settings of a plugin is made only if the `Referer` is one of our own pages: a link elsewhere could have the board ask an address of its choice.
+
+**Pictures.** The first bytes of an answer say whether it is a JPEG or PNG. Such a one never reaches the script, which gets only a name made from its content. So the picture costs the engine no memory, and the same picture has the same name, by which the core sees that nothing has changed. It lies on the card in a file that has no name there, so nothing is left after a loss of power. A short process of its own turns it upright and makes it smaller, shut in as well, because nobody knows who has made it. On the page, only what the picture covers is reduced like a photo: the page is drawn a second time without it, and where both differ, there is the picture. Text beside it and over it stays sharp.
+
+**Limits** hold for each `load`: requests, time, the size of each answer and of all, pictures, and values in the data. They stand in `core/load.rs`, `run/load.rs` and `fetch/exchange.rs`, and for authors in the reference. They are there for the memory of a small board, and so that a plugin does not trouble a free service.
+
+The old Zero W has no engine for scripts, so such plugins do not run there.
+
+### Two languages
+
+The ending of a file, `.js` or `.py`, tells the language. Both get the same data, limits and rules, for `load` and for `run`; `job/script.rs` and `job/python.rs` only translate.
+
+- **Why Python:** many who own a Raspberry Pi know it and no JavaScript.
+- **Why not the usual Python:** CPython would be a second program on the board, with a version of its own and with access to files and the network. Monty is an interpreter in Rust, so it is a part of our one program. It gives a script no files, network or environment, and the filter of the kernel holds it like the other engine.
+- **What it costs:** the program has 35.3 MB instead of 27.5, and a `load` takes up to 12.6 MB at its peak instead of 7.8. How fast it is on a Zero 2 W has not been measured.
+- **What is open:** Monty is a beta, and lacks a part of the language and most of the library. Each release changes its interface, so `Cargo.toml` names one exact version. A new one can change what a plugin may use: run the tests, and compare the list in [plugins/reference.md](plugins/reference.md#in-python).
+- `hmac` and `urllib.parse`, which Monty lacks, and `fetch` are small files of ours in `job/python/`.
+
+So the documents recommend JavaScript to whoever has no preference.
+
 ## Plugins by other people
 
 A plugin comes from its link, from a ZIP file or from the list, and all three go the same way. [plugins/share.md](plugins/share.md#give-it-to-others) says what authors have to do.
@@ -151,17 +197,17 @@ A plugin comes from its link, from a ZIP file or from the list, and all three go
 - A link leads to a public repository on GitHub, GitLab or Codeberg. The board asks for the newest commit in git's own protocol and fetches the archive of exactly this commit, so it needs neither git nor an account.
 - The archive goes to the memory card and is read as a stream, with limits on size and number. **No path out of it is ever written:** only files with known names are taken, and the program puts their addresses together itself.
 - A person sees the picture of the first sample and what the plugin may do, and then decides. That picture is drawn as every other one, so a plugin that cannot draw never replaces one that works. Agreed is what the page showed: if the installed version has changed since, the page comes again.
-- **Nobody declares rights.** `rights` in the core reads them from the manifest: sites, devices at home, settings in addresses, calendars, place, photos, what people write, a script. A list by the author could differ from what the plugin does. A device at home needs a tick of its own.
+- **Nobody declares rights.** `rights` in the core reads them from the manifest: sites, devices at home, settings in addresses, calendars, place, photos, what people write, a script. A list by the author could differ from what the plugin does. A device at home needs a tick of its own, and so does an address that a person types.
 - Files are written and synced in a folder beside, and then only renamed. So when the power goes, either the old or the new plugin is whole. `.source.json` in the folder of the plugin says where it came from, with a hash of its files.
 - One check runs at a time, because two would need the memory twice. Of every plugin the templates, the script and the texts of two languages stay in memory, so there are limits for one and for all together; samples and other languages are read from the card when a page wants them.
 
 **Shutting it in**
 
-- The process that makes a picture sets a filter of the kernel (seccomp) before it reads anything of the plugin. From then on it cannot open files, use the network or start programs. This holds for our plugins too, so every test of a picture on such a computer tries it.
+- The processes that make a picture, run a script that asks or shrink a picture from the network set a filter of the kernel (seccomp) before they read anything of the plugin. From then on it cannot open files, use the network or start programs. This holds for our plugins too, so every test of a picture on such a computer tries it.
 - It exists for Linux on 64-bit ARM. If the kernel refuses it, plugins by others that have a script are not drawn. The program for the old Zero W has no filter, but it has no scripts either. On other computers nothing shuts a plugin in, and the pages say so.
-- The data come only from what the manifest names, see [Network and time](#network-and-time). Calendars, place and photos reach only a plugin that names them.
+- The data come only from what the manifest names or a person has typed, see [Scripts that ask](#scripts-that-ask) and [Network and time](#network-and-time). Calendars, place and photos reach only a plugin that names them.
 - A plugin that somebody copies to the board by hand counts as allowed, and is shut in like the others.
-- What stays: a site learns the internet address of the home and the settings in its address, and a picture can say what is not true.
+- What stays: a site learns the internet address of the home and the settings in its address, or with a script that asks all settings of the plugin, also keys. And a picture can say what is not true.
 
 **Updating it**
 
@@ -192,12 +238,12 @@ A plugin comes from its link, from a ZIP file or from the list, and all three go
 
 ## Network and time
 
-- All requests go through `fetch`, with limits on size, time, type and the sites that may be asked, also after a redirect.
-- `http` connects only to devices at home. `https` connects to sites, because the certificate proves the host, and to a device at home only if a person has typed its address or the manifest names one that can be nowhere else. Otherwise the owner of a name could lead it into the home. No source reaches the board itself.
+- All requests go through `fetch`, also those that a script names, with limits on size, time and the sites that may be asked, also after a redirect.
+- `http` connects only to devices at home. `https` connects to sites, because the certificate proves the host, and to a device at home only if a person has typed its address or the manifest names one that can be nowhere else. `sites` cannot name one at home. Otherwise the owner of a name could lead it into the home. No source reaches the board itself.
 - [phone.md](phone.md#whom-the-board-asks) lists everybody whom the program asks. A new address belongs there.
 - Without a network the last good data stay, and the program tries again.
 - The board has no clock that runs without power. Until the time is set, nothing is fetched and no schedule counts. If it stays so, a signed-in phone gives the time.
-- **Links of calendars are secrets.** Their type never prints itself. They are not in logs, error messages, pages or pictures.
+- **Links of calendars and keys for plugins are secrets.** Their types never print themselves. The program writes them into no log, error message, page or picture.
 
 ## Files
 

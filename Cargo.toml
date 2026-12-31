@@ -3,7 +3,7 @@ members = ["crates/*"]
 resolver = "3"
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.101"
 license = "MIT"
@@ -25,3 +25,37 @@ opt-level = 1
 lto = "fat"
 codegen-units = 1
 strip = true
+
+# Python is a third smaller with this, and hardly slower.
+[profile.release.package.monty]
+opt-level = "z"
+[profile.release.package.monty-types]
+opt-level = "z"
+[profile.release.package.ruff_python_parser]
+opt-level = "z"
+[profile.release.package.ruff_python_ast]
+opt-level = "z"
+[profile.release.package.ruff_python_codegen]
+opt-level = "z"
+[profile.release.package.ruff_source_file]
+opt-level = "z"
+[profile.release.package.ruff_text_size]
+opt-level = "z"
+[profile.release.package.ruff_python_stdlib]
+opt-level = "z"
+[profile.release.package.regex-automata]
+opt-level = "z"
+[profile.release.package.regex-syntax]
+opt-level = "z"
+[profile.release.package.fancy-regex]
+opt-level = "z"
+[profile.release.package.num-bigint]
+opt-level = "z"
+[profile.release.package.speedate]
+opt-level = "z"
+[profile.release.package.jiter]
+opt-level = "z"
+[profile.release.package.unicode-normalization]
+opt-level = "z"
+[profile.release.package.unicode_names2]
+opt-level = "z"

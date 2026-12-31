@@ -8,8 +8,6 @@ use std::fs;
 use std::path::Path;
 
 use hosts::{Files, Hosts};
-use inkberry::check::check;
-#[cfg(feature = "scripts")]
 use inkberry::job::confine::CONFINES;
 use inkberry::others::Fault;
 use inkberry::others::author::{look_at, rights, say};
@@ -49,20 +47,33 @@ fn a_link_is_checked_like_a_folder() {
     );
     let plugins = look_at(REPO, true, program(), &hosts).unwrap();
     let names: Vec<_> = plugins.iter().map(|its| &*its.verdict.plugin).collect();
-    assert_eq!(names, ["countdown", "launches"]);
+    assert_eq!(
+        names,
+        [
+            "countdown",
+            "departures",
+            "feed",
+            "home-assistant",
+            "launches",
+            "space"
+        ]
+    );
     for its in &plugins {
         let folder = Path::new(EXAMPLES).join(&its.verdict.plugin);
         let plugin = read(&folder).unwrap();
-        let expected = check(program(), &plugin, true).with_lacks(&plugin, &folder);
-        assert_eq!(expected.lacks, Some(vec![]));
-        assert_eq!(its.verdict, expected);
+        // Scripts by others run only where the filter holds them.
+        let runs = CONFINES || !plugin.manifest.has_code();
+        let verdict = &its.verdict;
+        assert_eq!((&verdict.problems, &verdict.hints), (&vec![], &vec![]));
+        assert_eq!(verdict.lacks, Some(vec![]));
+        assert_eq!(verdict.pictures > 0, runs);
         let of = Rights::of(&plugin.manifest);
         assert_eq!(its.may, rights(&of));
         let about = fs::read_to_string(folder.join("README.md")).unwrap();
         for its in &of.sites {
             assert!(about.contains(&format!("- `{}`", its.whom)), "{}", its.whom);
         }
-        assert!(!its.is_left_out);
+        assert_eq!(its.is_left_out, !runs);
     }
     let one = look_at(
         &format!("{REPO}/tree/main/examples/launches"),

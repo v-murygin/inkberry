@@ -13,7 +13,7 @@
   }
   /* A message that nobody has written is not sent, so the other settings can be saved without one. */
   form.addEventListener("formdata", ({ formData: all }) => { if (all.has("id") && !all.get("input.seen") && !all.get("input.text")?.trim()) { all.delete("input.text"); all.delete("input.seen"); } });
-  /** What a picture depends on. Hours are not part of it, and could be wrong. Where nothing is written it shows an example. A list goes only into the body of a request: an address would be too long. */
+  /** What a picture depends on. Never a key: it goes nowhere before it is saved. Hours are not part of it, and could be wrong. Where nothing is written it shows an example. A list goes only into the body of a request: an address would be too long. */
   const choice = brief => {
     const all = [...new FormData(form)].filter(([k]) => /^(change|id|plugin|name|theme|view|place|town|units|(settings|input)\..*)$/.test(k) && !(brief && /^input\.(?!text$|seen$)/.test(k)));
     const known = !data.example.length || all.some(([k, v]) => /^input\.(text|new)/.test(k) && /[\p{L}\p{N}]/u.test(v));
@@ -42,7 +42,8 @@
       for (const x of options) { const its = like(x.option); if (its !== x.was) { x.was = its; $("img", x.option.parentElement).src = "/preview?" + its; } }
     }, 400);
   };
-  form.addEventListener("hung", () => show()); form.addEventListener("input", follow); form.addEventListener("shown", () => { wrong(); follow(); });
+  // An address that is typed only in part can be that of another device.
+  form.addEventListener("hung", () => show()); form.addEventListener("input", e => { if (e.target.type !== "url") follow(); }); form.addEventListener("shown", () => { wrong(); follow(); });
   form.addEventListener("change", e => {
     wrong(); follow();
     // The new print comes to rest on its nail.

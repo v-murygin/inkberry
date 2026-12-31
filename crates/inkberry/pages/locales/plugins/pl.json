@@ -50,6 +50,13 @@
       "back": "Wróć do wtyczki {{name}}, bez innego miejsca"
     },
     "units": "Jak cały panel: {{units}}",
+    "secret": {
+      "saved": "Zapisane. Żadna strona już tego nie pokaże. To, co tu wpiszesz, zastąpi to, co zapisane.",
+      "moved": "Jeśli zmienisz adres, wpisz ponownie także to.",
+      "optional": "Wtyczka działa też bez tego.",
+      "forget": "Usuń to, co zapisane",
+      "again": "Wpisany klucz lub hasło nie zostały zapisane. Wpisz je jeszcze raz, bo żadna strona ich nie pokazuje."
+    },
     "name": {
       "copy": "Aby odróżnić ją od pierwszej."
     },

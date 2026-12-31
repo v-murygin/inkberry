@@ -9,8 +9,8 @@ use std::time::Duration;
 use axum::body::Bytes;
 use axum::extract::{ConnectInfo, Path, RawQuery, Request, State as Of};
 use axum::http::header::{
-    ACCEPT, ACCEPT_LANGUAGE, CACHE_CONTROL, CONTENT_TYPE, COOKIE, HeaderMap, HeaderValue,
-    SET_COOKIE,
+    ACCEPT, ACCEPT_LANGUAGE, CACHE_CONTROL, CONTENT_TYPE, COOKIE, HOST, HeaderMap, HeaderValue,
+    REFERER, SET_COOKIE,
 };
 use axum::http::{StatusCode, Uri};
 use axum::middleware::{Next, from_fn, from_fn_with_state};
@@ -366,7 +366,9 @@ async fn posted(
     }
     let is_plugin = path.starts_with("plugins/");
     let mut visit = site.visit(Some(phone), &headers, &uri, path);
-    visit.carried = Some(Form::parse(&body));
+    let mut carried = Form::parse(&body);
+    carried.drop_secrets();
+    visit.carried = Some(carried);
     if !is_plugin && !visit.locates() {
         return StatusCode::METHOD_NOT_ALLOWED.into_response();
     }
@@ -444,12 +446,18 @@ pub(super) fn status(refusal: &Refusal) -> StatusCode {
 async fn preview(
     Of(site): Of<Arc<Site>>,
     RawQuery(query): RawQuery,
+    headers: HeaderMap,
     body: Bytes,
 ) -> Result<Response, StatusCode> {
     let form = match query.filter(|_| body.is_empty()) {
         Some(query) => Form::parse(query.as_bytes()),
         None => Form::parse(&body),
     };
+    // A link on a page by somebody else could have the board ask an address of their choice. Our own
+    // pages always say where they come from, see `protect`.
+    if body.is_empty() && form.has_settings() && !comes_from_us(&headers) {
+        return Err(StatusCode::FORBIDDEN);
+    }
     let on_panel = lock(&site.live).status.screen.clone();
     let today = site.today();
     let wrong = |_| StatusCode::UNPROCESSABLE_ENTITY;
@@ -481,6 +489,13 @@ async fn preview(
         answer,
     })
     .await
+}
+
+fn comes_from_us(headers: &HeaderMap) -> bool {
+    let header = |name| headers.get(name)?.to_str().ok();
+    let place = header(REFERER).and_then(|from| from.strip_prefix("http://"));
+    let host = place.map(|place| place.split('/').next().unwrap_or_default());
+    host.is_some() && host == header(HOST)
 }
 
 async fn tile(Of(site): Of<Arc<Site>>, Path(screen): Path<String>) -> Result<Response, StatusCode> {

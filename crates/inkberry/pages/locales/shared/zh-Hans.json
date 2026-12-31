@@ -39,6 +39,8 @@
   "wrong": {
     "unknown": "这里不能这样选。换一个选项。",
     "too_long": "内容太长，最多{{count}}个字符。",
+    "no_address": "这不是完整的地址。像这样写：https://example.com/feed",
+    "no_secret": "这不可能是密钥或密码。它必须是一行，最多{{count}}个字符。",
     "too_many": "列表已满。先删除一个插件。",
     "out_of_range": "地图上没有这个地点。",
     "minutes": "输入{{from}}到{{to}}之间的分钟数。",
@@ -133,8 +135,10 @@
     "source": "数据来源",
     "title": {
       "took_too_long": "{{names}}：绘制时间太长",
+      "slow_data": "{{names}}：载入时间太长",
       "too_much_memory": "{{names}}：需要的内存太多",
       "stopped": "{{names}}：插件出错",
+      "stopped_data": "{{names}}：载入中断",
       "mistake": "{{names}}：插件出错",
       "setting": "{{names}}：缺少一项设置",
       "misfit": "{{names}}：有一项设置不合适",
@@ -149,8 +153,10 @@
     },
     "what": {
       "took_too_long": "画面没有及时绘制好。",
+      "slow_data": "数据没有及时准备好。",
       "too_much_memory": "它需要的内存超过了插件的上限。",
       "stopped": "插件中途停止，没有绘制出画面。",
+      "stopped_data": "数据到达之前，载入就停止了。",
       "mistake": "插件里有错误，可以由插件作者改正。",
       "setting": "没有填写，或填写方式不对：“{{setting}}”。",
       "misfit": "“{{setting}}”的值无效。",
@@ -158,6 +164,8 @@
       "needs_scripts": "边框后面的小电脑太旧，运行不了这个插件。",
       "gone": "{{host}}表示这个地址已经没有内容。",
       "forbidden": "{{host}}不允许看板访问。",
+      "wrong_key": "{{host}}不允许看板访问。检查{{settings}}。",
+      "no_key": "{{host}}不允许看板访问。{{settings}}没有填写。",
       "unreadable": "{{host}}发来的内容不是插件需要的。",
       "no_answer": "{{host}}没有响应。",
       "plain": "现在无法载入它的数据。"

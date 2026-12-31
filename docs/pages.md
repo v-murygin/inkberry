@@ -88,7 +88,7 @@ One filled button per part of a page, the others outlined. A red outline is for 
 - After saving there are two sentences, and the choice matters: "The panel is drawing, about 20 seconds." only if its picture changes, otherwise "Nothing on the panel changes now."
 - A plugin that never comes by itself is "Not in the schedule". The page names the one that has all the time and offers hours of its own, or to show it instead of that one.
 - **A problem** says what happened and since when, what the panel shows meanwhile, and one thing to do. The mark, the list under Settings and the page of a calendar take their sentences from one place, by kind, for plugins of any author. Only the line for the author is in English.
-- Before asking for a calendar's link, say who can read the calendar. Never show the link again.
+- Before asking for a calendar's link, say who can read the calendar. Never show the link again, and no key for a plugin either.
 - Data whose licence asks for a name have it at the foot of the plugin's page.
 - Times are always HH:MM. `6`, `630`, `6.30`, `6,30` and `6:30` are read as 06:30, `24:00` as midnight.
 - No "please", "oops" or exclamation marks. Quotation marks are those of the language: “ ” in English, « » in Russian, which uses small «вы» and «ё».

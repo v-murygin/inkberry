@@ -40,6 +40,8 @@
   "wrong": {
     "unknown": "Dat kan hier niet. Kies iets anders.",
     "too_long": "Dit is te lang. Er passen hoogstens {{count}} tekens in.",
+    "no_address": "Dit is geen volledig adres. Schrijf het zo: https://example.com/feed",
+    "no_secret": "Dit kan geen sleutel of wachtwoord zijn. Het moet één regel van hoogstens {{count}} tekens zijn.",
     "too_many": "De lijst is vol. Verwijder eerst een plug-in.",
     "out_of_range": "Deze plaats staat niet op de kaart.",
     "minutes": "Vul een aantal minuten in van {{from}} tot en met {{to}}.",
@@ -136,8 +138,10 @@
     "source": "De bron",
     "title": {
       "took_too_long": "{{names}}: tekenen duurt te lang",
+      "slow_data": "{{names}}: laden duurt te lang",
       "too_much_memory": "{{names}}: heeft te veel geheugen nodig",
       "stopped": "{{names}}: een fout in de plug-in",
+      "stopped_data": "{{names}}: laden afgebroken",
       "mistake": "{{names}}: een fout in de plug-in",
       "setting": "{{names}}: er ontbreekt een instelling",
       "misfit": "{{names}}: een instelling past niet",
@@ -152,8 +156,10 @@
     },
     "what": {
       "took_too_long": "De afbeelding was niet op tijd klaar.",
+      "slow_data": "De gegevens waren niet op tijd klaar.",
       "too_much_memory": "Hij wilde meer geheugen dan een plug-in mag hebben.",
       "stopped": "De plug-in is gestopt en heeft geen afbeelding getekend.",
+      "stopped_data": "Het laden is gestopt voordat de gegevens er waren.",
       "mistake": "Er zit een fout in de plug-in. De maker kan die verhelpen.",
       "setting": "Niet of niet goed ingevuld: “{{setting}}”.",
       "misfit": "“{{setting}}” heeft een waarde die niet kan.",
@@ -161,6 +167,8 @@
       "needs_scripts": "De computer achter het frame is te oud voor deze plug-in.",
       "gone": "{{host}} meldt dat er op dit adres niets meer is.",
       "forbidden": "{{host}} geeft het paneel geen toegang.",
+      "wrong_key": "{{host}} geeft het paneel geen toegang. Controleer {{settings}}.",
+      "no_key": "{{host}} geeft het paneel geen toegang. Bij {{settings}} is niets ingevuld.",
       "unreadable": "{{host}} stuurt iets anders dan de plug-in nodig heeft.",
       "no_answer": "{{host}} antwoordt niet.",
       "plain": "De gegevens kunnen nu niet worden geladen."

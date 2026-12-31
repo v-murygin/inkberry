@@ -21,13 +21,14 @@ use crate::memory;
 use crate::new;
 use crate::others::{self, Host};
 use crate::photos;
-use crate::plugins::{self, PHOTOS, Plugin, draw_sample, sample_requests, visible};
+use crate::plugins::{self, Plugin, draw_sample, has_photos, sample_requests, visible};
 use crate::run::Message;
 use crate::themes;
+use crate::trial;
 use crate::web::live::soften;
 
 /// The first word of a command, its forms, and what `--help` says about it.
-const COMMANDS: [(&str, &[&str], &str); 7] = [
+const COMMANDS: [(&str, &[&str], &str); 8] = [
     ("--version", &["--version"], ""),
     (
         "render",
@@ -54,6 +55,17 @@ const COMMANDS: [(&str, &[&str], &str); 7] = [
   <link>        its page on GitHub, GitLab or Codeberg
   --publish     also names what it lacks before others can have it
   --json        the same for programs",
+    ),
+    (
+        "load",
+        &["load <plugin> [--set KEY=VALUE]... [--sample NAME]"],
+        "Asks the sites of a plugin once, shows every request, and prints the data that came.
+  <plugin>      its folder, or the name of a built-in one
+  --set KEY=VALUE
+                a setting, otherwise those of the sample NAME or of the first one. A key for a
+                service comes from the environment: INKBERRY_SECRET_API_KEY for the setting
+                `api-key`
+  --sample NAME writes the data and pictures into samples/NAME.json and beside it",
     ),
     (
         "dev",
@@ -98,15 +110,18 @@ pub fn run(args: &[String]) -> ExitCode {
             println!("inkberry {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }
-        ["job"] => job::child(false), // only the program itself uses it, like the next two
+        ["job"] => job::child(false), // only the program itself uses it, like the next ones
         ["photo-job"] => job::child(true),
         ["take-photo"] => photos::intake::child(),
+        ["shrink-picture", pixels] => photos::intake::child_that_shrinks(pixels),
+        ["load-job"] => job::load::child(),
         ["render", plugin, ref options @ ..] => render(plugin, options),
         ["new", folder] => new(folder),
         ["check", link] if is_link(link) => others::check_link(link, false),
         ["check", link, "--publish"] if is_link(link) => others::check_link(link, true),
         ["check", link, ..] if is_link(link) => usage(),
         ["check", plugin, ref options @ ..] => check(plugin, options),
+        ["load", plugin, ref options @ ..] => load(plugin, options),
         ["dev", what] => dev(what, PORT),
         ["dev", what, "--port", port] => match port.parse() {
             Ok(port) => dev(what, port),
@@ -160,6 +175,18 @@ fn render(plugin: &str, options: &[&str]) -> ExitCode {
         Ok(false) => ExitCode::FAILURE,
         Err(error) => fail(&error),
     }
+}
+
+fn load(plugin: &str, options: &[&str]) -> ExitCode {
+    let (mut set, mut sample) = (Vec::new(), None);
+    for option in options.chunks(2) {
+        match option {
+            ["--set", pair] => set.push(*pair),
+            ["--sample", name] => sample = Some(*name),
+            _ => return usage(),
+        }
+    }
+    done(trial::run(plugin, &set, sample))
 }
 
 fn fail(error: &str) -> ExitCode {
@@ -219,7 +246,7 @@ fn write_picture(
     };
     let mut picture = png(&frame);
     // Nobody could judge a photo in the pure colours.
-    if request.data.contains_key(PHOTOS) {
+    if has_photos(&plugin.manifest, &request.data) {
         soften(&mut picture, frame.palette);
     }
     fs::write(folder.join(file), picture).map_err(|error| error.to_string())?;
@@ -548,7 +575,7 @@ mod on_board {
 
 #[cfg(test)]
 mod tests {
-    use super::is_link;
+    use super::{has_photos, is_link, plugins};
 
     #[test]
     fn a_link_is_told_from_a_folder() {
@@ -562,6 +589,18 @@ mod tests {
         }
         for folder in ["weather", "./github.com/rates", "github.common/rates"] {
             assert!(!is_link(folder), "{folder}");
+        }
+    }
+
+    /// The colours of a plugin without a script stay as they are, whatever its texts say.
+    #[test]
+    fn only_a_script_has_pictures() {
+        let examples = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples");
+        let data = [("it".to_owned(), "picture: class day".into())];
+        let data = data.into_iter().collect();
+        for (name, expected) in [("launches", false), ("space", true)] {
+            let plugin = plugins::open(&format!("{examples}/{name}")).unwrap();
+            assert_eq!(has_photos(&plugin.manifest, &data), expected, "{name}");
         }
     }
 }

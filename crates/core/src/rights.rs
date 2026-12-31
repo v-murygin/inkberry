@@ -2,12 +2,12 @@
 
 use crate::data::Shared;
 use crate::home::{Host, host_of};
-use crate::manifest::{Manifest, Source};
+use crate::manifest::{Address, Manifest, Origin, SettingKind};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Rights {
     pub sites: Vec<Asks>,
-    /// Devices at home, see `Source::is_at_home`.
+    /// Devices at home, see `Address::is_at_home`, and whole addresses that a person types.
     pub home: Vec<Asks>,
     pub uses: Vec<Shared>,
     /// It keeps what people write.
@@ -19,14 +19,17 @@ pub struct Rights {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Asks {
     /// For a site its host, with a port that is not 443. For a device the whole address as written.
+    /// For an address that a person types `{{key}}`.
     pub whom: String,
-    /// The key of the setting that is the host.
+    /// The key of the setting that is the host or the whole address.
     pub host_from: Option<String>,
     /// The keys of all settings in the address, in its order.
     pub settings: Vec<String>,
     /// Whether the address has the language or the units of the panel.
     pub language: bool,
     pub units: bool,
+    /// A script asks. It can send all that it knows: `settings`, language, units and the time zone.
+    pub by_script: bool,
     /// The shortest time between two questions.
     pub every_minutes: u32,
 }
@@ -36,21 +39,46 @@ impl Rights {
         let mut rights = Rights {
             uses: manifest.uses.clone(),
             writes: !manifest.inputs.is_empty(),
-            script: manifest.script.is_some(),
+            script: manifest.has_code(),
             ..Rights::default()
         };
         for source in &manifest.sources {
-            let all = match source.is_at_home() {
-                true => &mut rights.home,
-                false => &mut rights.sites,
-            };
-            let asks = Asks::of(source);
-            match all.iter_mut().find(|its| its.whom == asks.whom) {
-                Some(its) => its.join(asks),
-                None => all.push(asks),
+            match &source.from {
+                Origin::Address(address) => {
+                    let all = match address.is_at_home() {
+                        true => &mut rights.home,
+                        false => &mut rights.sites,
+                    };
+                    add(all, Asks::of(address, source.every_minutes));
+                }
+                Origin::Script(_) => rights.add_script(manifest, source.every_minutes),
             }
         }
         rights
+    }
+
+    /// Whom a script may ask.
+    fn add_script(&mut self, manifest: &Manifest, every_minutes: u32) {
+        let settings = manifest.settings.iter();
+        let known = settings.filter(|its| its.kind != SettingKind::Calendar);
+        let known: Vec<_> = known.map(|setting| setting.key.clone()).collect();
+        let asks = |whom: String, host_from: Option<String>| Asks {
+            whom,
+            host_from,
+            settings: known.clone(),
+            language: true,
+            units: true,
+            by_script: true,
+            every_minutes,
+        };
+        for site in &manifest.sites {
+            add(&mut self.sites, asks(site.to_string(), None));
+        }
+        let settings = manifest.settings.iter();
+        for setting in settings.filter(|its| its.kind == SettingKind::Address) {
+            let whom = format!("{{{{{}}}}}", setting.key);
+            add(&mut self.home, asks(whom, Some(setting.key.clone())));
+        }
     }
 
     /// What `self` has and `before` has not. How often is not compared.
@@ -74,10 +102,17 @@ impl Rights {
     }
 }
 
+fn add(all: &mut Vec<Asks>, asks: Asks) {
+    match all.iter_mut().find(|its| its.whom == asks.whom) {
+        Some(its) => its.join(asks),
+        None => all.push(asks),
+    }
+}
+
 impl Asks {
-    fn of(source: &Source) -> Asks {
-        let url = &source.url;
-        let whom = match source.is_at_home() {
+    fn of(address: &Address, every_minutes: u32) -> Asks {
+        let url = &address.url;
+        let whom = match address.is_at_home() {
             true => url.clone(),
             false => {
                 let after = url.split_once("://").map_or("", |(_, after)| after);
@@ -94,9 +129,10 @@ impl Asks {
             settings: Vec::new(),
             language: false,
             units: false,
-            every_minutes: source.every_minutes,
+            by_script: false,
+            every_minutes,
         };
-        for key in source.keys() {
+        for key in address.keys() {
             match key {
                 "panel.language" => asks.language = true,
                 "panel.units" => asks.units = true,
@@ -116,6 +152,7 @@ impl Asks {
         other.settings.iter().for_each(|key| self.add(key));
         self.language |= other.language;
         self.units |= other.units;
+        self.by_script |= other.by_script;
         self.every_minutes = self.every_minutes.min(other.every_minutes);
     }
 
@@ -126,5 +163,6 @@ impl Asks {
             && settings.all(|key| self.settings.contains(key))
             && (self.language || !other.language)
             && (self.units || !other.units)
+            && (self.by_script || !other.by_script)
     }
 }

@@ -15,7 +15,7 @@ fn inkberry(arg: impl AsRef<OsStr>) -> Output {
 #[test]
 fn version_is_printed() {
     let output = inkberry("--version");
-    assert_eq!(String::from_utf8_lossy(&output.stdout), "inkberry 0.1.0\n");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "inkberry 0.2.0\n");
     assert_eq!(output.status.code(), Some(0));
 }
 
@@ -29,7 +29,7 @@ fn every_command_explains_itself() {
     };
     let all = help(&["--help"]);
     assert_eq!(all, help(&["-h"]));
-    for command in ["render", "new", "check", "dev", "run", "panel"] {
+    for command in ["render", "new", "check", "load", "dev", "run", "panel"] {
         let text = help(&[command, "--help"]);
         assert!(
             text.starts_with(&format!("usage: inkberry {command} ")),
@@ -48,7 +48,7 @@ fn every_command_explains_itself() {
 #[test]
 fn an_unknown_command_shows_the_usage() {
     let not_utf8 = OsStr::from_bytes(b"\xff");
-    let incomplete = ["render", "check", "new", "dev", "run", "panel"].map(OsStr::new);
+    let incomplete = ["render", "check", "load", "new", "dev", "run", "panel"].map(OsStr::new);
     for command in [OsStr::new("dance"), not_utf8]
         .into_iter()
         .chain(incomplete)
@@ -143,4 +143,23 @@ fn a_panel_needs_a_board() {
         assert_eq!(stderr, format!("needs a Raspberry Pi{instead}\n"));
         assert_eq!(output.status.code(), Some(1));
     }
+}
+
+/// Whoever looks at the list of processes would read it, and the shell would keep it.
+#[test]
+fn load_takes_no_key_from_the_command_line() {
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/home-assistant");
+    let load = |set: &str| {
+        let output = Command::new(env!("CARGO_BIN_EXE_inkberry"))
+            .args(["load", folder, "--set", set])
+            .output()
+            .unwrap();
+        assert!(!output.status.success(), "{set}");
+        String::from_utf8(output.stderr).unwrap()
+    };
+    let told = load("token=abc-123");
+    assert!(told.contains("INKBERRY_SECRET_TOKEN"), "{told}");
+    assert!(!told.contains("abc-123"), "{told}");
+    let told = load("tokens=1");
+    assert!(told.contains("there is no setting `tokens`"), "{told}");
 }

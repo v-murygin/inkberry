@@ -42,6 +42,8 @@
   "wrong": {
     "unknown": "Tutaj to niemożliwe. Wybierz coś innego.",
     "too_long": "Za długie. Limit znaków: {{count}}.",
+    "no_address": "To nie jest pełny adres. Zapisz go tak: https://example.com/feed",
+    "no_secret": "To nie może być klucz ani hasło. Musi to być jeden wiersz. Limit znaków: {{count}}.",
     "too_many": "Lista jest pełna. Najpierw usuń jakąś wtyczkę.",
     "out_of_range": "Tego miejsca nie ma na mapie.",
     "minutes": "Wpisz liczbę minut od {{from}} do {{to}}.",
@@ -142,8 +144,10 @@
     "source": "Źródło",
     "title": {
       "took_too_long": "{{names}}: rysowanie trwa za długo",
+      "slow_data": "{{names}}: wczytywanie trwa za długo",
       "too_much_memory": "{{names}}: za mało pamięci",
       "stopped": "{{names}}: błąd we wtyczce",
+      "stopped_data": "{{names}}: wczytywanie przerwane",
       "mistake": "{{names}}: błąd we wtyczce",
       "setting": "{{names}}: brakuje ustawienia",
       "misfit": "{{names}}: ustawienie nie pasuje",
@@ -158,8 +162,10 @@
     },
     "what": {
       "took_too_long": "Obraz nie był gotowy na czas.",
+      "slow_data": "Dane nie były gotowe na czas.",
       "too_much_memory": "Wtyczka potrzebuje więcej pamięci, niż jej wolno użyć.",
       "stopped": "Wtyczka zatrzymała się i nie narysowała obrazu.",
+      "stopped_data": "Wczytywanie zatrzymało się, zanim dotarły dane.",
       "mistake": "We wtyczce jest błąd. Może go poprawić jej autor.",
       "setting": "Puste lub źle wypełnione: „{{setting}}”.",
       "misfit": "„{{setting}}” ma niedozwoloną wartość.",
@@ -167,6 +173,8 @@
       "needs_scripts": "Komputer za ramką jest za stary na tę wtyczkę.",
       "gone": "{{host}} odpowiada, że pod tym adresem nic już nie ma.",
       "forbidden": "{{host}} nie daje panelowi dostępu.",
+      "wrong_key": "{{host}} nie daje panelowi dostępu. Sprawdź {{settings}}.",
+      "no_key": "{{host}} nie daje panelowi dostępu. Nic nie wpisano w {{settings}}.",
       "unreadable": "{{host}} przysyła coś innego, niż potrzebuje wtyczka.",
       "no_answer": "{{host}} nie odpowiada.",
       "plain": "Nie można teraz wczytać jej danych."

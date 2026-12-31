@@ -48,6 +48,13 @@
       "back": "Revenir à {{name}} sans changer de lieu"
     },
     "units": "Les mêmes que pour tout le panneau : {{units}}",
+    "secret": {
+      "saved": "Enregistré. Aucune page ne l’affiche plus. Ce que vous saisissez ici le remplace.",
+      "moved": "Si vous changez l’adresse, saisissez-le aussi de nouveau.",
+      "optional": "Le plugin fonctionne aussi sans cela.",
+      "forget": "Retirer ce qui est enregistré",
+      "again": "La clé ou le mot de passe que vous avez saisi n’est pas enregistré. Saisissez-le de nouveau, car aucune page ne l’affiche."
+    },
     "name": {
       "copy": "Pour le distinguer du premier."
     },

@@ -14,18 +14,18 @@ use inkberry_core::settings::{Screen, Settings, look};
 
 use super::data::Data;
 use super::{Door, Loop, json};
-use crate::job::Photo;
+use crate::job::{Fetched, Shown};
 use crate::languages::layers;
 use crate::plugins::{
     LONGEST_NAME, PHOTOS, Plugin, action_label, cut, home_data, notice_data, own_text, photo_look,
-    read_sample, sample_data, sample_photo, sample_request, sample_state, tidy,
+    read_sample, sample_data, sample_request, sample_shown, sample_state, tidy,
 };
 use crate::problems::{Kind, Topic};
 use crate::themes;
 use crate::web::live::lock;
 
 /// What a job gets.
-pub(crate) type Request = (JobRequest, Option<Photo>);
+pub(crate) type Request = (JobRequest, Option<Shown>);
 
 /// Of the first sample of a plugin. Its place and time are its own. `colors` are those of the panel for
 /// photos.
@@ -50,7 +50,7 @@ pub(crate) fn of_sample(
         size,
         panel.palette,
     );
-    let photo = sample_photo(plugin, &request, colors);
+    let shown = sample_shown(plugin, &request, colors);
     let request = JobRequest {
         locale: Locale {
             time_zone: sample.time_zone,
@@ -61,7 +61,7 @@ pub(crate) fn of_sample(
         check,
         ..request
     };
-    Ok((request, photo))
+    Ok((request, shown))
 }
 
 impl Loop {
@@ -106,10 +106,22 @@ impl Loop {
         };
         let photo = photo.map(|(facts, file)| {
             request.data.insert(PHOTOS.to_owned(), json(&facts));
-            let look = photo_look(manifest, &request, &self.colors);
-            Photo { file, look }
+            file
         });
-        Ok((request, photo))
+        let pictures = data.pictures_of(&screen.id).into_iter();
+        let pictures: Vec<_> = pictures
+            .map(|kept| Fetched {
+                bytes: kept.bytes,
+                file: Box::new(kept.open()),
+                name: kept.name,
+            })
+            .collect();
+        let shown = (photo.is_some() || !pictures.is_empty()).then(|| Shown {
+            look: photo_look(manifest, &request, &self.colors),
+            photo,
+            pictures,
+        });
+        Ok((request, shown))
     }
 
     /// Of the first sample of a plugin, which need not be in the list.
@@ -173,8 +185,8 @@ impl Loop {
             ),
             ..request
         };
-        let photo = sample_photo(plugin, &request, &self.colors);
-        Ok((request, photo))
+        let shown = sample_shown(plugin, &request, &self.colors);
+        Ok((request, shown))
     }
 
     /// Of Home or a notice.

@@ -170,7 +170,7 @@ fn unanswered(FetchError { kind, text, .. }: FetchError) -> Broken {
         ErrorKind::Status(404 | 410) => Fault::NotFound,
         ErrorKind::Status(401 | 403) => Fault::Forbidden,
         // Who is not signed in is often sent to another site.
-        ErrorKind::OtherType | ErrorKind::OtherSite => Fault::WebPage,
+        ErrorKind::Refused | ErrorKind::OtherType | ErrorKind::OtherSite => Fault::WebPage,
         ErrorKind::TooLarge => Fault::TooLarge,
         ErrorKind::Status(status) => Fault::Status(status),
         ErrorKind::BeforeTheEnd

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Plugins can connect any web service: a small script in JavaScript or Python asks with a key, with POST or several times in a row, and Inkberry sends the requests, only to the sites that the plugin names. [How to write one](https://github.com/v-murygin/inkberry/blob/main/docs/plugins/web.md)
+- Plugins can show pictures from the network, and ask an address that you enter, also at home
+- Keys and passwords for services: entered on the page of the plugin and never shown again
+- `inkberry load` tries the requests of a plugin and records a sample
+- Scripts of plugins can be written in Python too. Its interpreter is a beta and has only a part of the language
+- Four new examples: a picture from space, news from a feed, Home Assistant, and departures in Norway
 - The commands of 123 panels by Pimoroni and Waveshare, from 1" to 13.3". Only the Inky Impression 7.3" (Spectra 6) has been tried, the others are **untested**
 - Four new sets of colours: black and white with red, with yellow or with both, and seven colours
 - The installer asks for the size of the panel first

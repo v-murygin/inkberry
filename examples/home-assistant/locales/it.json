@@ -1,0 +1,12 @@
+{
+  "name": "Home Assistant",
+  "about": "Gli stati dei tuoi dispositivi dal tuo Home Assistant.",
+  "another": "Altri dispositivi",
+  "home": "A casa",
+  "address": "Indirizzo, per esempio http://homeassistant.local:8123",
+  "token": "Token di accesso",
+  "entities": "Entità, separate da virgole",
+  "on": "acceso",
+  "off": "spento",
+  "refresh": "Aggiorna"
+}
