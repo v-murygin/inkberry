@@ -39,6 +39,14 @@ It checks the formatting, the lints and all tests, and has to end with `verify: 
 - English is the main language. Every text that people read is in a `locales/` folder, in English and in all languages of `crates/inkberry/src/languages.rs`. If you do not speak one of them, say so in the pull request.
 - Nothing private in files, samples, pictures and commit messages: no addresses, names of hosts, keys or links to calendars. The city in examples is Berlin.
 
+**Some changes need more**
+
+- `packaging/`: run `tools/installer`, which tries the installer in a container without a network.
+- The pages for phone and computer: read [docs/pages.md](docs/pages.md) first. `cargo test -p inkberry --test site -- --ignored --nocapture look_at_the_pages` shows them with a made-up board.
+- What the program keeps in memory: run `tools/build` and then `tools/memory`.
+- A new address that the program asks: add it to [docs/phone.md](docs/phone.md).
+- A new part that is not a crate, such as a font: add it to [docs/attribution.md](docs/attribution.md) and to the list in `tools/release`.
+
 ## Pictures
 
 The folder `tests/pictures/` holds how every built-in page has to look. The pictures are made on Linux only, in a container, so on a Mac `./verify` says that they were not compared.
