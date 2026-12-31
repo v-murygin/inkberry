@@ -25,7 +25,7 @@
     },
     "board": {
       "title": "La placa",
-      "early": "La placa acaba de arrancar. Podrás apagarla o reiniciarla diez minutos después de su arranque.",
+      "early": "La placa acaba de arrancar. Podrás apagarla o reiniciarla cinco minutos después de su arranque.",
       "failed": "La placa no ha respondido. Inténtalo de nuevo o escribe esto en una computadora: {{command}}",
       "restart": {
         "word": "Reiniciar la placa",

@@ -68,7 +68,7 @@ cat >$fake/bin/findmnt <<'EOF'
 #!/bin/sh
 cat $fake/root-file-system
 EOF
-printf '#!/bin/sh\n' >$fake/bin/sleep
+printf '#!/bin/sh\necho "sleep $*" >>%s/calls\n' $fake >$fake/bin/sleep
 cat >$fake/bin/cut <<'EOF'
 #!/bin/sh
 for arg; do
@@ -131,7 +131,7 @@ new_board() {
   pins_off
   echo arm64 >$fake/architecture
   echo ext4 >$fake/root-file-system
-  echo 600.12 4000.34 >$fake/uptime
+  echo 300.12 2000.34 >$fake/uptime
   chmod 777 $fake
   make_release 1.0
 }
@@ -482,11 +482,14 @@ wait $other || true
 # ---- What the program asks of root
 
 wish() { rm -rf $wishes; mkdir $wishes; touch $wishes/"$1"; : >$fake/calls; }
-# As the units do it.
+# As the unit does it.
 helps() {
-  sh $lib/system.sh >$fake/out 2>&1 || complain "the script failed"
-  sh $lib/system.sh ended >>$fake/out 2>&1 || complain "the end of the script failed"
+  sh -c "$(sed -n 's/^ExecStart=//p' $helper.service)" >$fake/out 2>&1 || complain "the script failed"
+  sh -c "$(sed -n 's/^ExecStopPost=//p' $helper.service)" >>$fake/out 2>&1 ||
+    complain "the end of the script failed"
 }
+# All that happened, in this order.
+happened() { is "$(paste -sd , $fake/calls)" "$1"; }
 word() { is "$(cat /run/inkberry-system)" "$1"; }
 
 for pair in off:poweroff restart:reboot; do
@@ -494,16 +497,18 @@ for pair in off:poweroff restart:reboot; do
   running_board "the wish $wish"
   wish "$wish"
   helps
-  is "$(grep -cx "$call" $fake/calls)" 1
+  grep -qx "PathExists=$wishes/$wish" $helper.path || complain "nobody sees the wish"
+  # The answer reaches the phone first, and systemd does not give up on short runs.
+  happened "sleep 5,$call,sleep 30,sleep 3,is-system-running"
   gone "$wishes/$wish"
   word "$wish"
   is "$(stat -c %U:%a /run/inkberry-system)" root:644
 
   running_board "the wish $wish, but the board has just started"
   wish "$wish"
-  echo 599.99 1.00 >$fake/uptime
+  echo 299.99 1.00 >$fake/uptime
   helps
-  not_called "$call"
+  happened "sleep 3"
   gone "$wishes/$wish"
   word early
   rm $fake/uptime
@@ -554,7 +559,7 @@ running_board "a wish that nobody knows"
 for name in update offf "off restart" .off; do
   wish "$name"
   helps
-  is "$(cat $fake/calls)" ""
+  happened "sleep 3"
   there $wishes/"$name"
 done
 gone /run/inkberry-system

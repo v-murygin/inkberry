@@ -110,7 +110,7 @@ It is always safe to repeat the installation, also after it was interrupted or t
 | A panel with some number is not known yet | Inkberry cannot drive this panel. Please report the number and the name of the panel. |
 | Inkberry does not keep running | `journalctl -u inkberry -n 20` shows its last messages. |
 
-Do not cut the power while the panel flashes. To switch the board off, open **Settings** on the phone and press "Switch the board off", or type `sudo poweroff`. Then wait up to two minutes: Inkberry lets the panel finish first. In the first ten minutes after a start the page does not switch the board off or restart it; `sudo poweroff` and `sudo reboot` always do.
+Do not cut the power while the panel flashes. To switch the board off, open **Settings** on the phone and press "Switch the board off", or type `sudo poweroff`. Then wait up to two minutes: Inkberry lets the panel finish first. In the first five minutes after a start the page does not switch the board off or restart it; `sudo poweroff` and `sudo reboot` always do.
 
 ## Remove
 

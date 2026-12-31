@@ -25,7 +25,7 @@
     },
     "board": {
       "title": "La carte",
-      "early": "La carte vient de démarrer. Vous pourrez l’éteindre ou la redémarrer dix minutes après son démarrage.",
+      "early": "La carte vient de démarrer. Vous pourrez l’éteindre ou la redémarrer cinq minutes après son démarrage.",
       "failed": "La carte n’a pas réagi. Réessayez ou saisissez ceci sur un ordinateur : {{command}}",
       "restart": {
         "word": "Redémarrer la carte",

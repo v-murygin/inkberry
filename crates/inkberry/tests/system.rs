@@ -96,9 +96,9 @@ fn the_word_of_root_counts() {
         system.ask(Wish::Off, ASKED);
         fs::remove_file(folder.join("wishes/off")).unwrap();
         assert_eq!(system.progress(ASKED), Some(expected), "{word}");
-        // Ten minutes later the board has not only just started, and it is still there: whatever
+        // Five minutes later the board has not only just started, and it is still there: whatever
         // was under way has come to nothing.
-        let later = system.progress(ASKED + Duration::from_secs(600));
+        let later = system.progress(ASKED + Duration::from_secs(300));
         assert_eq!(later, None, "{word}");
     }
 }

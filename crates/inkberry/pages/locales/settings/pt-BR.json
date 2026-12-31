@@ -25,7 +25,7 @@
     },
     "board": {
       "title": "A placa",
-      "early": "A placa acabou de iniciar. Você pode desligá-la ou reiniciá-la dez minutos depois do início.",
+      "early": "A placa acabou de iniciar. Você pode desligá-la ou reiniciá-la cinco minutos depois do início.",
       "failed": "A placa não reagiu. Tente de novo ou digite isto em um computador: {{command}}",
       "restart": {
         "word": "Reiniciar a placa",

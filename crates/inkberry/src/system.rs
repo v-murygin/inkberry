@@ -13,7 +13,7 @@ const WORD: &str = "/run/inkberry-system";
 pub const PATIENCE: Duration = Duration::from_secs(15);
 /// How long the word of root counts. By then a board that goes off is off, also if nobody has said
 /// that it has failed.
-const SAID: Duration = Duration::from_secs(10 * 60);
+const SAID: Duration = Duration::from_secs(5 * 60);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Wish {

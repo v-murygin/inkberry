@@ -25,7 +25,7 @@
     },
     "board": {
       "title": "La scheda",
-      "early": "La scheda si è appena avviata. Potrai spegnerla o riavviarla dieci minuti dopo l’avvio.",
+      "early": "La scheda si è appena avviata. Potrai spegnerla o riavviarla cinque minuti dopo l’avvio.",
       "failed": "La scheda non ha reagito. Riprova oppure scrivi questo su un computer: {{command}}",
       "restart": {
         "word": "Riavvia la scheda",

@@ -26,7 +26,7 @@
     },
     "board": {
       "title": "Płytka",
-      "early": "Płytka dopiero co się uruchomiła. Wyłączyć lub uruchomić ją ponownie można dziesięć minut po starcie.",
+      "early": "Płytka dopiero co się uruchomiła. Wyłączyć lub uruchomić ją ponownie można pięć minut po starcie.",
       "failed": "Płytka nie zareagowała. Spróbuj ponownie albo wpisz na komputerze: {{command}}",
       "restart": {
         "word": "Uruchom płytkę ponownie",

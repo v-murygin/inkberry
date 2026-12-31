@@ -24,7 +24,7 @@
     },
     "board": {
       "title": "Die Platine",
-      "early": "Die Platine ist gerade erst gestartet. Ausschalten oder neu starten kannst du sie zehn Minuten nach ihrem Start.",
+      "early": "Die Platine ist gerade erst gestartet. Ausschalten oder neu starten kannst du sie fünf Minuten nach ihrem Start.",
       "failed": "Die Platine hat nicht reagiert. Versuche es noch einmal oder gib an einem Computer ein: {{command}}",
       "restart": {
         "word": "Platine neu starten",

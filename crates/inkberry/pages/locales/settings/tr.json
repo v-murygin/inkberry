@@ -24,7 +24,7 @@
     },
     "board": {
       "title": "Kart",
-      "early": "Kart daha yeni başladı. Başladıktan on dakika sonra kapatabilir veya yeniden başlatabilirsiniz.",
+      "early": "Kart daha yeni başladı. Başladıktan beş dakika sonra kapatabilir veya yeniden başlatabilirsiniz.",
       "failed": "Kart tepki vermedi. Yeniden deneyin veya bir bilgisayarda şunu yazın: {{command}}",
       "restart": {
         "word": "Kartı yeniden başlat",

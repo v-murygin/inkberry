@@ -24,7 +24,7 @@
     },
     "board": {
       "title": "The board",
-      "early": "The board has only just started. You can switch it off or restart it ten minutes after its start.",
+      "early": "The board has only just started. You can switch it off or restart it five minutes after its start.",
       "failed": "The board has not reacted. Try again, or type this at a computer: {{command}}",
       "restart": {
         "word": "Restart the board",

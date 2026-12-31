@@ -5,7 +5,7 @@ set -u
 
 WISHES=/run/inkberry      # the program can put anything there
 WORD=/run/inkberry-system # what has become of the last wish, for the program
-PAUSE=600                 # seconds after the start of the board: time to sign a stolen phone out
+PAUSE=300                 # seconds after the start of the board: time to sign a stolen phone out
 
 main() {
   umask 022

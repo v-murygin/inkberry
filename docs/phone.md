@@ -45,7 +45,7 @@ The panel keeps at most 40 plugins by others. A plugin with a program of its own
 
 ## Switch the board off
 
-At the foot of **Settings** stand "Restart the board" and "Switch the board off". The panel finishes its picture first, and keeps it without power. To switch the board on again, pull out its plug and put it back in. In the first ten minutes after a start both buttons are refused, so that nobody with a stolen sign-in can keep the board off: in that time you can remove that phone. The buttons are there only if the installer has set Inkberry up.
+At the foot of **Settings** stand "Restart the board" and "Switch the board off". The panel finishes its picture first, and keeps it without power. To switch the board on again, pull out its plug and put it back in. In the first five minutes after a start both buttons are refused, so that nobody with a stolen sign-in can keep the board off: in that time you can remove that phone. The buttons are there only if the installer has set Inkberry up.
 
 ## If the address has changed
 

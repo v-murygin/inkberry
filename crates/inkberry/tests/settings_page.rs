@@ -338,7 +338,11 @@ fn a_board_that_stays_on_says_why() {
             "failed-restart",
             "or type this at a computer: sudo reboot",
         ),
-        ("off", "early", "The board has only just started."),
+        (
+            "off",
+            "early",
+            "You can switch it off or restart it five minutes after its start.",
+        ),
     ] {
         let (wishes, its_word) = with_system(&world);
         world.post("/system", &format!("do={wish}"));

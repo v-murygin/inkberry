@@ -24,7 +24,7 @@ It is made for a network at home in which you trust the people, and not for the 
 ## What it does not protect
 
 - **Traffic at home is not encrypted.** Whoever listens in your Wi-Fi can read what is sent and take over a sign-in.
-- **Whoever is signed in can change everything,** and switch the board off. In the first ten minutes after each start the board refuses that, so that there is time to remove a phone that should not be there.
+- **Whoever is signed in can change everything,** and switch the board off. In the first five minutes after each start the board refuses that, so that there is time to remove a phone that should not be there.
 - **What you allow a plugin, it has.** A site that it asks learns when it is asked, the internet address of your home and the settings in the address, also a key that you have typed there. A script that asks can send everything that it gets from its settings, keys included, to each of the sites that the page names, whether the service needs it or not. Text that comes back can contain it, too: the program takes a key out of the data only where it finds it whole and unchanged. The site can change what it sends, and a picture can say what is not true or show a code that leads elsewhere. If you do not like a plugin, delete it.
 - **The list "More plugins" is no promise.** People have read each version in it, and can have missed something. A link or a file from elsewhere nobody has read.
 - **On other computers nothing shuts a plugin in**, such as a Mac on which you try one. The pages say so there.

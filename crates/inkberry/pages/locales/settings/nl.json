@@ -24,7 +24,7 @@
     },
     "board": {
       "title": "Het bordje",
-      "early": "Het bordje is net gestart. Tien minuten na de start kun je het uitzetten of opnieuw starten.",
+      "early": "Het bordje is net gestart. Vijf minuten na de start kun je het uitzetten of opnieuw starten.",
       "failed": "Het bordje heeft niet gereageerd. Probeer het opnieuw of typ dit op een computer: {{command}}",
       "restart": {
         "word": "Bordje opnieuw starten",
