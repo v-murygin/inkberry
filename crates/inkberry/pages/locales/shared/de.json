@@ -65,7 +65,7 @@
     "look": "Stil",
     "panel": "Panel",
     "turn": "Wie das Panel hängt",
-    "fast": "Schneller zeichnen nach einem Tastendruck",
+    "fast": "Schneller zeichnen nach einem Druck",
     "light": "Lämpchen am Panel",
     "buttons": "Tasten",
     "button": "Taste {{name}}",
@@ -192,7 +192,7 @@
     "clock": {
       "title": "Das Panel weiß nicht, wie spät es ist",
       "what": "Normalerweise holt es sich die Uhrzeit aus dem Internet, aber nach dem Einschalten ging das nicht.",
-      "meanwhile": "Ohne Uhrzeit steht der Zeitplan still, und die Tasten lassen nur das Lämpchen blinken."
+      "meanwhile": "Ohne Uhrzeit steht der Zeitplan still, und es kann nichts Neues gezeigt werden."
     },
     "phone_clock": {
       "title": "Die Uhrzeit kommt von einem Handy",

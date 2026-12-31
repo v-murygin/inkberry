@@ -65,7 +65,7 @@
     "look": "Look",
     "panel": "Panel",
     "turn": "How the panel hangs",
-    "fast": "Faster refresh when a button is pressed",
+    "fast": "Faster refresh after a press",
     "light": "Light on the panel",
     "buttons": "Buttons",
     "button": "Button {{name}}",
@@ -192,7 +192,7 @@
     "clock": {
       "title": "The panel does not know the time",
       "what": "It usually gets the time from the internet, but could not do so after it was switched on.",
-      "meanwhile": "Without the time the schedule stands still, and the buttons only make the light blink."
+      "meanwhile": "Without the time the schedule stands still, and nothing new can be shown."
     },
     "phone_clock": {
       "title": "The time comes from a phone",

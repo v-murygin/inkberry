@@ -66,7 +66,7 @@
     "look": "Visual",
     "panel": "Painel",
     "turn": "Como o painel está pendurado",
-    "fast": "Atualização mais rápida ao pressionar um botão",
+    "fast": "Atualização mais rápida após um toque",
     "light": "Luz do painel",
     "buttons": "Botões",
     "button": "Botão {{name}}",
@@ -195,7 +195,7 @@
     "clock": {
       "title": "O painel não sabe que horas são",
       "what": "Normalmente ele pega a hora na internet, mas não conseguiu depois de ser ligado.",
-      "meanwhile": "Sem a hora, a programação fica parada, e os botões só fazem a luz piscar."
+      "meanwhile": "Sem a hora, a programação fica parada, e nada de novo pode ser mostrado."
     },
     "phone_clock": {
       "title": "A hora vem de um celular",
