@@ -2,7 +2,7 @@
   "name": "Komunikat",
   "open": "Lub otwórz",
   "code": "Kod",
-  "offline": "Nie ma połączenia z siecią domową: sprawdź router.",
+  "offline": "Nie ma połączenia z siecią domową. Czy router jest włączony? Jeśli sieć Wi-Fi jest nowa, nadaj jej starą nazwę i hasło.",
   "setup": {
     "title": "Skonfiguruj panel",
     "text": "Skieruj aparat telefonu na kod."

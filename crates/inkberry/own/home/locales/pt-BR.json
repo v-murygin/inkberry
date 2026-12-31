@@ -3,5 +3,5 @@
   "open": "Ou abra",
   "code": "Código",
   "more": "Mais {{count}}",
-  "offline": "Sem rede. Verifique o roteador."
+  "offline": "Sem rede. O roteador está ligado? Dê a um Wi-Fi novo o nome e a senha antigos."
 }

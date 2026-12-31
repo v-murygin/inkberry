@@ -2,7 +2,7 @@
   "name": "Avviso",
   "open": "Oppure apri",
   "code": "Codice",
-  "offline": "Non è collegato alla rete di casa: controlla il router.",
+  "offline": "Non è collegato alla rete di casa. Il router è acceso? Se il Wi-Fi è nuovo, dagli il nome e la password di prima.",
   "setup": {
     "title": "Configura il pannello",
     "text": "Inquadra il codice con la fotocamera di un telefono."

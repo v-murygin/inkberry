@@ -2,7 +2,7 @@
   "name": "Aviso",
   "open": "Ou abra",
   "code": "Código",
-  "offline": "Ele não está conectado à rede de casa: verifique o roteador.",
+  "offline": "Ele não está conectado à rede de casa. O roteador está ligado? Se o Wi-Fi for novo, dê a ele o nome e a senha antigos.",
   "setup": {
     "title": "Configure o painel",
     "text": "Aponte a câmera de um celular para o código."

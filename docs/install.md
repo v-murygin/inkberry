@@ -101,6 +101,7 @@ It is always safe to repeat the installation, also after it was interrupted or t
 | What you see | What to do |
 |---|---|
 | `Could not resolve host`, or a file could not be fetched | The board has no internet. Look at its Wi-Fi with `sudo raspi-config`, System Options, Wireless LAN. |
+| The Wi-Fi has a new name or password | Give it the old name and password in the router, and the board comes back by itself. If you want to keep the new ones, connect a screen and a keyboard to the board and enter them with `sudo raspi-config`, System Options, Wireless LAN. A Zero 2 W needs a Wi-Fi with 2.4 GHz. |
 | The checksum is wrong | The download was damaged. Repeat it. If it happens again, do not install it, and report it. |
 | Nothing could be written | The card is full: `df -h /` shows how much is free. Inkberry needs about 60 MB for an update. |
 | The card is protected, or `config.txt` cannot be written | In `sudo raspi-config`, Performance Options, switch the overlay file system off, restart and repeat. If a card becomes read-only by itself, it is worn out: use a new one. |

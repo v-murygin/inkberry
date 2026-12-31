@@ -394,7 +394,10 @@ fn long_names_do_not_break_home() {
 
 #[test]
 fn home_without_a_network_says_so() {
-    for (lang, text) in [("en", "No network"), ("ru", "Нет сети")] {
+    for (lang, texts) in [
+        ("en", ["No network", "router", "old name and password"]),
+        ("ru", ["Нет сети", "роутер", "старые имя и пароль"]),
+    ] {
         for size in SIZES.into_iter().chain([SMALL]) {
             let mut request = home(&many(8), "colour", lang, size, Palette::Spectra6);
             let door = Door {
@@ -404,10 +407,36 @@ fn home_without_a_network_says_so() {
             request.data = home_data(&door, Some("A"));
             for request in in_every_look(&request) {
                 let words = words(&request);
-                assert!(words.contains(text), "{words}");
+                for text in texts {
+                    assert!(words.contains(text), "{words}");
+                }
                 assert!(!words.contains("4839"), "nothing to type it into: {words}");
                 assert_fine(&[request], "no network");
             }
+        }
+    }
+}
+
+/// The longest text of Home and the notices, in each language beside a full list, and also on a
+/// small panel that hangs upright.
+#[test]
+fn what_helps_without_a_network_fits_in_every_language() {
+    let door = Door {
+        address: None,
+        ..door()
+    };
+    for size in SIZES.into_iter().chain([SMALL, (SMALL.1, SMALL.0)]) {
+        for (lang, _) in LOCALES {
+            let mut requests = Vec::new();
+            for count in [1, 5, 12] {
+                let mut request = home(&many(count), "colour", lang, size, Palette::Mono);
+                request.data = home_data(&door, Some("A"));
+                requests.extend(in_every_look(&request));
+            }
+            for kind in NOTICES {
+                requests.extend(in_every_look(&notice(kind, &door, true, lang, size)));
+            }
+            assert_fine(&requests, "no network");
         }
     }
 }
@@ -435,7 +464,7 @@ fn every_notice_says_what_to_do() {
                 ["A calendar or a place is missing", "choose a place"],
                 ["“Bus” cannot be drawn", "why"],
             ],
-            "router",
+            ["router", "old name and password"],
         ),
         (
             "ru",
@@ -448,7 +477,7 @@ fn every_notice_says_what_to_do() {
                 ["Не хватает календаря или места", "выберите место"],
                 ["«Bus» не получается нарисовать", "почему"],
             ],
-            "роутер",
+            ["роутер", "старые имя и пароль"],
         ),
     ] {
         for (kind, [wrong, to_do]) in NOTICES.into_iter().zip(sentences) {
@@ -468,9 +497,11 @@ fn every_notice_says_what_to_do() {
                 );
                 for request in in_every_look(&notice(kind, &offline, true, lang, size)) {
                     let words = words(&request);
-                    assert!(words.contains(wrong) && words.contains(look), "{words}");
+                    for text in [wrong].iter().chain(&look) {
+                        assert!(words.contains(text), "{size:?} {text}: {words}");
+                    }
                     assert!(!words.contains(to_do) && !words.contains("4839"), "{words}");
-                    assert_fine(&[request], look);
+                    assert_fine(&[request], "offline");
                 }
             }
         }
