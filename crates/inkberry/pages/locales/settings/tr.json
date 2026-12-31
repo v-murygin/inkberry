@@ -22,6 +22,25 @@
       "let": "İzin ver, kaldır",
       "solve": "Ne yapmalı"
     },
+    "board": {
+      "title": "Kart",
+      "early": "Kart daha yeni başladı. Başladıktan beş dakika sonra kapatabilir veya yeniden başlatabilirsiniz.",
+      "failed": "Kart tepki vermedi. Yeniden deneyin veya bir bilgisayarda şunu yazın: {{command}}",
+      "restart": {
+        "word": "Kartı yeniden başlat",
+        "title": "Kart yeniden başlatılsın mı?",
+        "text": "Panel önce resmini bitirir. Yaklaşık iki dakika içinde her şey geri gelir.",
+        "doing": "Kart yeniden başlıyor",
+        "wait": "Bu yaklaşık iki dakika sürer. Bu sayfa kendiliğinden geri gelir. Gelmezse yeniden açın."
+      },
+      "off": {
+        "word": "Kartı kapat",
+        "title": "Kart kapatılsın mı?",
+        "text": "Resim panelde kalır ama artık değişmez ve bu sayfalar açılmaz. Kartı yeniden açmak için birinin fişi çekip tekrar takması gerekir.",
+        "doing": "Kart kapanıyor",
+        "wait": "Karttaki yeşil ışık tamamen sönene kadar veya iki dakika bekleyin. Sonra fişi çekebilirsiniz. Kartı yeniden açmak için fişi tekrar takın."
+      }
+    },
     "problems": {
       "one": "Bir tane. Geri kalan her şey çalışıyor.",
       "more": "Toplam {{count}}. Geri kalan her şey çalışıyor.",

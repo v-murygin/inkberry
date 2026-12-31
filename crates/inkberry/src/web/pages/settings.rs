@@ -19,6 +19,7 @@ use crate::languages::formats;
 use crate::plugins::{action_label, own_text, title};
 use crate::problems::touches;
 use crate::release::{PROJECT, Version};
+use crate::system::{Progress, Wish};
 use crate::web::auth::Phone;
 
 pub(super) const TEMPLATES: &[(&str, &str)] = &[
@@ -39,12 +40,15 @@ pub(super) const TEMPLATES: &[(&str, &str)] = &[
     ),
     ("frame.html", include_str!("../../../pages/frame.html")),
     ("about.html", include_str!("../../../pages/about.html")),
+    ("doing.html", include_str!("../../../pages/doing.html")),
 ];
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// How many pictures stand in one row.
 const MOST_PROBLEMS: usize = 3;
 const MOST_DEVICES: usize = 4;
+/// How long a restart of the board takes, in seconds.
+const RESTART: u32 = 120;
 const OFL: &str = "OFL-1.1";
 /// What the program has from others, with licence and address. Without a licence it belongs to
 /// everybody. `tools/release` has the same list, and the licences themselves.
@@ -106,6 +110,11 @@ const PARTS: [(&str, &str, &str); 17] = [
 
 /// The page at `visit.path`, if it is one of these.
 pub(super) fn page(visit: &Visit) -> Option<String> {
+    if let "settings" | "settings/about" = &*visit.path
+        && let Some(page) = visit.goes_down()
+    {
+        return Some(page);
+    }
     let (name, values) = match &*visit.path {
         "settings" => ("settings.html", visit.present_settings()),
         "settings/problems" => ("problems.html", visit.all_problems()),
@@ -123,6 +132,32 @@ pub(super) fn page(visit: &Visit) -> Option<String> {
 impl Visit {
     fn settings(&self) -> &Settings {
         &self.state.setup.settings
+    }
+
+    /// What the pages say while the board goes off or restarts.
+    fn goes_down(&self) -> Option<String> {
+        let progress = self.state.system.as_ref()?.progress(self.now.steady);
+        let (wish, reload) = match progress? {
+            Progress::Waiting(wish) => (wish, Some(2)),
+            Progress::Doing(Wish::Restart) => (Wish::Restart, Some(RESTART)),
+            // The board does not come back, and what the phone shows has to stay.
+            Progress::Doing(Wish::Off) => (Wish::Off, None),
+            Progress::Early | Progress::Failed(_) => return None,
+        };
+        let reload = reload.map(|seconds| format!("{seconds};url=/settings"));
+        Some(self.render("doing.html", context! { wish => wish.name(), reload }))
+    }
+
+    /// The part about the board: why it has not done what somebody wanted. None: there is no such
+    /// part.
+    fn board(&self) -> Option<Value> {
+        let progress = self.state.system.as_ref()?.progress(self.now.steady);
+        let command = match progress {
+            Some(Progress::Failed(Wish::Off)) => Some("sudo poweroff"),
+            Some(Progress::Failed(Wish::Restart)) => Some("sudo reboot"),
+            _ => None,
+        };
+        Some(context! { command, is_early => progress == Some(Progress::Early) })
     }
 
     /// What each row says and shows.
@@ -173,6 +208,7 @@ impl Visit {
             turn => degrees(settings.rotation),
             is_tall => is_tall(settings.rotation),
             own => VERSION,
+            board => self.board(),
         }
     }
 

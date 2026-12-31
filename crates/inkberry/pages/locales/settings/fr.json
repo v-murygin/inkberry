@@ -23,6 +23,25 @@
       "let": "Autoriser, retirer",
       "solve": "Que faire"
     },
+    "board": {
+      "title": "La carte",
+      "early": "La carte vient de démarrer. Vous pourrez l’éteindre ou la redémarrer cinq minutes après son démarrage.",
+      "failed": "La carte n’a pas réagi. Réessayez ou saisissez ceci sur un ordinateur : {{command}}",
+      "restart": {
+        "word": "Redémarrer la carte",
+        "title": "Redémarrer la carte ?",
+        "text": "Le panneau termine d’abord son image. Dans deux minutes environ, tout sera revenu.",
+        "doing": "La carte redémarre",
+        "wait": "Cela prend environ deux minutes. Cette page revient d’elle-même. Sinon, ouvrez-la de nouveau."
+      },
+      "off": {
+        "word": "Éteindre la carte",
+        "title": "Éteindre la carte ?",
+        "text": "L’image reste sur le panneau, mais ne change plus, et ces pages ne s’ouvrent plus. Pour rallumer la carte, il faut la débrancher puis la rebrancher.",
+        "doing": "La carte s’éteint",
+        "wait": "Attendez que le voyant vert de la carte reste éteint, ou deux minutes. Vous pourrez alors la débrancher. Pour la rallumer, rebranchez-la."
+      }
+    },
     "problems": {
       "one": "Un seul. Tout le reste fonctionne.",
       "more": "{{count}} en tout. Tout le reste fonctionne.",

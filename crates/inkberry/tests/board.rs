@@ -98,6 +98,7 @@ impl World {
             name: "inkberry".to_owned(),
             address: Box::new(|| None),
             alone: None,
+            system: None,
             log: Box::new(move |line| {
                 let (time, text) = line.split_once(' ').unwrap();
                 let (_, digits) = time.split_once('.').unwrap();

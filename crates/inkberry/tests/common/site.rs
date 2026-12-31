@@ -2,8 +2,8 @@
 
 use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -25,6 +25,7 @@ use inkberry::photos;
 use inkberry::plugins::{Plugin, Plugins, open_beside};
 use inkberry::problems::{Cause, Kind, Problem, Topic};
 use inkberry::run::Subject;
+use inkberry::system::System;
 use inkberry::themes;
 use inkberry::web::auth::{Auth, Phone};
 use inkberry::web::live::Live;
@@ -394,6 +395,7 @@ impl World {
             due: BTreeMap::new(),
             taken_over: None,
             data: Path::new(env!("CARGO_TARGET_TMPDIR")).join("no-photos"),
+            system: None,
         }));
         let is_real = Arc::new(AtomicBool::new(false));
         let (makes, board) = (is_real.clone(), state.clone());
@@ -711,6 +713,20 @@ impl World {
             body: to_bytes(body, usize::MAX).await.unwrap().to_vec(),
         }
     }
+}
+
+/// Lets the pages switch the board off. Gives the folder for the wishes and the file for the word of
+/// root.
+pub fn with_system(world: &World) -> (PathBuf, PathBuf) {
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let number = NEXT.fetch_add(1, Ordering::SeqCst);
+    let name = format!("system-{}-{number}", env!("CARGO_CRATE_NAME"));
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let _ = std::fs::remove_dir_all(&folder); // an error means that there was none
+    let (wishes, word) = (folder.join("wishes"), folder.join("word"));
+    std::fs::create_dir_all(&wishes).unwrap();
+    world.state.lock().unwrap().system = Some(System::new(wishes.clone(), word.clone()));
+    (wishes, word)
 }
 
 /// Plugins that nobody has written, with something to type or to upload.

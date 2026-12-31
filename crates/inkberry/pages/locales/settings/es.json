@@ -23,6 +23,25 @@
       "let": "Dar acceso, quitar",
       "solve": "Qué hacer"
     },
+    "board": {
+      "title": "La placa",
+      "early": "La placa acaba de arrancar. Podrás apagarla o reiniciarla cinco minutos después de su arranque.",
+      "failed": "La placa no ha respondido. Inténtalo de nuevo o escribe esto en una computadora: {{command}}",
+      "restart": {
+        "word": "Reiniciar la placa",
+        "title": "¿Reiniciar la placa?",
+        "text": "El panel termina antes su imagen. En unos dos minutos todo vuelve a funcionar.",
+        "doing": "La placa se está reiniciando",
+        "wait": "Tarda unos dos minutos. Esta página vuelve sola. Si no vuelve, ábrela de nuevo."
+      },
+      "off": {
+        "word": "Apagar la placa",
+        "title": "¿Apagar la placa?",
+        "text": "La imagen se queda en el panel, pero ya no cambia, y estas páginas no se pueden abrir. Para volver a encender la placa, alguien tiene que desenchufarla y enchufarla otra vez.",
+        "doing": "La placa se está apagando",
+        "wait": "Espera hasta que la luz verde de la placa se quede apagada, o dos minutos. Después puedes desenchufarla. Para volver a encenderla, enchúfala otra vez."
+      }
+    },
     "problems": {
       "one": "Uno. Todo lo demás funciona.",
       "more": "{{count}} en total. Todo lo demás funciona.",

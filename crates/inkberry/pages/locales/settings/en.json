@@ -22,6 +22,25 @@
       "let": "Let in, remove",
       "solve": "What to do"
     },
+    "board": {
+      "title": "The board",
+      "early": "The board has only just started. You can switch it off or restart it five minutes after its start.",
+      "failed": "The board has not reacted. Try again, or type this at a computer: {{command}}",
+      "restart": {
+        "word": "Restart the board",
+        "title": "Restart the board?",
+        "text": "The panel finishes its picture first. In about two minutes everything is back.",
+        "doing": "The board is restarting",
+        "wait": "This takes about two minutes. This page comes back by itself. If it does not, open it again."
+      },
+      "off": {
+        "word": "Switch the board off",
+        "title": "Switch the board off?",
+        "text": "The picture stays on the panel, but it no longer changes, and these pages cannot be opened. To switch the board on again, somebody has to pull out its plug and put it in again.",
+        "doing": "The board is switching off",
+        "wait": "Wait until the green light on the board stays off, or two minutes. Then you can pull out the plug. To switch the board on again, put it back in."
+      }
+    },
     "problems": {
       "one": "One. Everything else works.",
       "more": "{{count}} in all. Everything else works.",

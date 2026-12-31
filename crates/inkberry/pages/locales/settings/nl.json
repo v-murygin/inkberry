@@ -22,6 +22,25 @@
       "let": "Toelaten, verwijderen",
       "solve": "Wat te doen"
     },
+    "board": {
+      "title": "Het bordje",
+      "early": "Het bordje is net gestart. Vijf minuten na de start kun je het uitzetten of opnieuw starten.",
+      "failed": "Het bordje heeft niet gereageerd. Probeer het opnieuw of typ dit op een computer: {{command}}",
+      "restart": {
+        "word": "Bordje opnieuw starten",
+        "title": "Bordje opnieuw starten?",
+        "text": "Het paneel maakt eerst zijn afbeelding af. Over ongeveer twee minuten is alles weer terug.",
+        "doing": "Het bordje start opnieuw",
+        "wait": "Dit duurt ongeveer twee minuten. Deze pagina komt vanzelf terug. Zo niet, open haar dan opnieuw."
+      },
+      "off": {
+        "word": "Bordje uitzetten",
+        "title": "Bordje uitzetten?",
+        "text": "De afbeelding blijft op het paneel staan, maar verandert niet meer, en deze pagina’s zijn niet te openen. Om het bordje weer aan te zetten, moet iemand de stekker eruit halen en er weer in steken.",
+        "doing": "Het bordje gaat uit",
+        "wait": "Wacht tot het groene lampje op het bordje uit blijft, of twee minuten. Daarna kun je de stekker eruit halen. Steek hem er weer in om het bordje aan te zetten."
+      }
+    },
     "problems": {
       "one": "Eén. Al het andere werkt.",
       "more": "{{count}} in totaal. Al het andere werkt.",

@@ -21,7 +21,7 @@ use inkberry_core::change::{Change, Refusal};
 use inkberry_core::data::Place;
 use inkberry_core::settings::{Role, Turn};
 
-use common::{Call, World, setup};
+use common::{Call, World, setup, with_system};
 
 /// The rows of Settings without a problem, in their order.
 const ROWS: [&str; 7] = [
@@ -253,6 +253,113 @@ fn settings_are_about_the_device() {
         text.contains("None") && !picture.contains("<time>"),
         "{text}"
     );
+}
+
+#[test]
+fn the_board_can_be_switched_off() {
+    let world = world();
+    let list = page(&world, "");
+    assert!(!list.contains("/system") && !words(main(&list)).contains("The board"));
+
+    with_system(&world);
+    for lang in common::langs() {
+        world.state.lock().unwrap().setup.settings.lang = Some(lang.to_owned());
+        let list = page(&world, "");
+        for wish in ["restart", "off"] {
+            let id = format!("ask-{wish}");
+            assert_eq!(list.matches(&format!(" popovertarget=\"{id}\"")).count(), 2);
+            let question = part(&list, &format!("id=\"{id}\""), "</form>");
+            assert!(question.contains("action=\"/system\""), "{question}");
+            let button = format!("<button class=\"do off\" name=\"do\" value=\"{wish}\">");
+            assert!(question.contains(&button), "{question}");
+        }
+    }
+    world.state.lock().unwrap().setup.settings.lang = None;
+    let list = page(&world, "");
+    let text = words(main(&list));
+    for says in [
+        "The board Restart the board Switch the board off",
+        "Restart the board? The panel finishes its picture first.",
+        "Switch the board off? The picture stays on the panel",
+        "pull out its plug and put it in again.",
+    ] {
+        assert!(text.contains(says), "{says}: {text}");
+    }
+}
+
+#[test]
+fn a_board_that_goes_off_says_so() {
+    let world = world();
+    let both = || ["", "about"].map(|name| page(&world, name));
+    for (wish, title, says) in [
+        (
+            "restart",
+            "The board is restarting",
+            "This page comes back by itself.",
+        ),
+        (
+            "off",
+            "The board is switching off",
+            "Then you can pull out the plug.",
+        ),
+    ] {
+        let (wishes, word) = with_system(&world);
+        world.post("/system", &format!("do={wish}"));
+        // Until the script has the wish, it can still say no.
+        for page in both() {
+            assert!(page.contains(&format!("<h1>{title}</h1>")), "{page}");
+            assert!(page.contains("data-again"), "{page}");
+            assert!(page.contains("content=\"2;url=/settings\""), "{page}");
+        }
+        fs::write(&word, wish).unwrap();
+        fs::remove_file(wishes.join(wish)).unwrap();
+        for page in both() {
+            let text = words(main(&page));
+            assert!(text.contains(title) && text.contains(says), "{text}");
+            // The last page before the end has to stay.
+            assert_eq!(page.contains("data-again"), wish == "restart", "{page}");
+            assert_eq!(page.contains("http-equiv"), wish == "restart", "{page}");
+        }
+        assert!(words(&page(&world, "language")).contains("Language and units"));
+    }
+}
+
+#[test]
+fn a_board_that_stays_on_says_why() {
+    let world = world();
+    for (wish, word, says) in [
+        (
+            "off",
+            "failed-off",
+            "or type this at a computer: sudo poweroff",
+        ),
+        (
+            "restart",
+            "failed-restart",
+            "or type this at a computer: sudo reboot",
+        ),
+        (
+            "off",
+            "early",
+            "You can switch it off or restart it five minutes after its start.",
+        ),
+    ] {
+        let (wishes, its_word) = with_system(&world);
+        world.post("/system", &format!("do={wish}"));
+        fs::write(&its_word, word).unwrap();
+        fs::remove_file(wishes.join(wish)).unwrap();
+        let list = page(&world, "");
+        let text = words(main(&list));
+        assert!(text.contains(says), "{word}: {text}");
+        let reason = part(&list, "role=\"alert\" tabindex=\"-1\"", ">");
+        assert!(reason.contains("autofocus"), "it stands far down");
+        assert!(
+            list.contains("popovertarget=\"ask-off\""),
+            "one can try again"
+        );
+        let about = words(main(&page(&world, "about")));
+        assert!(about.contains("Version") && !about.contains("The board"));
+    }
 }
 
 #[test]

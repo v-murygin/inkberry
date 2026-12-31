@@ -584,6 +584,7 @@ mod tests {
             due: BTreeMap::new(),
             taken_over: None,
             data: folder.clone(),
+            system: None,
         };
         let keeper = Keeper {
             store,

@@ -19,12 +19,12 @@ It is made for a network at home in which you trust the people, and not for the 
 - **Pages and scripts of plugins are shut in.** They run in a short process of their own, with limits on time and memory. On a Raspberry Pi with a 64-bit system the kernel keeps this process from files, the network and other programs. The program for the old Zero W has no such filter, but it runs no scripts.
 - **A script never has a network.** One that asks a web service only names its requests. The program sends them, and only to the sites that the page names and to the addresses that you have entered. A device at home is asked only if you have entered its address or the page names it.
 - **Data from outside is not trusted.** What Inkberry fetches is limited in size, comes only from the sites that the plugin names or you have entered, and without encryption only from devices at home. A picture is read in a process that is shut in as well. A site cannot lead a request to the board itself, and into your home only through an address with `http://` that you have entered, see below. Of an archive with a plugin only files with known names are taken, and no path in it is ever written.
-- **The service of the installer** runs without root. It can write only to its own folder and reach only the devices of the panel.
+- **The service of the installer** runs without root. It can write only to its own folder and reach only the devices of the panel. It can ask root for two things, to switch the board off and to restart it. A [short script](packaging/system.sh) of root knows these two and reads nothing that the service writes.
 
 ## What it does not protect
 
 - **Traffic at home is not encrypted.** Whoever listens in your Wi-Fi can read what is sent and take over a sign-in.
-- **Whoever is signed in can change everything.**
+- **Whoever is signed in can change everything,** and switch the board off. In the first five minutes after each start the board refuses that, so that there is time to remove a phone that should not be there.
 - **What you allow a plugin, it has.** A site that it asks learns when it is asked, the internet address of your home and the settings in the address, also a key that you have typed there. A script that asks can send everything that it gets from its settings, keys included, to each of the sites that the page names, whether the service needs it or not. Text that comes back can contain it, too: the program takes a key out of the data only where it finds it whole and unchanged. The site can change what it sends, and a picture can say what is not true or show a code that leads elsewhere. If you do not like a plugin, delete it.
 - **The list "More plugins" is no promise.** People have read each version in it, and can have missed something. A link or a file from elsewhere nobody has read.
 - **On other computers nothing shuts a plugin in**, such as a Mac on which you try one. The pages say so there.
