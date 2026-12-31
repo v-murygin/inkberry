@@ -475,7 +475,7 @@ fn a_refused_form_is_there_again() {
         *world.saved.lock().unwrap() = Err(refusal);
         for form in [
             "change=language&seen=7&lang=ru&units=imperial".to_owned(),
-            "change=panel&seen=7&rotation=270&light=on".to_owned(),
+            "change=panel&seen=7&rotation=270&fast=&light=&light=on".to_owned(),
             "change=buttons&seen=7&buttons.B=refresh&buttons.C=screen.two&buttons.D=nothing"
                 .to_owned(),
             format!("change=place&seen=7&place={found}"),

@@ -74,6 +74,7 @@ pub const ADDRESSES: &[&str] = &[
     "/settings/about",
     "/setup/language",
     "/setup/place",
+    "/setup/hangs",
     "/setup/ready",
     "/setup/done",
     "/install",

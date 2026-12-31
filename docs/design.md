@@ -226,6 +226,7 @@ A plugin comes from its link, from a ZIP file or from the list, and all three go
 ## Phone pages
 
 - The language is chosen in the first step of the setup and under Settings, and nowhere else. No page and no notice speaks two languages at once.
+- **The setup** asks for the language, the place and how the frame hangs, and then shows the first plugin. How it hangs comes before that, so that the first picture is the right way up.
 - Every page works without script, except for adding photos.
 - **A form is one change.** It is compared with what its page showed, so that two phones do not overwrite each other. One thread applies the changes in order, saves them, and then tells the main loop.
 - **Settings follow the panel.** Its description says what it can do, and the pages show only what applies. No code asks for a model by name. Settings that no longer fit are kept but hidden, so that going back loses nothing.

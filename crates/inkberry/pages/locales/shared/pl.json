@@ -9,7 +9,7 @@
     "bad_few": "{{count}} problemy",
     "bad_many": "{{count}} problemów",
     "bad_other": "{{count}} problemu",
-    "steps": "Trzy kroki konfiguracji"
+    "steps": "Kroki konfiguracji"
   },
   "missing": {
     "title": "Nie ma takiej strony",

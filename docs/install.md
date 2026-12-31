@@ -39,7 +39,7 @@ An Inky panel says itself which one it is. For any other panel, connect again no
 
 ## 3. Go on with the phone
 
-Within two minutes the panel shows a code. Open it with the camera of a phone that is in the same Wi-Fi. The phone asks for the language, your place and, if you want, your calendars.
+Within two minutes the panel shows a code. Open it with the camera of a phone that is in the same Wi-Fi. The phone asks for the language, your place, how the frame hangs and, if you want, your calendars.
 
 If the panel stays as it was, connect again and repeat the line from step 2. It then tests the panel, draws a test card and says what is wrong.
 

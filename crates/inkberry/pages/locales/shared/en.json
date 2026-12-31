@@ -7,7 +7,7 @@
     "settings": "Settings",
     "bad_one": "one problem",
     "bad_other": "{{count}} problems",
-    "steps": "Three steps of the setup"
+    "steps": "Steps of the setup"
   },
   "missing": {
     "title": "There is no such page",

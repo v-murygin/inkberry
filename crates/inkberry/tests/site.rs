@@ -87,8 +87,8 @@ fn every_form_becomes_its_change() {
     let usual = ["weather", "one", "two", "three"];
     let panel = |rotation, fast, light| Change::Panel {
         rotation,
-        fast: Some(fast),
-        light: Some(light),
+        fast,
+        light,
     };
     let found = encoded(&place(&berlin()));
     let place = format!("change=place&place={found}");
@@ -209,12 +209,17 @@ fn every_form_becomes_its_change() {
             },
         ),
         (
-            "change=panel&rotation=90&fast=on",
-            panel(Turn::Right, true, false),
+            "change=panel&rotation=90&fast=&fast=on&light=",
+            panel(Turn::Right, Some(true), Some(false)),
         ),
         (
-            "change=panel&rotation=0&light=on",
-            panel(Turn::None, false, true),
+            "change=panel&rotation=0&fast=&light=&light=on",
+            panel(Turn::None, Some(false), Some(true)),
+        ),
+        // The setup asks only for this.
+        (
+            "change=panel&setup=&rotation=270",
+            panel(Turn::Left, None, None),
         ),
         (
             "change=buttons&buttons.B=offer&buttons.C=refresh&buttons.D=screen.one&labels=on",
@@ -603,6 +608,7 @@ fn a_saved_form_leads_on() {
         ("change=language&setup=&lang=ru", "/setup"),
         ("change=zone&setup=&time_zone=UTC", "/setup"),
         (&format!("change=place&setup=&place={place}"), "/setup"),
+        ("change=panel&setup=&rotation=0", "/setup/ready"),
         ("change=start&setup=", "/setup/done"),
     ] {
         for (draws, end) in [(Some(true), "=draws"), (Some(false), "=still"), (None, "")] {

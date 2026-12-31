@@ -58,7 +58,7 @@ const FILES: &[(&str, &[u8])] = files![
     "css/still.css" "css/places.css" "css/refused.css" "css/panel.css" "css/keys.css"
     "css/home.css" "css/in.css" "css/plugin.css" "css/calendar.css" "css/broken.css"
     "css/schedule.css" "css/settings.css" "css/glance.css"
-    "css/date.css" "css/note.css" "css/tasks.css" "css/photos.css" "css/place.css"
+    "css/date.css" "css/ways.css" "css/note.css" "css/tasks.css" "css/photos.css" "css/place.css"
     "css/install.css"
     "js/room.js" "js/site.js" "js/day.js" "js/form.js" "js/hours.js" "js/sheets.js" "js/panel.js"
     "js/panel-parts.js" "js/fly.js" "js/in.js" "js/plugin.js" "js/schedule.js" "js/buttons.js" "js/link.js"

@@ -206,17 +206,18 @@ pub(super) fn page(visit: &Visit) -> Option<String> {
         "" if settings.screens.is_empty() => return Some(empty(visit)),
         "setup" if settings.lang.is_none() => "language",
         "setup" if settings.place.is_none() && settings.time_zone.is_none() => "place",
-        "setup" => "ready",
+        "setup" => "hangs",
         path => path.strip_prefix("setup/")?,
     };
     let values = match step {
         "language" => language(visit),
         "place" => place(visit),
+        "hangs" => hangs(visit),
         "ready" => ready(visit),
         "done" => return Some(done(visit)),
         _ => return None,
     };
-    let names = ["language", "place", "ready"];
+    let names = ["language", "place", "hangs", "ready"];
     let here = names.iter().position(|name| *name == step);
     let steps = names.iter().enumerate().map(|(nth, name)| {
         let address = (Some(nth) < here).then(|| format!("/setup/{name}"));
@@ -252,6 +253,20 @@ fn place(visit: &Visit) -> minijinja::Value {
         here => "/setup/place",
         hidden => visit.hidden(&change),
         hidden_zone => visit.hidden(&Change::Zone(String::new())),
+    }
+}
+
+fn hangs(visit: &Visit) -> minijinja::Value {
+    let setup = &visit.state.setup;
+    let change = Change::Panel {
+        rotation: setup.settings.rotation,
+        fast: None,
+        light: None,
+    };
+    context! {
+        turns => visit.turns(),
+        buttons => &setup.panel.buttons,
+        hidden => visit.hidden(&change),
     }
 }
 

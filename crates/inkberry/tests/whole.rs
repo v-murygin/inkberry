@@ -629,12 +629,14 @@ fn set_up(place: &Place, world: &World, phone: &Phone) {
     let berlin = attribute(&found[found.find("name=\"place\"").unwrap() - 1..], "value");
     let form = Form::of(&found, "name=\"place\"").with(&[("place", &berlin.unwrap())]);
     assert_eq!(phone.post(&form).next(), "/setup");
+    let next = phone.save("/setup", "name=\"rotation\"", &[("rotation", "0")]);
+    assert_eq!(next, "/setup/ready");
     assert!(
         place.settings().screens.is_empty(),
         "nothing before the last step"
     );
     let mark = "class=\"do main wide\"";
-    let next = phone.save("/setup", mark, &[]);
+    let next = phone.save("/setup/ready", mark, &[]);
     assert_eq!(next, "/setup/done");
     // The notice may have been drawn in the other languages meanwhile.
     while world.shown().0 != "today" {}
@@ -1203,7 +1205,7 @@ fn the_light_can_be_switched_off() {
     });
     world.until(|seen| *seen == Seen::Light(true));
     let form = Form::of(&phone.page("/settings/panel"), "id=\"edit\"");
-    phone.post(&form.without("light")).next();
+    phone.post(&form.with(&[("light", "")])).next();
     world.until(|seen| *seen == Seen::Light(false));
     world.tell(Event::Button {
         place: 0,

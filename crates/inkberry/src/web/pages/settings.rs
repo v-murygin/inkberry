@@ -404,19 +404,24 @@ impl Visit {
         }
     }
 
-    fn frame(&self) -> Value {
-        let setup = &self.state.setup;
-        let (settings, panel) = (&setup.settings, &setup.panel);
-        // It is turned already.
-        let (width, height) = settings.rotation.size(panel.width, panel.height);
+    /// The ways to hang the frame, for the macro `hanging`.
+    pub(super) fn turns(&self) -> Vec<Value> {
         let turns = [Turn::None, Turn::Half, Turn::Right, Turn::Left];
         let turns = turns.map(|turn| {
             context! {
                 degrees => degrees(turn),
                 is_tall => is_tall(turn),
-                is_on => turn == settings.rotation,
+                is_on => turn == self.settings().rotation,
             }
         });
+        turns.to_vec()
+    }
+
+    fn frame(&self) -> Value {
+        let setup = &self.state.setup;
+        let (settings, panel) = (&setup.settings, &setup.panel);
+        // It is turned already.
+        let (width, height) = settings.rotation.size(panel.width, panel.height);
         let change = Change::Panel {
             rotation: settings.rotation,
             fast: panel.fast.map(|_| settings.fast),
@@ -426,7 +431,7 @@ impl Visit {
             name => &self.state.panel_name,
             width,
             height,
-            turns => turns.to_vec(),
+            turns => self.turns(),
             buttons => &panel.buttons,
             has_plugin => setup.list().next().is_some(),
             fast_seconds => panel.fast.map(|time| time.as_secs_f64().round() as u64),

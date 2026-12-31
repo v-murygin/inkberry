@@ -8,7 +8,7 @@
     "bad_one": "{{count}} problème",
     "bad_many": "{{count}} de problèmes",
     "bad_other": "{{count}} problèmes",
-    "steps": "Les trois étapes de la configuration"
+    "steps": "Les étapes de la configuration"
   },
   "missing": {
     "title": "Cette page n’existe pas",

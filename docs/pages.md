@@ -62,7 +62,7 @@ Both are variable, cut down to Latin and Cyrillic (32 and 53 KB), under the OFL.
 | mark | an exclamation mark in a disc at the corner of a plugin's picture, 44 px to press. It opens a popover with the problem. In the line of pages it stands at Plugins for your plugins, at Settings for the panel itself |
 | slip | a piece of paper for one important thing: a trial, a question, an answer |
 | set | one group of settings with its heading |
-| pick, looks | choices in words; choices as pictures, two or four of them in pairs. A plugin with one look or none has no choice |
+| pick, looks | choices in words; choices as pictures, two or four of them in pairs. A plugin with one look or none has no choice. The four ways to hang the frame are drawings; in the setup a tap on one also goes on |
 | clock, days | a typed time; the days of the week |
 | search for a place | a field, found places with the time there, and "Find my place" with a few quiet words that name what is sent and to whom. Below it one line with links to who is asked; licences and credits are in full under "About". What it finds is a question with "Yes, this is it", never a setting; the search stays below it |
 | slip for writing | paper with the coloured edge of the plugin: a note in its yellow, a list with ruled lines, the first task large as on the panel. An empty one shows an example on the print, not in the field |

@@ -7,7 +7,7 @@
     "settings": "Ayarlar",
     "bad_one": "bir sorun",
     "bad_other": "{{count}} sorun",
-    "steps": "Kurulumun üç adımı"
+    "steps": "Kurulum adımları"
   },
   "missing": {
     "title": "Böyle bir sayfa yok",

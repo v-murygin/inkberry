@@ -1,12 +1,8 @@
 {%- extends "layout.html" -%}
 {%- import "parts.html" as p -%}
-{%- set css = ["form", "parts", "panel", "settings"] -%}
+{%- set css = ["form", "parts", "panel", "ways", "settings"] -%}
 {%- set js = ["form"] -%}
 {%- set leave = true -%}
-{#- The frame as it hangs, with its buttons. -#}
-{%- macro hanging(degrees, is_tall) -%}
-<svg viewBox="0 0 60 60" aria-hidden="true"><g transform="rotate({{ degrees }} 30 30)"><rect x="6" y="14" width="48" height="31" rx="1.5" fill="currentColor"/><rect x="9" y="17" width="42" height="25" fill="#f0f1ee"/>{% if buttons %}<path d="M11 45v3.5h6V45m5 0v3.5h6V45m5 0v3.5h6V45m5 0v3.5h6V45" fill="currentColor"/>{% endif %}</g><path d="{{ 'M22 14h16v5H22zM22 23h16M22 28h16M22 33h11' if is_tall else 'M13 21h11v5H13zM28 23h18M28 28h18M28 33h11' }}" fill="#b8343a" stroke="#1e1f21" stroke-width="1.6"/></svg>
-{%- endmacro -%}
 {%- block title %}{{ t("settings.names.panel") }}{% endblock -%}
 {%- block up %}{{ p.up("/settings", t("pages.settings")) }}{% endblock -%}
 {%- block content -%}
@@ -20,14 +16,14 @@
 </div></div></div></div><div>
 <form id="edit" method="post" action="/change" data-watch><fieldset class="set"><legend>{{ t("settings.panel.hangs") }}</legend><div class="ways">
 {%- for its in turns -%}
-<label><input type="radio" id="turn-{{ its.degrees }}" name="rotation" value="{{ its.degrees }}"{% if chosen("rotation", its.degrees|string, its.is_on) %} checked{% endif %}>{{ hanging(its.degrees, its.is_tall) }}<span>{{ t("settings.panel." ~ ("keys." if buttons else "bare.") ~ its.degrees) }}</span></label>
+<label><input type="radio" id="turn-{{ its.degrees }}" name="rotation" value="{{ its.degrees }}"{% if chosen("rotation", its.degrees|string, its.is_on) %} checked{% endif %}>{{ p.hanging(its, buttons) }}</label>
 {%- endfor -%}
 </div>{{ complaint("rotation") }}
 <p class="small quiet">{{ t("settings.panel.turn") }}</p></fieldset>
 {%- if fast_seconds or has_light %}
 <div class="set"><h2>{{ t("settings.panel.press") }}</h2><div class="pick">
-{%- if fast_seconds %}{{ p.choice("checkbox", "fast", "on", t("settings.panel.fast"), fast, t("settings.panel.fast_note", fast=fast_seconds, normal=seconds)) }}{% endif -%}
-{%- if has_light %}{{ p.choice("checkbox", "light", "on", t("settings.panel.light"), light, t("settings.panel.light_note")) }}{% endif -%}
+{%- if fast_seconds %}<input type="hidden" name="fast" value="">{{ p.choice("checkbox", "fast", "on", t("settings.panel.fast"), fast, t("settings.panel.fast_note", fast=fast_seconds, normal=seconds)) }}{% endif -%}
+{%- if has_light %}<input type="hidden" name="light" value="">{{ p.choice("checkbox", "light", "on", t("settings.panel.light"), light, t("settings.panel.light_note")) }}{% endif -%}
 </div></div>
 {%- endif -%}
 {{ p.save() }}{% include "hidden.html" %}</form>

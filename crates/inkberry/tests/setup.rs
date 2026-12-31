@@ -14,9 +14,9 @@ use inkberry::languages::LOCALES;
 use inkberry::plugins::open_beside;
 use inkberry::themes;
 use inkberry_core::app::{Missing, Notice, Page, Setup};
-use inkberry_core::change::Change;
+use inkberry_core::change::{Change, Refusal};
 use inkberry_core::data::Place;
-use inkberry_core::settings::Screen;
+use inkberry_core::settings::{Screen, Settings, Turn};
 
 use common::{Call, World};
 
@@ -110,6 +110,17 @@ fn press(world: &World, page: &str, button: &str) -> (Change, String) {
         .apply(&state.setup, &common::langs(), &themes::names());
     state.setup.settings = settings.unwrap();
     (edit.change.clone(), answer.header(LOCATION).to_owned())
+}
+
+/// The page that asks how the frame hangs, with each drawing as nothing but its words.
+fn hung(page: &str) -> String {
+    assert!(page.contains("<h1>How does the frame hang?</h1>"), "{page}");
+    assert_eq!(step(page), "How it hangs");
+    let mut page = page.to_owned();
+    while let Some((before, rest)) = page.split_once("<svg") {
+        page = [before, rest.split_once("</svg>").unwrap().1].concat();
+    }
+    page.replace("<span>", "").replace("</span>", "")
 }
 
 /// The step that a page of the setup marks.
@@ -236,7 +247,27 @@ fn setup_leads_through() {
 
     let page = text(&world, "/setup");
     assert!(page.contains("name=\"minute\""), "of the place");
+    let (change, next) = press(&world, &hung(&page), "Buttons on the right");
+    let expected = Change::Panel {
+        rotation: Turn::Left,
+        fast: None,
+        light: None,
+    };
+    assert_eq!((change, &*next), (expected, "/setup/ready"));
+
+    let page = text(&world, "/setup/ready");
     assert!(page.contains("<h1>“Today” comes first</h1>"), "{page}");
+    assert!(
+        page.contains("<a href=\"/setup/hangs\">How it hangs</a>"),
+        "back"
+    );
+    assert_eq!(world.get("/preview?change=start").status, StatusCode::OK);
+    let calls = world.calls();
+    let Some(Call::Draw { settings, .. }) = calls.last() else {
+        panic!("{calls:?}")
+    };
+    let rotation = settings.as_ref().map(|settings| settings.rotation);
+    assert_eq!(rotation, Some(Turn::Left), "the right way up");
     assert_eq!(step(&page), "First plugin");
     assert!(page.contains("src=\"/preview?change=start\""));
     let cards: Vec<_> = page.split("class=\"tag\">").skip(1).collect();
@@ -330,6 +361,8 @@ fn setup_goes_on_without_a_place() {
 
         assert_eq!(world.get("/").header(LOCATION), "/setup");
         let page = text(&world, "/setup");
+        let (_, next) = press(&world, &hung(&page), "Buttons below");
+        let page = text(&world, &next);
         assert!(page.contains("<h1>“Calendar” comes first</h1>"), "{page}");
         assert!(page.contains("The picture is a sample."));
         assert!(page.contains("Connect a calendar or choose a place"));
@@ -360,6 +393,49 @@ fn setup_goes_on_without_a_place() {
         assert!(page.contains("href=\"/settings/place\""));
         assert!(!page.contains("http-equiv") && !page.contains("glass drawing"));
     }
+}
+
+/// The step does not show how the panel draws after a press.
+#[test]
+fn how_it_hangs_changes_nothing_else() {
+    let mut setup = setup();
+    (setup.settings.fast, setup.settings.light) = (true, true);
+    setup.settings.rotation = Turn::Half;
+    let world = world(setup.clone(), PLUGINS);
+    let page = text(&world, "/setup/hangs");
+    let marked = part(&page, "aria-current=\"true\"", "</button>");
+    assert!(marked.contains("Buttons above"), "{marked}");
+    press(&world, &hung(&page), "Buttons on the left");
+    let expected = Settings {
+        rotation: Turn::Right,
+        ..setup.settings
+    };
+    assert_eq!(world.state.lock().unwrap().setup.settings, expected);
+    // Whoever taps the marked one just goes on: nothing is drawn anew.
+    let page = text(&world, "/setup/hangs");
+    press(&world, &hung(&page), "Buttons on the left");
+    assert_eq!(world.state.lock().unwrap().setup.settings, expected);
+
+    // Two people do it at the same time.
+    *world.saved.lock().unwrap() = Err(Refusal::Changed);
+    let answer = world.post("/change", "change=panel&setup=&seen=7&rotation=0");
+    assert_eq!(answer.status, StatusCode::CONFLICT);
+    assert_eq!(step(&answer.text()), "How it hangs");
+}
+
+#[test]
+fn a_frame_without_buttons_is_only_turned() {
+    let mut setup = setup();
+    setup.panel.buttons.clear();
+    let page = text(&world(setup, PLUGINS), "/setup/hangs");
+    assert!(hung(&page).contains(">Not turned<"), "{page}");
+    assert!(!page.contains("Buttons"), "{page}");
+}
+
+/// What stands between them.
+fn part<'a>(page: &'a str, start: &str, end: &str) -> &'a str {
+    let (_, rest) = page.split_once(start).unwrap();
+    rest.split_once(end).unwrap().0
 }
 
 #[test]
