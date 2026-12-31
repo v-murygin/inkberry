@@ -57,15 +57,19 @@ Plugins by other people are installed on the phone, too: from the list, by a lin
 ## Hardware
 
 - **Raspberry Pi:** 5, 4, 3 or Zero 2 W, with the 64-bit Raspberry Pi OS. Inkberry is developed on a Zero 2 W.
-- **E-ink panel:** [Inky Impression 7.3"](https://shop.pimoroni.com/products/inky-impression) by Pimoroni, with six colours (Spectra 6) and four buttons
+- **E-ink panel:** [Inky Impression 7.3"](https://shop.pimoroni.com/products/inky-impression) by Pimoroni, with six colours (Spectra 6) and four buttons. This one is tried every day.
 - **MicroSD card** of 8 GB or more
-- A picture frame, if you like
+- A picture frame or a printed case, if you like
+
+Inkberry also has the commands of **over 100 other panels** by Pimoroni and Waveshare, from 1" to 13.3". They follow the makers' own drivers, but nobody has tried them yet.
+
+**[Panels, cases and frames](docs/hardware/README.md)** says for each of them where to buy it, which models there are to print, which ready-made frame takes it and what to look out for.
 
 **Not tested yet**
 
 - Raspberry Pi Zero W, the first one. Plugins with a script do not run on it.
-- Waveshare 7.3" E, six colours
-- Waveshare 7.5" V2, black and white
+- Raspberry Pi 3, 4 and 5
+- All panels but the Inky Impression 7.3" with six colours. The pages are made for 800×480 and larger.
 - The pages on a real Android phone
 
 Do you have one of these? Please [tell us how it went](https://github.com/v-murygin/inkberry/issues/new/choose).
