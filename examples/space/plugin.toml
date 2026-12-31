@@ -9,16 +9,11 @@ licence = "MIT"
 category = "photos"
 looks = ["calendar", "colour", "board"]
 update = "1h"
-sites = ["api.nasa.gov", "apod.nasa.gov"]
+sites = ["science.nasa.gov", "assets.science.nasa.gov"]
 
 [credit]
 name = "NASA, Astronomy Picture of the Day"
-url = "https://apod.nasa.gov/"
-
-[[settings]]
-key = "api-key"
-type = "secret"
-label = "t:key"
+url = "https://science.nasa.gov/apod/"
 
 [[sources]]
 name = "apod"

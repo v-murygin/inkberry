@@ -1,6 +1,5 @@
 {
   "name": "Bild aus dem All",
   "about": "Das Astronomiebild des Tages von der NASA, mit seinem Titel.",
-  "key": "Schlüssel von api.nasa.gov",
   "refresh": "Neu laden"
 }

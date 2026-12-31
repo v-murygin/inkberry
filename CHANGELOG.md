@@ -1,18 +1,24 @@
 # Changes
 
-## Unreleased
+## 0.2.0
+
+Plugins can ask any web service, and Inkberry knows many more panels. Still a beta.
 
 - Plugins can connect any web service: a small script in JavaScript or Python asks with a key, with POST or several times in a row, and Inkberry sends the requests, only to the sites that the plugin names. [How to write one](https://github.com/v-murygin/inkberry/blob/main/docs/plugins/web.md)
 - Plugins can show pictures from the network, and ask an address that you enter, also at home
 - Keys and passwords for services: entered on the page of the plugin and never shown again
 - `inkberry load` tries the requests of a plugin and records a sample
-- Scripts of plugins can be written in Python too. Its interpreter is a beta and has only a part of the language
+- Python for these scripts is a beta and has only a part of the language. The old Zero W runs no scripts
 - Four new examples: a picture from space, news from a feed, Home Assistant, and departures in Norway
 - The commands of 123 panels by Pimoroni and Waveshare, from 1" to 13.3". Only the Inky Impression 7.3" (Spectra 6) has been tried, the others are **untested**
 - Four new sets of colours: black and white with red, with yellow or with both, and seven colours
 - The installer asks for the size of the panel first
 - Weather is whole on upright panels that are shorter than 480×800, such as 4.2" and 13.3"
 - [Panels, cases and frames](https://github.com/v-murygin/inkberry/blob/main/docs/hardware/README.md): where to buy each panel, what to print and which ready-made frame takes it
+
+Tried on a Raspberry Pi Zero 2 W with an Inky Impression 7.3" (Spectra 6): the update from 0.1.0, and on the same board, with a virtual panel, three of the new examples. **Not tried yet:** every other panel and board, Home Assistant from a real board, and entering a key on a real phone. Please tell how it went.
+
+To install or update, follow [docs/install.md](https://github.com/v-murygin/inkberry/blob/main/docs/install.md).
 
 ## 0.1.0
 
