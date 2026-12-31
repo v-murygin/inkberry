@@ -76,6 +76,12 @@
     "6": "Sáb",
     "7": "Dom"
   },
+  "time_12": "{{hour}}:{{minute}} {{period}}",
+  "hour_12": "{{hour}} {{period}}",
+  "periods": {
+    "am": "a. m.",
+    "pm": "p. m."
+  },
   "decimal": ",",
   "speed_metric": "{{value}} km/h",
   "speed_imperial": "{{value}} mi/h",

@@ -76,6 +76,12 @@
     "6": "Cmt",
     "7": "Paz"
   },
+  "time_12": "{{period}} {{hour}}:{{minute}}",
+  "hour_12": "{{period}} {{hour}}",
+  "periods": {
+    "am": "ÖÖ",
+    "pm": "ÖS"
+  },
   "decimal": ",",
   "speed_metric": "{{value}} km/sa",
   "speed_imperial": "{{value}} mil/sa",
