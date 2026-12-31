@@ -97,6 +97,8 @@ EOF
 
 # ---- Helpers
 
+line="curl -fsSL $address/install.sh | sudo sh" # what people paste
+command="$line -s -- --panel"
 cp /etc/passwd /etc/group /etc/shadow /etc/gshadow /root
 cp /read-only/config.txt /root
 
@@ -153,6 +155,8 @@ works() { run "$@" || complain "the installer failed"; }
 # shellcheck disable=SC2120 # the arguments come through changes_nothing
 fails() { if run "$@"; then complain "the installer should have failed"; fi; }
 says() { grep -qF -- "$1" $fake/out || complain "it does not say: $1"; }
+says_not() { if grep -qF -- "$1" $fake/out; then complain "it says: $1"; fi; }
+says_line() { grep -qxF -- "$1" $fake/out || complain "no line is: $1"; }
 is() { [ "$1" = "$2" ] || complain "expected '$2', found '$1'"; }
 there() { [ -e "$1" ] || complain "$1 is missing"; }
 gone() { if [ -e "$1" ] || [ -L "$1" ]; then complain "$1 is there"; fi; }
@@ -196,6 +200,8 @@ is "$(tail -n 6 $boot | xargs)" "# Inkberry [all] dtoverlay= dtparam=i2c_arm=on 
 is "$(stat -c %U:%a $lib/inkberry)" root:755
 is "$(getent passwd _inkberry | cut -d: -f6,7)" "$data:/usr/sbin/nologin"
 says "sudo reboot"
+says "connect again"
+says_line "  $line"
 not_called "start inkberry"
 gone $fake/cards
 cp $boot /root/after.txt
@@ -213,6 +219,8 @@ cmp -s $boot /root/after.txt || complain "config.txt has changed again"
 is "$(cut -d: -f1 $fake/cards)" _inkberry
 for group in spi i2c gpio; do grep -qw $group $fake/cards || complain "the card was drawn without $group"; done
 there $fake/active.inkberry
+says "Point the camera of your phone"
+says_not "with your settings"
 
 new_board "SPI and I2C are on, but the kernel holds the chip select"
 pins_on
@@ -270,6 +278,7 @@ cp $release/*.* $release/SHA256SUMS "/root/my release #1"
 touch $fake/no-network
 works --from "/root/my release #1"
 is_complete
+says_line "  sudo sh '/root/my release #1/install.sh' --from '/root/my release #1'"
 for folder in /root/none /root; do
   changes_nothing fails --from $folder
   says "There is no SHA256SUMS in the folder $folder"
@@ -296,11 +305,12 @@ touch $fake/no-panel
 fails
 says "the EEPROM of the panel"
 says "push the panel"
+says "connect again"
+says_line "  $line"
 there $fake/enabled.inkberry
 
 # ---- A panel that does not say which one it is
 
-command="curl -fsSL $address/install.sh | sudo sh -s -- --panel"
 new_board "a panel without an EEPROM"
 restart_board
 cp /root/after.txt $boot
@@ -345,6 +355,8 @@ if typing '' --panel ask; then complain "the installer should have failed"; fi
 says "$command NAME"
 if typing '7.5\n' --panel ask; then complain "the installer should have failed"; fi
 says "$command NAME"
+says "docs/hardware/README.md#all-sizes" # with the list, before the answer
+says "$command ask"
 cmp -s $choice /root/choice || complain "the choice has changed"
 
 test_name="a panel that is found again"
@@ -380,6 +392,7 @@ new_board "a panel by name at the first installation"
 touch $fake/no-eeprom
 works --panel wave-7.5
 says "sudo reboot"
+says_line "  $command wave-7.5"
 restart_board
 works
 is "$(cat $fake/tested)" "panel test --panel wave-7.5"
@@ -412,6 +425,8 @@ version "2.0 arm64"
 is "$($lib/inkberry.old --version)" "inkberry 1.0 arm64"
 called "restart inkberry"
 gone $fake/cards
+says "with your settings"
+says_not "camera"
 
 test_name="the same version again"
 works

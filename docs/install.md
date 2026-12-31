@@ -1,6 +1,6 @@
 # Install Inkberry
 
-It takes about 20 minutes, most of it waiting. You type or paste three commands and need no other knowledge of Linux.
+It takes about 20 minutes, most of it waiting. You type or paste a few commands and need no other knowledge of Linux.
 
 ## What you need
 
@@ -35,13 +35,13 @@ The first time, it asks for a restart at the end:
 sudo reboot
 ```
 
-An Inky panel says itself which one it is. For any other panel, connect again now and repeat the line from above: see [Which panel it is](#which-panel-it-is).
+This closes the connection. After about two minutes connect again as you did before, and paste the same line once more. It tests the panel with a test card, and asks which one it is if the panel does not say so: see [Which panel it is](#which-panel-it-is). If the panel already shows a code, you can leave this out.
 
 ## 3. Go on with the phone
 
-Within two minutes the panel shows a code. Open it with the camera of a phone that is in the same Wi-Fi. The phone asks for the language, your place and, if you want, your calendars.
+In a minute the panel shows a code. Point the camera of your phone at it; the phone has to be in the same Wi-Fi. The phone asks for the language, your place and, if you want, your calendars.
 
-If the panel stays as it was, connect again and repeat the line from step 2. It then tests the panel, draws a test card and says what is wrong.
+If the panel stays as it was, connect again and repeat the line from step 2. It then tests the panel and says what is wrong.
 
 ## Which panel it is
 
@@ -56,7 +56,7 @@ Which panel is it?
 Number:
 ```
 
-Some panels were made in several versions. [Panels, cases and frames](hardware/README.md#all-sizes) says how to tell them apart.
+Panels of one size differ in colour and version, and the back of yours often names both, such as V2 or B. [Panels, cases and frames](hardware/README.md#all-sizes) says how to tell them apart.
 
 It draws a test card and keeps the answer for all updates. If you have chosen the wrong one or connect another panel later, let it look and ask again:
 
