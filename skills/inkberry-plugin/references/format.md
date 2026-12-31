@@ -148,7 +148,7 @@ MiniJinja, almost the same as Jinja2. The page sees `title` (what the user calls
 | `x\|days_until` | the whole days from today to a date or a time: 0 is today, below 0 is over; `none` for a missing or empty one |
 | `x\|number(2)` | 1.07, with the comma or point of the language |
 | `x\|degrees` | 7°, from Celsius; 45° for a user of °F |
-| `x\|speed`, `x\|compass` | 19 km/h, from km/h, or 12 mph; W, from degrees |
+| `x\|speed`, `x\|compass` | 19 km/h, from km/h, or 12 mph, and always one unit with `speed("kmh")`, `("mph")` or `("ms")`; W, from degrees |
 | `list\|listed` | A, B: a list of texts as the language writes it |
 
 - These filters write "–" for a missing value, except `days_until`. They refuse text: `"1.5"|float|number(1)`; `int` and `float` stop the page at a text that is no number. Only a script can read seconds since 1970 or add days to a date other than today.

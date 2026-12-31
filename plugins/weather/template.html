@@ -172,7 +172,7 @@ body { position: relative; }
   <div class="facts">
     <div class="fact">{{ t("by_day" if tonight is none else "by_night") }} <b>{{ (today.high if tonight is none else tonight)|degrees }}</b></div>
     <div class="fact">{{ t("feels_like") }} <b>{{ current.feels_like|degrees }}</b></div>
-    <div class="fact">{{ t("wind") }} <b>{{ current.wind_kmh|speed }}</b></div>
+    <div class="fact">{{ t("wind") }} <b>{{ current.wind_kmh|speed(settings.speed) }}</b></div>
     <div class="place"><b>{{ weather.place }}</b><span>{{ now|date("full" if is_portrait else "short") }}</span></div>
   </div>
 </section>

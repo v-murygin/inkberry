@@ -79,6 +79,7 @@
   "decimal": ",",
   "speed_metric": "{{value}} km/h",
   "speed_imperial": "{{value}} mph",
+  "speed_ms": "{{value}} m/s",
   "list": ", ",
   "list_end": " e "
 }

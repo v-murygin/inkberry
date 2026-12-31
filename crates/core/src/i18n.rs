@@ -380,18 +380,26 @@ impl Formats {
         format!("{}°", self.number(value, 0))
     }
 
-    pub fn speed(&self, kmh: f64) -> String {
-        let (key, value) = if self.imperial {
-            ("speed_imperial", kmh * MILES_PER_KM)
-        } else {
-            ("speed_metric", kmh)
+    /// `unit` is `kmh`, `mph`, `ms`, or `units` for the one that goes with the degrees. None: any
+    /// other.
+    pub fn speed(&self, kmh: f64, unit: &str) -> Option<String> {
+        let unit = match unit {
+            "units" if self.imperial => "mph",
+            "units" => "kmh",
+            unit => unit,
+        };
+        let (key, value) = match unit {
+            "kmh" => ("speed_metric", kmh),
+            "mph" => ("speed_imperial", kmh * MILES_PER_KM),
+            "ms" => ("speed_ms", kmh / 3.6),
+            _ => return None,
         };
         // Polish has a word for miles in each of its plural forms.
         let count = Value::from(value.round() as i64);
-        self.text(
+        Some(self.text(
             key,
             [("value", self.number(value, 0).into()), ("count", count)],
-        )
+        ))
     }
 
     /// The nearest of 8 directions; 0° is north, 90° is east.

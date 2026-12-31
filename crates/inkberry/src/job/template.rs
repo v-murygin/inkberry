@@ -180,8 +180,12 @@ fn add_filters(env: &mut Environment, formats: Arc<Formats>, now: Timestamp) {
         or_dash(value, |celsius| Ok(f.degrees(celsius)))
     });
     let f = Arc::clone(&formats);
-    env.add_filter("speed", move |value: Option<f64>| {
-        or_dash(value, |kmh| Ok(f.speed(kmh)))
+    env.add_filter("speed", move |value: Option<f64>, unit: Option<&str>| {
+        or_dash(value, |kmh| {
+            let unit = unit.unwrap_or("units");
+            let speed = f.speed(kmh, unit);
+            speed.ok_or_else(|| wrong(format!("no unit of speed is called `{unit}`")))
+        })
     });
     let f = Arc::clone(&formats);
     env.add_filter("compass", move |value: Option<f64>| {

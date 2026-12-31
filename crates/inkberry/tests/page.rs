@@ -40,6 +40,8 @@ fn templates_format_values() {
     for (template, expected) in [
         ("{{ -5|degrees }}", "−5°"),
         ("{{ 19.1|speed }}", "19 km&#x2f;h"),
+        ("{{ 19.1|speed(none) }}", "19 km&#x2f;h"),
+        ("{{ 19.1|speed('ms') }}", "5 m&#x2f;s"),
         ("{{ 259|compass }}", "W"),
         ("{{ data.nothing|degrees }}", "–"),
         ("{{ data.unknown|degrees }}", "–"),

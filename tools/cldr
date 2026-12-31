@@ -91,6 +91,7 @@ def language_file(code):
         "decimal": symbols["decimal"],
         **speed("speed_metric", "speed-kilometer-per-hour"),
         **speed("speed_imperial", "speed-mile-per-hour"),
+        **speed("speed_ms", "speed-meter-per-second"),
         "list": between(lists["middle"]),
         "list_end": between(lists["end"]),
     }

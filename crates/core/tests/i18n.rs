@@ -292,7 +292,7 @@ fn dates_and_lists_in_every_language() {
         assert_eq!(formats.month_year(day), month);
         assert_eq!(formats.list_with_and(&words), list);
         assert_eq!(formats.list_with_and(&words[..1]), "1");
-        assert_eq!(formats.speed(30.6), speed);
+        assert_eq!(formats.speed(30.6, "units").unwrap(), speed);
     }
 }
 
@@ -319,9 +319,19 @@ fn numbers_and_units() {
     assert_eq!(imperial.degrees(6.3), "43°");
     assert_eq!(imperial.degrees(-38.0), "\u{2212}36°");
 
-    assert_eq!(en.speed(19.1), "19 km/h");
-    assert_eq!(ru.speed(19.1), "19 км/ч");
-    assert_eq!(imperial.speed(19.1), "12 mph");
+    for (formats, unit, expected) in [
+        (&en, "units", "19 km/h"),
+        (&ru, "units", "19 км/ч"),
+        (&imperial, "units", "12 mph"),
+        (&en, "mph", "12 mph"),
+        (&imperial, "kmh", "19 km/h"),
+        (&en, "ms", "5 m/s"),
+        (&imperial, "ms", "5 m/s"),
+        (&ru, "ms", "5 м/с"),
+    ] {
+        assert_eq!(formats.speed(19.1, unit).as_deref(), Some(expected));
+    }
+    assert_eq!(en.speed(19.1, "knots"), None);
 
     assert_eq!(en.number(1234.5, 1), "1234.5");
     assert_eq!(ru.number(1234.5, 1), "1234,5");

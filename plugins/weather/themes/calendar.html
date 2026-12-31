@@ -117,7 +117,7 @@ body { position: relative; flex-direction: row; --side: 0; }
   <div class="now">
     {{ icon(weather|icon_today) }}
     <div class="number{{ " long" if temperature|length > 3 }}">{{ temperature }}</div>
-    <div class="facts">{{ fact(t("feels_like"), current.feels_like|degrees) }}{{ fact(t("wind"), current.wind_kmh|speed) }}</div>
+    <div class="facts">{{ fact(t("feels_like"), current.feels_like|degrees) }}{{ fact(t("wind"), current.wind_kmh|speed(settings.speed)) }}</div>
   </div>
   <div class="headline">{{ weather|headline }}</div>
   {%- if view == "hours" %}
@@ -142,7 +142,7 @@ body { position: relative; flex-direction: row; --side: 0; }
       <div class="hour">{{ hour.time|time }}</div>{{ icon((code if code > 50 else hour.code)|sky_icon(hour.is_day)) }}<div class="degrees">{{ hour.temperature|degrees }}</div>
       <div class="curve{{ " frost" if hour.temperature < 0 }}"></div>
       {%- if has_rain %}<div class="chance">{{ percent(chance) }}</div>{% endif %}
-      {%- if has_wind %}<div class="wind">{{ hour.wind_kmh|speed }}</div>{% endif %}
+      {%- if has_wind %}<div class="wind">{{ hour.wind_kmh|speed(settings.speed) }}</div>{% endif %}
     </div>
     {%- endfor %}
   </div>

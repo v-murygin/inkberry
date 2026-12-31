@@ -397,7 +397,7 @@ These filters write values in the language of the page, and in the time zone and
 | `"2027-06-19"\|days_until` | 171, the days from today; 0 is today, below 0 is over, and `none` stands for a missing or empty date |
 | `1.0674\|number(2)` | 1.07, or 1,07 in Russian |
 | `7.4\|degrees` | 7°, from Celsius; 45° for a user of °F |
-| `19\|speed` | 19 km/h, from km/h; or 12 mph |
+| `19\|speed` | 19 km/h, from km/h; 12 mph for a user of °F. `speed("ms")` always writes 5 m/s, and `"kmh"` and `"mph"` the two others |
 | `259\|compass` | W, from degrees |
 | `["A", "B"]\|listed` | A, B |
 | `"diş"\|upper` | DİŞ in Turkish, DIŞ elsewhere; also `lower` and `capitalize` |

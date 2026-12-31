@@ -12,6 +12,12 @@
   "credit": "Données météo : {{name}}",
   "feels_like": "Ressenti",
   "wind": "Vent",
+  "speed": {
+    "units": "km/h avec °C, mi/h avec °F",
+    "kmh": "km/h",
+    "mph": "mi/h",
+    "ms": "m/s"
+  },
   "humidity": "Humidité",
   "sunrise": "Lever",
   "sunset": "Coucher",
