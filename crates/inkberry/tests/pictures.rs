@@ -10,7 +10,7 @@ use inkberry::plugins::{
     SIZES, built_in, draw_sample, open, own, read as read_plugin, sample_requests,
 };
 use inkberry::web::live::soften;
-use inkberry_core::image::{Look, Palette, Profile, dither_photo};
+use inkberry_core::image::{Look, Palette, Profile, dither, dither_photo};
 use inkberry_core::job::{JobRequest, Output};
 use inkberry_core::panel::known;
 use takumi::prelude::{Bitmap, ImageSource, OutputFormat};
@@ -21,7 +21,30 @@ const PARTS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/parts");
 /// Holds the new pictures that differ from their references.
 const DIFFERENT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/pictures");
 /// What the README shows.
-const FRONT_PAGE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/plugins.png");
+const FRONT_PAGE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/images");
+/// The files there, each with the reference that it is made from. The first one hangs on a wall.
+const SHOWN: [(&str, &str); 8] = [
+    (
+        "today.png",
+        "today-morning-calendar-800x480-color-en-today.png",
+    ),
+    (
+        "evening.png",
+        "today-evening-colour-800x480-color-en-today.png",
+    ),
+    (
+        "weather.png",
+        "weather-berlin-board-800x480-color-en-hours.png",
+    ),
+    (
+        "calendar.png",
+        "calendar-agenda-calendar-800x480-color-en.png",
+    ),
+    ("month.png", "calendar-month-colour-800x480-color-en.png"),
+    ("tasks.png", "tasks-home-colour-800x480-color-en.png"),
+    ("note.png", "note-short-board-800x480-color-en.png"),
+    ("photo.png", "photos-wide-calendar-800x480-color-en.png"),
+];
 /// A shade of a channel may differ by this much, and so many pixels by more.
 const SHADE: u8 = 16;
 const PIXELS: usize = 20;
@@ -163,85 +186,110 @@ fn others(made: &BTreeSet<&str>) -> Vec<String> {
     names.filter(|name| !made.contains(name.as_str())).collect()
 }
 
-/// A photo as the panel shows it.
-fn reduced(photo: &Bitmap) -> Bitmap {
-    let (palette, width) = (Palette::Spectra6, photo.width());
-    let look = Look::new(palette, known()[0].colors(), Profile::default());
-    let mut png = png(&dither_photo(photo.as_raw(), width, palette, &look));
+/// A picture as the panel shows it, in softened colours.
+fn on_panel(file: &str) -> Bitmap {
+    let picture = read(&Path::new(REFERENCES).join(file)).unwrap();
+    let (palette, width) = (Palette::Spectra6, picture.width());
+    let frame = if file.starts_with("photos-") {
+        let look = Look::new(palette, known()[0].colors(), Profile::default());
+        dither_photo(picture.as_raw(), width, palette, &look)
+    } else {
+        dither(picture.as_raw(), width, palette)
+    };
+    let mut png = png(&frame);
     soften(&mut png, palette);
-    let Ok(ImageSource::Bitmap(picture)) = ImageSource::from_bytes(&png) else {
+    let Ok(ImageSource::Bitmap(soft)) = ImageSource::from_bytes(&png) else {
         panic!("no picture")
     };
-    Bitmap::from_raw(width, photo.height(), picture.data().to_vec()).unwrap()
+    Bitmap::from_raw(width, picture.height(), soft.data().to_vec()).unwrap()
 }
 
-/// The samples of the built-in plugins, except the empty list, each in its first view: lying, and
-/// below it upright, at half size. The looks take turns.
-fn front_page() -> Bitmap {
-    const COLUMNS: usize = 5;
-    const GAP: usize = 24;
-    const BOTH: usize = 240 + GAP + 400;
-    const WALL: [u8; 4] = [0xbc, 0xcb, 0xcf, 255];
+/// In a frame on a wall, in twice the size, so that it stays sharp on a fine display.
+fn on_wall(picture: &Bitmap) -> Bitmap {
+    const WALL: [f32; 3] = [188.0, 203.0, 207.0];
+    const FRAME: [f32; 3] = [28.0, 33.0, 36.0];
+    const MAT: [f32; 3] = [246.0, 246.0, 243.0];
+    /// The widths of the mat, of the frame and of the wall around it.
+    const WIDTHS: [f32; 3] = [30.0, 18.0, 74.0];
 
-    let requests = requests();
-    let mut columns = Vec::new();
-    for plugin in built_in() {
-        let samples = plugin.samples.iter();
-        for (sample, _) in samples.filter(|(sample, _)| sample != "empty") {
-            let looks = plugin.looks();
-            let look = looks[columns.len() % looks.len()];
-            let start = format!("{}-{sample}-{look}", plugin.manifest.id);
-            columns.push(["800x480", "480x800"].map(|size| {
-                let start = format!("{start}-{size}-color-en");
-                let (file, _) = requests
-                    .iter()
-                    .find(|(f, _)| f.starts_with(&start))
-                    .unwrap();
-                let picture = read(&Path::new(REFERENCES).join(file)).unwrap();
-                match plugin.manifest.id.as_str() {
-                    "photos" => reduced(&picture),
-                    _ => picture,
-                }
-            }));
+    let (across, down) = (picture.width() as f32, picture.height() as f32);
+    let [mat, frame, wall] = WIDTHS;
+    let margin = mat + frame + wall;
+    let width = (2.0 * (across + 2.0 * margin)) as u32;
+    let height = (2.0 * (down + 2.0 * margin)) as u32;
+    let (pixels, _) = picture.as_raw().as_chunks::<4>();
+    let mix = |a: [f32; 3], b: [f32; 3], part: f32| -> [f32; 3] {
+        std::array::from_fn(|i| a[i] + (b[i] - a[i]) * part)
+    };
+    let mut rgba = Vec::with_capacity((width * height * 4) as usize);
+    for y in 0..height {
+        for x in 0..width {
+            let (x, y) = (x as f32 / 2.0 - margin, y as f32 / 2.0 - margin);
+            // How far a point is outside of the picture, from the nearest edge.
+            let outside = |x: f32, y: f32| {
+                let (x, y) = ((-x).max(x + 0.5 - across), (-y).max(y + 0.5 - down));
+                x.max(0.0).hypot(y.max(0.0))
+            };
+            let edge = (-x).max(x + 0.5 - across).max(-y).max(y + 0.5 - down);
+            let color = if edge <= 0.0 {
+                let [r, g, b, _] = pixels[y as usize * across as usize + x as usize];
+                [r, g, b].map(f32::from)
+            } else if edge <= mat {
+                // The frame throws a thin shadow on it from above.
+                let from_top = y + mat;
+                mix(MAT, FRAME, 0.22 * (1.0 - from_top / 7.0).clamp(0.0, 1.0))
+            } else if edge <= mat + frame {
+                // The upper side catches the light; its ends are cut at 45 degrees.
+                let lit = if -y >= edge { 0.09 } else { 0.0 };
+                mix(FRAME, [255.0; 3], lit)
+            } else {
+                let far = outside(x - 5.0, y - 16.0) - (mat + frame - 34.0);
+                let soft = (1.0 - far / 84.0).clamp(0.0, 1.0);
+                mix(WALL, FRAME, 0.62 * soft * soft * (3.0 - 2.0 * soft) * soft)
+            };
+            rgba.extend(color.map(|shade| shade.round() as u8));
+            rgba.push(255);
         }
     }
-
-    let width = GAP + COLUMNS * (400 + GAP);
-    let height = GAP + columns.len().div_ceil(COLUMNS) * (BOTH + GAP);
-    let mut sheet = vec![WALL; width * height];
-    for (i, [lying, upright]) in columns.iter().enumerate() {
-        let left = GAP + i % COLUMNS * (400 + GAP);
-        let top = GAP + i / COLUMNS * (BOTH + GAP);
-        for (picture, left, top) in [(lying, left, top), (upright, left + 80, top + 240 + GAP)] {
-            let from = picture.width() as usize;
-            let (pixels, _) = picture.as_raw().as_chunks::<4>();
-            for y in 0..picture.height() as usize / 2 {
-                for x in 0..from / 2 {
-                    let first = 2 * y * from + 2 * x;
-                    let four = [first, first + 1, first + from, first + from + 1];
-                    let sum = |shade| {
-                        four.iter()
-                            .map(|&i| u16::from(pixels[i][shade]))
-                            .sum::<u16>()
-                    };
-                    sheet[(top + y) * width + left + x] =
-                        std::array::from_fn(|shade| (sum(shade) / 4) as u8);
-                }
-            }
-        }
-    }
-    Bitmap::from_raw(width as u32, height as u32, sheet.concat()).unwrap()
+    Bitmap::from_raw(width, height, rgba).unwrap()
 }
 
-/// In the mode `update` the other test makes it, after the references.
+/// What `SHOWN` names.
+fn front_page() -> Vec<(&'static str, Bitmap)> {
+    let all = SHOWN.iter().map(|(file, reference)| {
+        let picture = on_panel(reference);
+        (
+            *file,
+            if *file == SHOWN[0].0 {
+                on_wall(&picture)
+            } else {
+                picture
+            },
+        )
+    });
+    all.collect()
+}
+
+fn write_front_page() {
+    for (file, picture) in front_page() {
+        write(FRONT_PAGE, file, &picture);
+    }
+}
+
+/// They come from the references alone, so `INKBERRY_PICTURES=readme` makes them on any computer.
+/// In the mode `update` the other test makes them, after the references.
 #[test]
-fn the_picture_of_the_readme_is_current() {
-    if std::env::var("INKBERRY_PICTURES").is_ok_and(|value| value == "update") {
-        return;
+fn the_pictures_of_the_readme_are_current() {
+    match std::env::var("INKBERRY_PICTURES").as_deref() {
+        Ok("update") => return,
+        Ok("readme") => write_front_page(),
+        _ => {}
     }
-    let same =
-        read(Path::new(FRONT_PAGE)).is_ok_and(|old| different(&old, &front_page()) == Some(0));
-    assert!(same, "docs/plugins.png is old: run tools/pictures update");
+    for (file, picture) in front_page() {
+        let old = read(&Path::new(FRONT_PAGE).join(file));
+        let same = old.is_ok_and(|old| different(&old, &picture) == Some(0));
+        assert!(same, "docs/images/{file} is old: run tools/pictures update");
+    }
 }
 
 fn picture(width: u32, height: u32, grey: impl Fn(u32, u32) -> u8) -> Bitmap {
@@ -301,10 +349,6 @@ fn pictures_match_their_references() {
         for file in others {
             fs::remove_file(Path::new(REFERENCES).join(file)).unwrap();
         }
-        write(
-            concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs"),
-            "plugins.png",
-            &front_page(),
-        );
+        write_front_page();
     }
 }

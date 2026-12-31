@@ -10,7 +10,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # arm64, because the reference pictures come from there.
 jobs:
@@ -65,3 +65,35 @@ jobs:
           name: release-files
           path: target/release-files
       - run: tools/installer
+
+  # Publishes the files that were checked, if `main` has a version that is not out yet. See docs/release.md.
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [verify, build, installer]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-files
+          path: target/release-files
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml)
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "v$version is out already"
+            exit 0
+          fi
+          awk -v title="## $version" '/^## / { on = $0 == title; next } on' CHANGELOG.md >target/notes.md
+          grep -q . target/notes.md || { echo "::error::CHANGELOG.md says nothing about $version"; exit 1; }
+          (cd target/release-files && sha256sum --check SHA256SUMS)
+          title="Inkberry $version"
+          case $version in 0.*) title="$title beta" ;; esac
+          gh release create "v$version" target/release-files/* --target "$GITHUB_SHA" --title "$title" --notes-file target/notes.md --latest

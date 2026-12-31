@@ -1,0 +1,15 @@
+# Changes
+
+## 0.1.0
+
+The first version for others, a beta.
+
+- Six plugins: Today, Weather, Calendar, Photos, Tasks and Note, in three looks
+- Pages for phone and computer in 11 languages: the panel live, plugins, schedule and settings
+- The buttons on the frame: next, tomorrow, tick off a task
+- Plugins by other people from the list, from a link or from a ZIP file, shut in while they run
+- A virtual panel in the browser, for trying it and for writing plugins
+
+Tried every day on a Raspberry Pi Zero 2 W with an Inky Impression 7.3" (Spectra 6). **Not tried yet:** Raspberry Pi 3, 4, 5 and Zero W, the two panels by Waveshare, and an Android phone. Please tell how it went.
+
+To install or update, follow [docs/install.md](https://github.com/v-murygin/inkberry/blob/main/docs/install.md).
