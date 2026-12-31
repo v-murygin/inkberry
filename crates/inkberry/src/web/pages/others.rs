@@ -209,12 +209,32 @@ pub(crate) fn give(visit: &Visit, given: &Given) -> String {
     visit.render("install.html", context! { give => visit.forms(given) })
 }
 
-/// `from`: where the plugin comes from, if it is no file.
-pub(crate) fn reading(visit: &Visit, from: &str, address: &str) -> String {
-    let lead = json!({ "host": bold(&short(from, LONGEST_ABOUT)) });
+/// While the panel loads a plugin. Of one from the list or an installed one it shows what is known
+/// already. `from`: where it comes from, if it is no file.
+pub(crate) fn reading(visit: &Visit, own: Option<&Own>, from: &str, address: &str) -> String {
+    let news = &visit.state.news;
+    let known = match own {
+        Some(Own::Listed { id, .. }) => {
+            let entry = news.list.entries.iter().find(|entry| entry.id == *id);
+            entry.map(|entry| {
+                let (name, lang) = visit.entry_name(entry);
+                context! { name, lang, ..visit.entry(entry) }
+            })
+        }
+        Some(Own::Newer(id)) => Some(context! {
+            name => name(visit, id),
+            src => installed(&visit.state, id).and_then(|plugin| sample(plugin)),
+        }),
+        None => None,
+    };
+    let up = own.map_or("/install", Own::up);
+    let host = json!({ "host": bold(&short(from, LONGEST_ABOUT)) });
     let page = context! {
-        lead => (!from.is_empty()).then(|| rich(&visit.text_with("others.reading.from", lead))),
+        up,
+        up_name => visit.up_name(up),
+        from => (!from.is_empty()).then(|| rich(&visit.text_with("others.reading.from", host))),
         reload => format!("3;url={address}"),
+        ..known.unwrap_or_default()
     };
     visit.render("reading.html", page)
 }

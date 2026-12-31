@@ -1,11 +1,17 @@
-{#- While the panel reads a plugin by somebody else. install.js looks for `data-again` in it. -#}
+{#- While the panel loads a plugin by somebody else: what is known of it already, in the places that
+    before.html has. install.js looks for `data-again` in it. -#}
 {%- extends "layout.html" -%}
 {%- import "parts.html" as p -%}
 {%- set css = ["parts", "install"] -%}
 {%- set js = ["install"] -%}
-{%- block title %}{{ t("others.reading.title") }}{% endblock -%}
-{%- block up %}{{ p.up("/plugins", t("pages.plugins")) }}{% endblock -%}
+{%- block title %}{{ name or t("others.reading.title") }}{% endblock -%}
+{%- block up %}{{ p.up(up, up_name) }}{% endblock -%}
 {%- block content -%}
-{{ p.head(t("others.reading.title"), lead) }}
-<p class="gap" role="status" data-again>{{ t("others.reading.stay") }}</p>
+<header><h1{{ p.tongue(lang) }}>{{ name or t("others.reading.title") }}</h1>{% if about %}<p class="lead"{{ p.tongue(about_lang) }}>{{ about }}</p>{% endif %}</header>
+<div class="duo sees" data-again>
+<div class="stick">{% if src %}{% call p.hung(src) %}{% endcall %}{% else %}<div class="hung"><i class="nail"></i><span class="print"><i class="blank"></i></span></div>{% endif %}</div>
+<div><div class="load" role="status"><p>{% if name %}<b>{{ t("others.reading.title") }}</b>{% endif %}{% if from %} <span class="quiet">{{ from }}</span>{% endif %}</p><i class="bar"></i></div>
+<section class="soon" aria-hidden="true"><h2>{{ t("others.see.may") }}</h2><i></i><i></i><i></i></section>
+<p class="small quiet late">{{ t("others.reading.stay") }}</p></div>
+</div>
 {%- endblock -%}

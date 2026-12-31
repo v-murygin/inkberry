@@ -27,7 +27,7 @@ What you write and the photos stay on the memory card of the board. Nothing of i
 
 **Plugins** has two ways to more of them. Under **More plugins** stands the list of those that the makers of Inkberry have looked through, with a search and categories; it is not there as long as nothing is in it. Under **From a link or a file** you give the panel the address of a plugin's page on GitHub, GitLab or Codeberg, or a ZIP file.
 
-1. The panel reads the plugin, on a slow line for a few minutes. You can leave the page meanwhile.
+1. The panel loads the plugin, which usually takes a few seconds. You can leave the page meanwhile.
 2. It shows a picture and says what the plugin may do: which sites it asks and what they learn, whether it reads your calendars or knows your place, and whether it reaches a device in your home. Such a device needs a tick, because some do something as soon as they are asked.
 3. After **Install** you choose its look and its hours, as for every other plugin.
 

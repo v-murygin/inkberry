@@ -132,7 +132,7 @@ fn a_link_leads_to_the_page_before() {
     assert_eq!(world.calls(), [Call::Check(LINK.to_owned())]);
     let reading = world.get(&address);
     assert_eq!(reading.status, StatusCode::OK);
-    assert!(words(&reading.text()).contains("The panel is reading the plugin"));
+    assert!(words(&reading.text()).contains("Loading the plugin"));
     assert!(page(&reading).contains(&format!("<b>{RATES_PLACE}</b>")));
 
     answer_late(&world);
@@ -255,13 +255,32 @@ fn reading_loads_itself_again() {
 }
 
 #[test]
+fn loading_shows_what_the_list_knows() {
+    let world = world();
+    news(&world, |news| news.list.entries = common::listed(2));
+    let entry = common::listed(2).remove(1);
+    world.is_slow.store(true, Ordering::SeqCst);
+    let form = encoded(&[("id", &entry.id), ("back", "/catalog?page=2")]);
+    let address = world.post("/install/listed", &form).next().to_owned();
+    let html = page(&world.get(&address));
+    assert!(
+        html.contains(&format!("<h1>{}</h1>", entry.name["en"])),
+        "{html}"
+    );
+    assert!(html.contains(&entry.about["en"]));
+    assert!(html.contains(&format!("/catalog/{}", entry.picture)));
+    assert!(html.contains("href=\"/catalog?page=2\""));
+    assert!(html.contains("data-again"));
+}
+
+#[test]
 fn the_way_back_stands_on_the_page() {
     let world = world();
     world.is_slow.store(true, Ordering::SeqCst);
     let address = paste(&world, LINK);
     let way = |at: &str| page(&world.get(at));
     for at in ["/install", LIST] {
-        assert!(way(at).contains(&format!("<a href=\"{address}\">The panel is reading")));
+        assert!(way(at).contains(&format!("<a href=\"{address}\">Loading the plugin")));
     }
     answer_late(&world);
     for at in ["/install", LIST] {

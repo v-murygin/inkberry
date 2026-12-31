@@ -69,8 +69,8 @@
       "go_on": "Ver o que ele pode fazer"
     },
     "reading": {
-      "title": "O painel está lendo o plugin",
-      "from": "Ele vem de {{host}}. Com uma conexão lenta, isso leva alguns minutos.",
+      "title": "Carregando o plugin",
+      "from": "De {{host}}",
       "stay": "Você pode sair desta página. Durante 10 minutos, o caminho de volta fica em “De um link ou arquivo”."
     },
     "several": {

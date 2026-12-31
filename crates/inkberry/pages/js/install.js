@@ -8,9 +8,9 @@ $$(".take input").forEach(field => {
   });
   addEventListener("pageshow", () => { says.textContent = ""; });
 });
-/* While the panel reads, this page looks every two seconds whether it goes on. Without script the page loads itself again. */
+/* While the panel reads, this page looks every second whether it goes on. Without script the page loads itself again. */
 if ($("[data-again]")) setTimeout(async function look() {
   const answer = await fetch(location.href).catch(() => null), page = answer ? await answer.text() : "data-again";
-  if (page.includes("data-again")) setTimeout(look, 2000); else location.replace(answer.url);
-}, 2000);
+  if (page.includes("data-again")) setTimeout(look, 1000); else location.replace(answer.url);
+}, 1000);
 $(".kinds [aria-current]")?.scrollIntoView({ block: "nearest", inline: "center" });
