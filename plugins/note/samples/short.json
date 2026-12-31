@@ -1,0 +1,44 @@
+{
+  "now": "2026-12-29T06:45:00Z",
+  "time_zone": "Europe/Berlin",
+  "words": {
+    "de": {
+      "Soup is in the fridge. Back at eight!": "Suppe steht im Kühlschrank. Bin um acht zurück!"
+    },
+    "es": {
+      "Soup is in the fridge. Back at eight!": "La sopa está en la nevera. ¡Vuelvo a las ocho!"
+    },
+    "fr": {
+      "Soup is in the fridge. Back at eight!": "Il y a de la soupe au frigo. Je rentre à huit heures !"
+    },
+    "it": {
+      "Soup is in the fridge. Back at eight!": "La zuppa è in frigo. Torno alle otto!"
+    },
+    "nl": {
+      "Soup is in the fridge. Back at eight!": "Soep staat in de koelkast. Om acht uur terug!"
+    },
+    "pl": {
+      "Soup is in the fridge. Back at eight!": "Zupa jest w lodówce. Będę o ósmej!"
+    },
+    "pt-BR": {
+      "Soup is in the fridge. Back at eight!": "A sopa está na geladeira. Volto às oito!"
+    },
+    "ru": {
+      "Soup is in the fridge. Back at eight!": "Суп в холодильнике. Буду в восемь!"
+    },
+    "tr": {
+      "Soup is in the fridge. Back at eight!": "Çorba buzdolabında. Sekizde evdeyim!"
+    },
+    "zh-Hans": {
+      "Soup is in the fridge. Back at eight!": "汤在冰箱里。我八点回来！"
+    }
+  },
+  "data": {},
+  "state": {
+    "message": {
+      "text": "Soup is in the fridge. Back at eight!",
+      "sent": "2026-12-29T06:40:00Z",
+      "until": "2026-12-29T07:40:00Z"
+    }
+  }
+}

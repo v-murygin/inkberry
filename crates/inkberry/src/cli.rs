@@ -12,32 +12,81 @@ use inkberry_core::panel::{Description, known};
 use inkberry_core::settings::Turn;
 
 use crate::board::{self, Bench, Board, Clock, SetLight, draw_card, draw_partial};
-use crate::check::{self, Problem, Verdict};
+use crate::check::{self, Lines, Problem, Verdict};
 use crate::dev;
-use crate::display::{Absent, Display, png};
+use crate::display::{Absent, Display, hurried, png};
 use crate::fetch::{Live, Reach, TIME_LIMIT};
-use crate::job::{self, run_job};
+use crate::job;
+use crate::memory;
 use crate::new;
 use crate::photos;
-use crate::plugins::{self, sample_requests};
+use crate::plugins::{self, PHOTOS, Plugin, draw_sample, sample_requests};
 use crate::run::Message;
 use crate::themes;
+use crate::web::live::soften;
 
-const USAGE: &str = "usage: inkberry --version
-       inkberry render <plugin> [--theme NAME] [--out DIR]
-       inkberry new <folder>
-       inkberry check <plugin> [--json]
-       inkberry dev <plugin | list.toml> [--port N]
-       inkberry run <folder> [--panel NAME] [--port N] [--virtual]
-       inkberry panel list
-       inkberry panel find
-       inkberry panel test [--fast | --partial] [--panel NAME]";
+/// The first word of a command, its forms, and what `--help` says about it.
+const COMMANDS: [(&str, &[&str], &str); 7] = [
+    ("--version", &["--version"], ""),
+    (
+        "render",
+        &["render <plugin> [--theme NAME] [--out DIR]"],
+        "Draws every sample of a plugin in all sizes, colours and languages.
+  <plugin>      its folder, or the name of a built-in one
+  --theme NAME  only in this theme: calendar, colour or board
+  --out DIR     where the pictures go, otherwise the folder pictures",
+    ),
+    (
+        "new",
+        &["new <folder>"],
+        "Makes the folder of a new plugin, with a page, a sample and texts.
+  <folder>      its last part becomes the name: a-z, 0-9, - and _",
+    ),
+    (
+        "check",
+        &["check <plugin> [--json]"],
+        "Draws every sample, shows the lines for Home, and names what is wrong.
+  <plugin>      its folder, or the name of a built-in one
+  --json        the same for programs",
+    ),
+    (
+        "dev",
+        &["dev <plugin | list.toml> [--port N]"],
+        "Shows a plugin or a list of them on a virtual panel in the browser. It draws again after
+every change of a file. Ctrl+C ends it.
+  --port N      if 8080 is taken; the page is then at http://localhost:N",
+    ),
+    (
+        "run",
+        &["run <folder> [--panel NAME] [--port N] [--virtual [--slow]]"],
+        "Shows the plugins on the panel, with the settings in this folder, until it is stopped.
+  --panel NAME  one of `inkberry panel list`, if it is not found by itself
+  --port N      of the pages for the phone, otherwise 8080
+  --virtual     without a panel: it is a page of this computer, one port higher
+  --slow        with --virtual: it takes as long as a real one",
+    ),
+    (
+        "panel",
+        &[
+            "panel list",
+            "panel find",
+            "panel test [--fast | --partial] [--panel NAME]",
+        ],
+        "list names the known panels, find the one on this board, and test draws a card on it.
+  --fast        in the fast mode
+  --partial     only a part of the panel, if it can do that
+  --panel NAME  one of `inkberry panel list`, if it is not found by itself",
+    ),
+];
 const WRONG_USAGE: u8 = 2;
 const PORT: u16 = 8080;
 
 /// Runs the command that `args` name, without the name of the program.
 pub fn run(args: &[String]) -> ExitCode {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    if args.iter().any(|arg| ["--help", "-h"].contains(arg)) {
+        return help(args[0]);
+    }
     match args[..] {
         ["--version"] => {
             println!("inkberry {}", env!("CARGO_PKG_VERSION"));
@@ -64,8 +113,24 @@ pub fn run(args: &[String]) -> ExitCode {
     }
 }
 
+/// The forms of one command, or of all.
+fn forms(command: Option<&str>) -> String {
+    let commands = COMMANDS.iter();
+    let commands = commands.filter(|(name, ..)| command.is_none_or(|its| its == *name));
+    let forms: Vec<_> = commands.flat_map(|(_, forms, _)| *forms).copied().collect();
+    format!("usage: inkberry {}", forms.join("\n       inkberry "))
+}
+
+fn help(command: &str) -> ExitCode {
+    match COMMANDS.iter().find(|(name, ..)| *name == command) {
+        Some((name, _, text)) => println!("{}\n\n{text}", forms(Some(name))),
+        None => println!("{}\n\ninkberry COMMAND --help explains one", forms(None)),
+    }
+    ExitCode::SUCCESS
+}
+
 fn usage() -> ExitCode {
-    eprintln!("{USAGE}");
+    eprintln!("{}", forms(None));
     ExitCode::from(WRONG_USAGE)
 }
 
@@ -101,11 +166,14 @@ fn try_render(name: &str, theme: Option<&str>, folder: &Path) -> Result<bool, St
     let requests = sample_requests(&plugin, &themes);
     let requests = requests.map_err(|error| format!("{name}: {error}"))?;
     fs::create_dir_all(folder).map_err(|error| format!("{}: {error}", folder.display()))?;
-    let (mut complete, mut written) = (true, 0);
+    let (mut complete, mut written, mut empty) = (true, 0, Vec::new());
     for (file, request) in &requests {
-        match write_picture(folder, file, request) {
+        match write_picture(folder, file, &plugin, request) {
             Ok((is_written, problems)) => {
-                written += usize::from(is_written);
+                match is_written {
+                    true => written += 1,
+                    false => empty.push(file),
+                }
                 problems.iter().for_each(|p| eprintln!("{file}: {p}"));
             }
             Err(error) => {
@@ -113,6 +181,9 @@ fn try_render(name: &str, theme: Option<&str>, folder: &Path) -> Result<bool, St
                 complete = false;
             }
         }
+    }
+    if let Some(first) = empty.first() {
+        println!("{} with nothing to show, like {first}", empty.len());
     }
     if written > 0 {
         println!("{written} pictures in {}", folder.display());
@@ -124,12 +195,12 @@ fn try_render(name: &str, theme: Option<&str>, folder: &Path) -> Result<bool, St
 fn write_picture(
     folder: &Path,
     file: &str,
+    plugin: &Plugin,
     request: &JobRequest,
 ) -> Result<(bool, Vec<String>), String> {
     let (reply, pixels) =
-        run_job(&job::own_program(), request).map_err(|error| error.to_string())?;
+        draw_sample(&job::own_program(), plugin, request).map_err(|error| error.to_string())?;
     if pixels.is_empty() {
-        println!("{file}: nothing to show");
         return Ok((false, reply.problems));
     }
     let frame = Frame {
@@ -138,7 +209,12 @@ fn write_picture(
         palette: request.surface.palette,
         pixels,
     };
-    fs::write(folder.join(file), png(&frame)).map_err(|error| error.to_string())?;
+    let mut picture = png(&frame);
+    // Nobody could judge a photo in the pure colours.
+    if request.data.contains_key(PHOTOS) {
+        soften(&mut picture, frame.palette);
+    }
+    fs::write(folder.join(file), picture).map_err(|error| error.to_string())?;
     Ok((true, reply.problems))
 }
 
@@ -160,6 +236,18 @@ fn check(name: &str, print: fn(&Verdict)) -> ExitCode {
 }
 
 fn print_lines(verdict: &Verdict) {
+    for Lines {
+        sample,
+        lang,
+        lines,
+    } in &verdict.home
+    {
+        let lines = match lines.is_empty() {
+            true => "only the name".to_owned(),
+            false => lines.join(" / "),
+        };
+        println!("Home, {sample}, {lang}: {lines}");
+    }
     for Problem { picture, text } in &verdict.problems {
         match picture {
             Some(picture) => println!("{picture}: {text}"),
@@ -203,12 +291,18 @@ fn dev(what: &str, port: u16) -> ExitCode {
 
 /// Shows the screens of a folder until a signal asks for a stop.
 fn run_folder(folder: &Path, options: &[&str]) -> ExitCode {
-    let (mut name, mut port, mut is_virtual) = (None, PORT, false);
+    memory::give_back();
+    let (mut name, mut port) = (None, PORT);
+    let (mut is_virtual, mut is_slow) = (false, false);
     let mut options = options.iter();
     while let Some(option) = options.next() {
         match (*option, options.as_slice().first()) {
             ("--virtual", _) => {
                 is_virtual = true;
+                continue;
+            }
+            ("--slow", _) => {
+                is_slow = true;
                 continue;
             }
             ("--panel", Some(panel)) => name = Some(*panel),
@@ -220,16 +314,21 @@ fn run_folder(folder: &Path, options: &[&str]) -> ExitCode {
         }
         options.next();
     }
-    done(match is_virtual {
-        true => run_virtual(folder, name, port),
-        false => on_board::run(folder, name, port),
+    done(match (is_virtual, is_slow) {
+        (true, _) => run_virtual(folder, name, port, is_slow),
+        (false, false) => on_board::run(folder, name, port),
+        (false, true) => return usage(),
     })
 }
 
-/// Has a page for this computer, one port higher than the others, in place of the panel.
-fn run_virtual(folder: &Path, name: Option<&str>, port: u16) -> Result<(), String> {
+/// Has a page for this computer, one port higher than the others, in place of the panel. `is_slow`:
+/// it takes as long as a real one.
+fn run_virtual(folder: &Path, name: Option<&str>, port: u16, is_slow: bool) -> Result<(), String> {
     let first = known().swap_remove(0);
-    let description = board::choose(Some(name.unwrap_or(&first.id)), Err(String::new()))?;
+    let mut description = board::choose(Some(name.unwrap_or(&first.id)), Err(String::new()))?;
+    if !is_slow {
+        description = hurried(description);
+    }
     let own = port
         .checked_add(1)
         .ok_or("there is no port above this one")?;
@@ -246,6 +345,9 @@ fn run_virtual(folder: &Path, name: Option<&str>, port: u16) -> Result<(), Strin
         alone: Some(alone),
         ..on_this_computer(description, display, None, port)
     };
+    if board.listener.is_ok() {
+        println!("The pages are at http://localhost:{port}");
+    }
     board::run(folder, board, sender, messages)
 }
 
@@ -387,7 +489,9 @@ mod on_board {
     const NO_PINS: &str = "needs a Raspberry Pi";
 
     pub fn run(_: &Path, _: Option<&str>, _: u16) -> Result<(), String> {
-        Err(NO_PINS.to_owned())
+        Err(format!(
+            "{NO_PINS}; --virtual shows a panel in the browser instead"
+        ))
     }
 
     pub fn find_panel() -> Result<(), String> {

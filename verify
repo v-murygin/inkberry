@@ -7,7 +7,7 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo clippy -p inkberry --no-default-features --all-targets --locked -- -D warnings
 cargo test --workspace --locked
-cargo test -p inkberry --no-default-features --locked --test scripts
+cargo test -p inkberry --no-default-features --locked --test scripts --test whole
 if [ "$(uname)" != Linux ]; then
   if command -v cargo-zigbuild >/dev/null; then
     cargo-zigbuild clippy -p inkberry --all-targets --locked --target aarch64-unknown-linux-gnu.2.36 -- -D warnings

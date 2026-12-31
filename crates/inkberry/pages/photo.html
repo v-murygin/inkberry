@@ -1,0 +1,46 @@
+{#- One photo: how it lies on the panel, and the way to delete it. The window of the panel is where
+    place.js lets people move it. -#}
+{%- extends "layout.html" -%}
+{%- import "parts.html" as p -%}
+{%- set css = ["form", "parts", "ask", "why", "panel", "place"] -%}
+{%- set js = ["form", "place"] -%}
+
+{%- macro icon(path, size=20) -%}
+<svg viewBox="0 0 {{ size }} {{ size }}" aria-hidden="true"><path d="{{ path }}"/></svg>
+{%- endmacro -%}
+
+{%- macro turn(address, word, path) -%}
+<a class="do" href="{{ address }}" aria-label="{{ word }}">{{ icon(path) }}</a>
+{%- endmacro -%}
+
+{%- macro way(name) -%}
+<label{% if name == "hand" and fit != "hand" %} class="scripted"{% endif %}><input type="radio" name="fit" value="{{ name }}"{% if chosen("fit", name, fit == name) %} checked{% endif %} aria-describedby="says-{{ name }}"><span>{{ t("photos.one." ~ name) }}</span></label>
+{%- endmacro -%}
+
+{%- macro how(kind, move, scale) -%}
+<ul class="{{ kind }}"><li>{{ icon("M12 3v18M3 12h18M9.5 5.5 12 3l2.5 2.5M9.5 18.5 12 21l2.5-2.5M5.5 9.5 3 12l2.5 2.5M18.5 9.5 21 12l-2.5 2.5", 24) }}{{ move }}</li><li>{{ icon("M13.5 10.5 20 4M15 4h5v5M10.5 13.5 4 20M9 20H4v-5", 24) }}{{ scale }}</li></ul>
+{%- endmacro -%}
+
+{%- block title %}{{ title }}{% endblock -%}
+{%- block up %}{{ p.up(back, plugin) }}{% endblock -%}
+{%- block content -%}
+<div class="row1">{{ p.head(title) }}{% if next %}<nav class="turns" aria-label="{{ t("photos.one.others") }}">{{ turn(previous, t("photos.one.previous"), "M12.5 4 6.5 10l6 6") }}{{ turn(next, t("photos.one.next"), "m7.5 4 6 6-6 6") }}</nav>{% endif %}</div>
+<form class="duo" id="edit" method="post" action="{{ action }}" autocomplete="off"{% if refused %} data-open{% endif %}>
+{%- for name in ["x", "y", "size"] -%}
+<input type="hidden" name="{{ name }}" value="{{ value(name, hand[name] if hand else '') }}"{% if not chosen("fit", "hand", fit == "hand") %} disabled{% endif %}>
+{%- endfor -%}
+<div><div class="bench{% if panel.height > panel.width %} tall{% endif %}" data-w="{{ photo.width }}" data-h="{{ photo.height }}" data-wide="{{ panel.width }}" data-high="{{ panel.height }}" data-plain="{{ action }}/plain">
+<div class="panel"><div class="lamp"></div><div class="cast"></div><div class="frame"><div class="beyond" aria-hidden="true"></div><div class="glass"><div class="window" role="application" aria-label="{{ t("photos.one.window") }}" aria-describedby="keys">{{ p.image(src, t("picture"), "print") }}</div><div class="sheen"></div></div></div></div>
+<p class="unseen" id="keys">{{ t("photos.one.keys") }}</p>
+<div class="size scripted"><button class="do" type="button" data-zoom="0.9091" aria-label="{{ t("photos.one.smaller") }}" disabled>{{ icon("M3 10h14") }}</button><input type="range" id="bar" min="0" max="100" value="0" aria-label="{{ t("photos.one.size") }}" disabled><button class="do" type="button" data-zoom="1.1" aria-label="{{ t("photos.one.larger") }}" disabled>{{ icon("M3 10h14M10 3v14") }}</button></div><p class="unseen" role="status" id="told" data-told="{{ t("photos.one.told") }}"></p></div></div>
+<div class="sets"><fieldset class="set fitting"><legend>{{ t("photos.one.fit") }}</legend><div class="fits">{{ way("auto") }}{{ way("whole") }}{{ way("fill") }}{{ way("hand") }}</div><div class="says">
+{%- for name in ["auto", "whole", "fill"] -%}
+<p id="says-{{ name }}" data-says="{{ name }}">{{ says[name] }}</p>
+{%- endfor -%}
+<div id="says-hand" data-says="hand" class="how"><div class="scripted">{{ how("touch", t("photos.one.finger"), t("photos.one.fingers")) }}{{ how("mouse", t("photos.one.mouse"), t("photos.one.wheel")) }}</div></div></div></fieldset>
+<div class="set">{% if lead %}<p>{{ lead }}</p>{% endif %}<p class="gap">{{ p.asks("ask", t("photos.one.delete")) }}</p></div></div>
+{{ p.save(shown=action) }}</form>
+{%- endblock -%}
+{%- block popovers -%}
+{% call p.ask("ask", t("photos.one.sure"), action, t("photos.one.delete"), [], "delete", "on") %}<p>{{ t("photos.one.lost") }}</p>{% endcall %}
+{% endblock -%}

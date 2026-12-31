@@ -42,6 +42,8 @@ OTHERS = {
     "Bitter 3.021, a font | OFL-1.1 | https://github.com/solmatas/BitterPro": "fonts/OFL-Bitter.txt",
     "Sofia Sans Extra Condensed 4.101, a font | OFL-1.1 | https://github.com/lettersoup/Sofia-Sans":
         "fonts/OFL-SofiaSansExtraCondensed.txt",
+    "Noto Sans SC 2.004, a font, here cut down to simplified Chinese | OFL-1.1 | https://github.com/notofonts/noto-cjk":
+        "fonts/OFL-NotoSansSC.txt",
     "Onest, a font, here cut down to Latin and Cyrillic | OFL-1.1 | https://github.com/googlefonts/onest":
         "crates/inkberry/pages/fonts/onest-license.txt",
     "Sofia Sans, a font, here cut down to Latin and Cyrillic | OFL-1.1 | https://github.com/lettersoup/Sofia-Sans":
@@ -50,10 +52,18 @@ OTHERS = {
         "packaging/licences/inky.txt",
     "Waveshare e-Paper, commands and values for its panels | MIT | https://github.com/waveshareteam/e-Paper":
         "packaging/licences/waveshare.txt",
+    "epaper-dithering, measured colours of a panel | MIT | https://github.com/OpenDisplay/epaper-dithering":
+        "packaging/licences/epaper-dithering.txt",
+    "esp32-photoframe, measured colours of a panel | MIT | https://github.com/aitjcize/esp32-photoframe":
+        "packaging/licences/esp32-photoframe.txt",
     "Zig 0.17.1, small helpers of its compiler | MIT | https://ziglang.org/": "packaging/licences/zig.txt",
-    "Unicode CLDR 48, names of time zones and first days of the week | Unicode-3.0 | https://cldr.unicode.org/":
+    "Unicode CLDR 49.1, dates, numbers and lists, and from 48 names of time zones and first days of the week | Unicode-3.0 | https://cldr.unicode.org/":
         "packaging/licences/unicode.txt",
     "IANA time zone database, through the crate jiff-tzdb | public domain | https://www.iana.org/time-zones": None,
+    "Grand Prismatic Spring, a sample photo of the National Park Service | public domain | https://www.flickr.com/photos/yellowstonenps/55461797223/":
+        None,
+    "Hot Air Balloon Jubilee Festival, a sample photo by Carol M. Highsmith | public domain | https://www.loc.gov/item/2010640756/":
+        None,
     "Open-Meteo, the recorded weather | CC-BY-4.0 | https://open-meteo.com/": None,
 }
 LINE = "=" * 100

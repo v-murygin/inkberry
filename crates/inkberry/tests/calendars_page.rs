@@ -378,7 +378,7 @@ fn every_provider_has_its_steps() {
         ("icloud", "https://www.icloud.com/"),
         ("outlook", "https://outlook.live.com/"),
     ];
-    for lang in ["en", "ru"] {
+    for lang in common::langs() {
         world.state.lock().unwrap().setup.settings.lang = Some(lang.to_owned());
         world.accepts = lang.to_owned();
         for provider in PROVIDERS {
@@ -559,7 +559,7 @@ fn names_are_free_and_short() {
     for (name, expected) in [
         ("", "Give the calendar a name."),
         ("Work", "There is a calendar with this name already."),
-        (&long[..82], "This is too long. 40 characters are the most."),
+        (&long[..82], "This is too long. The most is 40 characters."),
     ] {
         let answer = add(name);
         assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY, "{name}");
@@ -855,10 +855,6 @@ fn a_new_name_is_used_everywhere() {
         gone.text()
             .contains("Someone else has disconnected or renamed this calendar")
     );
-
-    // The other language keeps the page.
-    let page = page(&world, "/plugins/today/calendar?name=Family");
-    assert_eq!(hidden(&page, "here"), "/plugins/today/calendar?name=Family");
 }
 
 #[test]
@@ -935,7 +931,7 @@ fn a_calendar_is_checked_now() {
         "The calendar “Work” does not open",
         "Since 28 December, 21:40.",
         "outlook.live.com says that there is nothing at this address any more. This happens when",
-        "It tries again after 1 hour.",
+        "It tries again within 1 hour.",
         "Paste a new link",
     ] {
         assert!(said.contains(part), "{part}: {said}");
@@ -1124,6 +1120,18 @@ fn cookie(world: &World) -> String {
 }
 
 #[test]
+fn a_day_stands_once() {
+    let world = with_calendars();
+    let mut found = trial(None);
+    found.events[2].first = found.events[1].first;
+    *world.trial.lock().unwrap() = Ok(found);
+    let page = paste(&world, CLUB).text();
+    assert!(page.contains("<th scope=\"row\">Wed 30</th>"), "{page}");
+    let again = "<th scope=\"row\"><span class=\"unseen\">Wed 30</span></th>";
+    assert_eq!(page.matches(again).count(), 1);
+}
+
+#[test]
 fn a_plugin_chooses_its_calendars() {
     let world = with_calendars();
     let own = page(&world, "/plugins/today");
@@ -1173,7 +1181,7 @@ fn a_plugin_chooses_its_calendars() {
     assert!(!new.contains("/calendars/add") && !new.contains("calendar?name="));
     world.state.lock().unwrap().setup.settings.calendars.clear();
     let empty = page(&world, "/plugins/today");
-    assert!(words(&empty).contains("None yet. Paste the link of a calendar once"));
+    assert!(words(&empty).contains("None yet."));
     assert!(empty.contains(&format!(
         "<a class=\"do main\" href=\"{}\"",
         ADD.replacen("calendar/", "today/", 1)

@@ -1,0 +1,55 @@
+{
+  "data_from": "Gegevens: {{date}} {{time}}",
+  "compass": {
+    "0": "N",
+    "1": "NO",
+    "2": "O",
+    "3": "ZO",
+    "4": "Z",
+    "5": "ZW",
+    "6": "W",
+    "7": "NW"
+  },
+  "sky": {
+    "clear": "Helder",
+    "mostly_clear": "Vrij helder",
+    "partly_cloudy": "Deels bewolkt",
+    "overcast": "Bewolkt",
+    "fog": "Mist",
+    "drizzle": "Motregen",
+    "freezing_rain": "IJzel",
+    "rain": "Regen",
+    "showers": "Buien",
+    "snow": "Sneeuw",
+    "thunderstorm": "Onweer",
+    "unknown": "Onbekend"
+  },
+  "headline": {
+    "rain": "Regen",
+    "snow": "Sneeuw",
+    "rain_and_snow": "Regen en sneeuw",
+    "freezing_rain": "IJzel",
+    "thunderstorm": "Onweer",
+    "dry": "Vandaag geen regen",
+    "dry_in_frost": "Vandaag geen sneeuw",
+    "from_to": "{{what}} van {{from}} tot {{to}}",
+    "from": "{{what}} vanaf {{from}}",
+    "until": "{{what}} tot {{to}}",
+    "all_day": "{{what}}, de hele dag",
+    "from_to_at_times": "{{what}} af en toe, {{from}}–\u2060{{to}}",
+    "from_at_times": "{{what}} af en toe vanaf {{from}}",
+    "until_at_times": "{{what}} af en toe tot {{to}}",
+    "all_day_at_times": "{{what}} af en toe, de hele dag"
+  },
+  "event": {
+    "today": "Vandaag",
+    "tomorrow": "Morgen",
+    "all_day": "hele dag",
+    "until": "tot {{to}}",
+    "until_day": "tot {{to}}"
+  },
+  "buttons": {
+    "next": "Volgende",
+    "refresh": "Vernieuwen"
+  }
+}

@@ -11,6 +11,7 @@ The format is new and can still change: that is what `api = 0` means. This page 
 - [Data](#data)
 - [The page](#the-page)
 - [Texts in several languages](#texts-in-several-languages)
+- [The settings of the panel](#the-settings-of-the-panel)
 - [Themes and sizes](#themes-and-sizes)
 - [What the drawing engine can do](#what-the-drawing-engine-can-do)
 - [Scripts](#scripts)
@@ -139,7 +140,7 @@ url = "https://frankfurter.dev/"
 {%- endif -%}
 ```
 
-In the browser, try the switches: the three themes, 480×800, black and white, the other language. Set **Data** to **Live** to fetch the real rates. The settings are those of the sample: change them there to try others.
+In the browser, try the switches: the three themes, 480×800, black and white, another language. Set **Data** to **Live** to fetch the real rates. The settings are those of the sample: change them there to try others.
 
 Then let the program look for mistakes, in a second terminal or after Ctrl-C, and look at the pictures yourself:
 
@@ -148,7 +149,7 @@ inkberry check rates    # draws every picture and lists what is wrong
 inkberry render rates   # writes the pictures to the folder pictures/
 ```
 
-`check` ends with `rates: 36 pictures, no problems`: one sample in 3 themes, 3 sizes, 2 palettes and 2 languages. A plugin with views has as many for each of them.
+`check` ends with `rates: 18 pictures, no problems`: one sample in 3 themes, 3 sizes and 2 palettes. A plugin has as many for each of its languages and views.
 
 At last, see it as its user does: on a panel, and with the page on the phone that Inkberry makes from the manifest. Stop `dev` first, because both use port 8080. The settings are kept in a new folder `home`:
 
@@ -158,7 +159,7 @@ cp -R rates home/plugins/
 inkberry run home --virtual     # runs until you press Ctrl-C
 ```
 
-1. Open the panel, <http://localhost:8081>. It is as slow as a real one: after about 20 seconds it shows a code of eight digits.
+1. Open the panel, <http://localhost:8081>. It draws in three seconds, with `--slow` as long as a real one, and then shows a code of eight digits.
 2. Open the pages in another window, <http://127.0.0.1:8080>, type the code and answer the questions of the setup.
 3. Under **Plugins, You can add** press "Add" beside Rates, choose how it looks, and press "Add" again.
 4. "Show it for 10 minutes" brings it to the panel.
@@ -171,7 +172,7 @@ A change in `rates` does not come here by itself: copy the folder again and rest
 | `inkberry dev <plugin or list.toml>` | `--port 8090` |
 | `inkberry check <plugin>` | `--json` for programs |
 | `inkberry render <plugin>` | `--theme board` for one theme, `--out folder` |
-| `inkberry run <folder> --virtual` | `--port 9000`; the panel is one port higher |
+| `inkberry run <folder> --virtual` | `--port 9000`; the panel is one port higher. `--slow` for the time that a real panel takes |
 
 `<plugin>` is the path of a folder, or the name of a built-in plugin such as `weather`. `check` ends with status 1 if it has found something.
 
@@ -182,7 +183,7 @@ A change in `rates` does not come here by itself: copy the folder again and rest
 | `plugin.toml` | the manifest, required |
 | `template.html` | the page, required |
 | `samples/*.json` | recorded data to draw from, at least one for `check` and `render` |
-| `locales/en.json`, `locales/ru.json`, … | texts, one file for each language; English is the one that others fall back to |
+| `locales/en.json`, `locales/ru.json`, … | texts, one file for each language; English is the one that the others fall back to |
 | `themes/colour.html`, `themes/calendar.html`, `themes/board.html` | take the place of `template.html` in one theme |
 | `summary.txt` | one or two lines for Home, the overview, see [themes.md](themes.md#a-line-on-home). `dev` notices a change of it only when you save another file too |
 | `main.js` | a script, if the manifest names it |
@@ -201,7 +202,8 @@ about = "t:about"       # one sentence: what it shows
 another = "t:another"   # the name that is proposed for a second one
 looks = ["calendar", "board"]   # the themes that it is made for
 update = "1h"           # how often the page is drawn again
-uses = ["weather"]      # shared data: "weather", "calendars", "place"
+uses = ["weather"]      # shared data: "weather", "calendars", "place", "photos"
+labels = false          # no line with the names of the buttons, for a page that is one picture
 views = ["days", "hours"]
 later = { view = "hours", from = "18:00" }   # from then until midnight, this view comes first
 script = "main.js"      # leave it out if there is no script
@@ -245,12 +247,17 @@ needs = "color"           # hidden on a panel in black and white
 pictures = true           # shows each option as a picture of the page
 
 [[settings]]
+key = "day"
+type = "date"             # a day like "2027-06-19", or "" for none
+default = ""
+
+[[settings]]
 key = "calendar"
 type = "calendar"         # some of the user's calendars, see Data
 default = []              # always empty, which means all
 ```
 
-`default` is required. There is no type for numbers: offer a choice, or take a text and turn it into a number in the page with `settings.count|int`, which stops the page if someone types a word. A value that does not fit its type is replaced by the default.
+`default` is required, and is never translated. There is no type for numbers: offer a choice, or take a text and turn it into a number in the page with `settings.count|int`, which stops the page if someone types a word. A value that does not fit its type is replaced by the default. A date has a calendar on the phone; the page counts to it with `settings.day|days_until`.
 
 ### Sources
 
@@ -284,6 +291,7 @@ repeat = true
 
 - `repeat` is required. It says whether a press may be kept while the panel is drawing: `true` for looking around, `false` for what changes something. A press of the second kind is refused then, and the light blinks twice.
 - `next-page` and `previous-page` turn the pages of a long list, see [The page](#the-page). While there is only one page, a press of them is refused.
+- `clear` removes the text that somebody has sent, see [What people write](#what-people-write).
 - An action without `does` is for the script.
 - The label `t:views` of `switch-view` is looked up as `views.<name>` of the view that comes **next**, so the button says where it leads.
 
@@ -298,6 +306,71 @@ repeat = true
 
 Put what matters into the first action, and let the page make sense without any. After 10 minutes, unless the user has set another time, the panel goes back to its list, and the page to its first view.
 
+### What people write
+
+One `[[input]]` in `plugin.toml` gives the plugin a field on its page on the phone. What is written there lies in `state` under the key of the input, and a plugin without anything in it is left out of the schedule.
+
+```toml
+[[input]]
+key = "message"
+type = "text"            # or "list"
+label = "t:message"
+takes_over = "at_once"   # only for a text: the key of a setting of the type bool
+
+[[action]]
+id = "got-it"
+label = "t:got_it"
+does = "clear"           # removes the text
+repeat = false
+```
+
+| Type | In the template |
+|---|---|
+| `text` | `state.message.text`, at most 160 characters, with its lines as written, and `state.message.sent` |
+| `list` | `state.tasks`, in order, each with `id`, `text` of at most 80 characters and `done`, a time or `none`. At most 50 are open, and the last 20 that are done are kept |
+
+While the setting that `takes_over` names is on, a new text has the panel at once, for an hour or until the button for `clear` is pressed.
+
+A script gets the same `state` and gives back what is kept. It never meets an unfinished change from the phone: that waits until the script has ended and is then applied to its result. Do not count on the place of a line, only on its `id`. `items` says what each button is about; a press brings that `id` back as `event.item`, even if the list has changed since the picture was drawn. [Tasks](../plugins/tasks/main.js) is the example, with comments.
+
+### Photos
+
+With `uses = ["photos"]` the page of a plugin takes photos from the phone, and the program chooses the one that is due. Without one the plugin is left out of the schedule.
+
+```toml
+uses = ["photos"]
+labels = false                                     # no line with the names of the buttons
+photos = { every = "every", profile = "profile" }  # the keys of two settings, each may be left out
+```
+
+The setting `every` is a choice out of `never`, `1h`, `3h` and `1d`. The actions `next-page` and `previous-page` go through the photos.
+
+The setting `profile` says how all photos of the plugin look on a panel with colours. It is a choice out of these; without it they are `smooth`:
+
+| Profile | What one sees |
+|---|---|
+| `smooth` | light, strong colours, little grain |
+| `grainy` | the same colours, with white dots in deep black |
+| `pale` | the lightest, with paler colours; bright areas become white |
+| `natural` | the closest to the photo, and the darkest |
+
+Give the setting `pictures = true`, so that its page shows the person's own photo in each, and `needs = "color"`: a black and white panel has one way for all.
+
+On the pages, in `dev` and in what `render` writes, photos have the colours of the panel's inks. Everything else has the pure colours in `dev` and `render`.
+
+`data.photos` is the photo that is due: `name`, `number` of `count`, `width` and `height` in pixels, `fit`, and `frame`. The page shows it with `<img src="photo">`, and nothing else on the page is dithered.
+
+`frame` is where the photo lies on the panel, in pixels, as it was chosen on the phone: `left`, `top`, `width` and `height`. A photo that fills the panel is mostly larger than it, so `left` or `top` can be below 0:
+
+```html
+{% set frame = data.photos.frame %}
+<img src="photo" style="position: absolute; left: {{ frame.left }}px; top: {{ frame.top }}px; width: {{ frame.width }}px; height: {{ frame.height }}px">
+```
+
+A plugin that shows the photo in a part of its page uses `fit` instead: `fill`, `whole`, or `{"hand": {"x": 0.5, "y": 0.4, "size": 1.2}}`, the point of the photo in the middle and the size relative to one that fills. On a page with a photo, `check` does not report an empty box or the photo when it reaches over the edge, only text.
+
+A sample names a picture beside it: `"photo": "wide.png"`.
+
 ## Its page on the phone
 
 You write no page for the phone. Inkberry makes one from the manifest, the same for every author, and asks there for the name and the hours too. [The rules for it](pages.md) are the program's business, not yours.
@@ -308,9 +381,12 @@ You write no page for the phone. Inkberry makes one from the manifest, the same 
 | `another` | the name that is proposed for a second one. Without it: the name with a number |
 | `looks`, two or more | "How it looks", with a picture for each |
 | `views`, two or more | "What to show first". The names are the texts `first.<name>`, or `views.<name>` if there are none |
-| a setting | a field, a box, a choice in words or, with `pictures`, in pictures. `label` stands above it |
+| a setting | a field, a date, a box, a choice in words or, with `pictures`, in pictures. `label` stands above it |
 | a setting of the type `calendar` | the user's calendars, and the way to connect one |
+| `[[input]]` | a field for a text, or a list to write, order and tick off |
+| `uses` with `"photos"` | the photos, and the way to add some |
 | `uses` with `"weather"` or `"place"` | a place of its own for this copy |
+| `uses` with `"weather"` | units of its own too: °C and km/h, or °F and mph |
 | `[credit]` | a line at the foot. Shared weather names its source there by itself |
 
 A name is cut after 40 letters and `about` after 160.
@@ -324,6 +400,7 @@ A name is cut after 40 letters and `about` after 160.
 | the page or the script fails, takes too long or needs too much memory | keeps the old picture, tries again, and after three failures in a row skips the plugin for half an hour |
 | a source does not answer, refuses, or sends something else | keeps the last good data. Before the first answer it skips the plugin |
 | a setting that stands in an address is empty | skips the plugin and leads the user to that setting |
+| no calendar is connected, or no place is chosen for the weather. For a plugin that uses both, one is enough | leaves the plugin out of the day. Its page says so and shows your sample |
 | the folder of the plugin has a mistake | leaves the plugin out |
 
 ## Data
@@ -331,7 +408,7 @@ A name is cut after 40 letters and `about` after 160.
 **Sources**
 
 - The address begins with `https://`. `http://` is only for devices in the home network. The computer on which Inkberry runs is refused.
-- `{{key}}` in an address stands for a setting. After the host, signs like `,` or a space are escaped for you. In the place of the host, only a host name with or without a port is allowed: `http://{{host}}/status`.
+- `{{key}}` in an address stands for a setting, and `{{panel.language}}` and `{{panel.units}}` for [those of the panel](#the-settings-of-the-panel). After the host, signs like `,` or a space are escaped for you. In the place of the host, only a host name with or without a port is allowed: `http://{{host}}/status`.
 - Inkberry sends a plain GET. You cannot add headers or a body, so a service works only if it needs no key or takes the key in the address.
 - The answer is at most 1 MiB, comes within 20 seconds and says a type that fits: JSON or `text/plain` for `json`, text or JSON for `text`. A redirect may only lead to a site that is also the site of one of your sources.
 - Before the first answer the page is not drawn. If the first fetch fails, the plugin is skipped until one succeeds. Later the last good data stays, and a line at the bottom says from when it is once it is older than two intervals.
@@ -388,9 +465,13 @@ Samples have the same shape as the real data:
 | `time_zone` | like `"Europe/Berlin"` |
 | `data` | an entry for each source and for shared data; `{}` if there is none |
 | `settings` | optional; the others have their defaults |
-| `state` | optional, for scripts |
+| `state` | optional: what a script has kept, or what somebody has written |
+| `photo` | optional, with `uses = ["photos"]`: the name of a picture in the same folder |
+| `words` | optional: texts of `data` and `state` in other languages, like `{ "ru": { "Dentist": "Стоматолог" } }` |
 
 To record one, set **Data** to **Live** on the `dev` page and copy what stands under **Data**. Make several: an ordinary one, the longest texts, an empty list, missing values. Take out what is private, because samples are published with the plugin.
+
+Users see them too: under "You can add", and on the page of the plugin as long as it has no data, for example before a calendar is connected. The picture of each choice is then made from the sample whose settings are most like it. So give each option that changes the page much a sample with data that suit it.
 
 ## The page
 
@@ -398,11 +479,12 @@ To record one, set **Data** to **Live** on the `dev` page and copy what stands u
 
 | Name | |
 |---|---|
-| `data`, `settings`, `state` | see above; `state` is what a script keeps |
+| `data`, `settings`, `state` | see above; `state` is what a script keeps and what people write |
+| `title` | what the user calls this plugin, like "Shopping" for a second list; otherwise its name |
 | `result` | what the script gives as `view` |
 | `view` | the name of the active view |
 | `now` | the time as text; format it with `time` or `date` |
-| `panel` | `width` and `height` in pixels without the line of button labels, and `color`: true or false |
+| `panel` | `width` and `height` in pixels without the line of button labels, `color`: true or false, and [the settings of the panel](#the-settings-of-the-panel) |
 | `theme` | `"colour"`, `"calendar"` or `"board"` |
 | `t("key")` | a text |
 
@@ -416,31 +498,45 @@ Besides `t` there are three functions of Inkberry:
 
 **A page that holds only white space means that there is nothing to show.** The plugin is then skipped. Do this for an empty list instead of drawing "No data".
 
-These filters write values in the language, time zone and units of the user. A missing value becomes "–".
+These filters write values in the language of the page, and in the time zone and units that the user has chosen, at home or for this copy. A missing value becomes "–".
 
 | Filter | For example |
 |---|---|
 | `now\|time` | 10:15 |
-| `now\|date("full")` | Wednesday 30 December; also `"short"`, `"day_month"`, `"month_year"`, `"weekday"`, `"weekday_long"`, `"day"`, `"month"`, `"iso"` |
+| `now\|date("full")` | Wednesday 30 December; also `"long"`, `"short"`, `"day_month"`, `"month_year"`, `"long_year"`, `"weekday"`, `"weekday_long"`, `"day"`, `"month"`, `"iso"` |
+| `"2027-06-19"\|days_until` | 171, the days from today; 0 is today, below 0 is over, and `none` stands for a missing or empty date |
 | `1.0674\|number(2)` | 1.07, or 1,07 in Russian |
-| `7.4\|degrees` | 7°, from Celsius |
-| `19\|speed` | 19 km/h, from km/h |
+| `7.4\|degrees` | 7°, from Celsius; 45° for a user of °F |
+| `19\|speed` | 19 km/h, from km/h; or 12 mph |
 | `259\|compass` | W, from degrees |
+| `["A", "B"]\|listed` | A, B |
+| `"diş"\|upper` | DİŞ in Turkish, DIŞ elsewhere; also `lower` and `capitalize` |
 
-`time` wants a text with a zone, like `2026-12-30T09:15:00Z` or `…+01:00`; `date` also takes `2026-12-30`. Many services leave the zone out. If their time is UTC, add it: `(value ~ "Z")|time`. If it is already the local time, cut it out: `value[11:16]`. A number in quotation marks has to become one first: `value|float|number(2)`. Seconds since 1970 can only be read by a script.
+Choose the style of a date for what it says and leave its parts together: Chinese and German order them in another way. `date("day")` and `date("month")` are for a page that sets the parts in different sizes.
+
+`time` wants a text with a zone, like `2026-12-30T09:15:00Z` or `…+01:00`; `date` also takes `2026-12-30`. Many services leave the zone out. If their time is UTC, add it: `(value ~ "Z")|time`. If it is already the local time, cut it out: `value[11:16]`. A number in quotation marks has to become one first: `value|float|number(2)`. Only a script can read seconds since 1970, or add days to a date other than today.
 
 What is different from Jinja2 in Python:
 
 - Values have no methods. Write `text|split(",")`, not `text.split(",")`, and `map|items`, not `map.items()`.
 - There is no `break`, `striptags`, `truncate`, `tojson` or `urlencode`.
 - `data.a.b` is a mistake if there is no `data.a`; `data.a` alone is only empty. Write `{% if data.a %}` first.
-- A page may do a limited amount of work. A loop over some thousand entries is fine, a loop within such a loop is not.
+- A page may do a limited amount of work. A loop over some thousand entries is fine, a loop within such a loop is not. `summary.txt` may do a twenty-fifth of it.
 
 Values are escaped, so a `<` in a title stays a `<`. Leave out `|safe` for anything that comes from the network.
 
 ## Texts in several languages
 
-Put no words into the page. `locales/en.json` holds them, other languages have the same keys, and what is missing there appears in English. The program itself speaks English and Russian so far, and `check` draws both, so a third language in a plugin is not used yet.
+Put no words into the page. `locales/en.json` holds them, and other languages have the same keys in files of their own, called by their code: `de.json`, `pt-BR.json`, `zh-Hans.json`.
+
+The user chooses one language for the whole panel. A plugin needs to know neither which one that is nor which ones Inkberry speaks: it brings the languages that it has, and each text comes from the first of these that has it:
+
+1. the language of the panel,
+2. the same language of another country: `pt.json` for `pt-BR`,
+3. English,
+4. the others in the order of their codes.
+
+So a plugin that is half translated has no holes, and one without English still says something. Dates, weekdays and numbers follow the language in which the plugin really appears, which is the first of this list that has a file. A plugin without any texts writes them in the language of the panel. The page on the phone takes names, choices and explanations of the plugin by the same rule.
 
 ```json
 {
@@ -458,9 +554,28 @@ Put no words into the page. `locales/en.json` holds them, other languages have t
 {{ t("views.week") }}
 ```
 
-`count` chooses the plural form. English has `_one` and `_other`. Russian also needs `_few` and `_many`: 1 день, 2 дня, 5 дней. `count` must be a whole number.
+`count` chooses the plural form. English has `_one` and `_other`. Russian also needs `_few` and `_many`: 1 день, 2 дня, 5 дней. [translating.md](translating.md#plural-forms) lists the forms of each language. `count` must be a whole number.
 
-Build no sentences from pieces: other languages have another order. Leave room, because the same text is often a third longer in another language.
+Build no sentences from pieces: other languages have another order. Leave room, because the same text is often a third longer in another language. Chinese writes no spaces, and has no capital, slanted or spaced letters.
+
+## The settings of the panel
+
+The user says once where the panel hangs and how it counts. Templates, `summary.txt` and scripts read it in `panel`, scripts as `ctx.panel`:
+
+| | |
+|---|---|
+| `panel.language` | the language of the panel, such as `"en"`, `"pt-BR"` or `"zh-Hans"` |
+| `panel.page_language` | the language in which this plugin appears |
+| `panel.units` | `"metric"` or `"imperial"` |
+| `panel.place` | `name`, `latitude`, `longitude`, `time_zone`; empty as long as nobody has chosen a place |
+| `panel.region` | the country as `"DE"`, if it is known |
+| `panel.time_zone` | such as `"Europe/Berlin"` |
+| `panel.first_weekday` | 1 for Monday to 7 for Sunday, by the region |
+| `panel.width`, `panel.height`, `panel.color` | the page, as above; `summary.txt` has no page and does not see them |
+
+If a copy of the plugin has a place or units of its own, `panel` has those. The clock always has 24 hours: there is no setting for it. Nothing else is handed out: no links of calendars, and nothing of other plugins.
+
+You rarely need this, because the filters follow it by themselves. It is for a service that has texts or units of its own. An address may contain `{{panel.language}}` and `{{panel.units}}`; the data are then fetched again when the user chooses others. The place goes to nobody but the weather service.
 
 ## Themes and sizes
 
@@ -517,7 +632,7 @@ There is no browser. [Takumi](https://github.com/kane50613/takumi) lays the page
 
 ## Scripts
 
-Most plugins need none. Take a script to calculate with dates, to sort or join data in a way that the template cannot, or to remember something. This one remembers when each plant got water.
+Most plugins need none. Take a script to calculate with more than the days until a date, to sort or join data in a way that the template cannot, or to remember something. This one remembers when each plant got water.
 
 **`plants/plugin.toml`**
 
@@ -632,7 +747,7 @@ The file is a module that exports `run(event, ctx)`. It runs once for each pictu
 | `{ type: "draw" }` | the page is drawn |
 | `{ type: "action", id, item }` | someone chose the action `id`; `item` is what `items` said for it when the picture on the panel was made |
 
-`ctx` has `data`, `settings`, `state`, `now`, `view`, `panel` as in the page, and `locale` with `lang`, `region`, `time_zone` and `imperial`.
+`ctx` has `data`, `settings`, `state`, `now`, `view` and `panel` as in the page. Language, units and place are in [`panel`](#the-settings-of-the-panel).
 
 It returns an object. All three parts are optional:
 
@@ -676,7 +791,7 @@ The panel hangs on a wall, takes 10 to 20 seconds for a picture and flashes mean
 - Round what trembles: 7° and not 7.3°.
 - Take the longest `update` and `every` that are still useful: `1h` for most things, `1d` for what belongs to a day. The makers of the panels ask for at least three minutes between two refreshes. It is also kind to the free services that you use.
 
-**Try the ugly case first:** the longest title, a word of 40 letters, −12, 173.69, one entry, none, a missing value, Russian.
+**Try the ugly case first:** the longest title, a word of 40 letters, −12, 173.69, one entry, none, a missing value, a long language such as German or Russian.
 
 ## What check finds, and what it does not
 
@@ -687,15 +802,19 @@ The panel hangs on a wall, takes 10 to 20 seconds for a picture and flashes mean
 | `no character in the font: …` | leave the sign out or draw it; in data from the network it does no harm |
 | `missing picture`, `missing font` | see [the engine](#what-the-drawing-engine-can-do) |
 | `missing text: label.base` | add the key to `locales/en.json` |
+| ``sample `day`: there is no setting `bse` `` | correct the name in the sample or in the manifest |
+| ``setting `title`: a default is not translated, …`` | write the text itself, or leave it empty and let the page choose one with `t()` |
 | ``looks: no theme is called `dark`, only …`` | take one of the three |
 | ``themes/board.html: `looks` does not name `board` `` | add it to `looks`, or delete the layout that nobody can choose |
 | `template.html, line 4: …` | a mistake in the template |
 | `took longer than 5 s`, `needed too much memory`, `the template does too much work` | do less |
 | `this build cannot run scripts` | `./verify` leaves such a program in `target/debug`: repeat `cargo build -p inkberry` |
 
-Lines that begin with `hint:` are no mistakes: `check` still ends with success. They name what the page on the phone lacks: `about`, `looks`, a `[credit]` for data of your own sources, and names that the page will cut.
+Lines that begin with `hint:` are no mistakes: `check` still ends with success. They name what the page on the phone lacks: `about`, `looks`, a `[credit]` for data of your own sources, and names that the page will cut. They also name plural forms that a language needs and your texts do not have.
 
-It does **not** notice texts that were cut with "…", parts that lie over each other, colours that become dots, letters that are too small, a text that exists in English only, or sources that do not answer. So always look at the pictures of `render`, at least these: each theme at 800×480 in colour and at 480×800 in black and white, in both languages.
+Lines that begin with `Home,` show what [summary.txt](themes.md#a-line-on-home) makes of each sample.
+
+It does **not** notice texts that were cut with "…", parts that lie over each other, colours that become dots, letters that are too small, a text that exists in English only, or sources that do not answer. So always look at the pictures of `render`, at least these: each theme at 800×480 in colour and at 480×800 in black and white, in every language that the plugin has.
 
 ## Put it on the board
 
@@ -733,10 +852,4 @@ settings = { base = "usd", quotes = "EUR,GBP" }
 
 ## Not there yet
 
-These parts are being built and come later:
-
-- texts and lists that people type on the phone for a plugin, and an action that clears them;
-- photos: `uses = ["photos"]` is accepted but gives no data;
-- a plugin that takes over the panel for a while.
-
-Later still: installing a plugin from an address, a limit on what strangers' plugins may do, and a place or a date in the address of a source.
+Installing a plugin from an address, a limit on what strangers' plugins may do, and a place or a date in the address of a source come later.

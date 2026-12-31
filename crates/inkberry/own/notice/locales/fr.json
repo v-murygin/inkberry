@@ -1,0 +1,38 @@
+{
+  "name": "Message",
+  "open": "Ou ouvrez",
+  "code": "Code",
+  "offline": "Il n’est pas connecté au réseau de la maison : vérifiez le routeur.",
+  "setup": {
+    "title": "Configurez le panneau",
+    "text": "Visez le code avec l’appareil photo d’un téléphone."
+  },
+  "start": {
+    "title": "Il n’y a encore rien à afficher",
+    "text": "Ouvrez le panneau sur un téléphone et choisissez ce qu’il affiche."
+  },
+  "no_clock": {
+    "title": "Le panneau ne connaît pas l’heure",
+    "text": "Ouvrez-le sur un téléphone, et il y prendra l’heure."
+  },
+  "no_data": {
+    "title": "Aucune donnée n’est encore arrivée",
+    "text": "Vérifiez qu’internet fonctionne à la maison ; le panneau reprendra de lui-même."
+  },
+  "no_place": {
+    "title": "Le panneau n’a pas encore de lieu",
+    "text": "Ouvrez-le sur un téléphone et choisissez où il est accroché."
+  },
+  "no_calendar": {
+    "title": "Aucun calendrier n’est encore connecté",
+    "text": "Ouvrez le panneau sur un téléphone et connectez-en un."
+  },
+  "no_place_or_calendar": {
+    "title": "Il manque un calendrier ou un lieu",
+    "text": "Ouvrez le panneau sur un téléphone : connectez un calendrier ou choisissez un lieu."
+  },
+  "broken": {
+    "title": "Impossible de dessiner « {{screen}} »",
+    "text": "Ouvrez le panneau sur un téléphone pour savoir pourquoi."
+  }
+}

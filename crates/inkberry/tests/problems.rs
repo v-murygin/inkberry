@@ -10,6 +10,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use inkberry::fetch::{ErrorKind, FetchError, Live, Reach};
+use inkberry::languages::LOCALES;
 use inkberry::plugins::Refused;
 use inkberry::problems::{Cause, Kind, Problem, Remedy, Topic, is_offline, note, remedy, touches};
 use inkberry::run::live;
@@ -25,8 +26,6 @@ use serde_json::{Value, json};
 
 use common::{World, setup};
 use server::{reply, serve};
-
-const LANGS: [&str; 2] = ["en", "ru"];
 
 fn time(time: &str) -> Option<Timestamp> {
     Some(time.parse().unwrap())
@@ -435,7 +434,11 @@ fn problems_are_for_every_plugin() {
     assert_eq!(calendar.title, "The calendar “Work” does not open");
     let gone = "calendars.example says that there is nothing at this address any more.";
     assert_eq!(calendar.what, gone);
-    assert!(calendar.meanwhile.ends_with("It tries again after 1 hour."));
+    assert!(
+        calendar
+            .meanwhile
+            .ends_with("It tries again within 1 hour.")
+    );
 
     let folder = Topic::Plugin("rates".to_owned());
     let mut refused = about(folder.clone(), Kind::Refused);
@@ -451,7 +454,7 @@ fn problems_are_for_every_plugin() {
     // Every topic has words for every kind, and none of them belongs to one plugin.
     for topic in every_topic() {
         for kind in EVERY_KIND {
-            for lang in LANGS {
+            for (lang, _) in LOCALES {
                 let said = all(&problem(&about(topic.clone(), kind), &state, lang));
                 let parts: Vec<_> = said.lines().collect();
                 let is_whole = parts[..4].iter().all(|part| !part.is_empty());
@@ -528,7 +531,7 @@ fn a_setting_is_named_by_its_label() {
     let say = |topic: Topic, lang| problem(&about(topic, Kind::Setting), &state, lang);
     let wrong = say(Topic::Screen("one".to_owned()), "en");
     assert_eq!(wrong.title, "“Card”: a setting does not fit");
-    assert_eq!(wrong.what, "“Colour” has a value that is not possible.");
+    assert_eq!(wrong.what, "“Colour” has a value that it cannot have.");
     let empty = say(Topic::Data(rates()), "en");
     assert_eq!(
         empty.what,
@@ -543,7 +546,7 @@ fn old_data_have_their_time() {
     let state = state(full());
     let mut silent = about(Topic::Data(rates()), Kind::NoAnswer);
     let nothing = problem(&silent, &state, "en").meanwhile;
-    assert!(nothing.contains("the schedule passes over it"), "{nothing}");
+    assert!(nothing.contains("the schedule skips it"), "{nothing}");
     silent.kept = time("2026-12-29T04:30:00Z");
     let kept = problem(&silent, &state, "en").meanwhile;
     assert!(
@@ -559,7 +562,7 @@ fn nothing_secret_in_a_problem() {
     let state = state(setup);
     for topic in every_topic() {
         for kind in EVERY_KIND {
-            for lang in LANGS {
+            for (lang, _) in LOCALES {
                 let said = all(&problem(&about(topic.clone(), kind), &state, lang));
                 assert!(!said.contains("secret"), "{topic:?} {kind:?}: {said}");
                 assert!(!said.contains("/latest"), "{topic:?} {kind:?}: {said}");

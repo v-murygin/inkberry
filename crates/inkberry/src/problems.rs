@@ -235,7 +235,8 @@ pub(crate) fn setting(problem: &Problem, setup: &Setup) -> Option<(String, Strin
         Topic::Screen(screen) => (screen, misfit(setup, screen)?.0),
         Topic::Data(Feed::Source { screen, name }) => {
             let (its, manifest) = setup.screen(screen)?;
-            (screen, unfilled(manifest, name, &its.settings)?)
+            let locale = setup.settings.locale_of(its, manifest);
+            (screen, unfilled(manifest, name, &its.settings, &locale)?)
         }
         _ => return None,
     };
@@ -286,7 +287,10 @@ fn url(topic: &Topic, setup: &Setup) -> Option<String> {
         }
         Topic::Data(Feed::Source { screen, name }) => {
             let (screen, manifest) = setup.screen(screen)?;
-            for_source(manifest, name, &screen.settings).ok()?.url
+            let locale = setup.settings.locale_of(screen, manifest);
+            for_source(manifest, name, &screen.settings, &locale)
+                .ok()?
+                .url
         }
         Topic::Calendar(name) => {
             let mut calendars = setup.settings.calendars.iter();

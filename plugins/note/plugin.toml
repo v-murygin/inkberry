@@ -1,0 +1,24 @@
+id = "note"
+api = 0
+name = "t:name"
+about = "t:about"
+looks = ["calendar", "colour", "board"]
+update = "1d"
+
+[[input]]
+key = "message"
+type = "text"
+label = "t:message"
+takes_over = "at_once"
+
+[[settings]]
+key = "at_once" # whatever hangs
+label = "t:label.at_once"
+type = "bool"
+default = true
+
+[[action]]
+id = "got-it"
+label = "t:got_it"
+does = "clear"
+repeat = false

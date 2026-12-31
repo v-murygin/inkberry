@@ -12,10 +12,16 @@ use std::time::Duration;
 
 use common::request;
 use inkberry::job::{Photo, run_job, run_job_with};
-use inkberry::photos::{LONGEST_SIDE, MOST_BYTES, MOST_PIXELS, Photos, Refusal};
-use inkberry_core::image::{Look, Palette, dither_photo};
+use inkberry::photos::{
+    LONGEST_SIDE, MOST_BYTES, MOST_PHOTOS, MOST_PIXELS, Photos, Refusal, added,
+};
+use inkberry::plugins::open;
+use inkberry_core::data::{Fit, PhotoFacts};
+use inkberry_core::image::{Look, Palette, Profile, dither_photo};
 use inkberry_core::job::{JobError, Output};
 use inkberry_core::panel::known;
+use jiff::{Timestamp, ToSpan};
+use serde_json::json;
 use takumi::prelude::{Bitmap, ImageSource, OutputFormat, Quality};
 
 const RED: [u8; 3] = [255, 0, 0];
@@ -122,7 +128,11 @@ fn is_near(corners: [[u8; 3]; 4], expected: [[u8; 3]; 4]) -> bool {
 }
 
 fn take(photos: &Photos, upload: &[u8]) -> Result<String, Refusal> {
-    photos.take(program(), upload)
+    take_with(photos, program(), upload)
+}
+
+fn take_with(photos: &Photos, program: &Path, upload: impl Read) -> Result<String, Refusal> {
+    photos.take(program, photos.hold(upload)?, None)
 }
 
 fn files(folder: &Path) -> Vec<String> {
@@ -160,6 +170,163 @@ fn photos_are_kept_in_their_order() {
     fs::rename(folder.join(&last), folder.join("4294967295.png")).unwrap();
     assert!(take(&photos, &png).is_err());
     assert_eq!(files(&folder), [&names[0], "4294967295.png", "999999.png"]);
+}
+
+#[test]
+fn a_name_is_never_used_twice() {
+    let (photos, folder) = photos("twice");
+    let upload = jpeg((60, 40), quarters((60, 40)));
+    let now: Timestamp = "2026-12-29T07:15:00Z".parse().unwrap();
+    let add = |now| photos.take(program(), photos.hold(&upload[..]).unwrap(), now);
+    let mut names = Vec::new();
+    for now in [
+        Some(now),
+        Some(now),
+        Some(now.checked_sub(8760.hours()).unwrap()),
+        None,
+    ] {
+        names.push(add(now).unwrap());
+        assert_eq!(photos.names().unwrap(), names);
+    }
+    assert_eq!(names[0], "1798528500.png");
+    let mut all = names.clone();
+    // The newest go, one of them by another hand.
+    photos.remove(&names[3]).unwrap();
+    all.push(add(None).unwrap());
+    fs::write(folder.join("1900000000.png"), "").unwrap();
+    photos.remove("1900000000.png").unwrap();
+    all.push(add(Some(now)).unwrap());
+    // Someone removes the plugin and adds it again.
+    photos.remove_all().unwrap();
+    all.push(add(None).unwrap());
+    assert!(all.is_sorted_by(|one, other| one < other), "{all:?}");
+}
+
+#[test]
+fn it_says_when_it_was_added() {
+    let (photos, _) = photos("added");
+    let upload = jpeg((60, 40), quarters((60, 40)));
+    let undated = take(&photos, &upload).unwrap();
+    assert_eq!(added(&undated), None);
+    let now = Timestamp::now();
+    let name = photos.take(program(), photos.hold(&upload[..]).unwrap(), Some(now));
+    let time = added(&name.unwrap()).unwrap();
+    assert_eq!(time.as_second(), now.as_second());
+    assert_eq!(added("1798528500"), None);
+}
+
+#[test]
+fn a_photo_has_a_size() {
+    let (photos, folder) = photos("size");
+    let size = (2000, 1000);
+    let upload = from_camera(&jpeg(size, quarters(size)), 6);
+    let name = take(&photos, &upload).unwrap();
+    assert_eq!(photos.size(&name).unwrap(), (1000, 2000));
+    fs::write(folder.join("000002.png"), "no picture").unwrap();
+    fs::write(folder.join("000003.png"), &upload[..100]).unwrap();
+    for name in ["000002.png", "000003.png", "000004.png", "../family"] {
+        assert!(photos.size(name).is_err(), "{name}");
+    }
+}
+
+#[test]
+fn photos_are_removed() {
+    let (photos, folder) = photos("removed");
+    photos.remove_all().unwrap(); // there is no folder yet
+    let upload = jpeg((60, 40), quarters((60, 40)));
+    let names = [(); 2].map(|()| take(&photos, &upload).unwrap());
+    let mut open = photos.open(&names[0]).unwrap();
+    for _ in 0..2 {
+        photos.remove(&names[0]).unwrap();
+        assert_eq!(files(&folder), names[1..]);
+    }
+    let mut file = Vec::new();
+    open.read_to_end(&mut file).unwrap();
+    assert!(ImageSource::from_bytes(&file).is_ok(), "it is still drawn");
+
+    fs::write(folder.join("../x.png"), "").unwrap();
+    assert!(photos.remove("../x.png").is_err());
+    assert!(folder.join("../x.png").exists());
+    for _ in 0..2 {
+        photos.remove_all().unwrap();
+        assert!(!folder.exists());
+        assert_eq!(photos.names().unwrap(), [""; 0]);
+    }
+}
+
+#[test]
+fn a_photo_goes_with_the_others_while_it_is_taken() {
+    let (photos, folder) = photos("meanwhile");
+    let size = (2000, 1000);
+    let held = photos.hold(&jpeg(size, quarters(size))[..]).unwrap();
+    thread::scope(|scope| {
+        let taken = scope.spawn(|| photos.take(program(), held, None));
+        while !folder.join("new").exists() {
+            assert!(!taken.is_finished());
+        }
+        photos.remove_all().unwrap();
+        assert!(!folder.exists());
+        taken.join().unwrap().unwrap();
+    });
+    assert!(!folder.exists());
+}
+
+#[test]
+fn fifty_are_enough() {
+    struct Unread;
+    impl Read for Unread {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            panic!("it is refused before");
+        }
+    }
+    let (photos, folder) = photos("fifty");
+    let upload = jpeg((60, 40), quarters((60, 40)));
+    take(&photos, &upload).unwrap();
+    for number in 2..MOST_PHOTOS {
+        fs::write(folder.join(format!("{number:06}.png")), "").unwrap();
+    }
+    let held = [(); 2].map(|()| photos.hold(&upload[..]).unwrap());
+    let [first, second] = held.map(|held| photos.take(program(), held, None));
+    assert_eq!(first, Ok("000050.png".to_owned()));
+    assert_eq!(second, Err(Refusal::TooMany));
+    assert_eq!(photos.hold(Unread).err(), Some(Refusal::TooMany));
+    assert_eq!(files(&folder).len(), MOST_PHOTOS);
+}
+
+#[test]
+fn a_full_card_has_a_name() {
+    struct Full;
+    impl Read for Full {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            Err(io::ErrorKind::StorageFull.into())
+        }
+    }
+    let (photos, folder) = photos("full");
+    assert_eq!(photos.hold(Full).err(), Some(Refusal::CardFull));
+    // What the short process ends with, see `intake.rs`.
+    let program = folder.join("../full");
+    fs::write(&program, "#!/bin/sh\nexit 14\n").unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
+    let upload = jpeg((60, 40), quarters((60, 40)));
+    let taken = take_with(&photos, &program, &upload[..]);
+    assert_eq!(taken, Err(Refusal::CardFull));
+    assert_eq!(files(&folder), [""; 0]);
+}
+
+/// On a device that is always full.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_short_process_says_that_the_card_is_full() {
+    let (_, folder) = photos("device");
+    fs::create_dir_all(&folder).unwrap();
+    let upload = folder.join("upload");
+    fs::write(&upload, jpeg((60, 40), quarters((60, 40)))).unwrap();
+    let mut command = std::process::Command::new(program());
+    command
+        .arg("take-photo")
+        .stdin(File::open(&upload).unwrap());
+    command.stdout(File::options().write(true).open("/dev/full").unwrap());
+    assert_eq!(command.status().unwrap().code(), Some(14));
 }
 
 #[test]
@@ -266,7 +433,7 @@ fn what_is_no_good_picture_is_refused_and_leaves_nothing() {
 fn the_longest_file_is_the_limit() {
     let (photos, folder) = photos("long");
     assert_eq!(
-        photos.take(program(), io::repeat(0xff)),
+        take_with(&photos, program(), io::repeat(0xff)),
         Err(Refusal::TooManyBytes)
     );
     assert_eq!(files(&folder), [""; 0]);
@@ -287,10 +454,48 @@ fn the_largest_picture_fits_into_the_memory_of_a_job() {
     (request.surface.width, request.surface.height) = (1600, 1200);
     request.output = Output::Frame;
     let photo = Photo {
-        file: photos.open(&name).unwrap(),
+        file: Box::new(photos.open(&name).unwrap()),
         look: look(),
     };
     assert!(run_job_with(program(), &request, photo).is_ok());
+}
+
+/// Larger than the panel, a photo in the page would need the most: it is made smaller for its size,
+/// not for the part that is seen.
+#[test]
+fn a_photo_placed_by_hand_fits_into_the_memory_of_a_job() {
+    let (photos, _) = photos("placed");
+    let plugin = open("photos").unwrap();
+    for size in [
+        (2000, MOST_PIXELS as u32 / 2000),
+        (1000, MOST_PIXELS as u32 / 1000),
+        (LONGEST_SIDE, MOST_PIXELS as u32 / LONGEST_SIDE),
+        (MOST_PIXELS as u32 / LONGEST_SIDE, LONGEST_SIDE),
+    ] {
+        let name = take(&photos, &jpeg(size, noise(size))).unwrap();
+        for panel in [(800, 480), (480, 800), (1600, 1200)] {
+            for zoom in [0.01, 1.0, 1.02, 1.25, 1.5, 9.0] {
+                let mut request = request(&plugin.template);
+                (request.surface.width, request.surface.height) = panel;
+                request.output = Output::Frame;
+                let fit = Fit::Hand {
+                    x: 0.3,
+                    y: 0.6,
+                    size: zoom,
+                };
+                let state = json!({ "fits": { &*name: fit } });
+                let state = state.as_object().unwrap();
+                let facts = PhotoFacts::new(&name, (1, 1), size, panel, state);
+                request.data.insert("photos".to_owned(), json!(facts));
+                let photo = Photo {
+                    file: Box::new(photos.open(&name).unwrap()),
+                    look: look(),
+                };
+                let drawn = run_job_with(program(), &request, photo);
+                assert!(drawn.is_ok(), "{size:?} {panel:?} {zoom}: {drawn:?}");
+            }
+        }
+    }
 }
 
 /// A progressive JPEG with full colour is the kind that needs the most.
@@ -329,10 +534,10 @@ fn a_broken_upload_or_program_leaves_nothing() {
         }
     }
     let (photos, folder) = photos("broken");
-    let error = photos.take(program(), Cut).unwrap_err();
+    let error = take_with(&photos, program(), Cut).unwrap_err();
     assert!(error.to_string().contains("the phone went away"), "{error}");
     let upload = jpeg((60, 40), quarters((60, 40)));
-    let crashed = photos.take(Path::new("/usr/bin/false"), &upload[..]);
+    let crashed = take_with(&photos, Path::new("/usr/bin/false"), &upload[..]);
     assert_eq!(crashed, Err(Refusal::Failed(JobError::Crashed)));
     assert_eq!(files(&folder), [""; 0]);
 }
@@ -345,7 +550,7 @@ fn a_slow_upload_does_not_hold_up_others() {
     let (phone, slow) = io::pipe().unwrap();
     let waiting = {
         let photos = Arc::clone(&photos);
-        thread::spawn(move || photos.take(program(), phone))
+        thread::spawn(move || take_with(&photos, program(), phone))
     };
     (&slow).write_all(&upload[..100]).unwrap();
     thread::sleep(Duration::from_millis(200)); // until it waits for more
@@ -383,7 +588,7 @@ fn the_browser_knows_the_limits() {
 fn look() -> Look {
     Look {
         colors: known()[0].colors().to_vec(),
-        saturation: 100,
+        profile: Profile::Natural,
     }
 }
 
@@ -407,7 +612,7 @@ fn a_page_shows_a_photo_in_measured_colours() {
         (request.surface.width, request.surface.height) = (100, 100);
         request.output = output;
         let photo = Photo {
-            file: photos.open(&name).unwrap(),
+            file: Box::new(photos.open(&name).unwrap()),
             look: look(),
         };
         let (reply, picture) = run_job_with(program(), &request, photo).unwrap();
@@ -430,13 +635,40 @@ fn a_page_shows_a_photo_in_measured_colours() {
 }
 
 #[test]
+fn only_the_photo_may_reach_over_the_edge() {
+    let (photos, _) = photos("over");
+    let name = take(
+        &photos,
+        &file((40, 20), [0, 160, 0, 255].repeat(800), OutputFormat::Png),
+    );
+    let name = name.unwrap();
+    let large = r#"<img src="photo" style="position:absolute;left:-50px;top:-9px;width:500px;height:250px">"#;
+    let text = r#"<p style="white-space:nowrap;margin:0 0 0 95px">———</p>"#;
+    let problems = |html: &str| {
+        let mut request = request(html);
+        (request.surface.width, request.surface.height) = (100, 100);
+        let photo = Photo {
+            file: Box::new(photos.open(&name).unwrap()),
+            look: look(),
+        };
+        run_job_with(program(), &request, photo).unwrap().0.problems
+    };
+    assert_eq!(problems(large), [""; 0]);
+    let found = problems(&format!("{large}{text}"));
+    assert!(
+        found.len() == 1 && found[0].ends_with("on the right"),
+        "{found:?}"
+    );
+}
+
+#[test]
 fn a_damaged_photo_or_none_does_not_draw() {
     let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("photos-bad");
     fs::create_dir_all(&folder).unwrap();
     fs::write(folder.join("bad.png"), "no picture").unwrap();
     let request = request(r#"<img src="photo">"#);
     let photo = Photo {
-        file: File::open(folder.join("bad.png")).unwrap(),
+        file: Box::new(File::open(folder.join("bad.png")).unwrap()),
         look: look(),
     };
     let error = run_job_with(program(), &request, photo).unwrap_err();

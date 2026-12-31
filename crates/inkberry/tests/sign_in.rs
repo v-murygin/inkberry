@@ -162,7 +162,7 @@ fn the_address_alone_signs_nobody_in() {
 
     let page = text(&get(&world, &address));
     assert!(
-        page.contains("<h1>This code no longer counts</h1>"),
+        page.contains("<h1>This code is no longer valid</h1>"),
         "{page}"
     );
     assert!(page.contains("method=\"post\" action=\"/code\"") && page.contains("Show a new code"));
@@ -212,16 +212,17 @@ fn a_code_signs_in() {
         let page = text(&answer);
         assert!(page.contains(&format!("<h1>{title}</h1>")), "{page}");
         assert!(page.contains(sentence), "{page}");
-        // Its address is not that of the form, which cannot be opened.
-        assert!(page.contains("href=\"/?lang=ru\""), "{page}");
         page
     };
-    let title = "Type the code from the panel";
+    // It hangs there, so nobody has to ask for it.
+    let title = "The code is on the panel";
     let short = "The code has 8 digits. Check that none is missing.";
     for typed in ["", "4839+207", "code", "483920711", "%22%3E"] {
         for _ in 0..3 {
             let page = refuse(typed, title, short);
             assert!(page.contains("id=\"wrong\" role=\"alert\""));
+            assert!(!page.contains("Hold button A") && !page.contains("class=\"keys"));
+            assert!(!page.contains("action=\"/code\""), "{page}");
         }
     }
     let page = refuse("4839+207", title, short);
@@ -235,17 +236,23 @@ fn a_code_signs_in() {
     for _ in 0..3 {
         refuse(&other, title, sentence);
     }
-    let over = "This code no longer counts";
-    let sentence = "A code lets in once and lasts 10 minutes. It also ends after five wrong tries.";
+    let over = "This code is no longer valid";
+    let sentence = "A code works once and for 10 minutes. After five wrong tries it is no longer valid either.";
     for typed in [&other, &code] {
         let page = refuse(typed, over, sentence);
         assert!(page.contains("Show a new code") && page.contains("action=\"/code\""));
     }
     assert_eq!(world.calls(), []);
 
-    // The chosen language stays.
-    let page = text(&post(&world, "/sign-in?lang=ru", "code=1"));
-    assert!(page.contains("В коде 8 цифр.") && page.contains("action=\"/sign-in?lang=ru\""));
+    // One that does not hang there has to be asked for.
+    world.auth.lock().unwrap().on_panel(false);
+    let page = refuse("1", "Type the code from the panel", short);
+    assert!(page.contains("Hold button A") && page.contains("action=\"/code\""));
+
+    // In the language of the panel.
+    world.state.lock().unwrap().setup.settings.lang = Some("ru".to_owned());
+    let page = text(&post(&world, "/sign-in", "code=1"));
+    assert!(page.contains("В коде 8 цифр.") && page.contains("action=\"/sign-in\""));
     for address in ["/sign-in", "/code"] {
         let answer = get(&world, address);
         assert_eq!(answer.status, StatusCode::SEE_OTHER);
@@ -282,7 +289,7 @@ fn a_stranger_asks_for_a_code() {
         "{page}"
     );
     // The panel's own time, without script too.
-    assert!(page.contains("about 10 seconds") && page.contains("data-draw=\"10\""));
+    assert!(page.contains("about 10 seconds") && page.contains("class=\"glass drawing\""));
     let (_, later) = page
         .split_once("<meta http-equiv=\"refresh\" content=\"10;url=")
         .unwrap();
@@ -297,7 +304,7 @@ fn a_stranger_asks_for_a_code() {
     for address in [later, "/", &next] {
         let page = text(&get(&world, address));
         assert!(page.contains("<h1>The code is on the panel</h1>"), "{page}");
-        assert!(page.contains("It counts until 08:25."), "{page}");
+        assert!(page.contains("It is valid until 08:25."), "{page}");
         assert!(!page.contains(&shown) && !page.contains("http-equiv"));
     }
     wait(&world, 5);
@@ -308,7 +315,8 @@ fn a_stranger_asks_for_a_code() {
     // That of a notice lasts as long as its picture.
     show_code(&world, true);
     let page = text(&get(&world, "/"));
-    assert!(page.contains("The code is on the panel") && !page.contains("It counts until"));
+    assert!(page.contains("The code is on the panel") && !page.contains("It is valid until"));
+    assert!(page.contains("Type the 8 digits beside the square."));
     world.auth.lock().unwrap().on_panel(false);
 
     // The first code was given at the beginning, so the next one waits for a minute.

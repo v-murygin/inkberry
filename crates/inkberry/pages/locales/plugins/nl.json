@@ -1,0 +1,83 @@
+{
+  "plugins": {
+    "yours": "Je plug-ins",
+    "tap": "Tik op een plug-in om hem in te stellen.",
+    "here": "Nu op het paneel",
+    "more": "Dit kun je toevoegen",
+    "again_and_again": "Je kunt elke plug-in vaker dan één keer toevoegen.",
+    "add": "Toevoegen",
+    "add_another": "Nog een toevoegen",
+    "have": "Al toegevoegd",
+    "not_here": "Werkt hier niet",
+    "sample": "De afbeelding is een voorbeeld.",
+    "no_calendar": "Er is geen agenda gekoppeld, dus de plug-in verschijnt niet.",
+    "no_place": "Het paneel heeft nog geen plaats, dus de plug-in verschijnt niet.",
+    "no_place_or_calendar": "Er is geen agenda gekoppeld en het paneel heeft nog geen plaats, dus de plug-in verschijnt niet.",
+    "checked": {
+      "wrong": "Gecontroleerd. De fout is er nog: {{names}}.",
+      "right": "Gecontroleerd. Er zit in geen enkele plug-in een fout."
+    },
+    "adds": "{{name}} toevoegen",
+    "adds_another": "Nog een toevoegen: {{name}}",
+    "copy": "Met een eigen naam, eigen instellingen en eigen tijden.",
+    "added": "Toegevoegd: {{name}}",
+    "to_schedule": "Naar het schema",
+    "to_plugins": "Naar de plug-ins",
+    "why": "Waarom?",
+    "show": {
+      "until_choice": "Tonen tot je een andere kiest",
+      "minutes_one": "{{count}} minuut tonen",
+      "minutes_other": "{{count}} minuten tonen",
+      "hours_one": "{{count}} uur tonen",
+      "hours_other": "{{count}} uur tonen"
+    },
+    "look": "Hoe hij eruitziet",
+    "switch": "Knop {{button}} op het frame wisselt ertussen.",
+    "boxes": "Opties",
+    "place": {
+      "same": "Dezelfde als het hele paneel: {{name}}",
+      "none": "Het paneel heeft nog geen plaats.",
+      "other": "Een andere plaats",
+      "only": "Alleen voor deze plug-in.",
+      "times": "De tijden in de afbeelding zijn die van {{name}}.",
+      "title": "Plaats zoeken",
+      "lead": "Alleen voor de plug-in {{name}}. Het hele paneel blijft op {{place}} staan.",
+      "lead_none": "Alleen voor de plug-in {{name}}.",
+      "back": "Terug naar {{name}} zonder andere plaats"
+    },
+    "units": "Dezelfde als het hele paneel: {{units}}",
+    "name": {
+      "copy": "Zodat je hem van de eerste kunt onderscheiden."
+    },
+    "when": "Wanneer hij te zien is",
+    "day": "De hele dag bekijken",
+    "never": {
+      "why": "Voorlopig niet in het schema: {{name}} neemt alle vrije tijd in. Geef deze plug-in eigen tijden, of {{link}}.",
+      "instead": "toon hem in plaats van {{name}}",
+      "button": "Met knop {{button}} en de telefoon open je hem op elk moment.",
+      "phone": "Met de telefoon open je hem op elk moment."
+    },
+    "weather": "Weer:",
+    "data": "Gegevens:",
+    "wrong": "Niet opgeslagen: controleer de tijden en dagen.",
+    "delete": "Deze plug-in verwijderen",
+    "gone": {
+      "done": "De plug-in is verwijderd. Je kunt hem weer toevoegen.",
+      "title": "{{name}} verwijderen?",
+      "lost": "De stijl, instellingen en tijden worden verwijderd.",
+      "place": "De plaats van het paneel blijft.",
+      "calendars": "De agenda’s blijven.",
+      "rest": "De rest van de tijd:",
+      "at": "{{hours}}:",
+      "heirs_one": "{{begin}} {{names}} neemt het over.",
+      "heirs_other": "{{begin}} {{names}} nemen het over.",
+      "gap": "Daartussen blijft de laatste afbeelding staan.",
+      "nobody": "{{begin}} de laatste afbeelding blijft staan.",
+      "turns": "De andere blijven elkaar afwisselen.",
+      "opens": "Knop {{button}} op het frame opent {{name}}.",
+      "idle": "Daarna doet hij niets tot je {{link}}.",
+      "choose": "er iets anders voor kiest",
+      "usual": "Daarna doet hij wat hij gewoonlijk doet."
+    }
+  }
+}

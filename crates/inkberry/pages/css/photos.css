@@ -1,0 +1,18 @@
+/* The pages of a plugin with photos. */
+.wallof { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.1rem .9rem; margin-top: 1.25rem; }
+.wallof.small { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.wallof .print { transition: transform .28s cubic-bezier(.2, .8, .3, 1); }
+.wallof a.print:hover, .wallof a.print:focus-visible { transform: translateY(-.25rem) rotate(-.7deg); }
+/* A chosen photo that will fill the panel; it is not in its colours yet. */
+.print .fills { object-fit: cover; }
+.upload p + p { margin-top: .6rem; }
+.file { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.upload p:has(.file:focus-visible) .do { outline: 3px solid var(--berry); outline-offset: 3px; }
+[data-progress]:not(:empty) { margin-top: .75rem; }
+.set .upload { margin-top: 1rem; }
+/* What hangs now is beside the button for others. */
+.hangs .panel { margin-top: 1.4rem; } .hangs .bang { top: -1.4rem; right: -1rem; }
+.hangs + .wallof { margin-top: 2.25rem; }
+@media (max-width: 55.99em) { .sets + .sets { padding-top: 2.25rem; background: var(--rail) 0 0 / 100% .5rem no-repeat; } }
+@media (min-width: 37.5em) { .wallof { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 56em) { .wallof { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1.4rem; } .wallof.small { grid-template-columns: repeat(4, minmax(0, 1fr)); } }

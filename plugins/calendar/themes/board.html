@@ -11,7 +11,7 @@
 {%- set height = panel.height / (panel.width / 48 if is_portrait else [panel.width / 80, panel.height / 45]|min) -%}
 
 {%- macro notes(list) -%}
-{%- if missing and not unread %}<div class="missing">{{ t("missing", names=missing|join(", ")) }}</div>{% endif %}
+{%- if missing and not unread %}<div class="missing">{{ t("missing", names=missing|listed) }}</div>{% endif %}
 {%- if list.pages > 1 %}<div class="page">{{ list.page }}/{{ list.pages }}</div>{% endif %}
 {%- endmacro -%}
 
@@ -27,10 +27,13 @@
 /* The agenda. */
 .agenda { padding: 0 2.4rem; }
 .top { flex: none; display: flex; align-items: center; column-gap: 2rem; height: 5.2rem; font-size: 3.2rem; white-space: nowrap; }
-.top .date { flex: 1; }
+.top .date { flex: 1; min-width: 0; text-fit: shrink; }
 .top .missing { max-width: 36rem; white-space: normal; }
 .next { flex: none; box-sizing: border-box; height: 14.4rem; display: flex; flex-direction: column; justify-content: center; padding: 0 1.4rem .6rem; background: var(--mark); color: var(--on-mark); }
 .fact { display: flex; column-gap: .4em; font-size: 8rem; font-weight: 800; line-height: 1; white-space: nowrap; }
+/* Chinese signs are higher than capitals. */
+.fact div:lang(zh) { font-size: .8em; }
+.name:lang(zh) { font-size: 5.6rem !important; }
 .about { display: flex; align-items: baseline; column-gap: 2rem; }
 .about .title { flex: 1; min-width: 0; font-size: 5rem; font-weight: 800; line-height: 1.05; }
 .about .location { flex: none; max-width: 28rem; font-size: 3.2rem; line-height: 1.2; }
@@ -47,6 +50,7 @@
 .event:first-child, .same { border-top: none; }
 .when { flex: none; width: 12.6rem; font-weight: 800; }
 .time { flex: none; width: 15rem; }
+.when, .time { white-space: nowrap; word-break: keep-all; text-fit: shrink; }
 .what { flex: 1; min-width: 0; display: flex; align-items: baseline; column-gap: 1.6rem; }
 .what .title { flex: 1; min-width: 0; font-weight: 800; }
 .what .location { flex: none; max-width: 17rem; font-size: 2.6rem; }
@@ -69,7 +73,7 @@
 .thin .number { font-weight: 400; }
 .number em { font-size: 2.1rem; font-weight: 700; }
 .day .title { padding: 0 .2rem 0 .8rem; font-size: 1.9rem; line-height: 2rem; }
-.wraps .title { line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+.wraps .title { line-clamp: 2; white-space: normal; }
 /* Of several days in a row these make a band. */
 .day .long { background: var(--ink); color: var(--paper); font-weight: 700; }
 
@@ -78,6 +82,7 @@
   .top .missing { max-width: 18rem; font-size: 2rem; }
   .next { height: 27rem; }
   .fact, .alone .fact { flex-direction: column; font-size: 9rem; line-height: .94; }
+  .fact div { text-fit: shrink; }
   .about, .alone .about { flex: none; flex-direction: column; row-gap: 0; margin-top: .6rem; }
   .about .title { flex: none; width: 100%; font-size: 4.4rem; }
   .about .location { max-width: 100%; }
@@ -85,6 +90,7 @@
   .nothing { font-size: 10rem; line-height: 1; }
   .unread { font-size: 5rem; line-height: 1.1; }
   .event { column-gap: 1rem; padding: 0 1rem; font-size: 3rem; line-height: 1; }
+  .when, .time { white-space: normal; }
   .when { width: 11.2rem; }
   .time { width: 7rem; }
   .what { flex-direction: column; }
@@ -132,12 +138,14 @@
 <header class="top"><div class="date">{{ now|date("full") }}</div>{{ notes(list) }}</header>
 {%- if events %}
 {%- set when, time = next|event_day, next|event_time %}
+{#- A Chinese sign is as wide as two letters. #}
+{%- set letters = (when ~ time)|list %}
 <section class="next{% if not list.rows %} alone{% endif %}">
-  <div class="fact" style="--letters: {{ (when ~ time)|length + 1 }}"><div>{{ when }}</div><div>{{ time }}</div></div>
+  <div class="fact" style="--letters: {{ letters|length + letters|select("ge", "⺀")|list|length + 1 }}"><div>{{ when }}</div><div>{{ time }}</div></div>
   <div class="about"><div class="title">{{ next.title or t("busy") }}</div>{% if next.location %}<div class="location">{{ next.location }}</div>{% endif %}</div>
 </section>
 {%- else %}
-<div class="nothing{% if unread %} unread{% endif %}">{{ t("missing", names=missing|join(", ")) if unread else t("nothing") }}</div>
+<div class="nothing{% if unread %} unread{% endif %}">{{ t("missing", names=missing|listed) if unread else t("nothing") }}</div>
 {%- endif %}
 {%- if list.rows %}
 <section class="list{% if events|length <= 3 %} few{% endif %}">

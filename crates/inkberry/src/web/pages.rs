@@ -9,7 +9,9 @@
 pub(super) mod calendars;
 mod day;
 pub mod form;
+mod input;
 mod panel;
+mod photos;
 mod plugins;
 mod schedule;
 mod settings;
@@ -17,7 +19,7 @@ mod start;
 pub mod words;
 
 use std::collections::BTreeMap;
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, OnceLock};
 
 use axum::Router;
 use inkberry_core::Map;
@@ -30,13 +32,13 @@ use minijinja::value::{Kwargs, Serde, Value};
 use minijinja::{Environment, Error, ErrorKind, HtmlEscape, UndefinedBehavior, context};
 
 use self::form::Form;
+pub(super) use self::photos::photo_page;
 use super::auth::{Phone, Valid};
 use super::live::Status;
 use super::site::{Search, Site, State};
-use crate::fetch::escape_all;
 use crate::fetch::places::Found;
 use crate::job::template::json;
-use crate::languages::{LOCALES, texts};
+use crate::languages::{CLDR, LOCALES, base, texts};
 use crate::plugins::own_text;
 use crate::release::Version;
 
@@ -51,20 +53,25 @@ const TEMPLATES: &[(&str, &str)] = &[
     ("missing.html", include_str!("../../pages/missing.html")),
 ];
 /// They are searched in this order. No name of a text is in two of them.
-const TEXTS: [&[(&str, &str)]; 7] = [
+const TEXTS: [&[(&str, &str)]; 10] = [
     texts!("crates/inkberry/pages/locales/shared"),
     texts!("crates/inkberry/pages/locales/panel"),
     texts!("crates/inkberry/pages/locales/plugins"),
+    texts!("crates/inkberry/pages/locales/inputs"),
+    texts!("crates/inkberry/pages/locales/photos"),
     texts!("crates/inkberry/pages/locales/calendars"),
     texts!("crates/inkberry/pages/locales/schedule"),
     texts!("crates/inkberry/pages/locales/settings"),
     LOCALES,
+    CLDR,
 ];
 
 /// What a page can show, as it was when the phone asked.
 #[derive(Clone)]
 pub struct Visit {
     pub lang: String,
+    /// The language of the browser, if it can be chosen.
+    pub wanted: Option<&'static str>,
     pub state: State,
     /// What is on the panel.
     pub page: Option<Page>,
@@ -92,13 +99,14 @@ pub struct Visit {
     pub newest: Option<Version>,
 }
 
-/// The language that was chosen for the panel. Before that, the first that the browser wants and
-/// the pages have.
-pub(super) fn language(settings: &Settings, accepted: &str) -> String {
-    let wanted = accepted.split([',', ';', '-']).map(str::trim);
-    let mut known = wanted.filter(|wanted| is_language(wanted));
-    let first = known.next().unwrap_or(settings.language());
-    settings.lang.as_deref().unwrap_or(first).to_owned()
+/// The first language in a browser's list that the pages have, if only for another country.
+pub(super) fn wanted(accepted: &str) -> Option<&'static str> {
+    let langs = || LOCALES.iter().map(|(lang, _)| *lang);
+    accepted.split(',').find_map(|wanted| {
+        let wanted = wanted.split(';').next()?.trim();
+        let same = langs().find(|lang| lang.eq_ignore_ascii_case(wanted));
+        same.or_else(|| langs().find(|lang| base(lang).eq_ignore_ascii_case(base(wanted))))
+    })
 }
 
 /// Whether the pages have this language.
@@ -133,6 +141,7 @@ pub(super) fn show(visit: &Visit) -> Option<String> {
         panel::page,
         start::page,
         plugins::page,
+        photos::page,
         calendars::page,
         schedule::page,
         settings::page,
@@ -241,9 +250,8 @@ impl Visit {
             lang => &self.lang,
             is_signed_in => self.phone.is_some(),
             clock => self.state.clock,
+            panel_minute => self.panel_minute(),
             here => &self.address,
-            along => self.along(),
-            other => self.other_language(),
             nav => self.nav(),
             marks => self.marks(),
             search => self.search(),
@@ -255,33 +263,21 @@ impl Visit {
         }
     }
 
-    /// What the forms and links of a stranger add to their address, so that the chosen language
-    /// stays: only the open page has it.
-    fn along(&self) -> String {
-        let lang = self.query.get("lang").filter(|lang| *lang == self.lang);
-        match lang.filter(|_| self.phone.is_none()) {
-            Some(lang) => format!("?lang={lang}"),
-            None => String::new(),
+    /// The minute of the day at the panel, with a decimal. None: its clock is not set, or the setup
+    /// does not know the time zone yet.
+    fn panel_minute(&self) -> Option<f64> {
+        let setup = &self.state.setup;
+        let Settings {
+            place, time_zone, ..
+        } = &setup.settings;
+        if place.is_none() && time_zone.is_none() && setup.settings.screens.is_empty() {
+            return None;
         }
-    }
-
-    /// The language that the page can change to, with the hidden fields of the form for that.
-    fn other_language(&self) -> Value {
-        let mut others = languages().into_iter();
-        let Some((lang, name)) = others.find(|(lang, _)| *lang != self.lang) else {
-            return Value::default();
-        };
-        let change = Change::Language {
-            lang: lang.to_owned(),
-            imperial: None,
-        };
-        let mut hidden = self.hidden(&change);
-        // The page of a calendar has it in its query.
-        let query = self.query.get("name");
-        let query = query.map(|name| format!("?name={}", escape_all(name)));
-        let here = format!("{}{}", self.address, query.unwrap_or_default());
-        hidden.push(("here".to_owned(), here));
-        context! { lang, name, hidden }
+        let time = setup.zone().to_datetime(self.now.wall?);
+        let seconds = f64::from(time.hour()) * 3600.0
+            + f64::from(time.minute()) * 60.0
+            + f64::from(time.second());
+        Some((seconds / 6.0).round() / 10.0)
     }
 
     /// The four main pages; none for a stranger and in the setup, until it is done.
@@ -361,6 +357,8 @@ static PAGES: LazyLock<Environment<'static>> = LazyLock::new(|| {
         panel::TEMPLATES,
         start::TEMPLATES,
         plugins::TEMPLATES,
+        input::TEMPLATES,
+        photos::TEMPLATES,
         calendars::TEMPLATES,
         schedule::TEMPLATES,
         settings::TEMPLATES,
@@ -376,21 +374,25 @@ static PAGES: LazyLock<Environment<'static>> = LazyLock::new(|| {
     env
 });
 
-/// By language, each with English behind it.
-static ALL_TEXTS: LazyLock<BTreeMap<&str, Texts>> = LazyLock::new(|| {
-    let layers = |lang: &str| {
-        let layers = [lang, "en"].into_iter().flat_map(|lang| {
-            let files = TEXTS.into_iter().flatten();
-            files.filter(move |(name, _)| *name == lang)
-        });
-        let layers: Vec<_> = layers
-            .map(|(lang, json)| (lang.to_string(), json.to_string()))
-            .collect();
-        Texts::new(&layers).expect("the texts are tested")
-    };
-    let langs = LOCALES.iter().map(|&(lang, _)| (lang, layers(lang)));
-    langs.collect()
+/// By language, each with English behind it. Most are never read, so each is made when it is needed.
+static ALL_TEXTS: LazyLock<BTreeMap<&str, OnceLock<Texts>>> = LazyLock::new(|| {
+    LOCALES
+        .iter()
+        .map(|&(lang, _)| (lang, OnceLock::new()))
+        .collect()
 });
+
+fn texts_in(lang: &str) -> Texts {
+    let english = (lang != "en").then_some("en");
+    let layers = [lang].into_iter().chain(english).flat_map(|lang| {
+        let files = TEXTS.into_iter().flatten();
+        files.filter(move |(name, _)| *name == lang)
+    });
+    let layers: Vec<_> = layers
+        .map(|(lang, json)| (lang.to_string(), json.to_string()))
+        .collect();
+    Texts::new(&layers).expect("the texts are tested")
+}
 
 /// The name of every language, in that language.
 pub(super) fn languages() -> Vec<(&'static str, String)> {
@@ -401,7 +403,8 @@ pub(super) fn languages() -> Vec<(&'static str, String)> {
 }
 
 pub(super) fn text(key: &str, vars: &Map, lang: &str) -> Option<String> {
-    ALL_TEXTS.get(lang)?.get(key, vars)
+    let texts = ALL_TEXTS.get(lang)?.get_or_init(|| texts_in(lang));
+    texts.get(key, vars)
 }
 
 /// Whole parts of the texts, with their variables, for a script.
@@ -480,10 +483,22 @@ mod tests {
     }
 
     #[test]
+    fn a_browser_wants_a_language() {
+        for (accepted, expected) in [
+            ("ru", Some("ru")),
+            ("RU-ru, en;q=0.8", Some("ru")),
+            ("xx, en-GB;q=0.9, ru;q=0.8", Some("en")),
+            ("xx", None),
+            ("", None),
+        ] {
+            assert_eq!(wanted(accepted), expected, "{accepted}");
+        }
+    }
+
+    #[test]
     fn every_page_has_its_texts_and_parts() {
         assert_eq!(ALL_TEXTS.len(), LOCALES.len());
-        let langs: Vec<_> = languages().into_iter().map(|(_, name)| name).collect();
-        assert_eq!(langs, ["English", "Русский"]);
+        assert_eq!(languages()[0], ("en", "English".to_owned()));
         let days = |lang| {
             let count = Map::from_iter([("count".to_owned(), 3.into())]);
             text("hours.minutes", &count, lang).unwrap()

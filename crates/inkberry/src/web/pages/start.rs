@@ -10,14 +10,16 @@ use axum::http::header::{HeaderMap, SET_COOKIE, USER_AGENT};
 use axum::http::{StatusCode, Uri};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::get;
-use inkberry_core::app::{Command, Event};
+use inkberry_core::app::{Command, Event, Missing, Notice, Page, missing};
 use inkberry_core::change::Change;
-use inkberry_core::data::{Place, Shared};
+use inkberry_core::data::Place;
+use inkberry_core::settings::Screen;
 use minijinja::context;
 use serde_json::json;
 
 use super::form::{self, Form};
-use super::{Visit, languages, text};
+use super::panel::notice_title;
+use super::{Visit, languages};
 use crate::fetch::escape_all;
 use crate::web::Connection;
 use crate::web::auth::{Ask, Denied};
@@ -95,8 +97,7 @@ async fn enter(
             }
         }
     };
-    let mut visit = site.stranger(&headers, &uri, connection.from);
-    visit.address = "/".to_owned(); // that of the form cannot be opened
+    let visit = site.stranger(&headers, &uri, connection.from);
     let page = Html(sign_in_page(&visit, way, &code));
     (StatusCode::UNAUTHORIZED, page).into_response()
 }
@@ -106,7 +107,6 @@ async fn ask(
     Of(site): Of<Arc<Site>>,
     ConnectInfo(connection): ConnectInfo<Connection>,
     headers: HeaderMap,
-    uri: Uri,
 ) -> Redirect {
     let is_signed_in = site.phone(&headers).is_some();
     let now = (site.links.now)().steady;
@@ -123,20 +123,11 @@ async fn ask(
         }
         Ask::Wait(rest) => format!("wait={}", rest.as_secs().div_ceil(MINUTE).max(1)),
     };
-    let visit = site.stranger(&headers, &uri, connection.from);
-    Redirect::to(&start_with(&visit, &query))
+    Redirect::to(&format!("/?{query}"))
 }
 
 fn digits(typed: &str) -> String {
     typed.chars().filter(char::is_ascii_digit).collect()
-}
-
-/// The first page with this query, in the language that a stranger has chosen.
-fn start_with(visit: &Visit, query: &str) -> String {
-    match visit.query.get("lang") {
-        Some(lang) if *lang == visit.lang => format!("/?lang={lang}&{query}"),
-        _ => format!("/?{query}"),
-    }
 }
 
 /// What a stranger sees.
@@ -179,11 +170,11 @@ fn sign_in_page(visit: &Visit, way: &str, code: &str) -> String {
         .status
         .drawing
         .unwrap_or(seconds(setup.refresh_time()));
-    let reload =
-        (way == "asked").then(|| format!("{time};url={}", start_with(visit, "code=shown")));
+    let reload = (way == "asked").then(|| format!("{time};url=/?code=shown"));
     let (first, last) = code.split_at(code.len().min(DIGITS / 2));
     let values = context! {
         way,
+        on_panel => visit.code.is_some_and(|code| code.on_panel),
         button => buttons.first(),
         buttons => row,
         code,
@@ -237,16 +228,13 @@ pub(super) fn page(visit: &Visit) -> Option<String> {
 }
 
 fn language(visit: &Visit) -> minijinja::Value {
-    let tongues = languages().into_iter().map(|(lang, name)| {
-        let text = |key| text(key, &Default::default(), lang).unwrap_or_default();
-        let (title, note) = (text("setup.language_title"), text("setup.language_note"));
-        context! { lang, name, title, note }
-    });
+    let mut tongues = languages();
+    tongues.sort_by_key(|(lang, _)| Some(*lang) != visit.wanted);
     let change = Change::Language {
         lang: String::new(),
         imperial: None,
     };
-    context! { tongues => tongues.collect::<Vec<_>>(), hidden => visit.hidden(&change) }
+    context! { tongues, hidden => visit.hidden(&change) }
 }
 
 fn place(visit: &Visit) -> minijinja::Value {
@@ -272,30 +260,42 @@ fn ready(visit: &Visit) -> minijinja::Value {
     let start = Form::parse(b"change=start");
     let settings = form::apply(&start, &visit.state, visit.today());
     let settings = settings.unwrap_or_else(|_| visit.state.setup.settings.clone());
-    let waits = |plugin: &str| {
-        let manifest = visit.state.setup.plugins.get(plugin);
-        let uses_place = manifest.is_some_and(|its| its.uses.contains(&Shared::Weather));
-        uses_place && settings.place.is_none()
+    let missing = |its: &Screen| {
+        let manifest = visit.state.setup.plugins.get(&its.plugin);
+        manifest.map_or_else(Missing::default, |manifest| {
+            missing(&settings, its, manifest)
+        })
     };
     let name = |plugin: &str| {
         let plugin = visit.state.plugins.get(plugin);
         plugin.map(|plugin| plugin.name(&visit.lang))
     };
-    let screens = settings.screens.iter();
-    let (waiting, others): (Vec<_>, Vec<_>) = screens.partition(|its| waits(&its.plugin));
-    let waiting = waiting.iter().filter_map(|its| name(&its.plugin));
-    let waiting: Vec<_> = waiting.map(|name| visit.quoted(&name)).collect();
-    let first = settings.screens.first().and_then(|its| name(&its.plugin));
-    let others = others.iter().skip(1).filter_map(|its| {
-        let manifest = visit.state.setup.plugins.get(&its.plugin)?;
-        let draws = !visit.state.lacks_calendars(its, manifest);
-        let src = draws.then(|| format!("/preview?change=start&show={}", escape_all(&its.id)));
-        Some(context! { src, name => name(&its.plugin)? })
+    let shown = |its: &Screen| format!("/preview?change=start&show={}", escape_all(&its.id));
+    let first = settings.screens.first();
+    let is_sample = first.is_some_and(|its| missing(its).any());
+    let first = first.and_then(|its| name(&its.plugin));
+    let others = settings.screens.iter().skip(1).filter_map(|its| {
+        let (plugin, missing) = (visit.state.plugins.get(&its.plugin)?, missing(its));
+        let is_blank = visit.is_blank(its, &plugin.manifest);
+        let has_sample = !plugin.samples.is_empty();
+        let src = match missing.any() {
+            true => has_sample.then(|| shown(its)),
+            false if is_blank => {
+                has_sample.then(|| format!("/samples/{}", escape_all(&its.plugin)))
+            }
+            false => Some(shown(its)),
+        };
+        let note = match missing.any() {
+            true => Some(missing.key()),
+            false => is_blank.then_some("blank"),
+        };
+        let note = note.map(|key| visit.text(&format!("shelf.{key}")));
+        Some(context! { src, note, name => plugin.name(&visit.lang) })
     });
     context! {
         first => first.map(|name| visit.quoted(&name)),
         others => others.collect::<Vec<_>>(),
-        waiting => waiting.join(", "),
+        is_sample,
         button => visit.state.setup.panel.buttons.first(),
         hidden => visit.hidden(&Change::Start),
     }
@@ -303,24 +303,44 @@ fn ready(visit: &Visit) -> minijinja::Value {
 
 /// The first picture is on its way, or on the panel.
 fn done(visit: &Visit) -> String {
+    if let Some(Page::Notice(Notice::Unset(missing))) = visit.page {
+        // Nothing comes until the user has done something.
+        let title = notice_title(visit, Notice::Unset(missing));
+        let values = context! {
+            step => "done",
+            src => format!("/picture?{}", visit.status.version),
+            alt => &title,
+            title,
+            lead => visit.text(&format!("now.{}", missing.key())),
+            place => missing.place,
+            events => events(visit),
+        };
+        return visit.render("setup.html", values);
+    }
     let on_panel = visit.page.as_ref().and_then(|page| page.screen());
     let first = visit.state.setup.list().next().map(|(its, _)| &*its.id);
     let screen = on_panel.or(first).unwrap_or_default();
     let time = seconds(visit.state.setup.panel.normal);
-    let draws = on_panel.is_none().then_some(time);
+    let draws = visit.status.drawing;
+    let draws = draws.or(on_panel.is_none().then_some(time));
     let vars = json!({ "name": visit.quoted(&visit.title(screen)) });
-    let mut screens = visit.state.setup.list().map(|(its, _)| &its.id);
-    let events = screens.find(|id| visit.has_events(id));
     let values = context! {
         step => "done",
         src => format!("/tiles/{}", escape_all(screen)),
         title => visit.text_with("now.on", vars.clone()),
         alt => visit.text_with("now.picture", vars),
         draws,
-        events => events.map(|id| escape_all(id)),
+        events => events(visit),
         reload => draws.map(|seconds| format!("{seconds};url=/setup/done")),
     };
     visit.render("setup.html", values)
+}
+
+/// The first plugin with events, for an address.
+fn events(visit: &Visit) -> Option<String> {
+    let mut screens = visit.state.setup.list().map(|(its, _)| &its.id);
+    let events = screens.find(|id| visit.has_events(id));
+    events.map(|id| escape_all(id).to_string())
 }
 
 /// The page of a panel whose plugins have all been removed.

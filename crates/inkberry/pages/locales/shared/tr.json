@@ -1,0 +1,293 @@
+{
+  "pages": {
+    "label": "Sayfalar",
+    "panel": "Panel",
+    "plugins": "Eklentiler",
+    "schedule": "Program",
+    "settings": "Ayarlar",
+    "bad_one": "bir sorun",
+    "bad_other": "{{count}} sorun",
+    "steps": "Kurulumun üç adımı"
+  },
+  "missing": {
+    "title": "Böyle bir sayfa yok",
+    "text": "Belki biri onu kaldırmıştır.",
+    "home": "Panele git"
+  },
+  "broken": "Bu sayfa gösterilemiyor. Panel çalışmaya devam ediyor. Nedeni yazılımın günlüğünde yazıyor.",
+  "saved": {
+    "draws": "Kaydedildi. Panel çiziyor, yaklaşık {{seconds}} saniye.",
+    "still": "Kaydedildi. Panelde şimdilik bir şey değişmiyor.",
+    "perhaps": "Kaydedildi. Paneldeki resim değişecekse bu yaklaşık {{seconds}} saniye sürer."
+  },
+  "refused": {
+    "changed": "Bunu başka biri değiştirdi",
+    "which": "Bu sayfa açıkken başka bir telefondan değişiklik kaydedildi. Hangi sürüm kalsın?",
+    "theirs": "Diğer telefondan",
+    "yours": "Sizinki",
+    "save_mine": "Benimkini kaydet",
+    "keep": "Diğeri kalsın",
+    "gone": "Bu eklentiyi başka biri sildi",
+    "to_plugins": "Eklentilere git",
+    "not_saved": "Kaydedilmedi",
+    "one_entry": "Bir alanın düzeltilmesi gerekiyor.",
+    "card": "Küçük bilgisayarın hafıza kartı dolu veya eskimiş. Panel eski ayarlarla çalışmaya devam ediyor.",
+    "again": "Yeniden kaydet",
+    "details": "Bu işe yaramazsa ne yapmalı",
+    "correct": "Düzelt",
+    "new": "Sayfayı yeniden aç"
+  },
+  "wrong": {
+    "unknown": "Bu burada mümkün değil. Başka bir şey seçin.",
+    "too_long": "Bu çok uzun. En fazla {{count}} karakter olabilir.",
+    "too_many": "Liste dolu. Önce bir eklentiyi silin.",
+    "out_of_range": "Bu yer haritada yok.",
+    "minutes": "Dakika olarak bir sayı girin: en az {{from}}, en çok {{to}}.",
+    "no_day": "En az bir gün seçin.",
+    "no_time": "Böyle bir saat yok. Şöyle yazın: 06:30.",
+    "no_clock": "Panel henüz saati bilmiyor, bu yüzden bugünün hangi gün olduğunu da bilmiyor.",
+    "first": "İlk düğme her zaman sonraki eklentiyi gösterir."
+  },
+  "yes": "Açık",
+  "no": "Kapalı",
+  "none": "Yok",
+  "space": " ",
+  "stop": ". ",
+  "colon": ": ",
+  "removed": "Kaldırıldı",
+  "things": {
+    "language": "Dil",
+    "units": "Birimler",
+    "zone": "Saat dilimi",
+    "place": "Konum",
+    "look": "Görünüm",
+    "panel": "Panel",
+    "turn": "Panelin asılışı",
+    "fast": "Düğmeye basınca daha hızlı yenileme",
+    "light": "Paneldeki ışık",
+    "buttons": "Düğmeler",
+    "button": "{{name}} düğmesi",
+    "labels": "Resimde düğmelerin adları",
+    "schedule": "Program",
+    "order": "Sıra",
+    "turns": "Sırayla göster",
+    "by_hand": "Elle seçilen eklentinin kalma süresi",
+    "screen": "Eklenti",
+    "new": "Yeni eklenti",
+    "name": "Ad",
+    "when": "Ne zaman",
+    "view": "Önce ne gösterilsin",
+    "all": "Tümü",
+    "setup": "Kurulum"
+  },
+  "units": {
+    "metric": "°C ve km/sa",
+    "imperial": "°F ve mil/sa"
+  },
+  "looks": {
+    "colour": "Renkli alanlar",
+    "calendar": "Yapraklı takvim",
+    "board": "Kalkış panosu"
+  },
+  "turns": {
+    "wide": "Yatay",
+    "tall": "Dikey",
+    "0": "{{shape}}",
+    "90": "{{shape}}, sağa dönük",
+    "180": "{{shape}}, baş aşağı",
+    "270": "{{shape}}, sola dönük"
+  },
+  "roles": {
+    "offer": "Eklentinin sunduğu işlev",
+    "action": "Eklentinin {{number}}. işlevi",
+    "refresh": "Şimdi yenile",
+    "nothing": "Hiçbir şey"
+  },
+  "hours": {
+    "always": "Programda başka bir şey yokken",
+    "own": "Kendi saatlerinde",
+    "out": "Programda değil",
+    "out_note": "Yalnızca çerçevedeki bir düğmeyle veya telefondan. Saatleri saklanır.",
+    "out_phone": "Yalnızca telefondan. Saatleri saklanır.",
+    "rests": "Bugün gösterilmiyor",
+    "in_turn": "Diğerleriyle sırayla",
+    "from": "başlangıç",
+    "to": "bitiş",
+    "week": "Haftanın günleri",
+    "span": "{{from}}–{{to}}",
+    "both": "{{hours}}, {{days}}",
+    "all_day": "Gece gündüz",
+    "no_day": "hiçbir gün",
+    "every_day": "her gün",
+    "weekdays": "hafta içi",
+    "same": "Başlangıç ve bitiş aynı: gece gündüz panelde.",
+    "next_day": "Gece yarısını geçiyor: seçilen gün başlar, ertesi gün saat {{to}} olunca biter.",
+    "taken": "Boş zamanın tamamı “{{name}}” eklentisinde.",
+    "kept": "Saatleri ve ayarları saklanır.",
+    "off": "Kapalı",
+    "until_choice": "Siz başkasını seçene kadar",
+    "minutes_one": "{{count}} dakika",
+    "minutes_other": "{{count}} dakika",
+    "hours_one": "{{count}} saat",
+    "hours_other": "{{count}} saat"
+  },
+  "problems": {
+    "since": "{{date}}, {{time}} saatinden beri.",
+    "source": "Kaynak",
+    "title": {
+      "took_too_long": "{{names}}: çizimi çok uzun sürüyor",
+      "too_much_memory": "{{names}}: çok fazla bellek istiyor",
+      "stopped": "{{names}}: eklentide hata",
+      "mistake": "{{names}}: eklentide hata",
+      "setting": "{{names}}: bir ayar eksik",
+      "misfit": "{{names}}: bir ayar uymuyor",
+      "refused": "{{names}}: eklentide hata",
+      "needs_scripts": "{{names}}: burada çalışmıyor",
+      "gone": "{{names}}: kaynakta böyle bir veri yok",
+      "forbidden": "{{names}}: kaynak veriyi vermiyor",
+      "unreadable": "{{names}}: kaynaktan beklenmedik bir şey geliyor",
+      "no_answer": "{{names}}: kaynak yanıt vermiyor",
+      "plain": "{{names}}: şu anda çalışmıyor",
+      "calendar": "“{{name}}” takvimi açılmıyor"
+    },
+    "what": {
+      "took_too_long": "Resim zamanında hazır olmadı.",
+      "too_much_memory": "Bir eklentinin kullanabileceğinden fazla bellek istedi.",
+      "stopped": "Eklenti durdu ve resim çizmedi.",
+      "mistake": "Eklentide bir hata var. Onu eklentinin yazarı düzeltebilir.",
+      "setting": "Boş veya yanlış doldurulmuş: “{{setting}}”.",
+      "misfit": "“{{setting}}” için geçersiz bir değer var.",
+      "refused": "Klasöründe bir hata var. Onu eklentinin yazarı düzeltebilir.",
+      "needs_scripts": "Çerçevenin arkasındaki bilgisayar bu eklenti için çok eski.",
+      "gone": "{{host}} bu adreste artık bir şey olmadığını söylüyor.",
+      "forbidden": "{{host}} panele erişim vermiyor.",
+      "unreadable": "{{host}} eklentinin ihtiyacından başka bir şey gönderiyor.",
+      "no_answer": "{{host}} yanıt vermiyor.",
+      "plain": "Verileri şu anda yüklenemiyor."
+    },
+    "meanwhile": {
+      "screen": "Program onu atlıyor. {{pause}} arayla yeniden deneniyor.",
+      "misfit": "Bu düzeltilene kadar eklenti olağan değeri kullanır.",
+      "old_data": "Panelde kalan verilerin tarihi: {{date}}, {{time}}. Eklenti kendiliğinden yeniden dener.",
+      "no_data": "Veriler gelene kadar eklenti bir şey çizmez ve program onu atlar. Kendiliğinden yeniden dener.",
+      "no_setting": "O zamana kadar eklenti bir şey çizmez ve program onu atlar.",
+      "calendar": "Panelde son yüklenen etkinlikler kalır. En geç {{pause}} içinde yeniden denenir.",
+      "no_events": "Açılana kadar etkinlikleri panelde görünmez. En geç {{pause}} içinde yeniden denenir.",
+      "refused": "Panel onu atlıyor. Geri kalan her şey çalışıyor.",
+      "needs_scripts": "Diğer eklentiler çalışıyor. Bunun için Raspberry Pi Zero 2 W, 3, 4 veya 5 gerekir. Panel aynı kalabilir."
+    },
+    "panel": {
+      "title": "Panel çizmiyor",
+      "what": "Çerçevenin arkasındaki küçük bilgisayar çalışıyor, ama panel ona yanıt vermiyor.",
+      "meanwhile": "Elektrik olmasa bile duvarda eski resim kalır. Panelin fişini çekin. Bilgisayara sıkıca oturduğunu kontrol edin. Fişi yeniden takın."
+    },
+    "clock": {
+      "title": "Panel saati bilmiyor",
+      "what": "Saati genellikle internetten alır, ama açıldıktan sonra alamadı.",
+      "meanwhile": "Saat olmayınca program durur, düğmeler de yalnızca ışığı yakıp söndürür."
+    },
+    "phone_clock": {
+      "title": "Saat bir telefondan alındı",
+      "what": "Panel kapatılırsa saati yine unutur.",
+      "meanwhile": "Şimdilik her şey çalışıyor. İnternet gelir gelmez panel saati oradan alır."
+    },
+    "network": {
+      "title": "İnternet yok",
+      "what": "Wi-Fi var, ama panel hiçbir şey yükleyemiyor.",
+      "meanwhile": "İnternete ihtiyaç duyan eklentiler son yüklediklerini gösterir. Diğerleri onsuz çalışır. Wi-Fi ağınızdaki bir telefonda internetin çalışıp çalışmadığını kontrol edin. Çalışmıyorsa modemi kapatıp yeniden açın."
+    },
+    "saving": {
+      "title": "Ayarlar kaydedilmiyor",
+      "what": "Küçük bilgisayarın hafıza kartı dolu veya eskimiş.",
+      "meanwhile": "Panel eski ayarlarla çalışmaya devam ediyor. Kapatıp yeniden açın. İşe yaramazsa yeni bir hafıza kartı gerekir."
+    },
+    "settings": {
+      "title": "Ayarların bir kısmı okunamadı",
+      "what": "Ayar dosyası hasarlı veya içinde bilinmeyen bir şey var.",
+      "meanwhile": "Panel okuyabildikleriyle çalışıyor. Dosyayı kimse değiştirmediyse hafıza kartı eskimiş olabilir."
+    },
+    "states": {
+      "title": "Eklentiler bir şeyler unuttu",
+      "what": "Bunları sakladıkları dosya hasar gördü, muhtemelen elektrik kesintisi yüzünden.",
+      "meanwhile": "Panel elde kalanlarla çalışıyor. Bu tekrarlanırsa hafıza kartı eskimiş olabilir."
+    },
+    "author": "Eklentinin yazarı için",
+    "act": {
+      "show": "Şimdi dene",
+      "settings": "Ayarlarını aç",
+      "calendar": "Takvimi onar",
+      "check": "Yeniden kontrol et",
+      "draw": "Çizmeyi dene",
+      "time": "Saati bu telefondan al"
+    }
+  },
+  "silent": {
+    "title": "Panel yanıt vermiyor",
+    "text": "Fişi takılı mı? Bu telefon evdeki Wi-Fi ağında mı?",
+    "stay": "Bu sayfayı açık bırakın: seçiminiz henüz kaydedilmedi."
+  },
+  "save": {
+    "open": "Henüz panelde değil",
+    "preview": "Resmi göster",
+    "undo": "Geri al",
+    "save": "Kaydet"
+  },
+  "cancel": "Vazgeç",
+  "picture": "Panelde böyle görünür",
+  "quoted": "“{{name}}”",
+  "sentence": "{{words}}.",
+  "keys": {
+    "label": "Çerçevedeki düğmeler",
+    "unused": "boş"
+  },
+  "why": {
+    "label": "Sorun: {{name}}",
+    "close": "Kapat"
+  },
+  "day": {
+    "today": "Bugün",
+    "on": {
+      "mon": "Pazartesi günleri",
+      "tue": "Salı günleri",
+      "wed": "Çarşamba günleri",
+      "thu": "Perşembe günleri",
+      "fri": "Cuma günleri",
+      "sat": "Cumartesi günleri",
+      "sun": "Pazar günleri"
+    },
+    "nobody": "{{begin}} panel kendiliğinden hiçbir şeyi değiştirmez.",
+    "turns": "{{begin}} eklentiler {{minutes}} dakikada bir sırayla değişir: {{names}}.",
+    "joins": "Kendi saatleri olanlar yalnızca o saatlerde katılır.",
+    "whole": "{{begin}} tüm gün {{name}}.",
+    "full": "{{begin}} {{parts}}.",
+    "rest": "{{begin}} {{parts}}, kalan zamanda {{name}}.",
+    "gap": "{{begin}} {{parts}}. Kalan zamanda son resim kalır.",
+    "from_to": "{{from}}–{{to}} {{name}}",
+    "from": "{{from}} sonrası {{name}}",
+    "until": "{{to}} öncesi {{name}}",
+    "alone": "{{name}}",
+    "stays": "Son resim kalır",
+    "other": "kalan zamanda",
+    "since": "{{from}} sonrası",
+    "till": "{{to}} öncesi",
+    "edit": "Saatler ve günler"
+  },
+  "find": {
+    "label": "Şehir, ilçe veya köy",
+    "search": "Ara",
+    "which": "Hangisi?",
+    "none": "“{{name}}” bulunamadı",
+    "spelling": "Yazımını kontrol edin veya yakındaki daha büyük bir yeri arayın.",
+    "silent": "Arama yanıt vermiyor",
+    "again": "Evde internetin çalıştığını kontrol edin ve bir dakika sonra yeniden deneyin.",
+    "locate": "Konumumu bul",
+    "sends": "İnternet adresinizden, GeoJS aracılığıyla",
+    "here": "Buradasınız gibi görünüyor: {{name}}, {{detail}}",
+    "here_alone": "Buradasınız gibi görünüyor: {{name}}",
+    "yes": "Evet, burası",
+    "or": "Veya burası:",
+    "other": "Başka bir yer",
+    "lost": "Konumunuz bu yolla bulunamadı. Bulunduğunuz yeri adıyla arayın.",
+    "credit": "Arama:"
+  }
+}

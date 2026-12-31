@@ -19,7 +19,7 @@ the date and what the weather does, over a white sheet with the events and, besi
 
 {#- First the appointments of the day, then what else is on that day, and after those of today what comes later. -#}
 {%- set calendars = data.calendars|only(settings.calendar) -%}
-{%- set names, missing, events = calendars.names, calendars.missing|join(", "), calendars.events -%}
+{%- set names, missing, events = calendars.names, calendars.missing|listed, calendars.events -%}
 {%- set of_day = events|selectattr("first", "le", date)|selectattr("last", "ge", date)|list -%}
 {%- set timed = of_day|selectattr("first", "eq", date)|selectattr("start")|list -%}
 {%- set others = of_day|reject("in", timed)|list -%}
@@ -37,7 +37,7 @@ the date and what the weather does, over a white sheet with the events and, besi
 {%- set note = missing if all else "" -%}
 {%- set rows = ((height - above - (3 if note else 0)) / (7.4 if is_portrait else 5.9))|int -%}
 
-{%- macro fact(name, value) -%}<div>{{ name }} <b>{{ value }}</b></div>{%- endmacro -%}
+{%- macro fact(name, value) -%}<div><span>{{ name }}</span> <b>{{ value }}</b></div>{%- endmacro -%}
 {%- macro facts() -%}
 {%- if forecast %}{{ fact(t("high"), forecast.high|degrees) }}{{ fact(t("low"), forecast.low|degrees) }}{% endif %}
 {%- if chance is number %}{{ fact(t("snow" if sky == "snow" else "rain"), chance|number(0) ~ "%") }}{% endif %}
@@ -76,6 +76,7 @@ the date and what the weather does, over a white sheet with the events and, besi
 .begins { border-top: .2rem solid var(--ink); }
 .when { flex: none; width: 14.6rem; white-space: nowrap; }
 .when b { display: block; }
+.when b, .when div { text-fit: shrink; }
 .what { flex: 1; min-width: 0; }
 .title, .location { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .title { font-size: 2.6rem; font-weight: 700; }
@@ -88,7 +89,8 @@ the date and what the weather does, over a white sheet with the events and, besi
 .nothing { margin: auto; font-size: 4.4rem; font-weight: 700; line-height: 1.2; text-align: center; overflow: hidden; text-overflow: ellipsis; line-clamp: 4; overflow-wrap: anywhere; }
 
 .side { flex: none; box-sizing: border-box; width: 24rem; display: flex; flex-direction: column; margin: 1rem 0; padding: 0 2.4rem 0 2rem; border-left: .2rem solid var(--ink); font-size: 2.4rem; }
-.hours > div, .side .facts > div { flex: 1; max-height: 4rem; display: flex; align-items: center; justify-content: space-between; }
+.hours > div, .side .facts > div { flex: 1; max-height: 4rem; display: flex; align-items: center; justify-content: space-between; column-gap: .8rem; }
+.side .facts span { min-width: 0; white-space: nowrap; text-fit: shrink; }
 .hours, .side .facts { flex: 1; display: flex; flex-direction: column; flex-wrap: nowrap; row-gap: 0; margin: 0; font-size: 2.4rem; }
 .hours .icon { width: 3.6rem; height: 3.6rem; }
 .hours b, .side .facts b { min-width: 5.6rem; margin: 0; font-size: 2.8rem; text-align: right; }

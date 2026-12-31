@@ -25,6 +25,7 @@ use axum::routing::post;
 use inkberry_core::app::{Event, Feed};
 use inkberry_core::change::{Change, Edit};
 use inkberry_core::data::{CalendarEvent, Shared};
+use inkberry_core::i18n::lower;
 use inkberry_core::settings::{Calendar, Link};
 use jiff::Timestamp;
 use jiff::civil::Date;
@@ -37,7 +38,8 @@ use super::form::Form;
 use super::{Visit, again, missing, words};
 use crate::fetch::escape_all;
 use crate::fetch::ical::{Fault, SHOWN_DAYS};
-use crate::plugins::{LONGEST_NAME, cut, own_text};
+use crate::languages::formats;
+use crate::plugins::{LONGEST_NAME, cut};
 use crate::problems::{Cause, Kind, Problem, Topic, shows_calendar};
 use crate::web::advice::{self, advice, host, source};
 use crate::web::auth::{Phone, hex, random};
@@ -496,7 +498,7 @@ impl Visit {
         let screens = self.state.setup.settings.screens.iter();
         let screens = screens.filter(|screen| self.has_events(&screen.id));
         let names = screens.map(|screen| self.quoted(&self.title(&screen.id)));
-        names.collect::<Vec<_>>().join(", ")
+        self.list(names)
     }
 
     fn calendar_problem(&self, name: &str) -> Option<&Problem> {
@@ -524,21 +526,11 @@ impl Visit {
         if today == Some(day) {
             return self.text("event.today");
         }
-        let weekday = own_text(
-            &format!("weekdays_short.{}", day.weekday().to_monday_one_offset()),
-            &self.lang,
-        );
-        let is_far = today.is_none_or(|today| (day - today).get_days() >= 28);
-        let month = is_far.then(|| own_text(&format!("months_short.{}", day.month()), &self.lang));
-        let day = json!({ "weekday": weekday, "day": day.day(), "month": month });
-        self.text_with(
-            if is_far {
-                "calendars.day.far"
-            } else {
-                "calendars.day.near"
-            },
-            day,
-        )
+        let formats = formats(&self.lang);
+        match today.is_none_or(|today| (day - today).get_days() >= 28) {
+            true => formats.weekday_day_month(day),
+            false => formats.weekday_day(day),
+        }
     }
 
     /// When it begins, or until when it goes on if it has begun on another day.
@@ -569,7 +561,7 @@ impl Visit {
     fn next(&self, event: &CalendarEvent) -> String {
         let mut day = self.event_day(event);
         if day == self.text("event.today") {
-            day = day.to_lowercase();
+            day = lower(&day, &self.lang);
         }
         let has_begun = self.today().is_some_and(|today| event.first < today);
         let time = self.event_time(event).filter(|_| !has_begun);
@@ -593,9 +585,9 @@ impl Visit {
     /// The day in the board's time, and the time.
     fn moment(&self, time: Timestamp) -> (Date, serde_json::Value) {
         let time = self.state.setup.zone().to_datetime(time);
-        let month = own_text(&format!("months.{}", time.month()), &self.lang);
+        let date = formats(&self.lang).long_date(time.date());
         let clock = time.strftime("%H:%M").to_string();
-        let vars = json!({ "day": time.day(), "month": month, "time": clock });
+        let vars = json!({ "date": date, "time": clock });
         (time.date(), vars)
     }
 
@@ -715,7 +707,6 @@ impl Visit {
             replaces,
             name,
             was_broken => replaces.is_some_and(|name| self.calendar_problem(name).is_some()),
-            own_name => tried.name.is_some(),
             proposed => self.free_name(tried.name.as_deref().unwrap_or(source(&tried.link))),
             // Without another calendar a plugin can only show this one.
             asks => screens.len() > 1 && !settings.calendars.is_empty(),
@@ -803,7 +794,7 @@ impl Visit {
             days => SHOWN_DAYS,
             hidden => self.hidden(&rename),
             disconnect,
-            shown_by => shown_by.join(", "),
+            shown_by => self.list(shown_by),
             answer => &said.answer,
             checked => said.checked,
         };

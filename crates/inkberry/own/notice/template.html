@@ -1,19 +1,10 @@
 {#- Why no screen is on the panel, what to do, and the way in for a phone. One layout for all themes. -#}
 {%- set door = data.door -%}
-{%- set says = data.languages or [{
-  "lang": none,
-  "title": t(data.notice ~ ".title", screen=data.screen or ""),
-  "text": t(data.notice ~ ".text" if door.address else "offline"),
-  "open": t("open"),
-  "code": t("code"),
-}] -%}
+{%- set heading = t(data.notice ~ ".title", screen=data.screen or "") -%}
+{%- set text = t(data.notice ~ ".text" if door.address else "offline") -%}
 {%- if panel.width < 400 %}{% include "small.html" %}{% else -%}
 {%- from "own.html" import qr -%}
 {%- set is_portrait = panel.height > panel.width -%}
-{#- `lang` chooses the shapes of letters in some fonts. -#}
-{%- macro in_all(key) -%}
-{%- for says in says %}{{ " / " if not loop.first }}<span{% if says.lang %} lang="{{ says.lang }}"{% endif %}>{{ says[key] }}</span>{% endfor -%}
-{%- endmacro -%}
 {%- set rem = panel.width / 48 if is_portrait else [panel.width / 80, panel.height / 45]|min -%}
 <!doctype html>
 <html>
@@ -21,7 +12,7 @@
 <style>
 {% include "parts.css" %}
 .says { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: space-evenly; }
-.headline { margin-top: 0; font-size: {{ "3.7rem" if data.languages else "4.8rem" }}; overflow-wrap: anywhere; line-clamp: 3; }
+.headline { margin-top: 0; font-size: 4.8rem; overflow-wrap: anywhere; line-clamp: 3; }
 .text { margin: .6rem var(--side) 0; font-size: 2.8rem; line-height: 1.2; }
 .sheet { flex: none; flex-direction: row; align-items: center; column-gap: 2rem; margin-top: 0; padding: 1rem 0 1rem {{ "var(--side)" if theme == "board" else ".6rem" }}; }
 .qr { flex: none; }
@@ -36,24 +27,20 @@
 }
 </style>
 </head>
-<body{% if data.notice == "start" %} class="sun"{% endif %}>
+<body{% if data.notice in ["start", "setup"] %} class="sun"{% endif %}>
 <header class="header"><b>Inkberry</b></header>
 <section class="says">
-  {%- for says in says %}
-  <div{% if says.lang %} lang="{{ says.lang }}"{% endif %}>
-    <div class="headline">{{ says.title }}</div>
-    <div class="text">{{ says.text }}</div>
-  </div>
-  {%- endfor %}
+  <div class="headline">{{ heading }}</div>
+  <div class="text">{{ text }}</div>
 </section>
 {%- if door.address %}
 <section class="sheet">
   {{ qr(door, (rem * (0.6 if is_portrait else 0.5))|int) }}
   <div class="door">
-    <div>{{ in_all("open") }}</div>
+    <div>{{ t("open") }}</div>
     <div class="address"><b>{{ door.address }}</b></div>
     <div class="address"><b>{{ door.name }}</b></div>
-    <div class="code">{{ in_all("code") }}<b>{{ door.code }}</b></div>
+    <div class="code">{{ t("code") }}<b>{{ door.code }}</b></div>
   </div>
 </section>
 {%- endif %}

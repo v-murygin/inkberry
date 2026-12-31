@@ -1,6 +1,6 @@
 {%- extends "layout.html" -%}
 {%- import "parts.html" as p -%}
-{%- set css = ["form", "parts", "panel", "settings"] -%}
+{%- set css = ["form", "parts", "panel", "keys", "settings"] -%}
 {%- set js = ["form", "buttons"] if names else [] -%}
 {%- set count = names|length -%}
 {%- set title = t("settings.names.buttons") if names else t("settings.buttons.without") -%}
@@ -33,7 +33,7 @@
 {%- if count == 1 -%}
 <p>{{ t("settings.buttons.hold_act") }}</p><p class="small quiet">{{ offers }}</p><p class="small quiet">{{ t("settings.buttons.last") }}</p>
 {%- else -%}
-<p>{{ t("settings.buttons.hold_home") }}</p><p class="small quiet">{{ t("settings.buttons.fixed") }}</p>
+<p>{{ t("settings.buttons.hold_home") }}</p>
 {%- endif -%}
 </div></div>
 {%- for row in rows -%}
@@ -49,7 +49,7 @@
 {% endif -%}
 {{ p.save() }}{% include "hidden.html" %}</form>
 {%- else -%}
-<div class="rest"><h2>{{ t("settings.buttons.instead") }}</h2><p>{{ t("settings.buttons.phone") }}</p><p>{{ t("settings.buttons.any") }}</p><p class="gap"><a class="do main" href="/">{{ t("settings.buttons.open") }}</a></p></div>
+<div class="rest"><h2>{{ t("settings.buttons.instead") }}</h2><p>{{ t("settings.buttons.phone") }}</p><p class="gap"><a class="do main" href="/">{{ t("settings.buttons.open") }}</a></p></div>
 {%- endif -%}
 </div></div>
 {%- endblock -%}

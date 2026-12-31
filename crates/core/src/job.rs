@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::Map;
+use crate::data::Place;
 use crate::i18n::Locale;
 use crate::image::Palette;
 
@@ -14,6 +15,8 @@ use crate::image::Palette;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct JobRequest {
     pub plugin: PluginText,
+    /// What the screen is called: its own name, or that of its plugin.
+    pub title: String,
     pub event: PluginEvent,
     pub now: Timestamp,
     pub locale: Locale,
@@ -56,6 +59,10 @@ pub struct Part {
     pub data: Map,
     /// That of its page, for the times in `summary`. None: that of Home.
     pub time_zone: Option<String>,
+    /// Its units there. None: those of Home.
+    pub imperial: Option<bool>,
+    /// Its own place. None: that of the panel.
+    pub place: Option<Place>,
 }
 
 /// The files of a plugin, so that the process needs none.
@@ -66,8 +73,21 @@ pub struct PluginText {
     pub file: String,
     pub template: String,
     pub script: Option<String>,
-    /// Pairs of language and JSON: the chosen language first, English last.
+    /// Pairs of language and JSON. The first is the language in which the page appears.
     pub texts: Vec<(String, String)>,
+}
+
+impl JobRequest {
+    /// The language of the page: the chosen one, or the first that its plugin has instead.
+    pub fn page_lang(&self) -> &str {
+        page_lang(&self.plugin.texts, &self.locale.lang)
+    }
+}
+
+/// The language in which a page with these texts appears. A plugin without texts speaks none, and its
+/// dates are in the chosen one.
+pub fn page_lang<'a>(texts: &'a [(String, String)], chosen: &'a str) -> &'a str {
+    texts.first().map_or(chosen, |(lang, _)| lang)
 }
 
 /// Its JSON is the `event` that scripts see.

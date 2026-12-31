@@ -1,0 +1,16 @@
+/* the buttons of the panel in their places */
+/* Columns of equal width. Letter and word are one line, centred under the middle of their button. */
+.keys { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); } .n1 { --n: 1; } .n2 { --n: 2; } .n5 { --n: 5; } .keys li { display: grid; }
+.key { position: relative; display: block; width: 100%; min-height: 3.25rem; padding: 1.05rem .1rem .4rem; border: 0; background: none; color: inherit; text-align: center; text-decoration: none; font: 650 1.0625rem/1.2 var(--sign); overflow-wrap: anywhere; hyphens: auto; touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.key::before { content: ""; position: absolute; left: 50%; top: 0; width: min(2.6rem, 60%); height: .5rem; background: linear-gradient(#0f1214, #454d53); border-radius: 0 0 .25rem .25rem; transform: translateX(-50%); transition: transform .08s; }
+.key b { font-weight: 800; }
+/* What can be pressed has the colour and the line of a link. */
+:is(button, a).key { color: var(--berry); } :is(button, a).key span { text-decoration: underline; text-decoration-thickness: 1px; } :is(button, a).key:hover span { text-decoration-thickness: 2px; }
+button.key:active, .key.down { color: var(--ink); } button.key:active::before, .key.down::before { transform: translate(-50%, -.28rem); }
+.keys .no { color: var(--quiet); } .keys .no span { text-decoration: none; }
+/* Two blinks: "that does nothing". */
+.key.twice::before { animation: twice .7s steps(1); }
+@keyframes twice { 0%, 50% { background: var(--flag); } 25%, 75%, to { background: linear-gradient(#0f1214, #454d53); } }
+@media (min-width: 56em) {
+  .key { font-size: 1.1875rem; } .key::before { width: 3.4rem; }
+}

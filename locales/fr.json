@@ -1,0 +1,55 @@
+{
+  "data_from": "Données : {{date}} {{time}}",
+  "compass": {
+    "0": "N",
+    "1": "NE",
+    "2": "E",
+    "3": "SE",
+    "4": "S",
+    "5": "SO",
+    "6": "O",
+    "7": "NO"
+  },
+  "sky": {
+    "clear": "Ciel dégagé",
+    "mostly_clear": "Plutôt dégagé",
+    "partly_cloudy": "Partiellement nuageux",
+    "overcast": "Couvert",
+    "fog": "Brouillard",
+    "drizzle": "Bruine",
+    "freezing_rain": "Pluie verglaçante",
+    "rain": "Pluie",
+    "showers": "Averses",
+    "snow": "Neige",
+    "thunderstorm": "Orage",
+    "unknown": "Inconnu"
+  },
+  "headline": {
+    "rain": "Pluie",
+    "snow": "Neige",
+    "rain_and_snow": "Pluie et neige",
+    "freezing_rain": "Pluie verglaçante",
+    "thunderstorm": "Orage",
+    "dry": "Pas de pluie aujourd’hui",
+    "dry_in_frost": "Pas de neige aujourd’hui",
+    "from_to": "{{what}} de {{from}} à {{to}}",
+    "from": "{{what}} dès {{from}}",
+    "until": "{{what}} jusqu’à {{to}}",
+    "all_day": "{{what}} toute la journée",
+    "from_to_at_times": "{{what}} par moments, {{from}}–\u2060{{to}}",
+    "from_at_times": "{{what}} par moments dès {{from}}",
+    "until_at_times": "{{what}} par moments jusqu’à {{to}}",
+    "all_day_at_times": "{{what}} par moments toute la journée"
+  },
+  "event": {
+    "today": "Aujourd’hui",
+    "tomorrow": "Demain",
+    "all_day": "jour entier",
+    "until": "jusqu’à {{to}}",
+    "until_day": "jusqu’au {{to}}"
+  },
+  "buttons": {
+    "next": "Suivant",
+    "refresh": "Actualiser"
+  }
+}

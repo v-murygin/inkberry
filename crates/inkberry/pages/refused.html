@@ -13,7 +13,7 @@
 {%- endfor -%}
 </div>
 {%- elif refused.kind == "gone" -%}
-<h1>{{ refused.gone }}</h1><p class="dos"><a class="do main" href="/plugins">{{ t("refused.to_plugins") }}</a></p>
+<h1>{{ refused.gone }}</h1><p class="dos"><a class="do main" href="{{ refused.photos or "/plugins" }}">{{ t("photos.back" if refused.photos else "refused.to_plugins") }}</a></p>
 {%- elif refused.kind == "wrong" -%}
 <h1>{{ t("refused.not_saved") }}</h1>
 {%- if refused.is_hidden -%}
@@ -22,7 +22,7 @@
 <p>{{ t("refused.one_entry") }}</p><p class="dos"><a class="do" href="#wrong">{{ t("refused.correct") }}</a></p>
 {%- endif -%}
 {%- else -%}
-<h1>{{ t("refused.not_saved") }}</h1><p>{{ t("refused.card") }}</p><p class="dos"><button class="do main" form="edit">{{ t("refused.again") }}</button><a class="tap" href="/settings/problems">{{ t("refused.details") }}</a></p>
+<h1>{{ t("refused.not_saved") }}</h1><p>{{ refused.sentence or t("refused.card") }}</p><p class="dos"><button class="do main" form="edit">{{ t("refused.again") }}</button>{% if not refused.sentence %}<a class="tap" href="/settings/problems">{{ t("refused.details") }}</a>{% endif %}</p>
 {%- endif -%}
 </section>
 {% endif -%}

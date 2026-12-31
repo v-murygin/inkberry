@@ -23,6 +23,9 @@ use tokio::time::{Instant, Sleep, sleep_until, timeout};
 
 /// Bytes that a request may have beside its body.
 const HEAD: usize = 16 * 1024;
+/// What is read at once. hyper gives more and more room as long as it is filled, up to 400 KB, and
+/// so large would be each piece of a photo that waits for the card.
+const PIECE: usize = 16 * 1024;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Limits {
@@ -83,7 +86,7 @@ pub async fn whole(
         _ => return StatusCode::PAYLOAD_TOO_LARGE.into_response(),
     };
     if let Some(connection) = connection {
-        connection.left().end = Instant::now() + limits.answer;
+        connection.wait_for_answer();
     }
     let answer = next.run(Request::from_parts(parts, body.into()));
     let answer = timeout(limits.answer, answer).await;
@@ -97,7 +100,7 @@ pub struct Connection {
     pub from: IpAddr,
     /// That of the board, as the phone has reached it.
     pub to: SocketAddr,
-    limits: Limits,
+    pub(super) limits: Limits,
     left: Arc<Mutex<Left>>,
 }
 
@@ -120,6 +123,17 @@ impl Connection {
             limits,
             left: Arc::new(Mutex::new(left)),
         }
+    }
+
+    /// For the one kind of request with a long body. Only a phone that is signed in may send it.
+    pub(super) fn expect(&self, body: usize) {
+        self.left().bytes = HEAD + body;
+        self.wait_for_answer();
+    }
+
+    /// From now on there is time for the answer.
+    pub(super) fn wait_for_answer(&self) {
+        self.left().end = Instant::now() + self.limits.answer;
     }
 
     fn left(&self) -> MutexGuard<'_, Left> {
@@ -229,9 +243,11 @@ impl AsyncRead for Stream {
         buffer: &mut ReadBuf,
     ) -> Poll<io::Result<()>> {
         self.check_time(context)?;
-        let before = buffer.filled().len();
-        ready!(Pin::new(&mut self.stream).poll_read(context, buffer))?;
-        let read = buffer.filled().len() - before;
+        let room = buffer.remaining().min(PIECE);
+        let mut piece = ReadBuf::new(buffer.initialize_unfilled_to(room));
+        ready!(Pin::new(&mut self.stream).poll_read(context, &mut piece))?;
+        let read = piece.filled().len();
+        buffer.advance(read);
         let mut left = self.connection.left();
         let rest = left.bytes.checked_sub(read);
         left.bytes = rest.ok_or(io::ErrorKind::QuotaExceeded)?;

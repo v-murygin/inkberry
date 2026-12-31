@@ -1,0 +1,9 @@
+{
+  "name": "Not",
+  "about": "Evdekiler için birkaç söz. Gönderdiğiniz anda görünür.",
+  "message": "Ne yazılsın",
+  "label": {
+    "at_once": "Gönderilir gönderilmez göster"
+  },
+  "got_it": "Okudum"
+}

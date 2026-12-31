@@ -1,6 +1,114 @@
 {
   "now": "2026-12-29T17:30:00Z",
   "time_zone": "Europe/Berlin",
+  "words": {
+    "de": {
+      "School holidays": "Schulferien",
+      "Dinner with Anna": "Abendessen mit Anna",
+      "Planning for January": "Planung für Januar",
+      "Room 3": "Raum 3",
+      "Cinema with friends": "Kino mit Freunden",
+      "New Year’s Eve party": "Silvesterparty",
+      "At Anna’s": "Bei Anna"
+    },
+    "es": {
+      "Berlin": "Berlín",
+      "School holidays": "Vacaciones escolares",
+      "Dinner with Anna": "Cena con Anna",
+      "Planning for January": "Planes para enero",
+      "Room 3": "Sala 3",
+      "Cinema with friends": "Cine con amigos",
+      "New Year’s Eve party": "Fiesta de Nochevieja",
+      "At Anna’s": "En casa de Anna",
+      "Brunch": "Brunch"
+    },
+    "fr": {
+      "Berlin": "Berlin",
+      "School holidays": "Vacances scolaires",
+      "Dinner with Anna": "Dîner avec Anna",
+      "Planning for January": "Planning de janvier",
+      "Room 3": "Salle 3",
+      "Cinema with friends": "Cinéma entre amis",
+      "New Year’s Eve party": "Réveillon du Nouvel An",
+      "At Anna’s": "Chez Anna",
+      "Brunch": "Brunch"
+    },
+    "it": {
+      "Berlin": "Berlino",
+      "School holidays": "Vacanze scolastiche",
+      "Dinner with Anna": "Cena con Anna",
+      "Planning for January": "Piani per gennaio",
+      "Room 3": "Sala 3",
+      "Cinema with friends": "Cinema con gli amici",
+      "New Year’s Eve party": "Festa di Capodanno",
+      "At Anna’s": "Da Anna",
+      "Brunch": "Brunch"
+    },
+    "nl": {
+      "School holidays": "Schoolvakantie",
+      "Dinner with Anna": "Eten met Anna",
+      "Planning for January": "Planning voor januari",
+      "Room 3": "Zaal 3",
+      "Cinema with friends": "Film met vrienden",
+      "New Year’s Eve party": "Oudejaarsfeest",
+      "At Anna’s": "Bij Anna"
+    },
+    "pl": {
+      "Berlin": "Berlin",
+      "School holidays": "Ferie szkolne",
+      "Dinner with Anna": "Kolacja z Anną",
+      "Planning for January": "Plany na styczeń",
+      "Room 3": "Sala 3",
+      "Cinema with friends": "Kino z przyjaciółmi",
+      "New Year’s Eve party": "Sylwester",
+      "At Anna’s": "U Anny",
+      "Brunch": "Brunch"
+    },
+    "pt-BR": {
+      "Berlin": "Berlim",
+      "School holidays": "Férias escolares",
+      "Dinner with Anna": "Jantar com a Anna",
+      "Planning for January": "Planos para janeiro",
+      "Room 3": "Sala 3",
+      "Cinema with friends": "Cinema com amigos",
+      "New Year’s Eve party": "Festa de Réveillon",
+      "At Anna’s": "Na casa da Anna",
+      "Brunch": "Brunch"
+    },
+    "ru": {
+      "Berlin": "Берлин",
+      "School holidays": "Каникулы",
+      "Dinner with Anna": "Ужин с Анной",
+      "Planning for January": "Планы на январь",
+      "Room 3": "Кабинет 3",
+      "Cinema with friends": "Кино с друзьями",
+      "New Year’s Eve party": "Встреча Нового года",
+      "At Anna’s": "У Анны",
+      "Brunch": "Поздний завтрак"
+    },
+    "tr": {
+      "Berlin": "Berlin",
+      "School holidays": "Okul tatili",
+      "Dinner with Anna": "Anna’yla akşam yemeği",
+      "Planning for January": "Ocak planlaması",
+      "Room 3": "Oda 3",
+      "Cinema with friends": "Arkadaşlarla sinema",
+      "New Year’s Eve party": "Yılbaşı partisi",
+      "At Anna’s": "Anna’nın evi",
+      "Brunch": "Brunch"
+    },
+    "zh-Hans": {
+      "Berlin": "柏林",
+      "School holidays": "学校放假",
+      "Dinner with Anna": "和安娜吃晚饭",
+      "Planning for January": "1月计划",
+      "Room 3": "3号会议室",
+      "Cinema with friends": "和朋友看电影",
+      "New Year’s Eve party": "跨年聚会",
+      "At Anna’s": "安娜家",
+      "Brunch": "早午餐"
+    }
+  },
   "data": {
     "weather": {
       "place": "Berlin",

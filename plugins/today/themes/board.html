@@ -18,7 +18,7 @@
 
 {#- First the appointments of the day, then what else is on that day, and after those of today what comes later. -#}
 {%- set calendars = data.calendars|only(settings.calendar) -%}
-{%- set names, missing, events = calendars.names, calendars.missing|join(", "), calendars.events -%}
+{%- set names, missing, events = calendars.names, calendars.missing|listed, calendars.events -%}
 {%- set of_day = events|selectattr("first", "le", date)|selectattr("last", "ge", date)|list -%}
 {%- set timed = of_day|selectattr("first", "eq", date)|selectattr("start")|list -%}
 {%- set others = of_day|reject("in", timed)|list -%}
@@ -81,6 +81,7 @@ body { padding: 0 2.4rem; }
 .when { flex: none; display: flex; column-gap: 1.2rem; white-space: nowrap; }
 .day { width: 12.6rem; font-weight: 800; }
 .when .hours { width: 15rem; }
+.when div { text-fit: shrink; }
 .what { flex: 1; min-width: 0; display: flex; align-items: baseline; column-gap: 1.6rem; }
 .title, .location { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .title { flex: 1; min-width: 0; font-weight: 800; }

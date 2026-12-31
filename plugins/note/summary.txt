@@ -1,0 +1,5 @@
+{%- set note = state.message -%}
+{%- if note -%}
+{{ note.sent|time if note.sent|date("iso") == day(0) else note.sent|date("day_month") }}
+{{ note.text|lines|join(" ") }}
+{%- endif %}

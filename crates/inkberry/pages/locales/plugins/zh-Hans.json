@@ -1,0 +1,80 @@
+{
+  "plugins": {
+    "yours": "你的插件",
+    "tap": "轻点一个插件进行设置。",
+    "here": "正在看板上显示",
+    "more": "可以添加",
+    "again_and_again": "每个插件都可以添加多次。",
+    "add": "添加",
+    "add_another": "再添加一个",
+    "have": "已添加",
+    "not_here": "无法在这里运行",
+    "sample": "画面仅为示例。",
+    "no_calendar": "还没有连接日历，所以这个插件不会显示。",
+    "no_place": "看板还没有设置地点，所以这个插件不会显示。",
+    "no_place_or_calendar": "还没有连接日历，看板也没有设置地点，所以这个插件不会显示。",
+    "checked": {
+      "wrong": "已检查。错误仍然存在：{{names}}。",
+      "right": "已检查。所有插件都没有错误。"
+    },
+    "adds": "添加{{name}}",
+    "adds_another": "再添加一个：{{name}}",
+    "copy": "有自己的名称、设置和时段。",
+    "added": "已添加：{{name}}",
+    "to_schedule": "前往时间表",
+    "to_plugins": "前往插件",
+    "why": "为什么",
+    "show": {
+      "until_choice": "一直显示，直到选择其他插件",
+      "minutes_other": "显示{{count}}分钟",
+      "hours_other": "显示{{count}}小时"
+    },
+    "look": "样式",
+    "switch": "边框上的按钮{{button}}可以在它们之间切换。",
+    "boxes": "选项",
+    "place": {
+      "same": "与整个看板相同：{{name}}",
+      "none": "看板还没有设置地点。",
+      "other": "其他地点",
+      "only": "只用于这个插件。",
+      "times": "画面中的时间是{{name}}的时间。",
+      "title": "查找地点",
+      "lead": "只用于插件{{name}}。整个看板的地点仍是{{place}}。",
+      "lead_none": "只用于插件{{name}}。",
+      "back": "不换地点，返回{{name}}"
+    },
+    "units": "与整个看板相同：{{units}}",
+    "name": {
+      "copy": "方便你把它和第一个区分开。"
+    },
+    "when": "什么时候显示",
+    "day": "查看全天安排",
+    "never": {
+      "why": "目前不在时间表中：{{name}}占用了所有空闲时间。为这个插件指定时段，或者{{link}}。",
+      "instead": "用它代替{{name}}",
+      "button": "用按钮{{button}}和手机可以随时打开它。",
+      "phone": "用手机可以随时打开它。"
+    },
+    "weather": "天气数据：",
+    "data": "数据：",
+    "wrong": "未保存：检查时段和星期。",
+    "delete": "删除这个插件",
+    "gone": {
+      "done": "插件已删除。你可以重新添加。",
+      "title": "删除{{name}}？",
+      "lost": "它的样式、设置和时段会被删除。",
+      "place": "看板的地点会保留。",
+      "calendars": "日历会保留。",
+      "rest": "其余时间：",
+      "at": "{{hours}}：",
+      "heirs_other": "{{begin}}由{{names}}接替。",
+      "gap": "中间的空档保留上一幅画面。",
+      "nobody": "{{begin}}保留上一幅画面。",
+      "turns": "其他插件继续轮流显示。",
+      "opens": "边框上的按钮{{button}}用来打开{{name}}。",
+      "idle": "删除后，这个按钮不再有作用，直到你{{link}}。",
+      "choose": "为它选择其他功能",
+      "usual": "删除后，这个按钮恢复默认功能。"
+    }
+  }
+}

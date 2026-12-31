@@ -1,0 +1,23 @@
+{
+  "name": "Aujourd’hui",
+  "about": "La date, la météo jusqu’au soir et ce qui vient ensuite.",
+  "another": "Journée de travail",
+  "label": {
+    "calendar": "Calendrier",
+    "evening": "Afficher demain après 18:00"
+  },
+  "views": {
+    "today": "Aujourd’hui",
+    "tomorrow": "Demain"
+  },
+  "credit": "Données météo : {{name}}",
+  "high": "Max.",
+  "low": "Min.",
+  "rain": "Pluie",
+  "snow": "Neige",
+  "sunrise": "Lever",
+  "sunset": "Coucher",
+  "busy": "Occupé",
+  "nothing": "Rien de prévu",
+  "missing": "Pas de données à jour : {{names}}"
+}

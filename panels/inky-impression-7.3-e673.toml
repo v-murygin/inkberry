@@ -6,8 +6,11 @@ tested = true
 width = 800
 height = 480
 palette = "Spectra6"
-# For photos: SATURATED_PALETTE in Pimoroni's inky_e673.py. It does not say how they were measured.
-measured = [[0, 0, 0], [161, 164, 165], [208, 190, 71], [156, 72, 75], [61, 59, 94], [58, 91, 70]]
+# For photos: the mean light of three measurements of 7.3" panels of this kind, each beside its own
+# white. OpenDisplay's epaper-dithering (MIT), examples/palettes: spectra_7_3_6color_cr30 with a
+# spectrocolorimeter and spectra_7_3_6color_v2 from a photo; docs/MEASURED_PALETTE.md of
+# aitjcize/esp32-photoframe (MIT). SATURATED_PALETTE in inky_e673.py is so pale that blue became green.
+measured = [[38, 27, 44], [200, 200, 200], [214, 197, 1], [140, 28, 19], [33, 81, 159], [52, 101, 71]]
 # Waveshare's manual for its 7.3" panel of the same kind: at least 180 s. Pimoroni names none.
 min_interval_s = 180
 eeprom = [22, 26]

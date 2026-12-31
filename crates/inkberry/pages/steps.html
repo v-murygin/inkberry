@@ -27,7 +27,7 @@
 {{ p.head(t(key ~ "title"), "" if provider == "apple" else t(key ~ "lead")) }}
 {%- if provider == "google" -%}
 <details class="onpc"><summary>{{ t("calendars.google.phone") }}</summary><p>{{ t("calendars.google.send") }}</p>
-{%- if address %}<p>{{ t("calendars.google.computer") }} <b>{{ name }}</b> {{ t("calendars.google.or") }} <b>{{ address }}</b>. {{ t("calendars.google.code", button=button) if button else t("calendars.google.code_plain") }}</p><form class="dos" method="post" action="/code"><button class="do">{{ t("calendars.google.show") }}</button></form>{% endif -%}
+{%- if address %}<p>{{ p.bold(t("calendars.google.computer"), {"name": name, "address": address}) }}{{ t("space") }}{{ t("calendars.google.code", button=button) if button else t("calendars.google.code_plain") }}</p><form class="dos" method="post" action="/code"><button class="do">{{ t("calendars.google.show") }}</button></form>{% endif -%}
 </details>
 {%- elif provider in ["apple", "icloud", "outlook"] -%}
 <div class="answer"><h2>{{ t("calendars.anyone") }}</h2><p>{{ t("calendars.outlook.open" if provider == "outlook" else "calendars.apple.open") }}</p></div>

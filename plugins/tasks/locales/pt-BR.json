@@ -1,0 +1,10 @@
+{
+  "name": "Tarefas",
+  "about": "Coisas a fazer. Escreva no celular e marque como feitas com um botão da moldura.",
+  "another": "Compras",
+  "tasks": "Coisas a fazer",
+  "done": "Feito",
+  "put_off": "Adiar",
+  "left": "Faltam: {{count}}",
+  "all_done": "Tudo feito"
+}

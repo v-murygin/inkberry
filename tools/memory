@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+"""Measures the memory of the program for the 64-bit boards: at rest, and after somebody has used
+the pages. Needs Docker, and tools/build before it.
+
+    tools/memory             the program that tools/build has made
+    tools/memory a-program   another one, to compare
+
+It runs with a virtual panel in the container of tools/pictures. Weather asks Open-Meteo for Berlin.
+"""
+
+import ctypes
+import hashlib
+import json
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from html import unescape
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PROGRAM = ROOT / "target/aarch64-unknown-linux-gnu/release/inkberry"
+PAGES = "http://localhost:8080"
+TOKEN = "measured"
+ROUNDS = 3
+PR_SET_THP_DISABLE = 41
+# In seconds. By then the last refresh and fetch are over.
+REST = 20
+
+
+def outside():
+    program = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else PROGRAM
+    image = re.search(r"^image=(.+)$", (ROOT / "tools/pictures").read_text(), re.M)[1]
+    volumes = [f"{program}:/inkberry:ro", f"{ROOT}:/work:ro"]
+    # Four cores, like a Zero 2 W: the C library keeps memory for each of them.
+    command = ["docker", "run", "--rm", "--init", "--cpuset-cpus", "0-3"]
+    command += [part for volume in volumes for part in ("--volume", volume)]
+    sys.exit(subprocess.call([*command, image, "/work/tools/memory", "inside"]))
+
+
+def calendar():
+    """300 events, one a day from last week on."""
+    lines = ["BEGIN:VCALENDAR"]
+    for number in range(300):
+        day = time.strftime("%Y%m%d", time.gmtime(time.time() + (number - 7) * 86400))
+        lines += ["BEGIN:VEVENT", f"UID:{number}@example", f"DTSTART:{day}T090000Z"]
+        lines += ["DURATION:PT1H", f"SUMMARY:Event {number}", "END:VEVENT"]
+    return "\r\n".join([*lines, "END:VCALENDAR", ""]).encode()
+
+
+class Calendar(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/calendar")
+        self.end_headers()
+        self.wfile.write(calendar())
+
+    def log_message(self, *_):
+        pass
+
+
+def settings(address):
+    plugins = ["today", "weather", "calendar", "tasks", "note", "photos"]
+    screens = "".join(f'[[screens]]\nid = "{its}"\nplugin = "{its}"\n' for its in plugins)
+    return f"""lang = "en"
+[place]
+name = "Berlin"
+latitude = 52.52
+longitude = 13.41
+time_zone = "Europe/Berlin"
+[[calendars]]
+name = "Family"
+link = "http://{address}:9000/family.ics"
+{screens}"""
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *_):
+        return None
+
+
+def ask(address, body=None, kind="application/x-www-form-urlencoded"):
+    """The type and the content of an answer; both are empty after an error."""
+    headers = {"Cookie": f"inkberry={TOKEN}", "Origin": PAGES, "Content-Type": kind}
+    request = urllib.request.Request(PAGES + address, body, headers)
+    try:
+        with urllib.request.build_opener(NoRedirect).open(request, timeout=60) as answer:
+            return answer.headers.get("Content-Type", ""), answer.read()
+    except urllib.error.HTTPError:
+        return "", b""
+
+
+def visit_all(browser):
+    """Opens every page that a link leads to, each with all that belongs to it, as a browser does."""
+    pages, seen = ["/"], {"/"}
+    for address in pages:
+        kind, content = ask(address)
+        if "html" not in kind:
+            continue
+        html = unescape(content.decode())
+        found = re.findall(r'(?:src|srcset|href)="(/[^"#]*)', html)
+        links = set(re.findall(r'<a [^>]*href="(/[^"#]*)', html))
+        list(browser.map(ask, [its for its in found if its not in links]))
+        new = [its for its in found if its in links and its not in seen]
+        pages += dict.fromkeys(new)
+        seen.update(new)
+    return len(pages)
+
+
+def write(plugin, field, text):
+    """Fills one field of the page of a plugin and saves it."""
+    html = ask(f"/plugins/{plugin}")[1].decode()
+    form = html[html.index('id="edit"') :].split("</form>")[0]
+    form = re.sub("<template>.*?</template>", "", form, flags=re.S)
+    fields = re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', form)
+    fields = [(name, unescape(value)) for name, value in fields]
+    ask("/change", urllib.parse.urlencode([*fields, (field, text)]).encode())
+
+
+def use(browser):
+    write("tasks", "input.new", "Buy milk")
+    write("note", "input.text", "Back at six")
+    for name in ["wide.png", "upright.png"]:
+        photo = (ROOT / "plugins/photos/samples" / name).read_bytes()
+        ask("/photos/photos", photo, "image/png")
+    pages = visit_all(browser)
+    for screen in ["weather", "today", "calendar", "tasks", "note", "photos"]:
+        ask("/input", json.dumps({"command": {"show": screen}}).encode(), "application/json")
+        time.sleep(4)
+    return pages
+
+
+def figures(process):
+    """In MB. The pages of a file count too, but the system can take them back at any time."""
+    rollup = Path(f"/proc/{process}/smaps_rollup").read_text()
+    status = Path(f"/proc/{process}/status").read_text()
+    kb = {name: int(value) for name, value in re.findall(r"^(\w+):\s+(\d+)", rollup + status, re.M)}
+    sizes = [kb["Rss"], kb["Anonymous"], kb["Rss"] - kb["Anonymous"], kb["VmHWM"]]
+    names = ["resident", "own", "of files", "peak"]
+    sizes = [f"{size / 1024:5.1f} MB {name}" for size, name in zip(sizes, names)]
+    return ", ".join([*sizes, f"{kb['Threads']} threads"])
+
+
+def inside():
+    address = socket.gethostbyname(socket.gethostname())
+    server = HTTPServer(("", 9000), Calendar)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    home = Path("/tmp/home")
+    home.mkdir()
+    (home / "settings.toml").write_text(settings(address))
+    phone = {"id": 1, "hash": hashlib.sha256(TOKEN.encode()).hexdigest(), "name": "iPhone"}
+    (home / "phones.json").write_text(json.dumps([{**phone, "since": None, "seen": None}]))
+    # The kernel of Docker's machine gives large pages where the board's gives small ones.
+    ctypes.CDLL(None).prctl(PR_SET_THP_DISABLE, 1, 0, 0, 0)
+    program = shutil.copy("/inkberry", "/tmp/inkberry")
+    log = open("/tmp/log", "w")
+    process = subprocess.Popen([program, "run", home, "--virtual"], stdout=log, stderr=log)
+    time.sleep(REST)
+    print("at the start: ", figures(process.pid), flush=True)
+    # A browser opens six connections at once.
+    with ThreadPoolExecutor(6) as browser:
+        for number in range(1, ROUNDS + 1):
+            pages = use(browser)
+            time.sleep(REST)
+            print(f"after round {number}:", figures(process.pid), f"({pages} pages)", flush=True)
+    process.terminate()
+    process.wait()
+
+
+if sys.argv[1:] == ["inside"]:
+    inside()
+else:
+    outside()

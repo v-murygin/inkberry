@@ -6,14 +6,12 @@
 {%- block title %}{{ t("pages.panel") if step == "empty" else t("setup." ~ step) }}{% endblock -%}
 {%- block content -%}
 {%- if step == "language" -%}
-<header><h1>{{ t("setup.language_title") }}</h1>
-{%- for its in tongues if its.lang != lang %}<p class="lead second" lang="{{ its.lang }}">{{ its.title }}</p>{% endfor -%}
-</header>
-<ul class="tongues">
-{%- for its in tongues -%}
-<li><form method="post" action="/change">{{ p.fields(hidden) }}<button class="hang" name="lang" value="{{ its.lang }}" lang="{{ its.lang }}"><i class="nail"></i>{{ p.print("/samples/today?lang=" ~ its.lang) }}<span class="plate"><b>{{ its.name }}</b><small>{{ its.note }}</small></span></button></form></li>
+{{ p.head(t("setup.language_title")) }}
+<form method="post" action="/change">{{ p.fields(hidden) }}<ul class="tongues">
+{%- for lang, name in tongues -%}
+<li><button name="lang" value="{{ lang }}" lang="{{ lang }}">{{ name }}</button></li>
 {%- endfor -%}
-</ul>
+</ul></form>
 {%- elif step == "place" -%}
 <div class="search">{{ p.head(t("setup.place_title"), t("setup.place_why")) }}<div>
 {%- call p.find("place", "/change", hidden) -%}
@@ -22,13 +20,13 @@
 </div></div>
 {%- elif step == "ready" -%}
 <div class="in">
-{{ p.head(t("setup.ready_title", name=first), t("setup.ready_wait", names=waiting) if waiting else t("setup.ready_why")) }}
+{{ p.head(t("setup.ready_title", name=first), t("plugins.sample") ~ t("space") ~ t("setup.ready_sample") if is_sample else "") }}
 {{ p.panel("/preview?change=start", t("setup.ready_picture")) }}
 <div class="body"><form method="post" action="/change">{{ p.fields(hidden) }}<button class="do main wide">{{ t("setup.ready_do") }}</button></form>
 {%- if others -%}
-<h2>{{ t("setup.others") }}</h2><p>{{ t("setup.others_how", button=button) if button else t("setup.others_plain") }}</p>
+<h2>{{ t("setup.others") }}</h2>{% if button %}<p>{{ t("setup.others_how", button=button) }}</p>{% endif %}
 <ul class="shelf">
-{%- for its in others %}<li><span class="stand">{{ p.print(its.src) if its.src else p.bare(its.name) }}<span class="tag">{{ its.name }}</span></span></li>{% endfor -%}
+{%- for its in others %}<li><span class="stand">{{ p.print(its.src) if its.src else p.bare(its.name) }}<span class="tag">{{ its.name }}{% if its.note %}<small>{{ its.note }}</small>{% endif %}</span></span></li>{% endfor -%}
 </ul>
 {%- endif -%}
 </div></div>
@@ -45,10 +43,11 @@
 </div>
 {%- else -%}
 <div class="in"{% if draws %} id="done"{% endif %}>
-<header aria-live="polite"><h1>{{ t("setup.drawing") if draws else title }}</h1><p class="lead">{{ t("sign_in.asked_time", seconds=draws) if draws else t("setup.drawn") }}</p></header>
+<header aria-live="polite"><h1>{{ t("setup.drawing") if draws else title }}</h1><p class="lead">{{ t("sign_in.asked_time", seconds=draws) if draws else lead or t("setup.drawn") }}</p></header>
 {{ p.panel(src, alt, draws=draws) }}
 <div class="body"><p><a class="do main wide" href="/">{{ t("setup.open") }}</a></p>
 <h2>{{ t("setup.next") }}</h2><ul class="where">
+{%- if place %}<li><a href="/settings/place"><b>{{ t("setup.place_do") }}</b><small>{{ t("setup.place_why") }}</small></a></li>{% endif -%}
 {%- if events %}<li><a href="/plugins/{{ events }}/calendars/add"><b>{{ t("calendars.connect") }}</b><small>{{ t("setup.calendar_how") }}</small></a></li>{% endif -%}
 <li><form method="post" action="/code"><button><b>{{ t("setup.phone") }}</b><small>{{ t("setup.phone_how") }}</small></button></form></li></ul></div></div>
 {%- endif -%}

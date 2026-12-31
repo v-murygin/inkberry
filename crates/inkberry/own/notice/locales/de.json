@@ -1,0 +1,38 @@
+{
+  "name": "Hinweis",
+  "open": "Oder öffne",
+  "code": "Code",
+  "offline": "Das Panel ist nicht im Heimnetz: Prüfe den Router.",
+  "setup": {
+    "title": "Panel einrichten",
+    "text": "Halte die Kamera eines Handys auf den Code."
+  },
+  "start": {
+    "title": "Noch gibt es nichts zu zeigen",
+    "text": "Öffne das Panel auf einem Handy und wähle, was es zeigt."
+  },
+  "no_clock": {
+    "title": "Das Panel weiß nicht, wie spät es ist",
+    "text": "Öffne es auf einem Handy, dann übernimmt es die Uhrzeit von dort."
+  },
+  "no_data": {
+    "title": "Es sind noch keine Daten da",
+    "text": "Prüfe, ob das Internet zu Hause geht; das Panel macht dann von selbst weiter."
+  },
+  "no_place": {
+    "title": "Das Panel hat noch keinen Ort",
+    "text": "Öffne es auf einem Handy und wähle, wo es hängt."
+  },
+  "no_calendar": {
+    "title": "Noch ist kein Kalender verbunden",
+    "text": "Öffne das Panel auf einem Handy und verbinde einen."
+  },
+  "no_place_or_calendar": {
+    "title": "Ein Kalender oder ein Ort fehlt",
+    "text": "Öffne das Panel auf einem Handy: Verbinde einen Kalender oder wähle einen Ort."
+  },
+  "broken": {
+    "title": "„{{screen}}“ lässt sich nicht zeichnen",
+    "text": "Öffne das Panel auf einem Handy, um zu sehen, warum."
+  }
+}

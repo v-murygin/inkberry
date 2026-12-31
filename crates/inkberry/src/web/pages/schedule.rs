@@ -3,7 +3,6 @@
 use std::collections::BTreeMap;
 
 use inkberry_core::change::{Change, Refusal};
-use inkberry_core::schedule::hidden_by;
 use inkberry_core::settings::Screen;
 use jiff::ToSpan;
 use jiff::civil::{Date, date};
@@ -110,7 +109,7 @@ pub(super) fn page(visit: &Visit) -> Option<String> {
     let only = |rows: Vec<(bool, Value)>| rows.into_iter().map(|(_, row)| row).collect::<Vec<_>>();
     let picked = on.as_ref().and_then(|on| {
         let (its, _) = mine.state.setup.screen(on)?;
-        let is_there = !its.out && hidden_by(&mine.state.setup, on).is_none();
+        let is_there = !its.out && mine.hidden_by(&mine.state.setup, on).is_none();
         is_there.then(|| context! { id => on, name => mine.title(on), when => mine.when(its) })
     });
 
@@ -137,13 +136,10 @@ pub(super) fn page(visit: &Visit) -> Option<String> {
         0 => TURN.max(least),
         minutes => minutes,
     };
-    let mut more = json!({
+    let more = json!({
         "on": on,
         "seconds": visit.state.setup.panel.normal.as_secs_f64().round(),
     });
-    if let Some(minute) = minute {
-        more["now"] = minute.into();
-    }
     // There is no room for the time and these hours.
     let covered = |hour: &i32| minute.is_some_and(|now| (hour * 60 - now as i32).abs() < 85);
     let values = context! {
@@ -177,7 +173,7 @@ fn row(
     open: Option<&str>,
     wrong: Option<&str>,
 ) -> (bool, Value) {
-    let by = hidden_by(&visit.state.setup, &its.id);
+    let by = visit.hidden_by(&visit.state.setup, &its.id);
     let is_out = its.out || by.is_some();
     let lot = match by {
         _ if its.out => "back",
@@ -193,10 +189,12 @@ fn row(
         out: false,
         ..its.clone()
     };
+    let sample = visit.waiting(its).map(|(sample, _)| sample);
     let row = context! {
         id => &its.id,
         name => visit.title(&its.id),
-        src => format!("/tiles/{}", escape_all(&its.id)),
+        is_sample => matches!(sample, Some(Some(_))),
+        src => sample.unwrap_or_else(|| Some(format!("/tiles/{}", escape_all(&its.id)))),
         page => format!("/plugins/{}", escape_all(&its.id)),
         is_open => open == Some(&*its.id),
         has_fields => !its.out || wrong == Some(&*its.id),

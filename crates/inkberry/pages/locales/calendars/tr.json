@@ -1,0 +1,227 @@
+{
+  "calendars": {
+    "which": "Hangi takvimler gösterilsin",
+    "name": "Takvimler",
+    "empty": "Henüz yok.",
+    "none": "Hiçbiri. Gösterdiği takvim kaldırıldı.",
+    "connect": "Takvim bağla",
+    "shared": "Etkinlik gösteren bütün eklentiler bu listeyi paylaşır: {{names}}.",
+    "later": "Başka bir takvimi sonra eklentinin sayfasında bağlayabilirsiniz.",
+    "change": "Değiştir",
+    "repair": "Onar",
+    "replace": "Bağlantıyı değiştir",
+    "disconnect": "Takvimi kaldır",
+    "events": "Sıradaki etkinlikler",
+    "busy": "Meşgul",
+    "gone": "Başka biri bu takvimi kaldırdı veya adını değiştirdi",
+    "anyone": "Bağlantıya sahip olan herkes onu açabilir",
+    "advertisement": "Bunun yerine reklam mı açılıyor? Orada giriş yapın ve bu düğmeye yeniden basın.",
+    "next": {
+      "at": "Sıradaki: {{day}} {{time}}, {{title}}",
+      "on": "Sıradaki: {{day}}, {{title}}"
+    },
+    "bad": {
+      "now": "Açılmıyor",
+      "today": "{{time}} saatinden beri açılmıyor",
+      "yesterday": "Dünden beri açılmıyor",
+      "day": "{{date}} tarihinden beri açılmıyor"
+    },
+    "wrong": {
+      "no_name": "Takvime bir ad verin.",
+      "taken": "Bu adda bir takvim zaten var. Buna başka bir ad verin.",
+      "too_many": "Zaten on takvim var. Önce birini kaldırın."
+    },
+    "link": {
+      "lead": "Bağlantısını bir kez yapıştırın, etkinlikleri panelde görünür.",
+      "label": "Takvimin bağlantısını yapıştırın",
+      "here": "Bağlantıyı buraya yapıştırın",
+      "any": "Bağlantı parola gibi saklanır ve bir daha gösterilmez.",
+      "check": "Bağlantıyı kontrol et",
+      "again": "Yeniden kontrol et",
+      "opening": "Panel {{host}} adresini açıyor. Bu 20 saniye kadar sürebilir.",
+      "where": "Bağlantı nerede bulunur"
+    },
+    "sources": {
+      "apple": { "name": "Apple", "about": "iPhone, iPad veya icloud.com" },
+      "google": { "name": "Google", "about": "Bir adım için bilgisayar gerekir" },
+      "outlook": { "name": "Outlook", "about": "Uygulamada değil, tarayıcıda" },
+      "other": { "name": "Başka bir takvim", "about": "Okul, kulüp, belediye, tatiller" }
+    },
+    "no": {
+      "where": "Nerede bulunur",
+      "open": "Aç",
+      "says": "Yanıtı: {{status}}",
+      "no_address": {
+        "title": "Burada bir adres yok",
+        "text": "Bağlantının tamamını kopyalayıp buraya yapıştırın. https veya webcal ile başlar."
+      },
+      "connected": {
+        "title": "Bu takvim zaten bağlı",
+        "text": "Adı {{name}}."
+      },
+      "old": {
+        "title": "Bağlantıyı yeniden kontrol edin",
+        "text": "Kontrolünün üzerinden 10 dakikadan fazla geçti veya zaten kaydedildi. Şu anda hiçbir şey değişmedi."
+      },
+      "google": {
+        "title": "Bu bir Google sayfası, takvim değil",
+        "text": "Google’da panel için başka bir bağlantı var: iCal biçimindeki gizli adres. Sonu .ics olur."
+      },
+      "google_public": {
+        "title": "Bu takvim herkese açık değil",
+        "text": "Bu onun herkese açık adresi ve Google orada bir şey göstermiyor. Altındaki iCal biçimindeki gizli adresi alın."
+      },
+      "outlook": {
+        "title": "Bu bir Outlook sayfası, takvim değil",
+        "text": "Outlook iki bağlantı verir. “HTML” adlı olanı değil, “ICS” adlı olanı kopyalayın."
+      },
+      "icloud": {
+        "title": "Bu iCloud sitesi, takvim değil",
+        "text": "Takviminiz için “Herkese Açık Takvim” ayarını açın (icloud.com’da adı “Genel Takvim”), sonra görünen bağlantıyı kopyalayın."
+      },
+      "page": {
+        "title": "Bu bir sayfa, takvim değil",
+        "text": "Panel {{host}} adresini açtı ve sıradan bir web sayfası buldu. Orada “Abone ol”, “Dışa aktar” veya “iCal” yazısını arayın ve o bağlantıyı kopyalayın."
+      },
+      "other": {
+        "title": "Bu bir takvim değil",
+        "text": "Panel {{host}} adresini açtı ve başka bir şey buldu. Orada “iCal” veya “ICS” adlı bir bağlantı arayın."
+      },
+      "forbidden": {
+        "title": "Bu bağlantı giriş gerektiriyor",
+        "text": "{{host}} ad ve parola soruyor, panel ise bunları giremez. Giriş yapmadan açılan bir bağlantı gerekir. Bunu genellikle “Paylaş” veya “Yayımla” verir."
+      },
+      "not_found": {
+        "title": "Bu bağlantıda bir şey yok",
+        "text": "{{host}} böyle bir takvim olmadığını söylüyor. Belki erişim sona erdi veya bağlantının bir parçası eksik."
+      },
+      "too_large": {
+        "title": "Bu takvim çok büyük",
+        "text": "{{host}} panelin okuyabileceğinden fazlasını gönderiyor. Panel için ayrı bir takvim oluşturun veya yalnızca önümüzdeki yılı dışa aktarın."
+      },
+      "http": {
+        "title": "{{host}} yanıt vermiyor",
+        "text": "Panel yanıt alamadı. Bağlantı http ile başlıyor. Başına https koyarak yapıştırın: birçok site bunu ister."
+      },
+      "no_answer": {
+        "title": "{{host}} yanıt vermiyor",
+        "text": "Panel yanıt alamadı. Bağlantı doğru olabilir: birkaç dakika sonra yeniden deneyin. Hiçbir şey yanıt vermiyorsa evdeki interneti kontrol edin."
+      },
+      "status": {
+        "title": "{{host}} sorun yaşıyor",
+        "text": "Kendi tarafındaki bir hatayla yanıt verdi. Bağlantı doğru olabilir: daha sonra yeniden deneyin."
+      }
+    },
+    "found": {
+      "title": "Takvim açılıyor",
+      "empty": "Takvim açılıyor, ama önümüzde etkinlik yok",
+      "link": "{{name}} takviminin yeni bağlantısı açılıyor",
+      "again": "{{name}} yeniden açılıyor",
+      "check": "Doğru takvim olduğunu kontrol edin. Henüz hiçbir şey eklenmedi.",
+      "ahead": "Önümüzdeki {{days}} gün içinde etkinliği yok.",
+      "anyway": "Yine de ekleyebilirsiniz: yenileri kendiliğinden görünür.",
+      "replaces": "Doğru takvim olduğunu kontrol edin. Düğmeye bastığınızda eski bağlantının yerini alır.",
+      "name": "Paneldeki adı",
+      "any_name": "Değiştirebilirsiniz.",
+      "where": "Nerede gösterilsin",
+      "add": "Bu takvimi ekle",
+      "another": "Başka bir bağlantı yapıştır",
+      "other": "Başkasını yapıştır"
+    },
+    "one": {
+      "title": "{{name}} takvimi",
+      "today": "Çalışıyor. Kaynak: {{source}}. Son kontrol: {{time}}.",
+      "day": "Çalışıyor. Kaynak: {{source}}. Son kontrol: {{date}}, {{time}}.",
+      "new": "Kaynak: {{source}}. Son değişiklikten beri kontrol edilmedi.",
+      "loads": "Etkinlikler henüz burada değil. Panel onları bu takvimi gösteren bir eklenti için yükler.",
+      "checked": "Panel az önce kontrol etti. Etkinlikler birazdan gelir.",
+      "name": "Paneldeki adı",
+      "save": "Adı kaydet",
+      "new_link": "Yeni bağlantıyı yapıştırın",
+      "happened": "Ne oldu",
+      "unpublished": "Takvim artık yayımlanmıyorsa veya yeni bir bağlantı oluşturulduysa böyle olur.",
+      "passes": "Bu muhtemelen kendiliğinden geçer: bağlantı hâlâ doğru olabilir.",
+      "check": "Şimdi kontrol et",
+      "do": "Ne yapmalı",
+      "wait": "Yarına kadar bekleyin. O zamana kadar çalışmazsa bağlantıyı yeniden yapıştırın.",
+      "copy": "Bu takvimi tuttuğunuz yerde açın, bağlantısını yeniden kopyalayın ve buraya yapıştırın. Adı ve geri kalan her şey aynı kalır."
+    },
+    "still": {
+      "title": "Hâlâ açılmıyor",
+      "link": "Panel az önce kontrol etti. Yeni bir bağlantı gerekiyor.",
+      "silent": "Panel az önce kontrol etti. Birkaç dakika sonra yeniden deneyin."
+    },
+    "ask": {
+      "title": "{{name}} kaldırılsın mı?",
+      "events": "Etkinlikleri şu eklentilerden kalkar: {{names}}.",
+      "link": "Bağlantı silinir. Takvimin kendisi değişmez."
+    },
+    "google": {
+      "title": "Google takvimi",
+      "lead": "Google bu bağlantıyı uygulamasında değil, yalnızca bilgisayarda gösterir.",
+      "phone": "Telefonda mısınız? İki yol var",
+      "send": "Bağlantıyı bir bilgisayarda kopyalayın, kendinize gönderin ve buraya yapıştırın.",
+      "computer": "Veya bilgisayarda {{name}} ya da {{address}} adresini açın.",
+      "code": "Giriş kodunu panel gösterir: çerçevedeki {{button}} düğmesini yaklaşık bir saniye basılı tutun veya buraya basın.",
+      "code_plain": "Buraya bastığınızda panel giriş kodunu gösterir.",
+      "show": "Kodu göster",
+      "go": "Google Takvim ayarlarını aç",
+      "step1": "Bilgisayarda calendar.google.com adresini açın. Sağ üstteki dişli çarkı, sonra “Ayarlar”ı tıklayın. Solda, “Takvimlerimin ayarları” altında takviminizi seçin.",
+      "step2": "“Takvimi entegre et”i tıklayın.",
+      "step3": "“iCal biçimindeki gizli adres” altındaki bağlantıyı kopyalayın.",
+      "last": "Gizli adresi bilen herkes takvimi okuyabilir, bu yüzden onu kimseye vermeyin. Aynı yerdeki “Sıfırla” yeni bir adres oluşturur. İş veya okul hesabında bu adres olmayabilir: yönetici onu kapatabilir."
+    },
+    "apple": {
+      "title": "Apple takvimi",
+      "open": "Apple yalnızca herkese açık bir takvim için bağlantı verir: bağlantıya sahip olan herkes takvimi okuyabilir ama değiştiremez. Bu size fazla açık geliyorsa panel için ayrı bir takvim oluşturun.",
+      "instead": "Elinizin altında iPhone veya iPad yok mu? Bilgisayarda da olur",
+      "step1": "Takvim uygulamasında takvimler düğmesine dokunun. Sonra takvimin yanındaki “i” simgesine dokunun.",
+      "step2": "“Herkese Açık Takvim”i açın.",
+      "step3": "“Bağlantıyı Paylaş”a, sonra “Kopyala”ya dokunun.",
+      "last": "Bu bir iCloud takvimi olmalıdır. Erişimi sona erdirmek için takvimi aynı yerde yeniden herkese kapatın."
+    },
+    "icloud": {
+      "title": "icloud.com’daki Apple takvimi",
+      "lead": "Bilgisayarda veya tablette: telefonda icloud.com takvim göstermez.",
+      "instead": "Bunun yerine iPhone veya iPad’de",
+      "go": "icloud.com/calendar adresini aç",
+      "step1": "icloud.com/calendar adresini açın ve giriş yapın. Soldaki listede takviminizin üzerine gelin ve adının yanındaki düğmeyi tıklayın.",
+      "step2": "“Genel Takvim”i açın, sonra “Kopyala”yı tıklayın."
+    },
+    "outlook": {
+      "title": "Outlook takvimi",
+      "lead": "Tarayıcıda: Outlook uygulamasında bu ayarlar yoktur.",
+      "open": "Outlook yalnızca yayımlanmış bir takvim için bağlantı verir: başkaları onu okuyabilir ama değiştiremez. Erişimi sona erdirmek için aynı yerde “Yayımdan kaldır”ı seçin.",
+      "go": "Outlook ayarlarını aç",
+      "step1": "Tarayıcıda outlook.com adresini açın ve takvime gidin. “Ayarlar”ı, sonra “Takvim”i, sonra “Paylaşılan takvimler”i seçin.",
+      "step2": "“Takvim yayımla” altında takviminizi ve ne kadarını göstereceğini seçin. Sonra “Yayımla”yı seçin.",
+      "step3": "İki bağlantı görünür. “ICS” adlı olanı kopyalayın.",
+      "last": "İş veya okul hesabı için onun Outlook’unu tarayıcıda açın ve aynı ayarları seçin. Kuruluşunuz bunu kapatmış olabilir."
+    },
+    "other": {
+      "title": "Başka bir takvim",
+      "lead": "Okullar, kulüpler ve belediyeler genellikle bir bağlantı verir: tatiller, maçlar veya çöp toplama günleri için.",
+      "step1": "Takvimin ayarlarında veya sitede “Abone ol”, “Paylaş” ya da “Dışa aktar” yazısını arayın. Bağlantının adı “iCal” veya “ICS” olabilir.",
+      "step2": "Bağlantının tamamını kopyalayın. https veya webcal ile başlar, sonu genellikle .ics olur.",
+      "last": "Bağlantı uygun değilse panel orada ne bulduğunu söyler."
+    },
+    "drawn": {
+      "menu": "Ayarlar…",
+      "settings": "Ayarlar",
+      "options": "Ayarlar",
+      "family": "Aile",
+      "work": "İş",
+      "integrate": "Takvimi entegre et",
+      "secret": "iCal biçimindeki gizli adres",
+      "calendars": "Takvimler",
+      "public": "Herkese Açık Takvim",
+      "share": "Bağlantıyı Paylaş",
+      "copy": "Kopyala",
+      "shared": "Paylaşılan takvimler",
+      "published": "Takvim yayımla",
+      "details": "Tüm ayrıntılar",
+      "publish": "Yayımla",
+      "link": "iCal bağlantısı"
+    }
+  }
+}

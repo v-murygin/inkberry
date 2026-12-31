@@ -8,6 +8,8 @@ html { --side: 2.4rem; }
 body { box-sizing: border-box; width: 100vw; height: 100vh; display: flex; flex-direction: column; background: var(--paper); color: var(--ink); line-height: 1; }
 b { font-weight: 700; }
 em { font-style: normal; }
+/* Chinese signs fill a square: closer together they touch. */
+:lang(zh) { letter-spacing: 0 !important; }
 
 .header { flex: none; box-sizing: border-box; display: flex; align-items: center; column-gap: 2rem; height: 5rem; padding: 0 var(--side); font-size: 2.4rem; white-space: nowrap; }
 .header b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; font-size: 3rem; }

@@ -1,0 +1,296 @@
+{
+  "pages": {
+    "label": "Páginas",
+    "panel": "Painel",
+    "plugins": "Plugins",
+    "schedule": "Programação",
+    "settings": "Ajustes",
+    "bad_one": "{{count}} problema",
+    "bad_many": "{{count}} de problemas",
+    "bad_other": "{{count}} problemas",
+    "steps": "Três passos da configuração"
+  },
+  "missing": {
+    "title": "Esta página não existe",
+    "text": "Talvez alguém a tenha removido.",
+    "home": "Ir para o painel"
+  },
+  "broken": "Não é possível mostrar esta página. O painel continua funcionando. O registro do programa diz por quê.",
+  "saved": {
+    "draws": "Salvo. O painel está desenhando, cerca de {{seconds}} segundos.",
+    "still": "Salvo. Nada muda no painel agora.",
+    "perhaps": "Salvo. Se a imagem no painel mudar, leva cerca de {{seconds}} segundos."
+  },
+  "refused": {
+    "changed": "Outra pessoa mudou isto",
+    "which": "Enquanto esta página estava aberta, isto foi salvo em outro celular. Qual versão você quer manter?",
+    "theirs": "Do outro celular",
+    "yours": "A sua",
+    "save_mine": "Salvar a minha",
+    "keep": "Manter aquela",
+    "gone": "Outra pessoa excluiu este plugin",
+    "to_plugins": "Ir para os plugins",
+    "not_saved": "Não foi salvo",
+    "one_entry": "Um dos dados precisa ser corrigido.",
+    "card": "O cartão de memória do pequeno computador está cheio ou gasto. O painel continua funcionando com os ajustes antigos.",
+    "again": "Salvar de novo",
+    "details": "O que fazer se isso não ajudar",
+    "correct": "Corrigir",
+    "new": "Abrir a página de novo"
+  },
+  "wrong": {
+    "unknown": "Isso não é possível aqui. Escolha outra coisa.",
+    "too_long": "É longo demais. O máximo são {{count}} caracteres.",
+    "too_many": "A lista está cheia. Exclua um plugin antes.",
+    "out_of_range": "Este local não está no mapa.",
+    "minutes": "Digite um número de minutos entre {{from}} e {{to}}.",
+    "no_day": "Escolha pelo menos um dia.",
+    "no_time": "Essa hora não existe. Escreva assim: 06:30.",
+    "no_clock": "O painel ainda não sabe que horas são, então também não sabe que dia é hoje.",
+    "first": "O primeiro botão sempre mostra o próximo plugin."
+  },
+  "yes": "Ativado",
+  "no": "Desativado",
+  "none": "Nenhum",
+  "space": " ",
+  "stop": ". ",
+  "colon": ": ",
+  "removed": "Excluído",
+  "things": {
+    "language": "Idioma",
+    "units": "Unidades",
+    "zone": "Fuso horário",
+    "place": "Local",
+    "look": "Visual",
+    "panel": "Painel",
+    "turn": "Como o painel está pendurado",
+    "fast": "Atualização mais rápida ao pressionar um botão",
+    "light": "Luz do painel",
+    "buttons": "Botões",
+    "button": "Botão {{name}}",
+    "labels": "Nomes dos botões na imagem",
+    "schedule": "Programação",
+    "order": "Ordem",
+    "turns": "Revezar",
+    "by_hand": "Um plugin escolhido à mão fica",
+    "screen": "Plugin",
+    "new": "Um novo plugin",
+    "name": "Nome",
+    "when": "Quando",
+    "view": "O que mostrar primeiro",
+    "all": "Todos",
+    "setup": "Configuração"
+  },
+  "units": {
+    "metric": "°C e km/h",
+    "imperial": "°F e mph"
+  },
+  "looks": {
+    "colour": "Campos de cor",
+    "calendar": "Folhinha",
+    "board": "Quadro de partidas"
+  },
+  "turns": {
+    "wide": "Horizontal",
+    "tall": "Vertical",
+    "0": "{{shape}}",
+    "90": "{{shape}}, virado para a direita",
+    "180": "{{shape}}, de cabeça para baixo",
+    "270": "{{shape}}, virado para a esquerda"
+  },
+  "roles": {
+    "offer": "O que o plugin oferece",
+    "action": "Ação {{number}} do plugin",
+    "refresh": "Atualizar agora",
+    "nothing": "Nada"
+  },
+  "hours": {
+    "always": "Quando não há nada mais programado",
+    "own": "Em horário próprio",
+    "out": "Fora da programação",
+    "out_note": "Só com um botão da moldura ou pelo celular. O horário dele é mantido.",
+    "out_phone": "Só pelo celular. O horário dele é mantido.",
+    "rests": "Hoje não aparece",
+    "in_turn": "Reveza com os outros",
+    "from": "das",
+    "to": "às",
+    "week": "Dias da semana",
+    "span": "{{from}}–{{to}}",
+    "both": "{{hours}}, {{days}}",
+    "all_day": "Dia e noite",
+    "no_day": "nenhum dia",
+    "every_day": "todos os dias",
+    "weekdays": "de segunda a sexta",
+    "same": "O início e o fim são iguais: no painel dia e noite.",
+    "next_day": "Passa da meia-noite: do dia escolhido até as {{to}} do dia seguinte.",
+    "taken": "“{{name}}” ocupa todo o tempo livre.",
+    "kept": "O horário e os ajustes dele são mantidos.",
+    "off": "Desativado",
+    "until_choice": "Até você escolher outro",
+    "minutes_one": "{{count}} minuto",
+    "minutes_many": "{{count}} de minutos",
+    "minutes_other": "{{count}} minutos",
+    "hours_one": "{{count}} hora",
+    "hours_many": "{{count}} de horas",
+    "hours_other": "{{count}} horas"
+  },
+  "problems": {
+    "since": "Desde {{date}}, {{time}}.",
+    "source": "A fonte",
+    "title": {
+      "took_too_long": "{{names}}: demora demais para desenhar",
+      "too_much_memory": "{{names}}: precisa de memória demais",
+      "stopped": "{{names}}: erro no plugin",
+      "mistake": "{{names}}: erro no plugin",
+      "setting": "{{names}}: falta um ajuste",
+      "misfit": "{{names}}: um ajuste não é válido",
+      "refused": "{{names}}: erro no plugin",
+      "needs_scripts": "{{names}}: não funciona aqui",
+      "gone": "{{names}}: a fonte não tem esses dados",
+      "forbidden": "{{names}}: a fonte nega os dados",
+      "unreadable": "{{names}}: a fonte envia algo inesperado",
+      "no_answer": "{{names}}: a fonte não responde",
+      "plain": "{{names}}: não funciona agora",
+      "calendar": "O calendário “{{name}}” não abre"
+    },
+    "what": {
+      "took_too_long": "A imagem não ficou pronta a tempo.",
+      "too_much_memory": "Ele queria mais memória do que um plugin pode ter.",
+      "stopped": "O plugin parou e não desenhou nenhuma imagem.",
+      "mistake": "Há um erro no plugin. O autor dele pode corrigir.",
+      "setting": "Não preenchido ou preenchido de forma errada: “{{setting}}”.",
+      "misfit": "“{{setting}}” tem um valor que não pode ter.",
+      "refused": "Há um erro na pasta dele. O autor do plugin pode corrigir.",
+      "needs_scripts": "O computador atrás da moldura é antigo demais para este plugin.",
+      "gone": "{{host}} diz que não há mais nada neste endereço.",
+      "forbidden": "{{host}} não dá acesso ao painel.",
+      "unreadable": "{{host}} não envia o que o plugin precisa.",
+      "no_answer": "{{host}} não responde.",
+      "plain": "Não é possível carregar os dados dele agora."
+    },
+    "meanwhile": {
+      "screen": "A programação pula este plugin. Uma nova tentativa é feita a cada {{pause}}.",
+      "misfit": "Até isso ser corrigido, o plugin usa o valor normal.",
+      "old_data": "O painel mantém os dados de {{date}}, {{time}}. O plugin continua tentando sozinho.",
+      "no_data": "Até os dados chegarem, o plugin não desenha nada e a programação o pula. Ele continua tentando sozinho.",
+      "no_setting": "Até lá, o plugin não desenha nada e a programação o pula.",
+      "calendar": "O painel mantém os últimos eventos que carregou. Ele tenta de novo em até {{pause}}.",
+      "no_events": "Até ele abrir, os eventos dele faltam no painel. O painel tenta de novo em até {{pause}}.",
+      "refused": "O painel o pula. Todo o resto funciona.",
+      "needs_scripts": "Os outros plugins funcionam. Este precisa de um Raspberry Pi Zero 2 W, 3, 4 ou 5. O painel pode continuar o mesmo."
+    },
+    "panel": {
+      "title": "O painel não desenha",
+      "what": "O pequeno computador atrás da moldura funciona, mas o painel não responde a ele.",
+      "meanwhile": "A imagem antiga fica na parede, mesmo sem energia. Tire o painel da tomada. Verifique se ele está bem encaixado no computador. Ligue-o na tomada de novo."
+    },
+    "clock": {
+      "title": "O painel não sabe que horas são",
+      "what": "Normalmente ele pega a hora na internet, mas não conseguiu depois de ser ligado.",
+      "meanwhile": "Sem a hora, a programação fica parada, e os botões só fazem a luz piscar."
+    },
+    "phone_clock": {
+      "title": "A hora vem de um celular",
+      "what": "Se o painel for desligado, ele esquece a hora de novo.",
+      "meanwhile": "Por enquanto, tudo funciona. Assim que houver internet, o painel pega a hora de lá."
+    },
+    "network": {
+      "title": "Sem internet",
+      "what": "Há Wi-Fi, mas o painel não consegue carregar nada.",
+      "meanwhile": "Os plugins que precisam da internet mostram o que carregaram por último. Os outros funcionam sem ela. Veja em um celular no seu Wi-Fi se a internet funciona. Se não, desligue o roteador e ligue-o de novo."
+    },
+    "saving": {
+      "title": "Os ajustes não são salvos",
+      "what": "O cartão de memória do pequeno computador está cheio ou gasto.",
+      "meanwhile": "O painel continua funcionando com os ajustes antigos. Desligue-o e ligue-o de novo. Se isso não ajudar, ele precisa de um novo cartão de memória."
+    },
+    "settings": {
+      "title": "Nem todos os ajustes puderam ser lidos",
+      "what": "O arquivo dos ajustes está danificado ou há nele algo desconhecido.",
+      "meanwhile": "O painel funciona com o que conseguiu ler. Se ninguém mudou o arquivo, talvez o cartão de memória esteja gasto."
+    },
+    "states": {
+      "title": "Os plugins esqueceram alguma coisa",
+      "what": "O arquivo em que eles guardam isso foi danificado, provavelmente por uma queda de energia.",
+      "meanwhile": "O painel funciona com o que sobrou. Se acontecer de novo, talvez o cartão de memória esteja gasto."
+    },
+    "author": "Para o autor do plugin",
+    "act": {
+      "show": "Tentar agora",
+      "settings": "Abrir os ajustes dele",
+      "calendar": "Consertar o calendário",
+      "check": "Verificar de novo",
+      "draw": "Tentar desenhar",
+      "time": "Usar a hora deste celular"
+    }
+  },
+  "silent": {
+    "title": "O painel não responde",
+    "text": "Ele está ligado na tomada? Este celular está no Wi-Fi da sua casa?",
+    "stay": "Deixe esta página aberta: sua escolha ainda não foi salva."
+  },
+  "save": {
+    "open": "Ainda não está no painel",
+    "preview": "Mostrar a imagem",
+    "undo": "Desfazer",
+    "save": "Salvar"
+  },
+  "cancel": "Cancelar",
+  "picture": "É assim que fica no painel",
+  "quoted": "“{{name}}”",
+  "sentence": "{{words}}.",
+  "keys": {
+    "label": "Botões da moldura",
+    "unused": "sem uso"
+  },
+  "why": {
+    "label": "Problema: {{name}}",
+    "close": "Fechar"
+  },
+  "day": {
+    "today": "Hoje",
+    "on": {
+      "mon": "Às segundas",
+      "tue": "Às terças",
+      "wed": "Às quartas",
+      "thu": "Às quintas",
+      "fri": "Às sextas",
+      "sat": "Aos sábados",
+      "sun": "Aos domingos"
+    },
+    "nobody": "{{begin}} o painel não muda nada sozinho.",
+    "turns": "{{begin}} os plugins se revezam a cada {{minutes}} min: {{names}}.",
+    "joins": "Os que têm horário próprio só entram nesse horário.",
+    "whole": "{{begin}}, {{name}} o dia todo.",
+    "full": "{{begin}}: {{parts}}.",
+    "rest": "{{begin}}: {{parts}}; no resto do tempo, {{name}}.",
+    "gap": "{{begin}}: {{parts}}. No resto do tempo, a última imagem fica.",
+    "from_to": "{{name}} das {{from}} às {{to}}",
+    "from": "{{name}} a partir das {{from}}",
+    "until": "{{name}} até as {{to}}",
+    "alone": "{{name}}",
+    "stays": "A última imagem fica",
+    "other": "no resto do tempo",
+    "since": "a partir das {{from}}",
+    "till": "até as {{to}}",
+    "edit": "Horário e dias"
+  },
+  "find": {
+    "label": "Cidade ou povoado",
+    "search": "Buscar",
+    "which": "Qual deles?",
+    "none": "Nenhum local se chama “{{name}}”",
+    "spelling": "Verifique a grafia ou procure a cidade maior mais próxima.",
+    "silent": "A busca não responde",
+    "again": "Verifique se a internet de casa funciona e tente de novo em um minuto.",
+    "locate": "Encontrar meu local",
+    "sends": "Pelo seu endereço de internet, com o GeoJS",
+    "here": "Parece que você está aqui: {{name}}, {{detail}}",
+    "here_alone": "Parece que você está aqui: {{name}}",
+    "yes": "Sim, é aqui",
+    "or": "Ou aqui:",
+    "other": "Outra cidade ou povoado",
+    "lost": "Não foi possível encontrar seu local desta forma. Busque a cidade pelo nome.",
+    "credit": "Busca:"
+  }
+}

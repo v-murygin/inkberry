@@ -1,0 +1,59 @@
+{#- The first open task large, the next ones below it with boxes to tick. Nothing on it depends on the time. -#}
+{%- if state.tasks is defined -%}
+{%- set open = state.tasks|rejectattr("done")|list -%}
+{%- set is_portrait = panel.height > panel.width -%}
+{#- The page in `rem`. -#}
+{%- set rem = panel.width / 48 if is_portrait else [panel.width / 80, panel.height / 45]|min -%}
+{%- set width, height = panel.width / rem - 4.8, panel.height / rem -%}
+{%- set top, row = (27, 6.2) if is_portrait else (21, 6) -%}
+{%- set rows = ((height - top) / row)|int -%}
+
+{#- The first task gets letters as large as its length lets them be, and none of its words is wider than the page. `wide`
+is the usual width of a letter in parts of its size. A Chinese sign is as wide as high, and a line can end after each. -#}
+{%- set first = open[0].text if open else t("all_done") -%}
+{%- set words = namespace(longest=1) -%}
+{%- for word in first|split if word < "⺀" -%}{%- set words.longest = [words.longest, word|length]|max -%}{%- endfor -%}
+{%- set largest, smallest, wide = (8, 4.2, 0.42) if theme == "board" else (6, 3.4, 0.66) -%}
+{%- set letters = first|length + first|list|select("ge", "⺀")|list|length * (1 / wide - 1) -%}
+{%- set room = top - 7 -%}
+{%- set found = namespace(size=smallest) -%}
+{%- for lines in range(1, 6) -%}
+  {#- Lines are not filled to their ends. -#}
+  {%- set length = width * lines * (0.8 if lines > 1 else 1) -%}
+  {%- set size = [largest, room / 1.1 / lines, length / wide / letters, width / wide / words.longest]|min -%}
+  {%- set found.size = [found.size, size]|max -%}
+{%- endfor -%}
+<!doctype html>
+<html>
+<head>
+<style>
+{% include "parts.css" %}
+{% if panel.color %}body { --field: #0f0; --on-field: #fff; }{% endif %}
+.first { flex: none; box-sizing: border-box; height: {{ top - 5 }}rem; display: flex; align-items: center; padding: 0 var(--side); }
+.first div { flex: 1; min-width: 0; font-size: {{ found.size }}rem; font-weight: 800; line-height: 1.1; line-clamp: {{ (room / found.size / 1.1 + 0.01)|int }}; overflow: hidden; text-overflow: ellipsis; overflow-wrap: anywhere; }
+.sheet { margin-top: 0; }
+.row { height: {{ row }}rem; box-sizing: border-box; padding: 0; font-size: 2.8rem; }
+.box { flex: none; box-sizing: border-box; width: 2.4rem; height: 2.4rem; border: .3rem solid var(--ink); }
+.row em { font-weight: 700; }
+{% if theme == "board" %}
+.first { color: var(--mark); }
+.row { font-size: 4rem; }
+{% elif theme == "colour" %}
+.row { margin: 0; padding: 0 var(--side); }
+.row:first-child { border-top: none; }
+{% endif %}
+</style>
+</head>
+<body>
+<header class="header"><b>{{ title }}</b><span>{{ t("left", count=open|length) }}</span></header>
+<div class="first"><div>{{ first }}</div></div>
+{%- if open|length > 1 %}
+<section class="sheet">
+{%- for task in open[1:rows + 1] %}
+<div class="row"><div class="box"></div><span>{{ task.text }}</span>{% if loop.last and open|length > rows + 1 %}<em>+{{ open|length - rows - 1 }}</em>{% endif %}</div>
+{%- endfor %}
+</section>
+{%- endif %}
+</body>
+</html>
+{%- endif %}

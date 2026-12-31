@@ -61,6 +61,7 @@
   #switches { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; align-items: center; }
   #switches select, #time { width: 100%; min-width: 0; }
   #switches input[type=checkbox] { justify-self: start; }
+  #typed { width: 100%; margin-top: 8px; padding: 6px 8px; color: inherit; background: var(--box); border: 1px solid var(--line); border-radius: 6px; }
   [for=time], #time { grid-column: 1 / -1; } /* some browsers write a long date and AM or PM */
 
   pre, #log {
@@ -82,6 +83,12 @@
     <label><input id="real" type="checkbox"> Real size</label>
   </div>
   <div id="buttons" class="row"></div>
+  <form id="input" hidden>
+    <h2>From a phone</h2>
+    <select id="into" aria-label="Screen" autocomplete="off"></select>
+    <textarea id="typed" rows="3" aria-label="Text" autocomplete="off"></textarea>
+    <button>Send</button> <span class="quiet"></span>
+  </form>
   <p class="quiet">A real panel is slower, and its colours are duller. If it has buttons, the bottom of the picture is kept for what they do.</p>
 </main>
 <aside>
@@ -209,6 +216,33 @@ function showSwitches(switches, samples, looks) {
   setControl($("time"), switches.time ?? "");
 }
 
+// The panel may show another screen meanwhile, and one without tasks cannot be shown at all: so
+// whoever types chooses the screen.
+let phone = {};
+
+function showInput({ inputs, states }) {
+  phone = { inputs, states };
+  const into = $("into");
+  fill(into, Object.keys(inputs), () => new Option(), (option, id) => {
+    option.value = id;
+    setText(option, `${inputs[id].label} (${id})`);
+  });
+  $("input").hidden = !into.value;
+  const isList = inputs[into.value]?.kind === "list";
+  setText($("input").querySelector("span"), isList ? "Adds each line to the list." : "Without a text it erases the last one.");
+}
+
+function sendInput() {
+  const screen = $("into").value;
+  const { kind, key } = phone.inputs[screen];
+  const seen = phone.states[screen]?.[key]?.sent ?? null;
+  const text = $("typed").value;
+  const entry = kind === "list" ? { list: { lines: [], new: [text] } }
+    : text.trim() || !seen ? { text: { text, seen } }
+    : { clear: { seen } };
+  tell({ screen, entry });
+}
+
 // The log grows at its end and loses lines at its beginning.
 function showLog(lines) {
   const log = $("log");
@@ -247,6 +281,7 @@ function show(status, before) {
   });
   $("action-box").hidden = status.actions.length === 0;
 
+  showInput(status);
   showSwitches(status.switches, status.samples, status.looks[status.screen]);
   setText($("data"), JSON.stringify(status.data, null, 2));
   setText($("state"), JSON.stringify(status.state, null, 2));
@@ -256,6 +291,11 @@ function show(status, before) {
 const showAgain = follow(250, show);
 
 $("refresh").addEventListener("click", () => tell({ command: "refresh" }));
+$("into").addEventListener("change", showAgain);
+$("input").addEventListener("submit", (event) => {
+  event.preventDefault();
+  sendInput();
+});
 $("real").addEventListener("change", (event) => $("picture").classList.toggle("real", event.target.checked));
 $("switches").addEventListener("change", (event) => {
   if (event.target.validity.valid) sendSwitches();

@@ -1,0 +1,47 @@
+{#- What people type, in the form of `plugin.html`, from `Visit::input` as `input`. `form::read` names
+    the fields. -#}
+{%- import "parts.html" as p -%}
+
+{#- What a field with a mistake has beside its name: it gets the focus. -#}
+{%- macro is_wrong(field) -%}
+{% if complaint(field) %} aria-describedby="wrong" aria-invalid="true" autofocus{% endif %}
+{%- endmacro -%}
+
+{#- A task. A new one has no id yet, so its buttons need the script. tasks.js makes others from the one
+    in the template. -#}
+{%- macro row(its, is_first=false, is_last=false) -%}
+{%- set id = its.id|default("") -%}
+<li>
+{%- if id -%}
+<input type="hidden" name="input.line" value="{{ id }}"><input type="hidden" name="input.seen.{{ id }}" value="{{ its.seen }}">
+{%- endif -%}
+<label class="tick"><input type="checkbox"{% if id %} name="input.done" value="{{ id }}"{% if chosen("input.done", id, false) %} checked{% endif %}{% else %} disabled{% endif %} aria-label="{{ t('inputs.list.ticks', name=its.text) }}"></label><input class="line" type="text" name="{{ its.name }}" value="{{ its.text }}" maxlength="80" autocomplete="off" aria-label="{{ t('inputs.list.task') }}"{{ is_wrong(its.field) }}><details class="grab{% if not id %} scripted{% endif %}"><summary aria-label="{{ t('inputs.list.move', name=its.text) }}"><i aria-hidden="true"></i></summary><div class="tools"><button class="link" name="input.up" value="{{ id }}"{% if is_first %} disabled{% endif %}>{{ t("inputs.list.up") }}</button><button class="link" name="input.down" value="{{ id }}"{% if is_last %} disabled{% endif %}>{{ t("inputs.list.down") }}</button><button class="link away" name="input.delete" value="{{ id }}">{{ t("inputs.list.delete") }}</button></div></details>{{ complaint(its.field) }}</li>
+{%- endmacro -%}
+
+{%- if input.kind == "text" -%}
+<div class="set"><h2><label for="text"{{ p.tongue(input.lang) }}>{{ input.label }}</label></h2><input type="hidden" name="input.seen" value="{{ value('input.seen', '') }}"><div class="sheetpaper notepaper slip"><textarea id="text" name="input.text" rows="3" maxlength="160" placeholder="{{ t('inputs.text.example') }}"{{ is_wrong("input.text") or ' aria-describedby="short"'|safe }}>{{ value("input.text", "") }}</textarea></div>{{ complaint("input.text") }}<p class="small quiet gap" id="short">{{ t("inputs.text.how") }}</p>
+{%- if input.takes_over -%}
+{%- set its = input.takes_over -%}
+<div class="pick">{{ p.choice("checkbox", its.field, "on", its.label, false, its.note, its.lang) }}</div>
+{%- endif -%}
+{%- if input.is_there %}<p class="gap"><button class="do off" name="input.erase" value="on">{{ t("inputs.text.erase") }}</button></p>{% endif -%}
+</div>
+{%- else -%}
+{%- set old = input.rows|selectattr("id")|list -%}
+<div class="set"><h2 id="todo"{{ p.tongue(input.lang) }}>{{ input.label }}</h2>
+<div class="sheetpaper slip" data-list><ol class="todo" aria-labelledby="todo">
+{%- for its in input.rows %}{{ row(its, loop.first, loop.index == old|length) }}{% endfor -%}
+</ol><p class="nothing"{% if input.rows %} hidden{% endif %}>{{ t("inputs.list.empty") }}</p>
+<div class="new"><label class="unseen" for="new">{{ t("inputs.list.new") }}</label><input class="line" id="new" name="input.new" type="text" maxlength="80" autocomplete="off" enterkeyhint="done" placeholder="{{ t('inputs.list.milk') if form.is_copy else t('inputs.list.new') }}"><button class="do" name="add">{{ t("inputs.list.add") }}</button></div>
+<template>{{ row({"id": "ID", "seen": "", "name": "input.text.ID", "field": "input.text.ID", "text": ""}) }}</template></div>
+<p class="gap" role="status" data-tell data-ticks="{{ t('inputs.list.ticks') }}" data-move="{{ t('inputs.list.move') }}"{% for key in ["moved", "deleted", "done", "undone"] %} data-{{ key }}="{{ t('inputs.list.said.' ~ key) }}"{% endfor %}></p>
+<p class="small quiet gap">{{ t("inputs.list.seen.tall" if input.is_tall else "inputs.list.seen.wide") }}{% if old %}<span class="scripted">{{ t("space") }}{{ t("inputs.list.at_once") }}</span>{% endif %}</p>
+{%- if input.done -%}
+<details class="finished"{% for its in input.done %}{% if complaint(its.field) %} open{% endif %}{% endfor %}><summary>{{ t("inputs.list.finished", count=input.done|length) }}</summary><p class="small quiet">{{ t("inputs.list.back") }}</p><div class="pick">
+{%- for its in input.done -%}
+<label><input type="hidden" name="input.line" value="{{ its.id }}"><input type="hidden" name="input.seen.{{ its.id }}" value="{{ its.seen }}"><input type="checkbox" name="input.done" value="{{ its.id }}"{% if chosen("input.done", its.id, false) %} checked{% endif %}><span>{{ its.text }}</span></label>{{ complaint(its.field) }}
+{%- endfor -%}
+</div></details>
+{%- endif -%}
+</div>
+{%- endif -%}

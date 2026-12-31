@@ -4,7 +4,7 @@ use std::iter;
 
 use jiff::Timestamp;
 
-use super::Formats;
+use super::{Formats, NONE};
 use crate::data::Weather;
 
 /// The key of its text, the icon by day, the icon by night, the WMO weather codes.
@@ -61,7 +61,7 @@ impl Formats {
 
     /// The name of a WMO weather code.
     pub fn sky(&self, code: u8) -> String {
-        self.text(&format!("sky.{}", find(code).0), [])
+        self.text(&format!("sky.{}", find(code).0), NONE)
     }
 
     /// Says when it rains or snows today, from `now` on. Without a forecast for the next hours it
@@ -74,12 +74,12 @@ impl Formats {
         let (Some(first), Some(last)) = (spells.first(), spells.last()) else {
             let is_frosty = weather.days.first().is_some_and(|day| day.high <= 0.0);
             let key = if is_frosty { "dry_in_frost" } else { "dry" };
-            return self.text(&format!("headline.{key}"), []);
+            return self.text(&format!("headline.{key}"), NONE);
         };
         let today = self.local_date(now);
 
         let codes: Vec<_> = spells.iter().flat_map(|spell| &spell.codes).collect();
-        let what = self.text(&format!("headline.{}", kind(&codes)), []);
+        let what = self.text(&format!("headline.{}", kind(&codes)), NONE);
         let is_past_today = last.end.is_none_or(|end| self.local_date(end) > today);
         let is_morning = self.zone.to_datetime(now).hour() < 12;
         let when = match (first.start == now, last.end) {

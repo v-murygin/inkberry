@@ -1,0 +1,157 @@
+{
+  "settings": {
+    "names": {
+      "problems": "Problemy",
+      "phones": "Telefony i komputery",
+      "buttons": "Przyciski na ramce",
+      "place": "Miejsce",
+      "language": "Język i jednostki",
+      "panel": "Sam panel",
+      "about": "O programie"
+    },
+    "list": {
+      "lead": "Dla całego domu. Ustawienia poszczególnych wtyczek są na stronie {{link}}.",
+      "plugins": "„Wtyczki”",
+      "itself": "sam panel",
+      "several": "{{count}}: {{names}}",
+      "more": "{{count}}: {{names}} i inne",
+      "in_one": "Zalogowane: {{count}}",
+      "in_few": "Zalogowane: {{count}}",
+      "in_many": "Zalogowane: {{count}}",
+      "in_other": "Zalogowane: {{count}}",
+      "change": "Zmień",
+      "open": "Otwórz",
+      "let": "Wpuść, usuń",
+      "solve": "Co zrobić"
+    },
+    "problems": {
+      "one": "Jeden. Wszystko inne działa.",
+      "more": "Razem: {{count}}. Wszystko inne działa.",
+      "fine": "Wszystko działa"
+    },
+    "phones": {
+      "lead": "Każdy, kto jest zalogowany, może tu wszystko zmienić.",
+      "here": "Zalogowane",
+      "own": "To urządzenie.",
+      "since": {
+        "today": "Zalogowano dziś",
+        "yesterday": "Zalogowano wczoraj",
+        "on": "Zalogowano {{date}}"
+      },
+      "seen": {
+        "today": "Ostatnio dziś",
+        "yesterday": "Ostatnio wczoraj",
+        "on": "Ostatnio {{date}}"
+      },
+      "kinds": {
+        "android": "Telefon z Androidem",
+        "computer": "Komputer, {{name}}",
+        "browser": "Nieznana przeglądarka"
+      },
+      "leave": "Wyloguj się",
+      "leave_title": "Wylogować się tutaj?",
+      "leave_text": "Od razu otworzy się strona logowania. Aby wrócić, potrzebujesz nowego kodu z panelu.",
+      "remove": "Usuń",
+      "remove_title": "Usunąć: {{name}}?",
+      "remove_text": "To urządzenie nie będzie już mogło niczego zmienić. Aby wrócić, potrzebuje nowego kodu z panelu.",
+      "others": "Usuń wszystkie oprócz tego",
+      "others_title": "Usunąć wszystkie oprócz tego?",
+      "others_text": "Jeśli telefon zginął albo ktoś zmienia ustawienia bez ciebie, to najszybszy sposób. Pozostałe zalogują się ponownie kodem.",
+      "others_word": "Usuń pozostałe",
+      "another": "Wpuść inny telefon",
+      "drawing": "Rysunek: po lewej stronie panelu kwadratowy kod, a pod nim miejsce na 8 cyfr",
+      "show": "Pokaż kod na panelu",
+      "camera": "W nowym telefonie skieruj aparat na kwadrat.",
+      "open": "Na komputerze otwórz {{name}} lub {{address}} i wpisz osiem cyfr.",
+      "unknown": "Na komputerze otwórz adres, który pokazuje panel, i wpisz osiem cyfr.",
+      "hold": "Bez telefonu: przytrzymaj przycisk {{name}} na ramce przez około sekundę.",
+      "press": "Bez telefonu: naciskaj przycisk {{name}} na ramce, aż pojawi się kod.",
+      "plain": "Te strony nie są szyfrowane: podawaj hasło do Wi-Fi tylko zaufanym osobom."
+    },
+    "buttons": {
+      "lead": {
+        "0": "Ten panel nie ma przycisków. Wszystko, co robią przyciski, robi telefon.",
+        "1": "Ten panel ma jeden przycisk.",
+        "2": "Ten panel ma dwa przyciski. Możesz wybrać, co robi drugi.",
+        "3": "Ten panel ma trzy przyciski. Możesz wybrać, co robią dwa z nich.",
+        "4": "Ten panel ma cztery przyciski. Możesz wybrać, co robią trzy z nich.",
+        "5": "Ten panel ma pięć przycisków. Możesz wybrać, co robią cztery z nich.",
+        "many": "Możesz wybrać, co robią wszystkie przyciski oprócz pierwszego."
+      },
+      "without": "Bez przycisków",
+      "of_plugin": "{{plugin}}: {{action}}",
+      "picture": "Obraz, który jest teraz na panelu",
+      "first": "Przycisk {{name}} zawsze pokazuje następną wtyczkę",
+      "hold_act": "Przytrzymaj go przez około sekundę, a wykona główne działanie wtyczki.",
+      "last": "Wszystkie wtyczki i kod logowania są na końcu: przejdź tam po kolei.",
+      "hold_home": "Przytrzymaj go przez około sekundę, a panel pokaże wszystkie wtyczki i kod logowania.",
+      "show": "Pokaż wtyczkę",
+      "other": "Inne",
+      "refresh": "Narysuj ponownie",
+      "nothing": "Nic nie rób",
+      "unused": "Żadna z twoich wtyczek jeszcze go nie używa.",
+      "again": "Naciśnij go jeszcze raz, a wróci plan.",
+      "labels": "Podpisuj przyciski na obrazie",
+      "labels_note": "Wiersz na dole, nigdy na zdjęciach.",
+      "twice": "Jeśli przycisk nie ma nic do zrobienia, lampka na ramce mruga dwa razy.",
+      "instead": "Zamiast przycisków",
+      "phone": "Na stronie „Panel” pod obrazem są „Następna wtyczka” oraz „Wszystkie wtyczki i kod”.",
+      "open": "Otwórz „Panel”"
+    },
+    "place": {
+      "title": "Znajdź miejsce",
+      "none": "Brak",
+      "now": "Teraz: {{name}}.",
+      "lead": "Dla pogody i godziny.",
+      "own": "Z własnym miejscem, które się nie zmienia: {{names}}.",
+      "saved": "Miejsce zapisane.",
+      "back": "Do ustawień",
+      "another": "Znajdź inne miejsce"
+    },
+    "language": {
+      "lead": "Dla panelu i dla tych stron.",
+      "units": "Temperatura i wiatr"
+    },
+    "panel": {
+      "picture": "Tak będzie wisieć panel",
+      "hangs": "Jak wisi",
+      "keys": {
+        "0": "Przyciski na dole",
+        "90": "Przyciski po lewej",
+        "180": "Przyciski na górze",
+        "270": "Przyciski po prawej"
+      },
+      "bare": {
+        "0": "Bez obrotu",
+        "90": "Obrót w prawo",
+        "180": "Do góry nogami",
+        "270": "Obrót w lewo"
+      },
+      "turn": "Obróć ramkę na ścianie, a potem zaznacz tutaj, jak wisi.",
+      "press": "Po naciśnięciu",
+      "fast": "Rysuj szybciej",
+      "fast_note": "Około {{fast}} s zamiast {{normal}} s. Producent nazywa ten sposób eksperymentalnym i nie wie, jak wpłynie na panel po latach.",
+      "light": "Zapalaj lampkę",
+      "light_note": "Od razu widać, że przycisk został naciśnięty.",
+      "name": "Model",
+      "size": "Rozmiar",
+      "pixels": "{{width}} × {{height}} pikseli",
+      "draws": "Rysuje obraz w",
+      "seconds_one": "około {{count}} sekundy",
+      "seconds_few": "około {{count}} sekund",
+      "seconds_many": "około {{count}} sekund",
+      "seconds_other": "około {{count}} sekundy"
+    },
+    "about": {
+      "version": "Wersja",
+      "latest": "Najnowsza wersja",
+      "newer": "Jest nowa wersja {{version}}",
+      "licence": "Licencja",
+      "project": "Projekt",
+      "others": "Części innych autorów",
+      "list": "Lista i licencje",
+      "free": "domena publiczna",
+      "crates": "Biblioteki Rust są wymienione w pliku THIRD-PARTY.txt każdego wydania."
+    }
+  }
+}

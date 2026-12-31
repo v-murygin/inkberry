@@ -1,0 +1,55 @@
+{
+  "data_from": "Datos: {{date}} {{time}}",
+  "compass": {
+    "0": "N",
+    "1": "NE",
+    "2": "E",
+    "3": "SE",
+    "4": "S",
+    "5": "SO",
+    "6": "O",
+    "7": "NO"
+  },
+  "sky": {
+    "clear": "Despejado",
+    "mostly_clear": "Mayormente despejado",
+    "partly_cloudy": "Parcialmente nublado",
+    "overcast": "Nublado",
+    "fog": "Niebla",
+    "drizzle": "Llovizna",
+    "freezing_rain": "Lluvia helada",
+    "rain": "Lluvia",
+    "showers": "Chubascos",
+    "snow": "Nieve",
+    "thunderstorm": "Tormenta",
+    "unknown": "Desconocido"
+  },
+  "headline": {
+    "rain": "Lluvia",
+    "snow": "Nieve",
+    "rain_and_snow": "Lluvia y nieve",
+    "freezing_rain": "Lluvia helada",
+    "thunderstorm": "Tormenta",
+    "dry": "Hoy sin lluvia",
+    "dry_in_frost": "Hoy sin nieve",
+    "from_to": "{{what}} de {{from}} a {{to}}",
+    "from": "{{what}} desde las {{from}}",
+    "until": "{{what}} hasta las {{to}}",
+    "all_day": "{{what}} todo el día",
+    "from_to_at_times": "{{what}} a ratos, {{from}}–\u2060{{to}}",
+    "from_at_times": "{{what}} a ratos desde las {{from}}",
+    "until_at_times": "{{what}} a ratos hasta las {{to}}",
+    "all_day_at_times": "{{what}} a ratos todo el día"
+  },
+  "event": {
+    "today": "Hoy",
+    "tomorrow": "Mañana",
+    "all_day": "todo el día",
+    "until": "hasta\u00a0las {{to}}",
+    "until_day": "hasta\u00a0el {{to}}"
+  },
+  "buttons": {
+    "next": "Siguiente",
+    "refresh": "Actualizar"
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "name": "Melding",
+  "open": "Of open",
+  "code": "Code",
+  "offline": "Het paneel zit niet op je thuisnetwerk: controleer de router.",
+  "setup": {
+    "title": "Stel het paneel in",
+    "text": "Richt de camera van een telefoon op de code."
+  },
+  "start": {
+    "title": "Er is nog niets te tonen",
+    "text": "Open het paneel op een telefoon en kies wat het toont."
+  },
+  "no_clock": {
+    "title": "Het paneel weet niet hoe laat het is",
+    "text": "Open het op een telefoon, dan neemt het de tijd daarvan over."
+  },
+  "no_data": {
+    "title": "Er zijn nog geen gegevens binnen",
+    "text": "Controleer of het internet thuis werkt; het paneel gaat dan vanzelf verder."
+  },
+  "no_place": {
+    "title": "Het paneel heeft nog geen plaats",
+    "text": "Open het op een telefoon en kies waar het hangt."
+  },
+  "no_calendar": {
+    "title": "Er is nog geen agenda gekoppeld",
+    "text": "Open het paneel op een telefoon en koppel er een."
+  },
+  "no_place_or_calendar": {
+    "title": "Er ontbreekt een agenda of een plaats",
+    "text": "Open het paneel op een telefoon: koppel een agenda of kies een plaats."
+  },
+  "broken": {
+    "title": "“{{screen}}” kan niet worden getekend",
+    "text": "Open het paneel op een telefoon om te zien waarom."
+  }
+}

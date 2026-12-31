@@ -25,6 +25,6 @@
 {{ p.head(t("settings.names.problems"), t("settings.problems.one" if count == 1 else "settings.problems.more", count=count)) }}
 {{ group(t("pages.plugins"), plugins, false) }}{{ group(t("pages.panel"), panel, true) }}
 {%- else -%}
-<div class="duo"><div class="stick">{{ p.hung("/picture") }}</div><div>{{ p.head(t("settings.problems.fine"), t("settings.problems.all")) }}<p class="gap">{{ t("settings.problems.where") }}</p></div></div>
+<div class="duo"><div class="stick">{{ p.hung("/picture") }}</div><div>{{ p.head(t("settings.problems.fine")) }}</div></div>
 {%- endif -%}
 {%- endblock -%}

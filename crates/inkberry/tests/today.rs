@@ -55,6 +55,7 @@ fn read<T: serde::de::DeserializeOwned>(sample: &Sample, name: &str) -> T {
 
 fn with(mut sample: Sample, calendars: &Calendars) -> Sample {
     sample.data["calendars"] = json!(calendars);
+    sample.words.clear();
     sample
 }
 
@@ -108,26 +109,30 @@ fn problems(request: &JobRequest) -> Vec<String> {
 }
 
 fn assert_everything_fits(sample: &Sample, view: &str, what: &str) {
-    for request in everywhere(sample, view) {
+    for request in &everywhere(sample, view) {
         let about = format!(
             "{what}: {view} {} {:?} {}",
             request.theme,
-            page_surface(&request),
+            page_surface(request),
             request.locale.lang
         );
-        assert_eq!(problems(&request), [""; 0], "{about}");
-        let html = html(&request);
+        assert_eq!(problems(request), [""; 0], "{about}");
+        let html = html(request);
         for word in ["None", "null", "NaN", "undefined"] {
             assert!(!html.contains(word), "{about}: {word}");
         }
     }
 }
 
-/// What the page says, in English and in Russian, has these texts and not the others.
+/// What the page says has these texts in English and in Russian, and the others in no language.
 fn assert_says(sample: &Sample, view: &str, en: &[&str], ru: &[&str], not: &[&str]) {
     for request in in_every_theme(sample, view) {
         let words = words(&html(&request));
-        let expected = if request.locale.lang == "en" { en } else { ru };
+        let expected = match request.locale.lang.as_str() {
+            "en" => en,
+            "ru" => ru,
+            _ => &[],
+        };
         for text in expected {
             assert!(words.contains(text), "{} {text}\n{words}", request.theme);
         }
@@ -201,8 +206,8 @@ fn today_in_words() {
             "Осадки 85%",
             "09:00",
             "21:00",
-            "| 10:00–10:45 | Dentist | Kantstraße 12 |",
-            "| до 2 янв | School holidays |",
+            "| 10:00–10:45 | Стоматолог | Kantstraße 12 |",
+            "| до 2 янв. | Каникулы |",
             "| Завтра",
             "| Погода: Open-Meteo.com |",
         ],
@@ -241,7 +246,7 @@ fn tomorrow_in_words() {
             "Осадки 5%",
             "Восход 08:17",
             "Закат 16:00",
-            "| 09:30–11:00 | Planning for January | Room 3 |",
+            "| 09:30–11:00 | Планы на январь | Кабинет 3 |",
             "| Погода: Open-Meteo.com |",
         ],
         &["Dinner", "New Year", "Brunch", "Tuesday", "Вторник", "7°"],
@@ -369,8 +374,9 @@ fn parts_can_be_missing() {
     for view in VIEWS {
         let sample = without(morning(), "weather");
         assert_everything_fits(&sample, view, "no weather");
-        let events = [date(view), "Planning for January"];
-        assert_says(&sample, view, &events, &events, &[weather, credit].concat());
+        let (en, ru) = ("Planning for January", "Планы на январь");
+        let (en, ru) = ([date(view), en], [date(view), ru]);
+        assert_says(&sample, view, &en, &ru, &[weather, credit].concat());
 
         for sample in [
             without(morning(), "calendars"),
@@ -420,8 +426,8 @@ fn parts_can_be_missing() {
     days.truncate(1);
     assert_everything_fits(&ends_today, "tomorrow", "the forecast ends today");
     let not = [weather, credit].concat();
-    let events = ["Planning for January"];
-    assert_says(&ends_today, "tomorrow", &events, &events, &not);
+    let (en, ru) = (["Planning for January"], ["Планы на январь"]);
+    assert_says(&ends_today, "tomorrow", &en, &ru, &not);
 
     let mut only_now = morning();
     (
@@ -564,6 +570,7 @@ fn only_the_chosen_calendars() {
             let words = words(&html(&request));
             assert_eq!(words.contains("Dentist"), home, "{chosen:?} {words}");
             assert_eq!(words.contains("Report"), work, "{chosen:?} {words}");
+            let words = words.replace('：', ": ");
             assert_eq!(words.contains(": Work |"), work, "{chosen:?} {words}");
         }
     }
@@ -621,7 +628,9 @@ fn summary(sample: &Sample, lang: &str) -> (String, String) {
         settings: plugin.manifest.settings_with(&sample.settings),
         state: Map::new(),
         data: sample.data.clone(),
+        place: None,
         time_zone: None,
+        imperial: None,
     };
     let mut request = sample_request(home, sample, "colour", lang, SIZES[0], Palette::Spectra6);
     request.parts = vec![part];

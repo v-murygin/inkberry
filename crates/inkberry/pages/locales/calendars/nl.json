@@ -1,0 +1,227 @@
+{
+  "calendars": {
+    "which": "Welke agenda’s te zien zijn",
+    "name": "Agenda’s",
+    "empty": "Nog geen.",
+    "none": "Geen. De agenda die hij toonde, is ontkoppeld.",
+    "connect": "Agenda koppelen",
+    "shared": "Alle plug-ins met afspraken delen deze lijst: {{names}}.",
+    "later": "Je kunt er later nog een koppelen, op de pagina van de plug-in.",
+    "change": "Wijzigen",
+    "repair": "Repareren",
+    "replace": "Link vervangen",
+    "disconnect": "Agenda ontkoppelen",
+    "events": "De volgende afspraken",
+    "busy": "Bezet",
+    "gone": "Iemand anders heeft deze agenda ontkoppeld of een andere naam gegeven",
+    "anyone": "Iedereen die de link heeft, kan hem openen",
+    "advertisement": "Zie je in plaats daarvan reclame? Log daar in en druk nog eens op deze knop.",
+    "next": {
+      "at": "Volgende: {{day}} om {{time}}, {{title}}",
+      "on": "Volgende: {{day}}, {{title}}"
+    },
+    "bad": {
+      "now": "Opent niet",
+      "today": "Opent niet meer sinds {{time}}",
+      "yesterday": "Opent niet meer sinds gisteren",
+      "day": "Opent niet meer sinds {{date}}"
+    },
+    "wrong": {
+      "no_name": "Geef de agenda een naam.",
+      "taken": "Er is al een agenda met deze naam. Geef deze een andere.",
+      "too_many": "Er zijn al tien agenda’s. Ontkoppel er eerst een."
+    },
+    "link": {
+      "lead": "Plak de link één keer, dan verschijnen de afspraken op het paneel.",
+      "label": "Plak de link van de agenda",
+      "here": "Plak de link hier",
+      "any": "De link wordt bewaard als een wachtwoord en nooit meer getoond.",
+      "check": "Link controleren",
+      "again": "Opnieuw controleren",
+      "opening": "Het paneel opent {{host}}. Dit duurt hoogstens 20 seconden.",
+      "where": "Waar je de link vindt"
+    },
+    "sources": {
+      "apple": { "name": "Apple", "about": "iPhone, iPad of icloud.com" },
+      "google": { "name": "Google", "about": "Voor één stap heb je een computer nodig" },
+      "outlook": { "name": "Outlook", "about": "In de browser, niet in de app" },
+      "other": { "name": "Een andere agenda", "about": "School, club, gemeente, vakanties" }
+    },
+    "no": {
+      "where": "Waar je hem vindt",
+      "open": "Agenda openen",
+      "says": "Het antwoord: {{status}}",
+      "no_address": {
+        "title": "Hier staat geen adres",
+        "text": "Kopieer de hele link en plak hem hier. Hij begint met https of webcal."
+      },
+      "connected": {
+        "title": "Deze agenda is al gekoppeld",
+        "text": "Hij heet {{name}}."
+      },
+      "old": {
+        "title": "Controleer de link opnieuw",
+        "text": "Hij is langer dan 10 minuten geleden gecontroleerd of al opgeslagen. Er is nu niets veranderd."
+      },
+      "google": {
+        "title": "Dit is een pagina van Google, geen agenda",
+        "text": "Google heeft een andere link voor het paneel: het geheime adres in iCal-indeling. Het eindigt op .ics."
+      },
+      "google_public": {
+        "title": "Deze agenda is niet openbaar",
+        "text": "Dit is het openbare adres, en Google toont daar niets. Neem het geheime adres in iCal-indeling, dat eronder staat."
+      },
+      "outlook": {
+        "title": "Dit is een pagina van Outlook, geen agenda",
+        "text": "Outlook geeft twee links. Kopieer die met de naam “ICS”, niet die met de naam “HTML”."
+      },
+      "icloud": {
+        "title": "Dit is de website van iCloud, geen agenda",
+        "text": "Schakel “Openbare agenda” in voor je agenda en kopieer dan de link die verschijnt."
+      },
+      "page": {
+        "title": "Dit is een pagina, geen agenda",
+        "text": "Het paneel heeft {{host}} geopend en kreeg een gewone webpagina. Zoek daar naar “Abonneren”, “Exporteren” of “iCal” en kopieer die link."
+      },
+      "other": {
+        "title": "Dit is geen agenda",
+        "text": "Het paneel heeft {{host}} geopend en kreeg iets anders. Zoek daar naar een link met de naam “iCal” of “ICS”."
+      },
+      "forbidden": {
+        "title": "Voor deze link moet je inloggen",
+        "text": "{{host}} vraagt om een naam en een wachtwoord, en die kan het paneel niet invullen. Het heeft een link nodig die zonder inloggen opent. Meestal krijg je die via “Delen” of “Publiceren”."
+      },
+      "not_found": {
+        "title": "Er staat niets achter deze link",
+        "text": "{{host}} meldt dat deze agenda niet bestaat. Misschien is de toegang beëindigd of ontbreekt er een deel van de link."
+      },
+      "too_large": {
+        "title": "Deze agenda is te groot",
+        "text": "{{host}} stuurt meer dan het paneel kan lezen. Maak een aparte agenda voor het paneel of exporteer alleen het komende jaar."
+      },
+      "http": {
+        "title": "{{host}} antwoordt niet",
+        "text": "Het paneel kreeg geen antwoord. De link begint met http. Plak hem met https aan het begin: veel websites vereisen dat."
+      },
+      "no_answer": {
+        "title": "{{host}} antwoordt niet",
+        "text": "Het paneel kreeg geen antwoord. De link kan toch goed zijn: probeer het over een paar minuten opnieuw. Als niets antwoordt, controleer dan het internet thuis."
+      },
+      "status": {
+        "title": "{{host}} heeft een probleem",
+        "text": "Het antwoord was een fout aan de andere kant. De link kan toch goed zijn: probeer het later opnieuw."
+      }
+    },
+    "found": {
+      "title": "De agenda opent",
+      "empty": "De agenda opent, maar er komen geen afspraken aan",
+      "link": "De nieuwe link van {{name}} opent",
+      "again": "{{name}} opent weer",
+      "check": "Controleer of het de juiste is. Er is nog niets toegevoegd.",
+      "ahead": "Er staan geen afspraken in voor de komende {{days}} dagen.",
+      "anyway": "Je kunt hem toch toevoegen: nieuwe verschijnen vanzelf.",
+      "replaces": "Controleer of dit de juiste agenda is. De oude link wordt vervangen als je op de knop drukt.",
+      "name": "De naam op het paneel",
+      "any_name": "Je kunt hem wijzigen.",
+      "where": "Waar hij te zien moet zijn",
+      "add": "Deze agenda toevoegen",
+      "another": "Een andere link plakken",
+      "other": "Een andere plakken"
+    },
+    "one": {
+      "title": "Agenda {{name}}",
+      "today": "Werkt. Bron: {{source}}. Laatst gecontroleerd om {{time}}.",
+      "day": "Werkt. Bron: {{source}}. Laatst gecontroleerd op {{date}}, {{time}}.",
+      "new": "Bron: {{source}}. Niet gecontroleerd sinds de laatste wijziging.",
+      "loads": "De afspraken zijn er nog niet. Het paneel laadt ze voor een plug-in die deze agenda toont.",
+      "checked": "Het paneel heeft net gecontroleerd. De afspraken komen zo.",
+      "name": "Naam op het paneel",
+      "save": "Naam opslaan",
+      "new_link": "Nieuwe link plakken",
+      "happened": "Wat er is gebeurd",
+      "unpublished": "Dit gebeurt als hij niet meer is gepubliceerd of als er een nieuwe link is gemaakt.",
+      "passes": "Dit gaat waarschijnlijk vanzelf over: de link kan nog goed zijn.",
+      "check": "Nu controleren",
+      "do": "Wat te doen",
+      "wait": "Wacht tot morgen. Als het dan nog niet werkt, plak de link dan opnieuw.",
+      "copy": "Open deze agenda waar je hem bijhoudt, kopieer de link opnieuw en plak hem hier. De naam en al het andere blijven."
+    },
+    "still": {
+      "title": "Hij opent nog steeds niet",
+      "link": "Het paneel heeft net gecontroleerd. Het heeft een nieuwe link nodig.",
+      "silent": "Het paneel heeft net gecontroleerd. Probeer het over een paar minuten opnieuw."
+    },
+    "ask": {
+      "title": "{{name}} ontkoppelen?",
+      "events": "De afspraken verdwijnen uit deze plug-ins: {{names}}.",
+      "link": "De link wordt verwijderd. De agenda zelf verandert niet."
+    },
+    "google": {
+      "title": "Google Agenda",
+      "lead": "Google toont deze link alleen op een computer, niet in de app.",
+      "phone": "Op een telefoon? Twee manieren",
+      "send": "Kopieer de link op een computer, stuur hem naar jezelf en plak hem hier.",
+      "computer": "Of open {{name}} of {{address}} op de computer.",
+      "code": "Het paneel toont de inlogcode: houd knop {{button}} op het frame ongeveer een seconde ingedrukt, of druk hier.",
+      "code_plain": "Het paneel toont de inlogcode als je hier drukt.",
+      "show": "Code tonen",
+      "go": "Instellingen van Google Agenda openen",
+      "step1": "Open op een computer calendar.google.com. Klik rechtsboven op het tandwiel en dan op “Instellingen”. Kies links onder “Instellingen voor mijn agenda’s” je agenda.",
+      "step2": "Klik op “Agenda integreren”.",
+      "step3": "Kopieer de link onder “Geheim adres in iCal-indeling”.",
+      "last": "Wie het geheime adres heeft, kan de agenda lezen, dus geef het aan niemand. Met “Resetten” op dezelfde plek maak je een nieuw adres. Bij een account van werk of school ontbreekt het misschien: de beheerder kan het uitschakelen."
+    },
+    "apple": {
+      "title": "Apple Agenda",
+      "open": "Apple geeft alleen een link voor een openbare agenda: wie de link heeft, kan de agenda lezen, maar niet wijzigen. Is dat te open, maak dan een aparte agenda voor het paneel.",
+      "instead": "Geen iPhone of iPad bij de hand? Hetzelfde op een computer",
+      "step1": "Tik in de Agenda-app op de knop “Agenda’s”. Tik dan op de “i” naast de agenda.",
+      "step2": "Schakel “Openbare agenda” in.",
+      "step3": "Tik op “Deel link” en dan op “Kopieer”.",
+      "last": "Het moet een agenda in iCloud zijn. Schakel “Openbare agenda” weer uit om de toegang te beëindigen."
+    },
+    "icloud": {
+      "title": "Apple Agenda op icloud.com",
+      "lead": "Op een computer of tablet: op een telefoon toont icloud.com geen agenda.",
+      "instead": "Liever op een iPhone of iPad",
+      "go": "icloud.com/calendar openen",
+      "step1": "Open icloud.com/calendar en log in. Wijs in de lijst links je agenda aan en klik op de knop naast de naam.",
+      "step2": "Schakel “Openbare agenda” in en klik dan op “Kopieer”."
+    },
+    "outlook": {
+      "title": "Outlook-agenda",
+      "lead": "In de browser: de Outlook-app heeft deze instellingen niet.",
+      "open": "Outlook geeft alleen een link voor een gepubliceerde agenda: anderen kunnen hem lezen, maar niet wijzigen. Kies op dezelfde plek “Publicatie ongedaan maken” om de toegang te beëindigen.",
+      "go": "Instellingen van Outlook openen",
+      "step1": "Open outlook.com in de browser en ga naar de agenda. Kies “Instellingen”, dan “Agenda” en dan “Gedeelde agenda’s”.",
+      "step2": "Kies onder “Een agenda publiceren” je agenda en hoeveel ervan te zien mag zijn. Kies dan “Publiceren”.",
+      "step3": "Er verschijnen twee links. Kopieer die met de naam “ICS”.",
+      "last": "Bij een account van werk of school open je de Outlook daarvan in de browser en kies je dezelfde instellingen. Misschien heeft je organisatie dit uitgeschakeld."
+    },
+    "other": {
+      "title": "Een andere agenda",
+      "lead": "Scholen, clubs en gemeenten geven vaak een link: voor vakanties, wedstrijden of het ophalen van afval.",
+      "step1": "Zoek in de instellingen van de agenda of op de website naar “Abonneren”, “Delen” of “Exporteren”. De link heet misschien “iCal” of “ICS”.",
+      "step2": "Kopieer de hele link. Hij begint met https of webcal en eindigt vaak op .ics.",
+      "last": "Als de link niet past, zegt het paneel wat het daar heeft gevonden."
+    },
+    "drawn": {
+      "menu": "Instellingen…",
+      "settings": "Instellingen",
+      "options": "Instellingen",
+      "family": "Gezin",
+      "work": "Werk",
+      "integrate": "Agenda integreren",
+      "secret": "Geheim adres in iCal-indeling",
+      "calendars": "Agenda’s",
+      "public": "Openbare agenda",
+      "share": "Deel link",
+      "copy": "Kopieer",
+      "shared": "Gedeelde agenda’s",
+      "published": "Een agenda publiceren",
+      "details": "Alle details",
+      "publish": "Publiceren",
+      "link": "iCal-link"
+    }
+  }
+}

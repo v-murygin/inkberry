@@ -1,0 +1,23 @@
+{
+  "name": "Bugün",
+  "about": "Tarih, akşama kadar hava durumu ve sıradaki etkinlikler.",
+  "another": "İş günü",
+  "label": {
+    "calendar": "Takvim",
+    "evening": "18:00 sonrası yarını göster"
+  },
+  "views": {
+    "today": "Bugün",
+    "tomorrow": "Yarın"
+  },
+  "credit": "Hava durumu verileri: {{name}}",
+  "high": "Maks.",
+  "low": "Min.",
+  "rain": "Yağmur",
+  "snow": "Kar",
+  "sunrise": "Doğuş",
+  "sunset": "Batış",
+  "busy": "Meşgul",
+  "nothing": "Plan yok",
+  "missing": "Güncel veri yok: {{names}}"
+}

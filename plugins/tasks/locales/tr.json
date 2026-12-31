@@ -1,0 +1,10 @@
+{
+  "name": "Görevler",
+  "about": "Yapılacaklar. Telefonda yazın, çerçevedeki düğmeyle işaretleyin.",
+  "another": "Alışveriş",
+  "tasks": "Yapılacaklar",
+  "done": "Bitti",
+  "put_off": "Ertele",
+  "left": "{{count}} görev kaldı",
+  "all_done": "Hepsi bitti"
+}

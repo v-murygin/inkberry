@@ -1,0 +1,9 @@
+{
+  "name": "Briefje",
+  "about": "Een paar woorden voor wie thuis is. Ze verschijnen zodra je ze verstuurt.",
+  "message": "Wat erop moet staan",
+  "label": {
+    "at_once": "Tonen zodra het is verstuurd"
+  },
+  "got_it": "Gelezen"
+}

@@ -1,0 +1,293 @@
+{
+  "pages": {
+    "label": "Seiten",
+    "panel": "Panel",
+    "plugins": "Plugins",
+    "schedule": "Zeitplan",
+    "settings": "Einstellungen",
+    "bad_one": "ein Problem",
+    "bad_other": "{{count}} Probleme",
+    "steps": "Drei Schritte der Einrichtung"
+  },
+  "missing": {
+    "title": "Diese Seite gibt es nicht",
+    "text": "Vielleicht hat sie jemand entfernt.",
+    "home": "Zum Panel"
+  },
+  "broken": "Diese Seite lässt sich nicht zeigen. Das Panel arbeitet weiter. Warum, steht im Protokoll des Programms.",
+  "saved": {
+    "draws": "Gespeichert. Das Panel zeichnet, etwa {{seconds}} Sekunden.",
+    "still": "Gespeichert. Auf dem Panel ändert sich jetzt nichts.",
+    "perhaps": "Gespeichert. Wenn sich das Bild auf dem Panel ändert, dauert das etwa {{seconds}} Sekunden."
+  },
+  "refused": {
+    "changed": "Jemand anderes hat das geändert",
+    "which": "Während diese Seite offen war, wurde auf einem anderen Handy gespeichert. Welche Fassung behältst du?",
+    "theirs": "Vom anderen Handy",
+    "yours": "Deine",
+    "save_mine": "Meine speichern",
+    "keep": "Diese behalten",
+    "gone": "Jemand anderes hat dieses Plugin gelöscht",
+    "to_plugins": "Zu den Plugins",
+    "not_saved": "Nicht gespeichert",
+    "one_entry": "Eine Angabe muss korrigiert werden.",
+    "card": "Die Speicherkarte im kleinen Computer ist voll oder abgenutzt. Das Panel arbeitet mit den alten Einstellungen weiter.",
+    "again": "Noch einmal speichern",
+    "details": "Was tun, wenn das nicht hilft",
+    "correct": "Korrigieren",
+    "new": "Seite neu öffnen"
+  },
+  "wrong": {
+    "unknown": "Das geht hier nicht. Wähle etwas anderes.",
+    "too_long": "Das ist zu lang. Höchstens {{count}} Zeichen sind möglich.",
+    "too_many": "Die Liste ist voll. Lösche zuerst ein Plugin.",
+    "out_of_range": "Dieser Ort liegt nicht auf der Karte.",
+    "minutes": "Gib {{from}} bis {{to}} Minuten ein.",
+    "no_day": "Wähle mindestens einen Tag.",
+    "no_time": "Diese Uhrzeit gibt es nicht. Schreib sie so: 06:30.",
+    "no_clock": "Das Panel weiß noch nicht, wie spät es ist, und deshalb auch nicht, welcher Tag heute ist.",
+    "first": "Die erste Taste zeigt immer das nächste Plugin."
+  },
+  "yes": "An",
+  "no": "Aus",
+  "none": "Keine",
+  "space": " ",
+  "stop": ". ",
+  "colon": ": ",
+  "removed": "Entfernt",
+  "things": {
+    "language": "Sprache",
+    "units": "Einheiten",
+    "zone": "Zeitzone",
+    "place": "Ort",
+    "look": "Stil",
+    "panel": "Panel",
+    "turn": "Wie das Panel hängt",
+    "fast": "Schneller zeichnen nach einem Tastendruck",
+    "light": "Lämpchen am Panel",
+    "buttons": "Tasten",
+    "button": "Taste {{name}}",
+    "labels": "Beschriftung der Tasten im Bild",
+    "schedule": "Zeitplan",
+    "order": "Reihenfolge",
+    "turns": "Abwechseln",
+    "by_hand": "Ein selbst gewähltes Plugin bleibt",
+    "screen": "Plugin",
+    "new": "Ein neues Plugin",
+    "name": "Name",
+    "when": "Wann",
+    "view": "Was zuerst kommt",
+    "all": "Alle",
+    "setup": "Einrichten"
+  },
+  "units": {
+    "metric": "°C und km/h",
+    "imperial": "°F und mi/h"
+  },
+  "looks": {
+    "colour": "Farbflächen",
+    "calendar": "Abreißkalender",
+    "board": "Abfahrtstafel"
+  },
+  "turns": {
+    "wide": "Querformat",
+    "tall": "Hochformat",
+    "0": "{{shape}}",
+    "90": "{{shape}}, nach rechts gedreht",
+    "180": "{{shape}}, auf dem Kopf",
+    "270": "{{shape}}, nach links gedreht"
+  },
+  "roles": {
+    "offer": "Was das Plugin anbietet",
+    "action": "Aktion {{number}} des Plugins",
+    "refresh": "Jetzt neu laden",
+    "nothing": "Nichts"
+  },
+  "hours": {
+    "always": "Immer, wenn nichts anderes geplant ist",
+    "own": "Zu eigenen Zeiten",
+    "out": "Nicht im Zeitplan",
+    "out_note": "Nur mit einer Taste am Rahmen oder vom Handy aus. Seine Zeiten bleiben gespeichert.",
+    "out_phone": "Nur vom Handy aus. Seine Zeiten bleiben gespeichert.",
+    "rests": "Heute nicht zu sehen",
+    "in_turn": "Wechselt sich mit den anderen ab",
+    "from": "von",
+    "to": "bis",
+    "week": "Wochentage",
+    "span": "{{from}}–{{to}}",
+    "both": "{{hours}}, {{days}}",
+    "all_day": "Tag und Nacht",
+    "no_day": "an keinem Tag",
+    "every_day": "jeden Tag",
+    "weekdays": "Mo–Fr",
+    "same": "Anfang und Ende sind gleich: Tag und Nacht auf dem Panel.",
+    "next_day": "Über Mitternacht: vom gewählten Tag bis {{to}} am nächsten Tag.",
+    "taken": "„{{name}}“ nimmt die ganze freie Zeit ein.",
+    "kept": "Seine Zeiten und Einstellungen bleiben gespeichert.",
+    "off": "Aus",
+    "until_choice": "Bis du ein anderes wählst",
+    "minutes_one": "{{count}} Minute",
+    "minutes_other": "{{count}} Minuten",
+    "hours_one": "{{count}} Stunde",
+    "hours_other": "{{count}} Stunden"
+  },
+  "problems": {
+    "since": "Seit dem {{date}}, {{time}}.",
+    "source": "Die Quelle",
+    "title": {
+      "took_too_long": "{{names}}: Zeichnen dauert zu lange",
+      "too_much_memory": "{{names}}: braucht zu viel Speicher",
+      "stopped": "{{names}}: ein Fehler im Plugin",
+      "mistake": "{{names}}: ein Fehler im Plugin",
+      "setting": "{{names}}: Eine Einstellung fehlt",
+      "misfit": "{{names}}: Eine Einstellung passt nicht",
+      "refused": "{{names}}: ein Fehler im Plugin",
+      "needs_scripts": "{{names}}: läuft hier nicht",
+      "gone": "{{names}}: Die Quelle hat solche Daten nicht",
+      "forbidden": "{{names}}: Die Quelle verweigert die Daten",
+      "unreadable": "{{names}}: Die Quelle schickt etwas Unerwartetes",
+      "no_answer": "{{names}}: keine Antwort von der Quelle",
+      "plain": "{{names}}: funktioniert gerade nicht",
+      "calendar": "Der Kalender „{{name}}“ lässt sich nicht öffnen"
+    },
+    "what": {
+      "took_too_long": "Das Bild war nicht rechtzeitig fertig.",
+      "too_much_memory": "Es wollte mehr Speicher, als ein Plugin haben darf.",
+      "stopped": "Das Plugin ist stehen geblieben und hat kein Bild gezeichnet.",
+      "mistake": "Im Plugin steckt ein Fehler. Wer es geschrieben hat, kann ihn beheben.",
+      "setting": "Nicht oder nicht richtig ausgefüllt: „{{setting}}“.",
+      "misfit": "„{{setting}}“ hat einen Wert, der nicht möglich ist.",
+      "refused": "In seinem Ordner steckt ein Fehler. Wer das Plugin geschrieben hat, kann ihn beheben.",
+      "needs_scripts": "Der Computer hinter dem Rahmen ist zu alt für dieses Plugin.",
+      "gone": "{{host}} meldet, dass es unter dieser Adresse nichts mehr gibt.",
+      "forbidden": "{{host}} gibt dem Panel keinen Zugang.",
+      "unreadable": "{{host}} schickt etwas anderes, als das Plugin braucht.",
+      "no_answer": "{{host}} antwortet nicht.",
+      "plain": "Seine Daten lassen sich gerade nicht laden."
+    },
+    "meanwhile": {
+      "screen": "Der Zeitplan überspringt es. Alle {{pause}} gibt es einen neuen Versuch.",
+      "misfit": "Bis das korrigiert ist, nimmt das Plugin den üblichen Wert.",
+      "old_data": "Das Panel behält die Daten vom {{date}}, {{time}}. Das Plugin versucht es von selbst weiter.",
+      "no_data": "Bis die Daten da sind, zeichnet das Plugin nichts und der Zeitplan überspringt es. Es versucht es von selbst weiter.",
+      "no_setting": "Bis dahin zeichnet das Plugin nichts und der Zeitplan überspringt es.",
+      "calendar": "Das Panel behält die zuletzt geladenen Termine. Innerhalb von {{pause}} versucht es das wieder.",
+      "no_events": "Bis dahin fehlen seine Termine auf dem Panel. Innerhalb von {{pause}} gibt es einen neuen Versuch.",
+      "refused": "Das Panel überspringt es. Alles andere funktioniert.",
+      "needs_scripts": "Die anderen Plugins laufen. Dieses braucht einen Raspberry Pi Zero 2 W, 3, 4 oder 5. Das Panel kannst du behalten."
+    },
+    "panel": {
+      "title": "Das Panel zeichnet nicht",
+      "what": "Der kleine Computer hinter dem Rahmen läuft, aber das Panel antwortet ihm nicht.",
+      "meanwhile": "Das alte Bild bleibt an der Wand, auch ohne Strom. Zieh den Stecker. Prüfe, ob das Panel fest auf dem Computer sitzt. Steck den Stecker wieder ein."
+    },
+    "clock": {
+      "title": "Das Panel weiß nicht, wie spät es ist",
+      "what": "Normalerweise holt es sich die Uhrzeit aus dem Internet, aber nach dem Einschalten ging das nicht.",
+      "meanwhile": "Ohne Uhrzeit steht der Zeitplan still, und die Tasten lassen nur das Lämpchen blinken."
+    },
+    "phone_clock": {
+      "title": "Die Uhrzeit kommt von einem Handy",
+      "what": "Wenn das Panel ausgeschaltet wird, vergisst es die Uhrzeit wieder.",
+      "meanwhile": "Im Moment funktioniert alles. Sobald es Internet gibt, holt sich das Panel die Uhrzeit von dort."
+    },
+    "network": {
+      "title": "Kein Internet",
+      "what": "WLAN ist da, aber das Panel kann nichts laden.",
+      "meanwhile": "Plugins, die das Internet brauchen, zeigen, was sie zuletzt geladen haben. Die anderen funktionieren ohne. Prüfe auf einem Handy in deinem WLAN, ob das Internet geht. Wenn nicht, schalte den Router aus und wieder ein."
+    },
+    "saving": {
+      "title": "Einstellungen werden nicht gespeichert",
+      "what": "Die Speicherkarte im kleinen Computer ist voll oder abgenutzt.",
+      "meanwhile": "Das Panel arbeitet mit den alten Einstellungen weiter. Schalte es aus und wieder ein. Hilft das nicht, braucht es eine neue Speicherkarte."
+    },
+    "settings": {
+      "title": "Nicht alle Einstellungen waren lesbar",
+      "what": "Die Datei mit den Einstellungen ist beschädigt, oder etwas darin ist unbekannt.",
+      "meanwhile": "Das Panel arbeitet mit dem, was es lesen konnte. Wenn niemand die Datei geändert hat, ist vielleicht die Speicherkarte abgenutzt."
+    },
+    "states": {
+      "title": "Die Plugins haben etwas vergessen",
+      "what": "Die Datei, in der sie es aufbewahren, wurde beschädigt, wahrscheinlich durch einen Stromausfall.",
+      "meanwhile": "Das Panel arbeitet mit dem, was übrig ist. Wenn das noch einmal passiert, ist vielleicht die Speicherkarte abgenutzt."
+    },
+    "author": "Für den Autor des Plugins",
+    "act": {
+      "show": "Jetzt versuchen",
+      "settings": "Seine Einstellungen öffnen",
+      "calendar": "Kalender reparieren",
+      "check": "Noch einmal prüfen",
+      "draw": "Zeichnen versuchen",
+      "time": "Uhrzeit von diesem Handy nehmen"
+    }
+  },
+  "silent": {
+    "title": "Das Panel antwortet nicht",
+    "text": "Hat es Strom? Ist dieses Handy in deinem WLAN zu Hause?",
+    "stay": "Lass diese Seite offen: Deine Auswahl ist noch nicht gespeichert."
+  },
+  "save": {
+    "open": "Noch nicht auf dem Panel",
+    "preview": "Bild zeigen",
+    "undo": "Rückgängig",
+    "save": "Speichern"
+  },
+  "cancel": "Abbrechen",
+  "picture": "So sieht es auf dem Panel aus",
+  "quoted": "„{{name}}“",
+  "sentence": "{{words}}.",
+  "keys": {
+    "label": "Tasten am Rahmen",
+    "unused": "unbenutzt"
+  },
+  "why": {
+    "label": "Problem: {{name}}",
+    "close": "Schließen"
+  },
+  "day": {
+    "today": "Heute",
+    "on": {
+      "mon": "Montags",
+      "tue": "Dienstags",
+      "wed": "Mittwochs",
+      "thu": "Donnerstags",
+      "fri": "Freitags",
+      "sat": "Samstags",
+      "sun": "Sonntags"
+    },
+    "nobody": "{{begin}} ändert das Panel nichts von selbst.",
+    "turns": "{{begin}} wechseln sich die Plugins alle {{minutes}} Min. ab: {{names}}.",
+    "joins": "Die mit eigenen Zeiten sind nur dann dabei.",
+    "whole": "{{begin}} den ganzen Tag {{name}}.",
+    "full": "{{begin}} {{parts}}.",
+    "rest": "{{begin}} {{parts}}, in der übrigen Zeit {{name}}.",
+    "gap": "{{begin}} {{parts}}. In der übrigen Zeit bleibt das letzte Bild.",
+    "from_to": "{{name}} von {{from}} bis {{to}}",
+    "from": "{{name}} ab {{from}}",
+    "until": "{{name}} bis {{to}}",
+    "alone": "{{name}}",
+    "stays": "Das letzte Bild bleibt",
+    "other": "in der übrigen Zeit",
+    "since": "ab {{from}}",
+    "till": "bis {{to}}",
+    "edit": "Zeiten und Tage"
+  },
+  "find": {
+    "label": "Stadt oder Dorf",
+    "search": "Suchen",
+    "which": "Welcher Ort ist es?",
+    "none": "Kein Ort namens „{{name}}“",
+    "spelling": "Prüfe die Schreibweise oder suche nach der nächstgrößeren Stadt.",
+    "silent": "Die Suche antwortet nicht",
+    "again": "Prüfe, ob das Internet zu Hause geht, und versuche es in einer Minute noch einmal.",
+    "locate": "Meinen Ort finden",
+    "sends": "Anhand deiner Internetadresse, über GeoJS",
+    "here": "Anscheinend bist du hier: {{name}}, {{detail}}",
+    "here_alone": "Anscheinend bist du hier: {{name}}",
+    "yes": "Ja, das stimmt",
+    "or": "Oder hier:",
+    "other": "Andere Stadt oder anderes Dorf",
+    "lost": "So ließ sich dein Ort nicht finden. Suche die Stadt nach ihrem Namen.",
+    "credit": "Suche:"
+  }
+}

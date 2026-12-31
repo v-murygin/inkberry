@@ -1,0 +1,86 @@
+{
+  "plugins": {
+    "yours": "Vos plugins",
+    "tap": "Touchez un plugin pour le régler.",
+    "here": "Sur le panneau en ce moment",
+    "more": "Vous pouvez ajouter",
+    "again_and_again": "Chaque plugin peut être ajouté plusieurs fois.",
+    "add": "Ajouter",
+    "add_another": "En ajouter un autre",
+    "have": "Déjà ajouté",
+    "not_here": "Ne fonctionne pas ici",
+    "sample": "L’image est un exemple.",
+    "no_calendar": "Aucun calendrier n’est connecté, donc le plugin ne s’affiche pas.",
+    "no_place": "Le panneau n’a pas encore de lieu, donc le plugin ne s’affiche pas.",
+    "no_place_or_calendar": "Aucun calendrier n’est connecté et le panneau n’a pas encore de lieu, donc le plugin ne s’affiche pas.",
+    "checked": {
+      "wrong": "Vérifié. L’erreur est toujours là : {{names}}.",
+      "right": "Vérifié. Aucun plugin ne contient d’erreur."
+    },
+    "adds": "Ajouter {{name}}",
+    "adds_another": "En ajouter un autre : {{name}}",
+    "copy": "Avec son nom, ses réglages et ses horaires à lui.",
+    "added": "Ajouté : {{name}}",
+    "to_schedule": "Vers le programme",
+    "to_plugins": "Vers les plugins",
+    "why": "Pourquoi",
+    "show": {
+      "until_choice": "Afficher jusqu’à ce que vous en choisissiez un autre",
+      "minutes_one": "Afficher pendant {{count}} minute",
+      "minutes_many": "Afficher pendant {{count}} de minutes",
+      "minutes_other": "Afficher pendant {{count}} minutes",
+      "hours_one": "Afficher pendant {{count}} heure",
+      "hours_many": "Afficher pendant {{count}} d’heures",
+      "hours_other": "Afficher pendant {{count}} heures"
+    },
+    "look": "Style",
+    "switch": "Le bouton {{button}} du cadre passe de l’un à l’autre.",
+    "boxes": "Options",
+    "place": {
+      "same": "Le même que pour tout le panneau : {{name}}",
+      "none": "Le panneau n’a pas encore de lieu.",
+      "other": "Un autre lieu",
+      "only": "Pour ce plugin seulement.",
+      "times": "Les heures de son image sont celles de {{name}}.",
+      "title": "Trouver un lieu",
+      "lead": "Seulement pour le plugin {{name}}. Le panneau lui-même garde {{place}}.",
+      "lead_none": "Seulement pour le plugin {{name}}.",
+      "back": "Revenir à {{name}} sans changer de lieu"
+    },
+    "units": "Les mêmes que pour tout le panneau : {{units}}",
+    "name": {
+      "copy": "Pour le distinguer du premier."
+    },
+    "when": "Quand l’afficher",
+    "day": "Voir toute la journée",
+    "never": {
+      "why": "Pas au programme pour l’instant : {{name}} occupe tout le temps libre. Donnez à ce plugin ses propres horaires, ou {{link}}.",
+      "instead": "affichez-le à la place de {{name}}",
+      "button": "Le bouton {{button}} et le téléphone l’ouvrent à tout moment.",
+      "phone": "Le téléphone l’ouvre à tout moment."
+    },
+    "weather": "Météo :",
+    "data": "Données :",
+    "wrong": "Non enregistré : vérifiez les horaires et les jours.",
+    "delete": "Supprimer ce plugin",
+    "gone": {
+      "done": "Le plugin est supprimé. Vous pouvez l’ajouter de nouveau.",
+      "title": "Supprimer {{name}} ?",
+      "lost": "Son style, ses réglages et ses horaires sont supprimés.",
+      "place": "Le lieu du panneau reste.",
+      "calendars": "Les calendriers restent.",
+      "rest": "Le reste du temps :",
+      "at": "{{hours}} :",
+      "heirs_one": "{{begin}} {{names}} prend sa place.",
+      "heirs_many": "{{begin}} {{names}} prennent sa place.",
+      "heirs_other": "{{begin}} {{names}} prennent sa place.",
+      "gap": "Entre-temps, la dernière image reste.",
+      "nobody": "{{begin}} la dernière image reste.",
+      "turns": "Les autres continuent de se relayer.",
+      "opens": "Le bouton {{button}} du cadre ouvre {{name}}.",
+      "idle": "Ensuite, il ne fera plus rien : {{link}}.",
+      "choose": "choisissez-lui une autre fonction",
+      "usual": "Ensuite, il fera ce qu’il fait d’habitude."
+    }
+  }
+}

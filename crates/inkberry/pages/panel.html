@@ -2,7 +2,7 @@
     their places: those with an id. -#}
 {%- extends "layout.html" -%}
 {%- import "parts.html" as p -%}
-{%- set css = ["shelf", "panel", "home", "why", "broken"] -%}
+{%- set css = ["shelf", "panel", "keys", "home", "why", "broken"] -%}
 {%- set js = ["day", "fly", "panel-parts"] -%}
 {%- set modules = ["panel"] -%}
 {%- block title %}{{ t("pages.panel") }}{% endblock -%}
@@ -11,7 +11,7 @@
 {%- endmacro -%}
 {%- block content -%}
 <div class="home">
-<div class="now" id="now" aria-live="polite">{% if refused %}<h2>{{ title }}</h2>{% else %}<h1>{{ title }}</h1>{% endif %}<p class="lead" id="till">{{ lead }}</p><form id="back" method="post" action="/input"{% if not back %} hidden{% endif %}><button class="do" name="do" value="list">{{ t("now.back") }}</button></form>{{ return() }}</div>
+<div class="now" id="now" aria-live="polite">{% if refused %}<h2>{{ title }}</h2>{% else %}<h1>{{ title }}</h1>{% endif %}<p class="lead{% if draws %} quiet{% endif %}" id="till">{{ lead }}</p><form id="back" method="post" action="/input"{% if not back %} hidden{% endif %}><button class="do" name="do" value="list">{{ t("now.back") }}</button></form>{{ return() }}</div>
 {% call p.panel(src, alt, "pic", draws) -%}
 <div id="under">
 {%- if has_buttons -%}
@@ -26,17 +26,17 @@
 {%- set what -%}<a href="/settings/problems">{{ t("side.what") }}</a>{%- endset -%}
 <div class="wrong">
 {%- if problems|length == 1 -%}
-<p>{{ problems[0].title }}. {{ what }}</p>
+<p>{{ problems[0].title }}{{ t("stop") }}{{ what }}</p>
 {%- else -%}
-<h2>{{ t("side.help") }}</h2><ul>{% for its in problems %}<li>{{ its.title }}.</li>{% endfor %}</ul><p class="more">{% if more %}{{ t("side.more", count=more) }} {% endif %}{{ what }}</p>
+<h2>{{ t("side.help") }}</h2><ul>{% for its in problems %}<li>{{ its.title }}{{ t("stop")|trim }}</li>{% endfor %}</ul><p class="more">{% if more %}{{ t("side.more", count=more) }}{{ t("space") }}{% endif %}{{ what }}</p>
 {%- endif -%}
 </div>
 {%- endif -%}
 <form class="dos" method="post" action="/input"><button class="link" name="do" value="refresh">{{ t("side.again") }}</button>{% if has_buttons %}<button class="link" formaction="/code">{{ t("side.phone") }}</button>{% endif %}</form>
-<p class="quiet">{% if not has_buttons %}{{ t("side.plain") }}{% elif first == last %}{{ t("side.key", first=first) }}{% else %}{{ t("side.keys", first=first, last=last) }}{% endif %}</p></div>
+{% if has_buttons %}<p class="quiet">{% if first == last %}{{ t("side.key", first=first) }}{% else %}{{ t("side.keys", first=first, last=last) }}{% endif %}</p>{% endif %}</div>
 {% if day -%}
 <section class="part"><h2>{{ t("sun.title") }}</h2>
-<p><span id="daywords">{{ day.words }}</span> <span class="drag">{{ t("sun.drag") }}</span></p>
+<p><span id="daywords">{{ day.words }}</span>{{ t("space") }}<span class="drag">{{ t("sun.drag") }}</span></p>
 <div class="day" id="day"><div id="strip">{{ day.strip }}</div><div class="sky"></div><input type="range" min="0" max="1439" step="5" value="{{ day.minute }}" aria-label="{{ t('sun.time') }}"><div class="hand" aria-hidden="true"><output></output></div></div>
 <p class="gap dos"><a class="do" href="/schedule">{{ t("sun.change") }}</a>{{ return() }}</p></section>
 {% endif -%}

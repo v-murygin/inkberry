@@ -23,7 +23,7 @@ use inkberry::plugins::Refused;
 use inkberry::problems::{Cause, Kind, Problem, Topic};
 use inkberry::run::Subject;
 use inkberry::web::pages::Visit;
-use inkberry::web::pages::form::{Form, degrees, place, read, role};
+use inkberry::web::pages::form::{Form, degrees, place, read, read_entry, role};
 use inkberry::web::pages::words::sheet;
 use inkberry::web::site::Saved;
 use inkberry::web::{Limits, serve};
@@ -31,12 +31,13 @@ use inkberry_core::app::{Command, Event, Feed, Page};
 use inkberry_core::change::{Change, Edit, Refusal};
 use inkberry_core::data::Place;
 use inkberry_core::image::Palette;
+use inkberry_core::input::{Entry, LineButton, Seen, SentLine};
 use inkberry_core::settings::{Hours, Role, Settings, Turn, Weekday};
 use jiff::civil::{date, time};
 use minijinja::context;
 use serde_json::{Map, Value, json};
 
-use common::{ADDRESSES, Answer, Call, World, picture, setup, trial, with_calendars};
+use common::{ADDRESSES, Answer, Call, World, picture, setup, trial, with_calendars, with_inputs};
 
 const PAGES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/pages");
 
@@ -96,6 +97,7 @@ fn every_form_becomes_its_change() {
         when: Some(when),
         theme: None,
         place: None,
+        imperial: None,
         settings: Map::new(),
     };
     let town = |form: &str, place| {
@@ -111,6 +113,7 @@ fn every_form_becomes_its_change() {
             when: None,
             theme: None,
             place: Some(place),
+            imperial: None,
             settings: Map::new(),
         };
         (
@@ -155,6 +158,7 @@ fn every_form_becomes_its_change() {
             when: None,
             theme: None,
             place: None,
+            imperial: None,
             settings: Map::new(),
         };
         (
@@ -309,6 +313,7 @@ fn every_form_becomes_its_change() {
                 when: Some(None),
                 theme: Some("board".to_owned()),
                 place: None,
+                imperial: None,
                 settings: map(json!({ "text": "A & B", "color": "blue" })),
             },
         ),
@@ -479,6 +484,7 @@ fn what_the_panel_cannot_is_not_a_change() {
         when: Some(None),
         theme: None,
         place: None,
+        imperial: None,
         settings: map(json!({ "text": "Hi" })),
     };
     let calls = [panel, screen].map(|change| Call::Change(Edit { change, seen: 0 }));
@@ -579,7 +585,7 @@ fn a_saved_form_leads_on() {
         ("change=now&rest=one", "/schedule?saved"),
         (&format!("{screen}&id=one"), "/plugins/one?saved"),
         (screen, "/plugins/new%2Fone/added?saved"),
-        ("change=remove&id=one", "/plugins?saved"),
+        ("change=remove&id=one", "/plugins?deleted&saved"),
         // Nobody is led away from here.
         (
             &format!("{screen}&id=%2F%2Fexample.com%0A"),
@@ -597,7 +603,7 @@ fn a_saved_form_leads_on() {
             });
             let answer = world.post("/change", form);
             assert_eq!(answer.status, StatusCode::SEE_OTHER, "{form}");
-            let next = match next.ends_with("?saved") {
+            let next = match next.ends_with("saved") {
                 true => format!("{next}{end}"),
                 false => next.to_owned(),
             };
@@ -622,20 +628,18 @@ fn a_saved_form_leads_on() {
         field: "name".to_owned(),
         reason: "too_long",
     });
-    for (form, page) in [
-        (screen, "/plugins/add/card"),
-        (&*format!("{screen}&id=one"), "/plugins/one"),
-        ("change=remove&id=one", "/plugins/one"),
-        ("change=now&out=one", "/schedule"),
+    for (form, part) in [
+        (screen, "<h2>Add another: “Card”</h2>"),
+        (&*format!("{screen}&id=one"), "<h2>Card 2</h2>"),
+        (
+            "change=remove&id=one",
+            "<p class=\"up\"><a href=\"/plugins/one\">",
+        ),
+        ("change=now&out=one", "<h2>Schedule</h2>"),
     ] {
-        let again = world.post("/change", form).text();
-        assert!(
-            again
-                .replace("&#x2f;", "/")
-                .contains(&format!("name=\"here\" value=\"{page}\"")),
-            "{again}"
-        );
-        assert!(again.contains("40 characters are the most."));
+        let again = world.post("/change", form).text().replace("&#x2f;", "/");
+        assert!(again.contains(part), "{part}: {again}");
+        assert!(again.contains("The most is 40 characters."));
     }
 }
 
@@ -686,7 +690,7 @@ fn times_as_people_type_them() {
     let form = "change=screen&id=one&plugin=card&when=chosen&day=mon&from=half+six&to=07:00";
     let page = world.post("/change", form).text();
     assert!(
-        page.contains("There is no such time. Write it like 06:30."),
+        page.contains("There is no such time. Write it like this: 06:30."),
         "{page}"
     );
     assert!(page.contains("name=\"from\" value=\"half six\""));
@@ -772,6 +776,410 @@ fn a_script_may_ask_for_json() {
             (status, sentence)
         );
     }
+}
+
+/// The fields of a list, as a page writes them: two open lines and one that is done.
+const TASKS: &str = "input.line=11&input.seen.11=7/0/0&input.text.11=Milk&input.line=12\
+    &input.seen.12=8/0/1&input.text.12=Call+Ann&input.line=13&input.seen.13=9/1/2\
+    &input.done=12&input.done=13&input.new=Bread&input.new=";
+
+fn sent(id: u64, text: Option<&str>, done: bool, (mark, was_done): (u32, bool)) -> SentLine {
+    let place = id as usize - 11;
+    SentLine {
+        id,
+        text: text.map(str::to_owned),
+        done,
+        seen: Seen {
+            mark,
+            done: was_done,
+            place,
+        },
+    }
+}
+
+/// What `TASKS` says.
+fn tasks(button: Option<LineButton>) -> Entry {
+    Entry::List {
+        lines: vec![
+            sent(11, Some("Milk"), false, (7, false)),
+            sent(12, Some("Call Ann"), true, (8, false)),
+            sent(13, None, true, (9, true)),
+        ],
+        new: vec!["Bread".to_owned(), String::new()],
+        button,
+    }
+}
+
+/// The same form on a page that is open since this moment.
+fn fresh(world: &World, form: &str) -> String {
+    let state = world.state.lock().unwrap();
+    let edit = read(&Form::parse(form.as_bytes()), &state, None).unwrap();
+    let seen = edit.change.seen(&state.setup.settings);
+    form.replacen("&seen=7", &format!("&seen={seen}"), 1)
+}
+
+fn message(text: &str) -> Entry {
+    Entry::Text {
+        text: text.to_owned(),
+        seen: None,
+    }
+}
+
+#[test]
+fn a_form_becomes_an_entry() {
+    let world = with_inputs("entry");
+    let read = |plugin: &str, form: &str| {
+        let state = world.state.lock().unwrap();
+        read_entry(
+            &Form::parse(form.as_bytes()),
+            &state.setup.plugins[plugin].clone(),
+        )
+    };
+    let written = "2026-12-29T07:10:00.123Z";
+    let seen = written.parse().ok();
+    let text = "Soup\r\nis <here>".to_owned();
+    for (plugin, form, entry) in [
+        ("note", "change=screen&settings.at_once=on".to_owned(), None),
+        (
+            "note",
+            format!("input.text={}&input.seen={written}", encoded(&text)),
+            Some(Entry::Text { text, seen }),
+        ),
+        (
+            "note",
+            "input.text=Hi&input.seen=".to_owned(),
+            Some(message("Hi")),
+        ),
+        ("note", "input.text=".to_owned(), Some(message(""))),
+        (
+            "note",
+            format!("input.text=Hi&input.seen={written}&input.erase=1"),
+            Some(Entry::Clear {
+                seen: seen.unwrap(),
+            }),
+        ),
+        ("tasks", TASKS.to_owned(), Some(tasks(None))),
+        (
+            "tasks",
+            format!("{TASKS}&input.up=12"),
+            Some(tasks(Some(LineButton::Up(12)))),
+        ),
+        (
+            "tasks",
+            format!("{TASKS}&input.down=11"),
+            Some(tasks(Some(LineButton::Down(11)))),
+        ),
+        (
+            "tasks",
+            format!("{TASKS}&input.delete=13"),
+            Some(tasks(Some(LineButton::Delete(13)))),
+        ),
+        (
+            "tasks",
+            "input.new=Milk".to_owned(),
+            Some(Entry::List {
+                lines: Vec::new(),
+                new: vec!["Milk".to_owned()],
+                button: None,
+            }),
+        ),
+    ] {
+        assert_eq!(read(plugin, &form), Ok(entry), "{form}");
+    }
+    for (plugin, form, field) in [
+        ("note", "input.seen=", "input.text"),
+        ("note", "input.text=Hi&input.seen=yesterday", "input.seen"),
+        ("note", "input.text=Hi&input.erase=1", "input.seen"),
+        ("note", "input.new=Milk", "input.text"),
+        ("tasks", "input.line=11&input.text.11=Milk", "input.seen.11"),
+        ("tasks", "input.line=11&input.seen.11=7/0", "input.seen.11"),
+        (
+            "tasks",
+            "input.line=11&input.seen.11=7/2/0",
+            "input.seen.11",
+        ),
+        (
+            "tasks",
+            "input.line=11&input.seen.11=7/0/0/0",
+            "input.seen.11",
+        ),
+        ("tasks", "input.line=one", "input.line"),
+        ("tasks", "input.done=-1", "input.done"),
+        ("tasks", "input.up=", "input.up"),
+        ("card", "input.text=Hi", "input"),
+    ] {
+        let wrong = Refusal::Wrong {
+            field: field.to_owned(),
+            reason: "unknown",
+        };
+        assert_eq!(read(plugin, form), Err(wrong), "{form}");
+    }
+}
+
+#[test]
+fn the_largest_form_fits() {
+    let world = with_inputs("largest");
+    let form = "change=screen&seen=7&id=tasks&plugin=tasks&when=chosen&from=06:30&to=09:00&name=";
+    let mut form = fresh(&world, form) + &encoded(&"я".repeat(40));
+    for day in ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] {
+        form += &format!("&day={day}");
+    }
+    let text = encoded(&"я".repeat(80));
+    for number in 0..70_u64 {
+        let (id, is_done) = (1_767_000_000_000 + number, number >= 50);
+        let done = u8::from(is_done);
+        form += &format!("&input.line={id}&input.seen.{id}=4294967295/{done}/{number}");
+        form += &match is_done {
+            true => format!("&input.done={id}"),
+            false => format!("&input.text.{id}={text}"),
+        };
+    }
+    assert!(form.len() < 48 * 1024, "{}", form.len());
+    let answer = world.post("/change", &form);
+    assert_eq!(answer.status, StatusCode::SEE_OTHER);
+    let calls = world.calls();
+    let Some(Call::Enter(_, Entry::List { lines, .. })) = calls.last() else {
+        panic!("{calls:?}")
+    };
+    assert_eq!(lines.len(), 70);
+    assert_eq!(lines[49].text.as_ref().unwrap().chars().count(), 80);
+}
+
+#[test]
+fn settings_and_entry_go_together() {
+    let mut world = with_inputs("together");
+    world.is_real.store(true, Ordering::SeqCst);
+    let enter = |id: &str, text: &str| Call::Enter(id.to_owned(), message(text));
+    let old = "change=screen&seen=7&id=note&plugin=note&input.seen=";
+
+    // The settings are as before, whatever the form has seen.
+    let same = format!("{old}&settings.at_once=on&input.text=Hello");
+    world.state.lock().unwrap().setup.settings.screens[4].settings =
+        map(json!({ "at_once": true }));
+    let answer = world.post("/change", &same);
+    assert_eq!(answer.header(LOCATION), "/plugins/note?saved=draws");
+    assert_eq!(world.calls(), [enter("note", "Hello")]);
+    *world.entered.lock().unwrap() = Ok(false);
+    let answer = world.post("/change", &same);
+    assert_eq!(answer.header(LOCATION), "/plugins/note?saved=still");
+    world.calls();
+
+    // Others come first. One of the two makes the panel draw.
+    let other = fresh(&world, &same).replace("&settings.at_once=on", "");
+    *world.saved.lock().unwrap() = Ok(Saved {
+        screen: None,
+        draws: Some(true),
+    });
+    let answer = world.post("/change", &other);
+    assert_eq!(answer.header(LOCATION), "/plugins/note?saved=draws");
+    let calls = world.calls();
+    assert!(matches!(calls[0], Call::Change(_)), "{calls:?}");
+    assert_eq!(calls[1..], [enter("note", "Hello")]);
+
+    // Nobody hears of an entry if its settings are refused.
+    let late = world.post("/change", &same); // the form is older than that change
+    assert_eq!(late.status, StatusCode::CONFLICT);
+    let wrong = format!("{same}&when=chosen&from=9&to=10");
+    let answer = world.post("/change", &wrong);
+    assert_eq!(answer.status, StatusCode::CONFLICT);
+    let wrong = format!("{other}&when=chosen&from=soon&to=10");
+    let answer = world.post("/change", &wrong);
+    assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(world.calls(), []);
+
+    // A new plugin has its id before its message comes.
+    let new = "change=screen&seen=7&plugin=note&settings.at_once=on&input.text=First";
+    let new = fresh(&world, new);
+    *world.saved.lock().unwrap() = Ok(Saved {
+        screen: Some("note-2".to_owned()),
+        draws: Some(false),
+    });
+    let answer = world.post("/change", &new);
+    assert_eq!(answer.header(LOCATION), "/plugins/note-2/added?saved=still");
+    let calls = world.calls();
+    assert!(matches!(calls[0], Call::Change(_)), "{calls:?}");
+    assert_eq!(calls[1..], [enter("note-2", "First")]);
+    world.kind = "application/json".to_owned();
+    *world.saved.lock().unwrap() = Ok(Saved {
+        screen: Some("note-3".to_owned()),
+        draws: Some(false),
+    });
+    let answer = world.post("/change", &new);
+    assert_eq!(answer.text(), r#"{"draws":false,"screen":"note-3"}"#);
+    world.calls();
+
+    // The loop refuses the first message, but the plugin is there.
+    world.kind = "text/html".to_owned();
+    *world.saved.lock().unwrap() = Ok(Saved {
+        screen: Some("note-4".to_owned()),
+        draws: Some(false),
+    });
+    *world.entered.lock().unwrap() = Err(Refusal::Changed);
+    let answer = world.post("/change", &new);
+    assert_eq!(answer.status, StatusCode::CONFLICT);
+    let page = answer.text();
+    let id = "<input type=\"hidden\" name=\"id\" value=\"note-4\">";
+    assert!(page.contains(id), "{page}");
+    let calls = world.calls();
+    assert_eq!(calls[1..], [enter("note-4", "First")]);
+}
+
+/// The page of a refused form writes it anew.
+#[test]
+fn a_refused_message_can_be_sent_again() {
+    let world = with_inputs("again");
+    let mut state = world.state.lock().unwrap();
+    let old = "2026-12-29T07:10:00.123Z";
+    let form = format!("change=screen&seen=7&id=note&plugin=note&input.text=Mine&input.seen={old}");
+    for sent in [Some("2026-12-29T08:20:00Z"), None] {
+        let message = sent.map(|sent| json!({ "message": { "text": "Theirs", "sent": sent } }));
+        let its = map(message.unwrap_or_else(|| json!({})));
+        state.states.insert("note".to_owned(), its);
+        let mut form = Form::parse(form.as_bytes());
+        form.renew(&state, None);
+        let entry = Entry::Text {
+            text: "Mine".to_owned(),
+            seen: sent.map(|sent| sent.parse().unwrap()),
+        };
+        let manifest = &state.setup.plugins["note"];
+        assert_eq!(read_entry(&form, manifest), Ok(Some(entry)));
+    }
+}
+
+#[test]
+fn a_message_needs_a_clock() {
+    let world = with_inputs("clock");
+    world.now.lock().unwrap().wall = None;
+    let answer = world.post(
+        "/change",
+        "change=screen&seen=7&id=note&plugin=note&input.text=Hi&settings.at_once=on",
+    );
+    assert_eq!(answer.status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(world.calls(), []);
+}
+
+#[test]
+fn a_tick_is_saved_at_once() {
+    let world = with_inputs("tick");
+    let tick = |line, done| Call::Enter("tasks".to_owned(), Entry::Tick { line, done });
+    for (form, call, draws) in [
+        ("screen=tasks&line=11&done=on", tick(11, true), true),
+        ("screen=tasks&line=12", tick(12, false), false),
+    ] {
+        *world.entered.lock().unwrap() = Ok(draws);
+        let answer = world.post("/enter", form);
+        assert_eq!(answer.status, StatusCode::OK, "{form}");
+        assert_eq!(answer.header(CONTENT_TYPE), "application/json");
+        assert_eq!(answer.text(), format!("{{\"draws\":{draws}}}"));
+        assert_eq!(world.calls(), [call]);
+    }
+    for form in ["", "screen=tasks", "screen=tasks&line=first", "line=11"] {
+        let answer = world.post("/enter", form);
+        assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY, "{form}");
+        assert_eq!(world.calls(), []);
+    }
+    for (refusal, status, sentence) in [
+        (Refusal::Changed, 409, "This task is no longer on the list."),
+        (Refusal::Gone, 404, "Someone else has deleted this plugin"),
+        (
+            Refusal::NoClock,
+            503,
+            "The panel does not know the time yet, so it cannot take this. Try again in a minute.",
+        ),
+        (
+            Refusal::NotSaved("secret".to_owned()),
+            500,
+            "The memory card in the small computer is full or worn out. \
+             The panel keeps working with the old settings.",
+        ),
+        (
+            Refusal::Wrong {
+                field: "input".to_owned(),
+                reason: "unknown",
+            },
+            422,
+            "This is not possible here. Choose something else.",
+        ),
+    ] {
+        *world.entered.lock().unwrap() = Err(refusal);
+        let answer = world.post("/enter", "screen=tasks&line=13&done=on");
+        assert_eq!(
+            (answer.status.as_u16(), &*answer.text()),
+            (status, sentence)
+        );
+    }
+}
+
+#[test]
+fn an_entry_is_answered_after_saving() {
+    let world = with_inputs("saving");
+    world.is_slow.store(true, Ordering::SeqCst);
+    let form = "screen=tasks&line=11&done=on";
+    for (is_saved, status) in [
+        (true, StatusCode::OK),
+        (false, StatusCode::INTERNAL_SERVER_ERROR),
+    ] {
+        thread::scope(|scope| {
+            let asked = scope.spawn(|| world.post("/enter", form).status);
+            let start = Instant::now();
+            while world.late.lock().unwrap().is_empty() {
+                assert!(start.elapsed() < Duration::from_secs(5));
+                thread::sleep(Duration::from_millis(10));
+            }
+            thread::sleep(Duration::from_millis(100));
+            assert!(!asked.is_finished());
+            let answer = world.late.lock().unwrap().pop().unwrap();
+            if is_saved {
+                answer();
+            } else {
+                drop(answer); // the keeper has ended
+            }
+            assert_eq!(asked.join().unwrap(), status);
+        });
+    }
+}
+
+#[test]
+fn a_preview_sends_nothing() {
+    let world = with_inputs("preview");
+    let screen = |id: &str| format!("change=screen&seen=7&id={id}&plugin={id}");
+    let forms = [
+        (
+            format!("{}&input.seen=&input.text=Hello", screen("note")),
+            message("Hello"),
+            "note",
+        ),
+        (format!("{}&{TASKS}", screen("tasks")), tasks(None), "tasks"),
+        (
+            "change=screen&plugin=note&input.text=New".to_owned(),
+            message("New"),
+            "note-2",
+        ),
+    ];
+    for (form, entry, id) in forms {
+        for is_address in [false, true] {
+            let answer = match is_address {
+                true => world.get(&format!("/preview?{form}")),
+                false => world.post("/preview", &form),
+            };
+            assert_eq!(answer.status, StatusCode::OK, "{form}");
+            let calls = world.calls();
+            let with = Call::With {
+                photo: None,
+                entry: Some(entry.clone()),
+            };
+            assert_eq!(calls[0], with);
+            let Call::Draw { of, .. } = &calls[1] else {
+                panic!("{calls:?}")
+            };
+            assert_eq!(*of, Subject::Screen(id.to_owned()));
+            assert_eq!(calls.len(), 2);
+        }
+    }
+    let wrong = format!("{}&input.line=one", screen("tasks"));
+    let answer = world.post("/preview", &wrong);
+    assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(world.calls(), []);
 }
 
 /// The pages that search for a place come with the plugins, but the way there and back is here.
@@ -985,7 +1393,7 @@ fn a_refused_change_keeps_the_entries() {
     // It is no longer there.
     let page = world.post("/change", "change=remove&seen=7&id=four").text();
     assert!(
-        page.contains("Someone else has removed this plugin"),
+        page.contains("Someone else has deleted this plugin"),
         "{page}"
     );
     assert!(!page.contains("form=\"edit\""));
@@ -998,7 +1406,7 @@ fn a_refused_change_keeps_the_entries() {
     let answer = world.post("/change", form);
     assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY);
     let page = answer.text();
-    assert!(page.contains("One entry needs a change."));
+    assert!(page.contains("One entry needs to be corrected."));
     assert!(page.contains("role=\"alert\" id=\"wrong\">Choose at least one day.</p>"));
     assert!(page.contains("href=\"#wrong\"") && page.matches("id=\"wrong\"").count() == 1);
     assert!(page.contains("name=\"from\" value=\"22:00\""));
@@ -1397,46 +1805,39 @@ fn keys(prefix: &str, texts: &Value, all: &mut BTreeSet<String>) {
     }
 }
 
+/// That the other languages have the same texts is tested in crates/core/tests/languages.rs.
 #[test]
-fn every_language_has_every_text() {
-    let mut known = BTreeSet::new();
-    let own = concat!(env!("CARGO_MANIFEST_DIR"), "/../../locales");
+fn every_text_of_a_page_is_there() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../locales");
+    let cldr = concat!(env!("CARGO_MANIFEST_DIR"), "/../../locales/cldr");
     let folders = [
-        "locales/shared",
-        "locales/panel",
-        "locales/plugins",
-        "locales/calendars",
-        "locales/schedule",
-        "locales/settings",
-        own,
+        "pages/locales/shared",
+        "pages/locales/panel",
+        "pages/locales/plugins",
+        "pages/locales/inputs",
+        "pages/locales/photos",
+        "pages/locales/calendars",
+        "pages/locales/schedule",
+        "pages/locales/settings",
+        root,
+        cldr,
     ];
+    let all = |folder: &str| {
+        let file = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join(folder)
+            .join("en.json");
+        let texts = serde_json::from_str(&fs::read_to_string(file).unwrap()).unwrap();
+        let mut all = BTreeSet::new();
+        keys("", &texts, &mut all);
+        all
+    };
+    let mut known = BTreeSet::new();
     for folder in folders {
-        let langs = files(folder).into_iter().map(|file| {
-            let texts = serde_json::from_str(&fs::read_to_string(file).unwrap()).unwrap();
-            let mut all = BTreeSet::new();
-            keys("", &texts, &mut all);
-            all
-        });
-        let langs: Vec<_> = langs.collect();
-        assert_eq!(langs.len(), 2);
-        assert_eq!(langs[0], langs[1], "{folder}");
         let parts = |key: &String| key.split('.').nth(1).unwrap_or_default().to_owned();
-        for part in langs[0].iter().map(parts).collect::<BTreeSet<_>>() {
+        for part in all(folder).iter().map(parts).collect::<BTreeSet<_>>() {
             assert!(known.insert(part.clone()), "{part} is in two folders");
         }
     }
-
-    let all = |folder: &str| {
-        let mut all = BTreeSet::new();
-        for file in files(folder)
-            .iter()
-            .filter(|file| file.ends_with("en.json"))
-        {
-            let texts = serde_json::from_str(&fs::read_to_string(file).unwrap()).unwrap();
-            keys("", &texts, &mut all);
-        }
-        all
-    };
     let all: BTreeSet<_> = folders.into_iter().flat_map(all).collect();
     for file in files("")
         .iter()
@@ -1547,7 +1948,7 @@ fn nothing_of_the_draft_is_left() {
 fn every_mark_opens() {
     let world = with_problems();
     let mut visit = world.visit("plugins");
-    for lang in ["en", "ru"] {
+    for lang in common::langs() {
         visit.lang = lang.to_owned();
         let page = made_up(&visit);
         let (page, end) = page.split_once("class=\"why\"").unwrap();
@@ -1602,20 +2003,20 @@ fn marks_in_the_line_of_pages() {
         (vec![], "", ""),
         (vec![folder], "", ""),
         (vec![&calendar("unused")], "", ""),
-        (vec![one], "Plugins, one problem", "Плагины, есть неполадка"),
+        (vec![one], "Plugins, one problem", "Плагины, неполадок: 1"),
         (
             vec![clock],
             "Settings, one problem",
-            "Настройки, есть неполадка",
+            "Настройки, неполадок: 1",
         ),
         (
             vec![one, two, folder],
-            "Plugins, problems: 2",
+            "Plugins, 2 problems",
             "Плагины, неполадок: 2",
         ),
         (
             vec![one, two, weather, one, two],
-            "Plugins, problems: 5",
+            "Plugins, 5 problems",
             "Плагины, неполадок: 5",
         ),
     ] {
@@ -1644,91 +2045,55 @@ fn marks_in_the_line_of_pages() {
     }
 }
 
+/// Only the first step of the setup and Settings, Language offer another language.
 #[test]
-fn the_language_can_be_changed_anywhere() {
+fn the_language_is_chosen_in_two_places() {
     let world = World::new(setup());
-    let mut seen = 0;
-    for address in ADDRESSES.iter().chain(&["/nowhere?a=b"]) {
-        let page = world.get(address).text();
-        let (_, form) = page
-            .split_once("<form method=\"post\" action=\"/change\">")
-            .unwrap();
-        let (form, _) = form.split_once("</form>").unwrap();
-        let fields = values(form, "name").into_iter().zip(values(form, "value"));
-        let fields = fields.map(|(name, value)| format!("{name}={}", value.replace("&#x2f;", "/")));
-        let fields: Vec<_> = fields.collect();
-        world.calls();
-        let answer = world.post("/change", &fields.join("&"));
-        let path = address.split('?').next().unwrap();
-        assert_eq!(answer.status, StatusCode::SEE_OTHER, "{fields:?}");
-        let next = match path.starts_with("/setup") {
-            true => path.to_owned(),
-            false => format!("{path}?saved"),
-        };
-        assert_eq!(answer.header(LOCATION), next);
-        let [Call::Change(edit)] = &world.calls()[..] else {
-            panic!("{fields:?}");
-        };
-        let change = Change::Language {
-            lang: "ru".to_owned(),
-            imperial: None,
-        };
-        assert_eq!(edit.change, change);
-        seen += usize::from(edit.seen == change.seen(&setup().settings));
+    let mut pages: Vec<_> = ADDRESSES
+        .iter()
+        .chain(&["/nowhere?a=b"])
+        .map(|address| (*address, world.get(address).text()))
+        .collect();
+    for address in ["/", "/plugins", "/c/48392071"] {
+        pages.push((address, world.ask("GET", address, "", "").text()));
     }
-    assert_eq!(
-        seen,
-        ADDRESSES.len() + 1,
-        "it is based on what the page showed"
-    );
+    for (address, page) in pages {
+        assert!(!page.contains("?lang="), "{address}");
+        let has_choice = page.contains("name=\"lang\"");
+        let is_place = ["/setup/language", "/settings/language"].contains(&address);
+        assert_eq!(has_choice, is_place, "{address}");
+    }
+    // An address cannot change it either.
+    world.state.lock().unwrap().setup.settings.lang = None;
+    for token in ["", &world.token] {
+        let page = world.ask("GET", "/?lang=ru", token, "").text();
+        assert!(page.contains("<html lang=\"en\">"), "{page}");
+    }
+}
 
-    // It leads to no other site.
-    for here in [
-        "https://example.com/",
-        "//example.com",
-        "/\\example.com",
-        "plugins",
-        "/a b",
+/// The picture on the page of the languages, before anything is saved.
+#[test]
+fn a_sample_has_the_language_and_units_that_are_asked_for() {
+    let world = World::new(setup());
+    for (query, lang, imperial) in [
+        ("lang=ru&units=imperial", "ru", true),
+        ("lang=xx&units=metric", "en", false),
+        ("", "en", false),
     ] {
-        let form = format!("change=language&lang=ru&here={}", encoded(here));
-        let answer = world.post("/change", &form);
+        world.calls();
+        world.get(&format!("/samples/weather?{query}"));
+        let [Call::Draw { settings, .. }] = &world.calls()[..] else {
+            panic!("one picture");
+        };
+        let settings = settings
+            .clone()
+            .unwrap_or_else(|| Box::new(setup().settings));
         assert_eq!(
-            answer.header(LOCATION),
-            "/settings/language?saved",
-            "{here}"
+            (settings.language(), settings.imperial),
+            (lang, imperial),
+            "{query}"
         );
     }
-
-    world.calls();
-    world.state.lock().unwrap().setup.settings.lang = None;
-    for (query, lang, other) in [
-        ("", "en", "ru"),
-        ("?lang=ru", "ru", "en"),
-        ("?lang=xx", "en", "ru"),
-    ] {
-        let mut visit = world.visit("c/48392071");
-        visit.phone = None;
-        visit.lang = lang.to_owned();
-        let made_up = ("/c/48392071", made_up(&visit));
-        let ask = |path| {
-            let page = world.ask("GET", &format!("{path}{query}"), "", "").text();
-            (path, page)
-        };
-        let pages = ["/", "/plugins", "/c/48392071"].map(ask).into_iter();
-        for (path, page) in pages.chain([made_up]) {
-            assert!(
-                page.contains(&format!("<html lang=\"{lang}\">")),
-                "{path}{query}: {page}"
-            );
-            assert!(!page.contains("value=\"language\""));
-            let link = format!("{path}?lang={other}");
-            let page = page.replace("&#x2f;", "/");
-            assert!(page.contains(&format!("href=\"{link}\"")), "{page}");
-        }
-    }
-    assert_eq!(world.calls(), []);
-    // A phone that is signed in has the language of the panel.
-    assert!(world.get("/?lang=ru").text().contains("<html lang=\"en\">"));
 }
 
 #[test]
@@ -1802,7 +2167,13 @@ fn a_place_is_a_question() {
     visit.located = Some(Ok(vec![far]));
     let page = made_up(&visit);
     assert!(page.contains("Похоже, вы здесь: Farther</h2>"), "{page}");
-    assert!(page.contains("интернет-адрес вашего дома отправляется в GeoJS"));
+    assert!(page.contains("<small>По интернет-адресу, через GeoJS</small>"));
+    // Only who is asked for the search. All credits stand under "About".
+    let (_, credit) = page.split_once("small quiet credit\">").unwrap();
+    let (credit, _) = credit.split_once("</p>").unwrap();
+    assert!(credit.starts_with("Поиск: <a ") && credit.matches("<a ").count() == 2);
+    assert!(credit.contains(">Open-Meteo</a>") && credit.contains(">GeoNames</a>"));
+    assert!(!page.contains("MaxMind"));
     for nothing in [Ok(Vec::new()), Err("no answer".to_owned())] {
         visit.located = Some(nothing);
         let page = made_up(&visit);
@@ -1821,7 +2192,7 @@ fn a_place_is_a_question() {
 
 /// Serves the site with a made-up board, to look at it: `cargo test -p inkberry --test site -- --ignored
 /// --nocapture look_at_the_pages`. `PORT` names the port, `STATE` what is wrong: `problems`, `refused`,
-/// `located`, `calendars`.
+/// `located`, `calendars`, and `LANGUAGE` the language.
 #[test]
 #[ignore = "serves the pages until it is stopped"]
 fn look_at_the_pages() {
@@ -1833,6 +2204,9 @@ fn look_at_the_pages() {
     };
     if state == "refused" {
         *world.saved.lock().unwrap() = Err(Refusal::Changed);
+    }
+    if let Ok(lang) = std::env::var("LANGUAGE") {
+        world.state.lock().unwrap().setup.settings.lang = Some(lang);
     }
     let places = [
         ("Berlin", "State of Berlin, Germany"),
@@ -1877,6 +2251,9 @@ fn a_get_changes_nothing() {
         "/change?change=language&lang=ru",
         "/preview?change=language&lang=ru",
         "/tiles/one",
+        "/enter?screen=one&line=1",
+        "/photos/one",
+        "/photos/one/1767000000.png?delete&fit=fill",
         "/clock?now=1",
         "/calendars/try?from=calendar&link=club.example",
         "/calendars/again?from=calendar&name=Work",
@@ -1935,6 +2312,10 @@ fn the_cookie_comes_first() {
             ("POST", "/input"),
             ("POST", "/change"),
             ("POST", "/preview"),
+            ("POST", "/enter"),
+            ("POST", "/photos/one"),
+            ("GET", "/photos/one/1767000000.png"),
+            ("POST", "/photos/one/1767000000.png"),
             ("POST", "/clock"),
             ("POST", "/phones/remove"),
             ("POST", "/phones/remove-others"),
@@ -1979,7 +2360,7 @@ fn the_cookie_comes_first() {
 fn a_preview_shows_the_change() {
     let world = World::new(setup());
     let mut soft = picture();
-    inkberry::web::live::soften(&mut soft);
+    inkberry::web::live::soften(&mut soft, setup().panel.palette);
     let settings = setup().settings;
     let with = |change: &dyn Fn(&mut Settings)| {
         let mut settings = settings.clone();
@@ -2142,15 +2523,10 @@ fn a_phone_gives_its_time_and_presses() {
 
 #[test]
 fn a_place_is_looked_for_in_the_language_of_the_page() {
-    let mut setup = setup();
-    setup.settings.lang = None;
-    let mut world = World::new(setup);
-    for (accepts, lang) in [
-        ("ru-RU,ru;q=0.9,en;q=0.8", "ru"),
-        ("de,en;q=0.5", "en"),
-        ("", "en"),
-    ] {
-        world.accepts = accepts.to_owned();
+    let mut world = World::new(setup());
+    world.accepts = "ru".to_owned();
+    for (chosen, lang) in [(None, "en"), (Some("ru"), "ru")] {
+        world.state.lock().unwrap().setup.settings.lang = chosen.map(str::to_owned);
         let page = world.get("/settings/place?q=+K%C3%B6ln+").text();
         assert!(page.contains(&format!("<html lang=\"{lang}\">")), "{page}");
         assert_eq!(
@@ -2166,8 +2542,6 @@ fn a_place_is_looked_for_in_the_language_of_the_page() {
         world.get(address);
         assert_eq!(world.calls(), []);
     }
-    world.state.lock().unwrap().setup.settings.lang = Some("ru".to_owned());
-    assert!(world.get("/").text().contains("<html lang=\"ru\">"));
 }
 
 #[test]
@@ -2182,7 +2556,6 @@ fn the_files_can_be_kept() {
             "woff2" => "font/woff2",
             "webp" => "image/webp",
             "svg" => "image/svg+xml",
-            "png" => "image/png",
             end => panic!("a file of the kind {end}"),
         };
         kinds.insert(kind);
@@ -2192,7 +2565,7 @@ fn the_files_can_be_kept() {
         assert_eq!(answer.header(CACHE_CONTROL), "max-age=600");
         assert_eq!(answer.body, *content, "{address}");
     }
-    assert_eq!(kinds.len(), 6);
+    assert_eq!(kinds.len(), 5);
     // Nothing that a style names is missing. They all lie beside each other.
     let mut named = 0;
     for (address, style) in files

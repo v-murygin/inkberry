@@ -41,6 +41,8 @@ fn sample(calendars: &Calendars, month: bool) -> Sample {
         data: map(json!({ "calendars": calendars })),
         settings: map(json!({ "show": if month { "month" } else { "list" } })),
         state: Map::new(),
+        words: Default::default(),
+        photo: None,
         parts: Vec::new(),
     }
 }
@@ -65,6 +67,19 @@ fn in_every_theme(sample: &Sample) -> Vec<JobRequest> {
         }
     }
     requests
+}
+
+/// The languages whose words the tests know. That the others say the same is tested in crates/core.
+fn is_known(request: &JobRequest) -> bool {
+    matches!(request.locale.lang.as_str(), "en" | "ru")
+}
+
+/// A text of the plugin in the language of the request, written as `words` gives it.
+fn text(request: &JobRequest, key: &str) -> String {
+    let (_, texts) = &request.plugin.texts[0];
+    let texts: Value = serde_json::from_str(texts).unwrap();
+    let text = texts[key].as_str().unwrap().split_whitespace();
+    text.collect::<Vec<_>>().join(" ")
 }
 
 /// Also at every size and in black and white.
@@ -183,7 +198,7 @@ fn the_agenda_in_words() {
         days("Fair", later(10), later(12)),
     ];
     let sample = sample(&calendars(events), false);
-    for request in in_every_theme(&sample) {
+    for request in in_every_theme(&sample).into_iter().filter(is_known) {
         let words = all_words(&request);
         let expected = match request.locale.lang.as_str() {
             "en" => [
@@ -197,13 +212,13 @@ fn the_agenda_in_words() {
                 "| Tuesday 29 December |",
             ],
             _ => [
-                "| Сегодня | до 2 янв | Holidays |",
+                "| Сегодня | до 2 янв. | Holidays |",
                 "| до 09:30 | Night train |",
                 "| 09:00–10:00 | Dentist | Room 12 |",
                 "| 19:00–21:00 | Dinner |",
                 "| Завтра | 20:00–02:00 | Party |",
-                "| Пт 1 янв | весь день | New year |",
-                "| Пт 8 янв | до 10 янв | Fair |",
+                "| Пт, 1 янв. | весь день | New year |",
+                "| Пт, 8 янв. | до 10 янв. | Fair |",
                 "| Вторник, 29 декабря |",
             ],
         };
@@ -314,13 +329,10 @@ fn titles_stay_readable() {
         let events = ical::read(feed(titles).as_bytes(), "Home", &berlin, ahead).unwrap();
         calendars(events)
     };
-    let odd = read(&["<b>&", "🎂", "🎂 Anna", "誕生日"]);
+    let odd = read(&["<b>&", "🎂", "🎂 Anna", "생일"]);
     for request in in_every_theme(&sample(&odd, false)) {
         let words = all_words(&request);
-        let busy = match request.locale.lang.as_str() {
-            "en" => "Busy",
-            _ => "Занято",
-        };
+        let busy = text(&request, "busy");
         for text in [
             "| 11:00 | <b>& |".to_owned(),
             format!("| 12:00 | {busy} |"),
@@ -359,23 +371,25 @@ fn one_calendar_only() {
     for month in [false, true] {
         let mut sample = sample(&calendars, month);
         for (chosen, titles, missing) in [
-            (&[][..], [true, true], ": Work, Club |"),
-            (&["Work"], [false, true], ": Work |"),
+            (&[][..], [true, true], "Work, Club"),
+            (&["Work"], [false, true], "Work"),
             (&["Home"], [true, false], ""),
-            (&["Club", "Home"], [true, false], ": Club |"),
-            (&["Work", "Home"], [true, true], ": Work |"),
+            (&["Club", "Home"], [true, false], "Club"),
+            (&["Work", "Home"], [true, true], "Work"),
         ] {
             sample.settings.insert("calendar".to_owned(), json!(chosen));
             for request in in_every_theme(&sample) {
-                let words = words(&html(&request));
+                let words = words(&html(&request)).replace("Work、", "Work, ");
                 let found = ["Dentist", "Report"].map(|title| words.contains(title));
                 assert_eq!(found, titles, "{chosen:?} {words}");
-                assert!(words.contains(missing), "{chosen:?} {words}");
-                let note = match request.locale.lang.as_str() {
-                    "en" => "No current data",
-                    _ => "Нет свежих данных",
-                };
-                assert_eq!(words.contains(note), !missing.is_empty(), "{words}");
+                let note = text(&request, "missing");
+                let (start, _) = note.split_once("{{names}}").unwrap();
+                assert_eq!(words.contains(start), !missing.is_empty(), "{words}");
+                let note = format!("| {} |", note.replace("{{names}}", missing));
+                assert!(
+                    missing.is_empty() || words.contains(&note),
+                    "{chosen:?} {words}"
+                );
             }
         }
     }
@@ -428,11 +442,8 @@ fn without_calendars_there_is_nothing_to_show() {
     }
     for request in in_every_theme(&sample(&calendars(Vec::new()), false)) {
         let words = words(&html(&request));
-        let text = match request.locale.lang.as_str() {
-            "en" => "| Nothing planned |",
-            _ => "| Планов нет |",
-        };
-        assert!(words.contains(text), "{words}");
+        let nothing = format!("| {} |", text(&request, "nothing"));
+        assert!(words.contains(&nothing), "{words}");
     }
 }
 
@@ -442,10 +453,9 @@ fn without_any_data_nothing_is_said_about_plans() {
     let unread = Calendars::new(vec![("Home".to_owned(), None)]);
     for request in in_every_theme(&sample(&unread, false)) {
         let words = words(&html(&request));
-        assert!(words.contains(": Home |"), "{words}");
-        for text in ["Nothing", "Планов"] {
-            assert!(!words.contains(text), "{words}");
-        }
+        let note = text(&request, "missing").replace("{{names}}", "Home");
+        assert!(words.contains(&format!("| {note} |")), "{words}");
+        assert!(!words.contains(&text(&request, "nothing")), "{words}");
     }
 }
 
@@ -475,13 +485,18 @@ fn the_month_in_cells() {
         assert!(titles >= 1 && titles + rest == 10, "{full}");
 
         let months = match request.locale.lang.as_str() {
-            "en" => ["December 2026", "January 2027", "February 2027"],
-            _ => ["Декабрь 2026", "Январь 2027", "Февраль 2027"],
+            "en" => ["| December 2026 |", "| January 2027 |", "| February 2027 |"],
+            "ru" => [
+                "| Декабрь 2026 г. |",
+                "| Январь 2027 г. |",
+                "| Февраль 2027 г. |",
+            ],
+            _ => ["2026", "2027", "2027"],
         };
         assert_eq!(pages.len(), 3);
         for (n, (page, month)) in pages.iter().zip(months).enumerate() {
             let words = words(&html(page));
-            assert!(words.contains(&format!("| {month} |")), "{words}");
+            assert!(words.contains(month), "{words}");
             assert!(words.contains(&format!("| {}/3 |", n + 1)), "{words}");
             assert_eq!(words.contains("Skiing"), n == 1, "{words}");
         }
@@ -490,6 +505,41 @@ fn the_month_in_cells() {
         let mut american = request.clone();
         american.locale.region = Some("US".to_owned());
         assert_eq!(cells(&html(&american))[0].0, day("2026-11-29"));
+    }
+}
+
+/// Two words can take two lines, but a word that is too long for its day is cut in the first.
+#[test]
+fn a_month_breaks_no_word() {
+    let of = |title: &str| sample(&calendars(vec![hour(title, later(1))]), true);
+    let (short, long) = (of("A"), "Dampfschifffahrtsgesellschaft");
+    for (title, lines) in [
+        (long, 1),
+        (&*format!("{long}en"), 1),
+        ("Konzert Konzert Konzert", 2),
+    ] {
+        for (before, after) in everywhere(&short).iter().zip(everywhere(&of(title))) {
+            let surface = page_surface(before);
+            let drawn = [before, &after].map(|request| {
+                let picture = draw(&html(request), &surface, "en", true).unwrap();
+                assert_eq!(picture.problems, [""; 0]);
+                picture.rgba.as_chunks::<4>().0.to_vec()
+            });
+            let (width, height) = (surface.width as usize, surface.height as usize);
+            let changed = (0..drawn[0].len()).filter(|&at| drawn[0][at] != drawn[1][at]);
+            let rows: Vec<_> = changed.map(|at| at / width).collect();
+            let rem = match height > width {
+                true => width as f64 / 48.0,
+                false => (width as f64 / 80.0).min(height as f64 / 45.0),
+            };
+            let high = (rows.iter().max().unwrap() - rows.iter().min().unwrap()) as f64 / rem;
+            assert_eq!(
+                high > 2.0,
+                lines == 2,
+                "{title}: {high} rem in {}",
+                after.theme
+            );
+        }
     }
 }
 
@@ -570,7 +620,9 @@ fn summary(sample: &Sample, lang: &str) -> (String, String) {
         settings: plugin.manifest.settings_with(&sample.settings),
         state: Map::new(),
         data: sample.data.clone(),
+        place: None,
         time_zone: None,
+        imperial: None,
     };
     let mut request = sample_request(home, sample, "colour", lang, SIZES[0], Palette::Spectra6);
     request.parts = vec![part];
@@ -609,7 +661,7 @@ fn home_names_the_next_event() {
         (
             vec![hour("", later(7))],
             ("5 Jan", "10:00 Busy"),
-            ("5 янв", "10:00 Занято"),
+            ("5 янв.", "10:00 Занято"),
         ),
         (vec![], ("Nothing planned", ""), ("Планов нет", "")),
     ] {

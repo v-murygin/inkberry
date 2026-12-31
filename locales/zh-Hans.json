@@ -1,0 +1,55 @@
+{
+  "data_from": "数据：{{date}} {{time}}",
+  "compass": {
+    "0": "北",
+    "1": "东北",
+    "2": "东",
+    "3": "东南",
+    "4": "南",
+    "5": "西南",
+    "6": "西",
+    "7": "西北"
+  },
+  "sky": {
+    "clear": "晴",
+    "mostly_clear": "大部晴朗",
+    "partly_cloudy": "局部多云",
+    "overcast": "阴",
+    "fog": "雾",
+    "drizzle": "毛毛雨",
+    "freezing_rain": "冻雨",
+    "rain": "雨",
+    "showers": "阵雨",
+    "snow": "雪",
+    "thunderstorm": "雷雨",
+    "unknown": "未知"
+  },
+  "headline": {
+    "rain": "雨",
+    "snow": "雪",
+    "rain_and_snow": "雨雪",
+    "freezing_rain": "冻雨",
+    "thunderstorm": "雷雨",
+    "dry": "今天无雨",
+    "dry_in_frost": "今天无雪",
+    "from_to": "{{from}}到{{to}}有{{what}}",
+    "from": "{{from}}起有{{what}}",
+    "until": "{{what}}持续到{{to}}",
+    "all_day": "全天有{{what}}",
+    "from_to_at_times": "{{from}}–\u2060{{to}}间歇有{{what}}",
+    "from_at_times": "{{from}}起间歇有{{what}}",
+    "until_at_times": "{{to}}前间歇有{{what}}",
+    "all_day_at_times": "全天间歇有{{what}}"
+  },
+  "event": {
+    "today": "今天",
+    "tomorrow": "明天",
+    "all_day": "全天",
+    "until": "至{{to}}",
+    "until_day": "至{{to}}"
+  },
+  "buttons": {
+    "next": "下一个",
+    "refresh": "刷新"
+  }
+}

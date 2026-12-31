@@ -1,6 +1,6 @@
 {%- extends "layout.html" -%}
 {%- import "parts.html" as p -%}
-{%- set css = ["panel", "settings", "broken", "why", "glance"] -%}
+{%- set css = ["panel", "keys", "settings", "broken", "why", "glance"] -%}
 {#- One row. The call gives its small picture, which shows the same as the words beside it. -#}
 {%- macro row(name, value, does, kind, is_wide=false, mood="") -%}
 <li{% if is_wide %} class="wide"{% endif %}><a href="/settings/{{ name }}"><span class="niche {{ kind }}" aria-hidden="true">{{ caller() }}</span><span class="say"><b>{{ t("settings.names." ~ name) }}</b> <span{% if mood %} class="{{ mood }}"{% endif %}>{{ value }}</span> <i>{{ t("settings.list." ~ does) }}</i></span></a></li>
@@ -10,7 +10,7 @@
 {%- endmacro -%}
 {%- block title %}{{ t("pages.settings") }}{% endblock -%}
 {%- block content -%}
-<header><h1>{{ t("pages.settings") }}</h1><p class="lead">{{ t("settings.list.lead") }} <a href="/plugins">{{ t("settings.list.plugins") }}</a>.</p></header>
+<header><h1>{{ t("pages.settings") }}</h1><p class="lead">{{ p.linked(t("settings.list.lead"), "/plugins", t("settings.list.plugins")) }}</p></header>
 <ul class="glance gap2">
 {%- if problems.count -%}
 {%- set words = problems.title if problems.count == 1 else t("settings.list.more" if problems.has_more else "settings.list.several", count=problems.count, names=problems.names) -%}
@@ -30,19 +30,19 @@
 {%- endfor -%}
 {%- endcall -%}
 {%- set words -%}
-{%- for name, word in buttons %}{{ name }} {{ word or t("keys.unused") }}{% if not loop.last %}, {% endif %}{% else %}{{ t("none") }}{% endfor -%}
+{%- for name, word in buttons %}{{ name }} {{ word or t("keys.unused") }}{% if not loop.last %}{{ t("list") }}{% endif %}{% else %}{{ t("none") }}{% endfor -%}
 {%- endset -%}
 {%- call row("buttons", words, "change", "edge", true, "unseen" if buttons else "") -%}
 {{ framed() }}{% if buttons %}{{ p.keys(buttons) }}{% endif %}
 {%- endcall -%}
-{%- call row("place", place or t("none"), "change", "view " ~ (sky or "")) -%}
-<span class="sign"><b>{{ town or t("none") }}</b>{% if town and time %}<time>{{ time }}</time>{% endif %}</span>
+{%- call row("place", place or t("settings.place.none"), "change", "view " ~ (sky or "")) -%}
+<span class="sign"><b>{{ town or t("settings.place.none") }}</b>{% if town and time %}<time>{{ time }}</time>{% endif %}</span>
 {%- endcall -%}
 {%- set units = "imperial" if imperial else "metric" -%}
-{%- call row("language", language ~ ", " ~ t("units." ~ units), "change", "piece") -%}
-{{ p.print("/img/units-" ~ ("f" if imperial else "c") ~ "-" ~ tongue ~ ".png") }}
+{%- call row("language", [language, t("units." ~ units)]|join(t("list")), "change", "piece") -%}
+{{ p.print("/samples/weather") }}
 {%- endcall -%}
-{%- call row("panel", t("settings.panel." ~ ("keys." if buttons else "bare.") ~ turn)|capitalize, "change", "hangs") -%}
+{%- call row("panel", t("settings.panel." ~ ("keys." if buttons else "bare.") ~ turn), "change", "hangs") -%}
 <span class="panel turning" data-turn="{{ turn }}"><span class="frame">{% if buttons %}<span class="stubs n{{ buttons|length }}">{% for _ in buttons %}<i></i>{% endfor %}</span>{% endif %}<span class="glass"><img class="t{{ turn }}" src="/picture" width="{{ 480 if is_tall else 800 }}" height="{{ 800 if is_tall else 480 }}" alt=""></span></span></span>
 {%- endcall -%}
 {%- if not problems.count -%}

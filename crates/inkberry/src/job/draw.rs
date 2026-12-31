@@ -13,6 +13,8 @@ use takumi::prelude::{
 use crate::themes::THEMES;
 
 const INTER: &[u8] = include_bytes!("../../../../fonts/Inter.ttf");
+/// Only Chinese signs and full-width punctuation: `tools/fonts` cuts it.
+const CHINESE: &[u8] = include_bytes!("../../../../fonts/NotoSansSC.ttf");
 const BASE_CSS: &str = "html, body { margin: 0 } body { font-family: Inter }";
 
 pub struct Picture {
@@ -80,7 +82,7 @@ pub fn draw_with(
     if check {
         problems.extend(unmet(&needs));
         let root = takumi::measure(page.clone()).map_err(|error| error.to_string())?;
-        problems.extend(overflow(&root, surface));
+        problems.extend(overflow(&root, surface, !images.is_empty()));
     }
     let bitmap = takumi::render(page).map_err(|error| error.to_string())?;
     Ok(Picture {
@@ -89,16 +91,24 @@ pub fn draw_with(
     })
 }
 
-/// Inter and those that the page names. What a font lacks comes from the first that has it.
+/// Inter, those that the page names, and the Chinese one where it is needed: a picture without
+/// Chinese does not pay for it. What a font lacks comes from the first that has it.
 fn fonts(html: &str) -> Result<Fonts, String> {
     let named = THEMES.iter().filter(|theme| html.contains(theme.font));
     let mut fonts = Fonts::default();
-    for file in iter::once(INTER).chain(named.map(|theme| theme.font_file)) {
+    let chinese = html.contains(is_chinese).then_some(CHINESE);
+    let files = iter::once(INTER).chain(named.map(|theme| theme.font_file));
+    for file in files.chain(chinese) {
         fonts
             .register(FontResource::new(FontSource::from_static(file)))
             .map_err(|error| error.to_string())?;
     }
     Ok(fonts)
+}
+
+/// A sign of Chinese writing, or punctuation as wide as one.
+fn is_chinese(c: char) -> bool {
+    matches!(c, '\u{3000}'..='\u{303f}' | '\u{3400}'..='\u{9fff}' | '\u{ff00}'..='\u{ffef}' | '\u{20000}'..='\u{323af}')
 }
 
 /// Takes out what Takumi draws as empty boxes although `needs` counts it as invisible: rare spaces,
@@ -157,18 +167,22 @@ fn unmet(needs: &RenderNeeds) -> Vec<String> {
     problems
 }
 
-fn overflow(root: &MeasuredNode, surface: &Surface) -> impl Iterator<Item = String> {
+fn overflow(root: &MeasuredNode, surface: &Surface, photo: bool) -> impl Iterator<Item = String> {
     ["on the left", "on the right", "at the bottom"]
         .into_iter()
-        .zip(overhang(root, surface))
+        .zip(overhang(root, surface, photo))
         .filter(|&(_, by)| by > 1.0)
         .map(|(side, by)| format!("runs off the page by {} px {side}", by.round()))
 }
 
 /// How far the node and all in it reach over the left, right and bottom edge of the page. The top
 /// is left out: with a small line height the box of a text starts above its line. What
-/// `overflow: hidden` cuts off counts all the same.
-fn overhang(node: &MeasuredNode, surface: &Surface) -> [f32; 3] {
+/// `overflow: hidden` cuts off counts all the same. On a page with a `photo`, which may be larger than
+/// the page, a box with nothing in it does not count: Takumi does not tell which one is the photo.
+fn overhang(node: &MeasuredNode, surface: &Surface, photo: bool) -> [f32; 3] {
+    if photo && node.runs.is_empty() && node.children.is_empty() {
+        return [0.0; 3];
+    }
     let [a, b, c, d, left, top] = node.transform;
     let corner = |x: f32, y: f32| {
         let (x, y) = (a * x + c * y + left, b * x + d * y + top);
@@ -186,7 +200,10 @@ fn overhang(node: &MeasuredNode, surface: &Surface) -> [f32; 3] {
         .runs
         .iter()
         .map(|run| over(run.x, run.y, run.width, run.height));
-    let children = node.children.iter().map(|child| overhang(child, surface));
+    let children = node
+        .children
+        .iter()
+        .map(|child| overhang(child, surface, photo));
     runs.chain(children)
         .fold(over(0.0, 0.0, node.width, node.height), furthest)
 }

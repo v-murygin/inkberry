@@ -5,6 +5,8 @@ use inkberry_core::i18n;
 use inkberry_core::manifest::Format;
 use serde::Deserialize;
 
+use crate::languages::base;
+
 use super::{FetchRequest, LARGEST, Site, escape_all};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -21,7 +23,7 @@ pub fn request(text: &str, lang: &str) -> FetchRequest {
     let url = format!(
         "https://geocoding-api.open-meteo.com/v1/search?name={}&count=8&language={}&format=json",
         escape_all(text.trim()),
-        escape_all(lang)
+        escape_all(base(lang)) // it knows no countries here
     );
     FetchRequest {
         sites: vec![Site::of(&url).expect("only its query varies, and that is escaped")],

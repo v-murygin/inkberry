@@ -1,0 +1,75 @@
+{
+  "inputs": {
+    "text": {
+      "example": "Suppe steht im Kühlschrank. Bin um acht zurück!",
+      "how": "Je kürzer, desto größer die Buchstaben. Emojis zeichnet das Panel nicht.",
+      "over": "Für eine Stunde. Dann geht es nach Zeitplan weiter.",
+      "over_button": "Für eine Stunde oder bis jemand {{button}} am Rahmen drückt. Dann geht es nach Zeitplan weiter.",
+      "erase": "Notiz löschen",
+      "sent_today": "Heute um {{time}} abgeschickt.",
+      "sent_on": "Am {{date}} um {{time}} abgeschickt.",
+      "none": "Es gibt keine Notiz, deshalb erscheint das Plugin nicht. Das Bild ist ein Beispiel.",
+      "write": "Notiz schreiben",
+      "send": "Abschicken",
+      "said": "Abgeschickt. Das Panel zeichnet, etwa {{seconds}} Sekunden.",
+      "is_sent": "Die Notiz ist abgeschickt",
+      "is_saved": "Die Notiz ist gespeichert",
+      "draws": "Das Panel zeichnet sie, etwa {{seconds}} Sekunden.",
+      "stays": "Sie bleibt eine Stunde. Dann geht es nach Zeitplan weiter.",
+      "stays_button": "Sie bleibt eine Stunde oder bis jemand {{button}} am Rahmen drückt. Dann geht es nach Zeitplan weiter.",
+      "open": "Panel öffnen",
+      "instead": "zeige sie statt {{name}}",
+      "never": "Nach einer Stunde verschwindet die Notiz vom Panel und kommt nicht von selbst wieder: {{name}} nimmt die ganze freie Zeit ein. Gib der Notiz eigene Zeiten oder {{link}}.",
+      "lost": "Der Text der Notiz wird gelöscht."
+    },
+    "list": {
+      "example": {
+        "1": "Glühbirnen kaufen",
+        "2": "Klempner anrufen",
+        "3": "Zitronenbaum gießen",
+        "4": "Bücher zurückgeben",
+        "5": "Torte bestellen"
+      },
+      "none": "Die Liste ist leer, deshalb erscheint das Plugin nicht. Das Bild ist ein Beispiel.",
+      "empty": "Die Liste ist leer. Schreib die erste Aufgabe auf.",
+      "task": "Aufgabe",
+      "new": "Neue Aufgabe",
+      "milk": "Zum Beispiel Milch",
+      "add": "Hinzufügen",
+      "ticks": "Erledigt: {{name}}",
+      "move": "Verschieben oder löschen: {{name}}",
+      "up": "Nach oben",
+      "down": "Nach unten",
+      "delete": "Löschen",
+      "seen": {
+        "wide": "Das Panel schreibt die erste Aufgabe groß und zeigt dazu vier weitere.",
+        "tall": "Das Panel schreibt die erste Aufgabe groß und zeigt dazu acht weitere."
+      },
+      "at_once": "Wenn du eine Aufgabe abhakst, wird das sofort gespeichert.",
+      "finished": "Erledigt: {{count}}",
+      "back": "Nimm den Haken weg, dann steht die Aufgabe wieder auf der Liste.",
+      "said": {
+        "moved": "{{name}}: jetzt an Stelle {{place}}.",
+        "deleted": "Gelöscht: {{name}}.",
+        "done": "Erledigt und schon gespeichert: {{name}}. Nimm den Haken weg, dann bleibt es auf der Liste.",
+        "undone": "Wieder auf der Liste, schon gespeichert: {{name}}."
+      },
+      "does": {
+        "done": "{{button}} hakt die erste Aufgabe ab",
+        "later": "{{button}} setzt sie ans Ende der Liste",
+        "any": "{{button}}: {{label}}"
+      },
+      "lost": "Die Liste wird gelöscht: {{what}}.",
+      "open_one": "{{count}} offene Aufgabe",
+      "open_other": "{{count}} offene Aufgaben",
+      "done_one": "{{count}} erledigte Aufgabe",
+      "done_other": "{{count}} erledigte Aufgaben"
+    },
+    "wrong": {
+      "no_letters": "Schreib mindestens ein Wort. Emojis zeichnet das Panel nicht.",
+      "full": "Die Liste hat {{count}} Aufgaben, mehr gehen nicht. Hake zuerst eine ab oder lösche eine.",
+      "no_task": "Diese Aufgabe steht nicht mehr auf der Liste.",
+      "no_clock": "Das Panel weiß noch nicht, wie spät es ist, deshalb kann es das nicht annehmen. Versuche es in einer Minute noch einmal."
+    }
+  }
+}

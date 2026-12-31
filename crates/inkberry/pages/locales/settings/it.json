@@ -1,0 +1,155 @@
+{
+  "settings": {
+    "names": {
+      "problems": "Problemi",
+      "phones": "Telefoni e computer",
+      "buttons": "Pulsanti sulla cornice",
+      "place": "Luogo",
+      "language": "Lingua e unità",
+      "panel": "Il pannello stesso",
+      "about": "Informazioni"
+    },
+    "list": {
+      "lead": "Per tutta la casa. Le impostazioni dei singoli plugin sono in {{link}}.",
+      "plugins": "«Plugin»",
+      "itself": "il pannello stesso",
+      "several": "{{count}}: {{names}}",
+      "more": "{{count}}: {{names}} e altri",
+      "in_one": "{{count}} dispositivo con accesso",
+      "in_many": "{{count}} di dispositivi con accesso",
+      "in_other": "{{count}} dispositivi con accesso",
+      "change": "Modifica",
+      "open": "Apri",
+      "let": "Autorizza, rimuovi",
+      "solve": "Cosa fare"
+    },
+    "problems": {
+      "one": "Uno solo. Tutto il resto funziona.",
+      "more": "{{count}} in tutto. Tutto il resto funziona.",
+      "fine": "Funziona tutto"
+    },
+    "phones": {
+      "lead": "Chi ha fatto l’accesso può cambiare tutto qui.",
+      "here": "Con accesso",
+      "own": "Questo.",
+      "since": {
+        "today": "Accesso fatto oggi",
+        "yesterday": "Accesso fatto ieri",
+        "on": "Accesso fatto il giorno {{date}}"
+      },
+      "seen": {
+        "today": "Ultima visita oggi",
+        "yesterday": "Ultima visita ieri",
+        "on": "Ultima visita il giorno {{date}}"
+      },
+      "kinds": {
+        "android": "Telefono Android",
+        "computer": "Computer, {{name}}",
+        "browser": "Browser sconosciuto"
+      },
+      "leave": "Esci",
+      "leave_title": "Uscire da qui?",
+      "leave_text": "Passi subito alla pagina di accesso. Per rientrare ti serve un nuovo codice dal pannello.",
+      "remove": "Rimuovi",
+      "remove_title": "Rimuovere: {{name}}?",
+      "remove_text": "Non potrà più cambiare nulla. Per rientrare gli serve un nuovo codice dal pannello.",
+      "others": "Rimuovi tutti tranne questo",
+      "others_title": "Rimuovere tutti tranne questo?",
+      "others_text": "Se un telefono va perso o qualcuno cambia le impostazioni senza di te, è il modo più rapido. Gli altri accedono di nuovo con un codice.",
+      "others_word": "Rimuovi gli altri",
+      "another": "Autorizza un altro telefono",
+      "drawing": "Un disegno: a sinistra sul pannello un codice quadrato, e sotto lo spazio per le 8 cifre",
+      "show": "Mostra il codice sul pannello",
+      "camera": "Con il nuovo telefono, inquadra il quadrato con la fotocamera.",
+      "open": "Su un computer, apri {{name}} o {{address}} e inserisci le otto cifre.",
+      "unknown": "Su un computer, apri l’indirizzo che il pannello mostra e inserisci le otto cifre.",
+      "hold": "Senza telefono: tieni premuto il pulsante {{name}} sulla cornice per circa un secondo.",
+      "press": "Senza telefono: premi il pulsante {{name}} sulla cornice finché non arriva il codice.",
+      "plain": "Queste pagine non sono crittografate: dai la password del Wi-Fi solo a persone di cui ti fidi."
+    },
+    "buttons": {
+      "lead": {
+        "0": "Questo pannello non ha pulsanti. Il telefono fa tutto quello che fanno i pulsanti.",
+        "1": "Questo pannello ha un pulsante.",
+        "2": "Questo pannello ha due pulsanti. Scegli tu cosa fa il secondo.",
+        "3": "Questo pannello ha tre pulsanti. Scegli tu cosa fanno due di loro.",
+        "4": "Questo pannello ha quattro pulsanti. Scegli tu cosa fanno tre di loro.",
+        "5": "Questo pannello ha cinque pulsanti. Scegli tu cosa fanno quattro di loro.",
+        "many": "Scegli tu cosa fanno tutti i pulsanti tranne il primo."
+      },
+      "without": "Nessun pulsante",
+      "of_plugin": "{{plugin}}: {{action}}",
+      "picture": "L’immagine che ora è sul pannello",
+      "first": "Il pulsante {{name}} mostra sempre il plugin successivo",
+      "hold_act": "Tienilo premuto per circa un secondo, e fa l’azione principale del plugin.",
+      "last": "Tutti i plugin e il codice di accesso vengono per ultimi: vai avanti fino in fondo.",
+      "hold_home": "Tienilo premuto per circa un secondo, e il pannello mostra tutti i plugin e il codice di accesso.",
+      "show": "Mostra un plugin",
+      "other": "Altro",
+      "refresh": "Ridisegna l’immagine",
+      "nothing": "Non fare nulla",
+      "unused": "Per ora nessuno dei tuoi plugin lo usa.",
+      "again": "Premilo di nuovo, e il programma riprende.",
+      "labels": "Scrivi i nomi dei pulsanti nell’immagine",
+      "labels_note": "Una riga in basso, mai sulle foto.",
+      "twice": "Se un pulsante non ha nulla da fare, la spia sulla cornice lampeggia due volte.",
+      "instead": "Al posto dei pulsanti",
+      "phone": "Nella pagina «Pannello», sotto l’immagine, ci sono «Plugin successivo» e «Tutti i plugin e il codice».",
+      "open": "Apri «Pannello»"
+    },
+    "place": {
+      "title": "Trova un luogo",
+      "none": "Nessuno",
+      "now": "Ora: {{name}}.",
+      "lead": "Per il meteo e l’ora.",
+      "own": "Con un luogo proprio, che resta com’è: {{names}}.",
+      "saved": "Il luogo è salvato.",
+      "back": "Vai alle impostazioni",
+      "another": "Trova un altro luogo"
+    },
+    "language": {
+      "lead": "Per il pannello e per queste pagine.",
+      "units": "Temperatura e vento"
+    },
+    "panel": {
+      "picture": "Ecco come sarà appeso il pannello",
+      "hangs": "Come è appeso",
+      "keys": {
+        "0": "Pulsanti in basso",
+        "90": "Pulsanti a sinistra",
+        "180": "Pulsanti in alto",
+        "270": "Pulsanti a destra"
+      },
+      "bare": {
+        "0": "Non ruotato",
+        "90": "Ruotato a destra",
+        "180": "Capovolto",
+        "270": "Ruotato a sinistra"
+      },
+      "turn": "Gira tu la cornice sulla parete, poi indica qui come è appesa.",
+      "press": "Dopo aver premuto",
+      "fast": "Disegna più in fretta",
+      "fast_note": "Circa {{fast}} secondi invece di {{normal}}. Il produttore definisce questo metodo sperimentale e non ne conosce gli effetti negli anni.",
+      "light": "Accendi la spia",
+      "light_note": "Mostra subito che il pulsante è stato premuto.",
+      "name": "Modello",
+      "size": "Dimensioni",
+      "pixels": "{{width}} × {{height}} pixel",
+      "draws": "Disegna un’immagine in",
+      "seconds_one": "circa {{count}} secondo",
+      "seconds_many": "circa {{count}} di secondi",
+      "seconds_other": "circa {{count}} secondi"
+    },
+    "about": {
+      "version": "Versione",
+      "latest": "La versione più recente",
+      "newer": "C’è una nuova versione: {{version}}",
+      "licence": "Licenza",
+      "project": "Progetto",
+      "others": "Parti di altri autori",
+      "list": "Elenco e licenze",
+      "free": "pubblico dominio",
+      "crates": "Le librerie Rust sono elencate nel file THIRD-PARTY.txt di ogni versione."
+    }
+  }
+}

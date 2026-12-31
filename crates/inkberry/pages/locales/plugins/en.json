@@ -1,22 +1,25 @@
 {
   "plugins": {
-    "lead": "Each plugin draws a picture of its own for the panel: the weather, tasks, photos.",
     "yours": "Your plugins",
     "tap": "Tap a plugin to set it up.",
     "here": "On the panel now",
     "more": "You can add",
-    "again_and_again": "Any plugin can be added more than once. Each has its own name, settings and hours.",
+    "again_and_again": "Any plugin can be added more than once.",
     "add": "Add",
     "add_another": "Add another",
-    "have": "You have it",
+    "have": "Already added",
     "not_here": "Does not run here",
+    "sample": "The picture is a sample.",
+    "no_calendar": "No calendar is connected, so the plugin does not appear.",
+    "no_place": "The panel has no place yet, so the plugin does not appear.",
+    "no_place_or_calendar": "No calendar is connected and the panel has no place yet, so the plugin does not appear.",
     "checked": {
       "wrong": "Checked. The mistake is still there: {{names}}.",
       "right": "Checked. There is no mistake in any plugin."
     },
     "adds": "Add {{name}}",
     "adds_another": "Add another: {{name}}",
-    "copy": "With its own name, settings and hours. The first one stays as it is.",
+    "copy": "With its own name, settings and hours.",
     "added": "Added: {{name}}",
     "to_schedule": "To the schedule",
     "to_plugins": "To the plugins",
@@ -35,22 +38,21 @@
       "same": "The same as the whole panel: {{name}}",
       "none": "The panel has no place yet.",
       "other": "Another place",
-      "only": "For this plugin only. The clock of the panel follows its own place.",
+      "only": "For this plugin only.",
       "times": "The times in its picture are those of {{name}}.",
       "title": "Find a place",
       "lead": "Only for the plugin {{name}}. The whole panel stays with {{place}}.",
       "lead_none": "Only for the plugin {{name}}.",
       "back": "Back to {{name}} without another place"
     },
+    "units": "The same as the whole panel: {{units}}",
     "name": {
-      "note": "The plugin has this name here, in the schedule and on the buttons.",
-      "without_buttons": "The plugin has this name here and in the schedule.",
-      "copy": "To tell it from the first one."
+      "copy": "So that you can tell it from the first one."
     },
     "when": "When it shows",
     "day": "See the whole day",
     "never": {
-      "why": "Not in the schedule for now: all the free time belongs to {{name}}. Give this plugin hours of its own, or",
+      "why": "Not in the schedule for now: {{name}} takes up all the free time. Give this plugin hours of its own, or {{link}}.",
       "instead": "show it instead of {{name}}",
       "button": "Button {{button}} and the phone open it at any time.",
       "phone": "The phone opens it at any time."
@@ -62,19 +64,20 @@
     "gone": {
       "done": "The plugin is deleted. You can add it again.",
       "title": "Delete {{name}}?",
-      "lost": "Its look, settings and hours are forgotten.",
+      "lost": "Its look, settings and hours are deleted.",
       "place": "The place of the panel stays.",
       "calendars": "The calendars stay.",
-      "rest": "For the rest of the time",
+      "rest": "The rest of the time:",
+      "at": "{{hours}}:",
       "heirs_one": "{{begin}} {{names}} takes its place.",
       "heirs_other": "{{begin}} {{names}} take its place.",
       "gap": "In between the last picture stays.",
       "nobody": "{{begin}} the last picture stays.",
-      "turns": "The others go on taking turns.",
+      "turns": "The others keep taking turns.",
       "opens": "Button {{button}} on the frame opens {{name}}.",
-      "idle": "After that it does nothing until you",
+      "idle": "After that it does nothing until you {{link}}.",
       "choose": "choose something else for it",
-      "usual": "After that it has its usual use again."
+      "usual": "After that it does what it usually does."
     }
   }
 }

@@ -15,6 +15,7 @@ use serde_json::json;
 use super::form::{degrees, role};
 use super::{Visit, languages, sky};
 use crate::fetch::escape_all;
+use crate::languages::formats;
 use crate::plugins::{action_label, own_text, title};
 use crate::problems::touches;
 use crate::release::{PROJECT, Version};
@@ -47,7 +48,7 @@ const MOST_DEVICES: usize = 4;
 const OFL: &str = "OFL-1.1";
 /// What the program has from others, with licence and address. Without a licence it belongs to
 /// everybody. `tools/release` has the same list, and the licences themselves.
-const PARTS: [(&str, &str, &str); 11] = [
+const PARTS: [(&str, &str, &str); 16] = [
     ("Inter", OFL, "https://rsms.me/inter/"),
     ("Rubik", OFL, "https://github.com/googlefonts/rubik"),
     ("Bitter", OFL, "https://github.com/solmatas/BitterPro"),
@@ -56,6 +57,7 @@ const PARTS: [(&str, &str, &str); 11] = [
         OFL,
         "https://github.com/lettersoup/Sofia-Sans",
     ),
+    ("Noto Sans SC", OFL, "https://github.com/notofonts/noto-cjk"),
     ("Onest", OFL, "https://github.com/googlefonts/onest"),
     (
         "Sofia Sans",
@@ -68,12 +70,32 @@ const PARTS: [(&str, &str, &str); 11] = [
         "MIT",
         "https://github.com/waveshareteam/e-Paper",
     ),
+    (
+        "epaper-dithering",
+        "MIT",
+        "https://github.com/OpenDisplay/epaper-dithering",
+    ),
+    (
+        "esp32-photoframe",
+        "MIT",
+        "https://github.com/aitjcize/esp32-photoframe",
+    ),
     ("Zig", "MIT", "https://ziglang.org/"),
     ("Unicode CLDR", "Unicode-3.0", "https://cldr.unicode.org/"),
     (
         "IANA time zone database",
         "",
         "https://www.iana.org/time-zones",
+    ),
+    (
+        "Grand Prismatic Spring",
+        "",
+        "https://www.flickr.com/photos/yellowstonenps/55461797223/",
+    ),
+    (
+        "Hot Air Balloon Jubilee Festival",
+        "",
+        "https://www.loc.gov/item/2010640756/",
     ),
 ];
 
@@ -129,7 +151,7 @@ impl Visit {
             problems => context! {
                 count => plugins.len() + panel.len(),
                 title => first.map(|its| its.get_attr("title").unwrap_or_default()),
-                names => names.join(", "),
+                names => self.list(names),
                 has_more,
                 prints,
             },
@@ -141,8 +163,6 @@ impl Visit {
             town => settings.place.as_ref().and_then(|place| place.name.split(',').next()),
             time => time.map(|time| time.strftime("%H:%M").to_string()),
             sky => time.map(|time| sky(time.hour())),
-            // The page can still have that of the browser.
-            tongue => settings.language(),
             language => lang.map(|(_, name)| name),
             imperial => settings.imperial,
             turn => degrees(settings.rotation),
@@ -151,10 +171,18 @@ impl Visit {
         }
     }
 
-    /// The picture of a plugin, or only its name if it cannot draw one now.
+    /// The picture of a plugin, that of its sample while it waits for a calendar or a place, or only
+    /// its name if it cannot draw one now.
     fn print(&self, id: &str) -> Value {
+        let screen = self.state.setup.screen(id);
+        let sample = screen.and_then(|(its, _)| self.waiting(its));
+        let own = || {
+            self.state
+                .draws(id)
+                .then(|| format!("/tiles/{}", escape_all(id)))
+        };
         context! {
-            src => self.state.draws(id).then(|| format!("/tiles/{}", escape_all(id))),
+            src => sample.map_or_else(own, |(sample, _)| sample),
             name => self.title(id),
         }
     }
@@ -219,8 +247,7 @@ impl Visit {
             _ if today.and_then(|today| today.yesterday().ok()) == Some(day) => "yesterday",
             _ => "on",
         };
-        let month = own_text(&format!("months.{}", day.month()), &self.lang);
-        let vars = json!({ "day": day.day(), "month": month });
+        let vars = json!({ "date": formats(&self.lang).long_date(day) });
         self.text_with(&format!("settings.phones.{key}.{which}"), vars)
     }
 
@@ -331,11 +358,12 @@ impl Visit {
             let first = plugin.manifest.views.first().map(String::as_str);
             let label = action_label(plugin, action, first, &self.lang);
             let name = title(plugin, &plugin.manifest.name, &self.lang);
-            offers.push(format!("{}: {}", self.quoted(&name), self.quoted(&label)));
+            let offer = json!({ "plugin": self.quoted(&name), "action": self.quoted(&label) });
+            offers.push(self.text_with("settings.buttons.of_plugin", offer));
         }
         match offers.is_empty() {
             true => self.text("settings.buttons.unused"),
-            false => offers.join(", ") + ".",
+            false => self.sentence(&self.list(offers)),
         }
     }
 
@@ -352,7 +380,7 @@ impl Visit {
         };
         context! {
             place => settings.place.as_ref().map(|place| &place.name),
-            own => own.collect::<Vec<_>>().join(", "),
+            own => self.list(own),
             hidden => self.hidden(&Change::Place { place, region: None }),
         }
     }

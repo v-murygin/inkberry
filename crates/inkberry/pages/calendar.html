@@ -18,9 +18,9 @@
 {%- if broken -%}
 {{ p.head(broken.title, broken.since) }}
 {%- if checked == false %}<div class="answer no gap" role="status"><h2>{{ t("calendars.still.title") }}</h2><p>{{ t("calendars.still.silent") if broken.is_silent else t("calendars.still.link") }}</p></div>{% endif %}
-<div class="two wide gap2"><section><h2>{{ t("calendars.one.happened") }}</h2><p class="gap">{{ broken.what }}{% if broken.is_silent %} {{ t("calendars.one.passes") }}{% elif broken.is_gone %} {{ t("calendars.one.unpublished") }}{% endif %}</p><p class="gap">{{ broken.meanwhile }}</p>
+<div class="two wide gap2"><section><h2>{{ t("calendars.one.happened") }}</h2><p class="gap">{{ broken.what }}{% if broken.is_silent %}{{ t("space") }}{{ t("calendars.one.passes") }}{% elif broken.is_gone %}{{ t("space") }}{{ t("calendars.one.unpublished") }}{% endif %}</p><p class="gap">{{ broken.meanwhile }}</p>
 <form class="gap" method="post" action="/calendars/again"><input type="hidden" name="from" value="{{ from }}"><button class="do" name="name" value="{{ name }}">{{ t("calendars.one.check") }}</button></form></section>
-<section class="part"><h2>{{ t("calendars.one.do") }}</h2>{% if broken.is_silent %}<p class="gap">{{ t("calendars.one.wait") }}</p>{% endif %}<p class="gap">{{ t("calendars.one.copy") }} <a href="{{ connect }}">{{ t("calendars.link.where") }}</a></p>{{ new_link() }}</section></div>
+<section class="part"><h2>{{ t("calendars.one.do") }}</h2>{% if broken.is_silent %}<p class="gap">{{ t("calendars.one.wait") }}</p>{% endif %}<p class="gap">{{ t("calendars.one.copy") }}{{ t("space") }}<a href="{{ connect }}">{{ t("calendars.link.where") }}</a></p>{{ new_link() }}</section></div>
 <div class="part">{{ rename() }}</div>
 {%- else -%}
 {{ p.head(name, lead) }}
@@ -30,5 +30,5 @@
 <p class="gap2">{{ p.asks("ask", t("calendars.disconnect")) }}</p>
 {%- endblock -%}
 {%- block popovers -%}
-{% call p.ask("ask", t("calendars.ask.title", name=quoted), "/change", t("calendars.disconnect"), disconnect) %}<p>{% if shown_by %}{{ t("calendars.ask.events", names=shown_by) }} {% endif %}{{ t("calendars.ask.link") }}</p>{% endcall %}
+{% call p.ask("ask", t("calendars.ask.title", name=quoted), "/change", t("calendars.disconnect"), disconnect) %}<p>{% if shown_by %}{{ t("calendars.ask.events", names=shown_by) }}{{ t("space") }}{% endif %}{{ t("calendars.ask.link") }}</p>{% endcall %}
 {% endblock -%}

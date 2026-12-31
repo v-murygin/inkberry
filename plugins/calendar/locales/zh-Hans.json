@@ -1,0 +1,18 @@
+{
+  "name": "日历",
+  "about": "来自Google、Apple、Outlook或任意链接的日程。",
+  "another": "工作日历",
+  "label": {
+    "calendar": "日历",
+    "show": "列表或月历"
+  },
+  "show": {
+    "list": "日程列表",
+    "month": "整月"
+  },
+  "later": "往后",
+  "earlier": "往前",
+  "busy": "忙碌",
+  "nothing": "没有安排",
+  "missing": "没有最新数据：{{names}}"
+}

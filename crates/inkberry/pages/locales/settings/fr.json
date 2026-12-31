@@ -1,0 +1,155 @@
+{
+  "settings": {
+    "names": {
+      "problems": "Problèmes",
+      "phones": "Téléphones et ordinateurs",
+      "buttons": "Boutons du cadre",
+      "place": "Lieu",
+      "language": "Langue et unités",
+      "panel": "Le panneau lui-même",
+      "about": "À propos"
+    },
+    "list": {
+      "lead": "Pour toute la maison. Les réglages de chaque plugin se trouvent dans {{link}}.",
+      "plugins": "« Plugins »",
+      "itself": "le panneau lui-même",
+      "several": "{{count}} : {{names}}",
+      "more": "{{count}} : {{names}} et d’autres",
+      "in_one": "{{count}} appareil connecté",
+      "in_many": "{{count}} d’appareils connectés",
+      "in_other": "{{count}} appareils connectés",
+      "change": "Modifier",
+      "open": "Ouvrir",
+      "let": "Autoriser, retirer",
+      "solve": "Que faire"
+    },
+    "problems": {
+      "one": "Un seul. Tout le reste fonctionne.",
+      "more": "{{count}} en tout. Tout le reste fonctionne.",
+      "fine": "Tout fonctionne"
+    },
+    "phones": {
+      "lead": "Toute personne connectée peut tout modifier ici.",
+      "here": "Connectés",
+      "own": "Celui-ci.",
+      "since": {
+        "today": "Connecté aujourd’hui",
+        "yesterday": "Connecté hier",
+        "on": "Connecté le {{date}}"
+      },
+      "seen": {
+        "today": "Dernière visite aujourd’hui",
+        "yesterday": "Dernière visite hier",
+        "on": "Dernière visite le {{date}}"
+      },
+      "kinds": {
+        "android": "Téléphone Android",
+        "computer": "Ordinateur, {{name}}",
+        "browser": "Navigateur inconnu"
+      },
+      "leave": "Se déconnecter",
+      "leave_title": "Se déconnecter ici ?",
+      "leave_text": "Vous passez aussitôt à la page de connexion. Pour revenir, il vous faudra un nouveau code du panneau.",
+      "remove": "Retirer",
+      "remove_title": "Retirer : {{name}} ?",
+      "remove_text": "Il ne pourra plus rien modifier. Pour revenir, il lui faudra un nouveau code du panneau.",
+      "others": "Retirer tous les autres",
+      "others_title": "Retirer tous les autres ?",
+      "others_text": "Si un téléphone est perdu ou si quelqu’un modifie les réglages sans vous, c’est le moyen le plus rapide. Les autres se reconnectent avec un code.",
+      "others_word": "Retirer les autres",
+      "another": "Autoriser un autre téléphone",
+      "drawing": "Un dessin : à gauche du panneau, un code carré et, en dessous, l’emplacement des 8 chiffres",
+      "show": "Afficher le code sur le panneau",
+      "camera": "Sur le nouveau téléphone, visez le carré avec l’appareil photo.",
+      "open": "Sur un ordinateur, ouvrez {{name}} ou {{address}} et saisissez les huit chiffres.",
+      "unknown": "Sur un ordinateur, ouvrez l’adresse affichée par le panneau et saisissez les huit chiffres.",
+      "hold": "Sans téléphone : maintenez le bouton {{name}} du cadre enfoncé pendant environ une seconde.",
+      "press": "Sans téléphone : appuyez sur le bouton {{name}} du cadre jusqu’à ce que le code apparaisse.",
+      "plain": "Ces pages ne sont pas chiffrées : ne donnez le mot de passe du Wi-Fi qu’à des personnes de confiance."
+    },
+    "buttons": {
+      "lead": {
+        "0": "Ce panneau n’a pas de boutons. Le téléphone fait tout ce que font les boutons.",
+        "1": "Ce panneau a un bouton.",
+        "2": "Ce panneau a deux boutons. Vous choisissez ce que fait le deuxième.",
+        "3": "Ce panneau a trois boutons. Vous choisissez ce que font deux d’entre eux.",
+        "4": "Ce panneau a quatre boutons. Vous choisissez ce que font trois d’entre eux.",
+        "5": "Ce panneau a cinq boutons. Vous choisissez ce que font quatre d’entre eux.",
+        "many": "Vous choisissez ce que font tous les boutons, sauf le premier."
+      },
+      "without": "Pas de boutons",
+      "of_plugin": "{{plugin}} : {{action}}",
+      "picture": "L’image qui est en ce moment sur le panneau",
+      "first": "Le bouton {{name}} affiche toujours le plugin suivant",
+      "hold_act": "Maintenez-le pendant environ une seconde, et il fait l’action principale du plugin.",
+      "last": "Tous les plugins et le code de connexion viennent en dernier : allez jusqu’au bout.",
+      "hold_home": "Maintenez-le pendant environ une seconde, et le panneau affiche tous les plugins et le code de connexion.",
+      "show": "Afficher un plugin",
+      "other": "Autre",
+      "refresh": "Redessiner l’image",
+      "nothing": "Ne rien faire",
+      "unused": "Aucun de vos plugins ne l’utilise pour l’instant.",
+      "again": "Appuyez de nouveau, et le programme reprend.",
+      "labels": "Nommer les boutons dans l’image",
+      "labels_note": "Une ligne en bas, jamais sur les photos.",
+      "twice": "Si un bouton n’a rien à faire, le voyant du cadre clignote deux fois.",
+      "instead": "À la place des boutons",
+      "phone": "Sur la page « Panneau », « Plugin suivant » et « Tous les plugins et le code » se trouvent sous l’image.",
+      "open": "Ouvrir « Panneau »"
+    },
+    "place": {
+      "title": "Trouver un lieu",
+      "none": "Aucun",
+      "now": "Actuellement : {{name}}.",
+      "lead": "Pour la météo et l’heure.",
+      "own": "Avec un lieu à part, qui ne change pas : {{names}}.",
+      "saved": "Le lieu est enregistré.",
+      "back": "Vers les réglages",
+      "another": "Trouver un autre lieu"
+    },
+    "language": {
+      "lead": "Pour le panneau et pour ces pages.",
+      "units": "Température et vent"
+    },
+    "panel": {
+      "picture": "Voici comment le panneau sera accroché",
+      "hangs": "Position",
+      "keys": {
+        "0": "Boutons en bas",
+        "90": "Boutons à gauche",
+        "180": "Boutons en haut",
+        "270": "Boutons à droite"
+      },
+      "bare": {
+        "0": "Normal",
+        "90": "Tourné à droite",
+        "180": "À l’envers",
+        "270": "Tourné à gauche"
+      },
+      "turn": "Tournez vous-même le cadre au mur, puis indiquez ici sa position.",
+      "press": "Après un appui",
+      "fast": "Dessiner plus vite",
+      "fast_note": "Environ {{fast}} secondes au lieu de {{normal}}. Le fabricant qualifie cette méthode d’expérimentale et n’en connaît pas l’effet au fil des années.",
+      "light": "Allumer le voyant",
+      "light_note": "Il montre aussitôt que l’appui a été reçu.",
+      "name": "Modèle",
+      "size": "Taille",
+      "pixels": "{{width}} × {{height}} pixels",
+      "draws": "Dessine une image en",
+      "seconds_one": "{{count}} seconde environ",
+      "seconds_many": "{{count}} de secondes environ",
+      "seconds_other": "{{count}} secondes environ"
+    },
+    "about": {
+      "version": "Version",
+      "latest": "La dernière version",
+      "newer": "Une nouvelle version existe : {{version}}",
+      "licence": "Licence",
+      "project": "Projet",
+      "others": "Éléments d’autres auteurs",
+      "list": "Liste et licences",
+      "free": "domaine public",
+      "crates": "Les bibliothèques Rust sont listées dans le fichier THIRD-PARTY.txt de chaque version."
+    }
+  }
+}

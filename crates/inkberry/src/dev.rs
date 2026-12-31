@@ -15,20 +15,21 @@ use inkberry_core::app::{Feed, Meaning, Now, Setup};
 use inkberry_core::buttons::{Press, meaning};
 use inkberry_core::data::{Place, Sample};
 use inkberry_core::image::Palette;
-use inkberry_core::panel::Panel;
+use inkberry_core::manifest::InputKind;
+use inkberry_core::panel::{Panel, known};
 use inkberry_core::settings::{Calendar, Link, Role, Screen, Settings, Turn, look};
 use jiff::{SignedDuration, Timestamp};
 use serde_json::Value;
 
 use crate::fetch::{self, Reach, TIME_LIMIT};
 use crate::job::own_program;
-use crate::plugins::{self, Plugin, open_beside, read_sample};
+use crate::plugins::{self, Plugin, open_beside, read_sample, title};
 use crate::problems::{Cause, Kind};
 use crate::run::{Delivery, Message, Outside, Report, Supply, screen_title};
 use crate::themes::{self, THEMES};
 use crate::watch::Watch;
 use crate::web::auth::Auth;
-use crate::web::dev::{Input, Page, Status, Switches, router};
+use crate::web::dev::{Field, Input, Page, Status, Switches, router};
 use crate::web::live::{self, Live, VirtualPanel, lock};
 use crate::web::{Limits, for_this_computer, serve};
 
@@ -244,12 +245,17 @@ impl Files {
         }
     }
 
-    /// The files of the plugins, for the main loop.
-    fn copies(&self) -> BTreeMap<String, Plugin> {
-        let plugins = self.plugins.iter();
-        plugins
-            .map(|(id, opened)| (id.clone(), opened.plugin.clone()))
-            .collect()
+    /// The files of the plugins, for the main loop. Of the photos only that of the chosen sample
+    /// stays: a screen shows all that its plugin has.
+    fn copies(&self, sample: Option<&str>) -> BTreeMap<String, Plugin> {
+        let plugins = self.plugins.iter().map(|(id, opened)| {
+            let recording = sample.and_then(|name| opened.recordings.get(name));
+            let photo = recording.and_then(|recording| recording.sample.photo.as_ref());
+            let mut plugin = opened.plugin.clone();
+            plugin.pictures.retain(|(name, _)| Some(name) == photo);
+            (id.clone(), plugin)
+        });
+        plugins.collect()
     }
 }
 
@@ -370,7 +376,7 @@ impl Dev {
         };
         dev.note(dev.files.misfits());
         let (setup, states) = dev.prepare();
-        let plugins = dev.files.copies();
+        let plugins = dev.files.copies(dev.switches.sample.as_deref());
         let (shared, page) = (dev.shared.clone(), dev.page.clone());
         thread::spawn(move || {
             let start = Instant::now();
@@ -389,6 +395,8 @@ impl Dev {
                 auth: Arc::new(Mutex::new(Auth::new(Vec::new()))),
                 name: "inkberry".to_owned(),
                 address: Box::new(move || Some(address.clone())),
+                data: None,
+                colors: colors(),
                 check: true,
             };
             let states = states.unwrap_or_default();
@@ -406,6 +414,11 @@ impl Dev {
                     self.switches = switches;
                     self.renew();
                 }
+                Ok(Input::Entry { screen, entry }) => self.send(Message::Entry {
+                    screen,
+                    entry,
+                    answer: Box::new(|_| {}), // `show` hears of it too
+                }),
                 Err(RecvTimeoutError::Timeout) => {
                     if self.watch.changed() {
                         self.read_files();
@@ -457,7 +470,7 @@ impl Dev {
         let (setup, states) = self.prepare();
         self.send(Message::Setup {
             setup: Box::new(setup),
-            plugins: self.files.copies(),
+            plugins: self.files.copies(self.switches.sample.as_deref()),
             states,
             answer: None,
         });
@@ -482,7 +495,7 @@ impl Dev {
         }
 
         let is_new = recorded != *lock(&self.shared.recorded);
-        let states = is_new.then(|| {
+        let states: Option<BTreeMap<_, _>> = is_new.then(|| {
             let recorded = recorded.iter().flatten();
             let states = recorded.flat_map(|(plugin, recording)| {
                 let screens = screens
@@ -493,6 +506,9 @@ impl Dev {
             states.collect()
         });
         *lock(&self.shared.recorded) = recorded;
+        if let Some(states) = &states {
+            lock(&self.page.status).states.clone_from(states);
+        }
         self.publish(&setup);
         (setup, states)
     }
@@ -507,6 +523,19 @@ impl Dev {
             let opened = self.files.plugins.get(&screen.plugin)?;
             Some((screen.id.clone(), opened.plugin.looks()))
         });
+        let inputs = setup.settings.screens.iter().filter_map(|screen| {
+            let plugin = &self.files.plugins.get(&screen.plugin)?.plugin;
+            let input = plugin.manifest.inputs.first()?;
+            let field = Field {
+                kind: match input.kind {
+                    InputKind::Text => "text",
+                    InputKind::List => "list",
+                },
+                key: input.key.clone(),
+                label: title(plugin, &input.label, setup.settings.language()),
+            };
+            Some((screen.id.clone(), field))
+        });
         let plugins = self.files.plugins.values();
         let samples: BTreeSet<_> = plugins
             .flat_map(|opened| opened.recordings.keys())
@@ -515,8 +544,16 @@ impl Dev {
         status.switches = self.switches.clone();
         status.samples = samples.into_iter().cloned().collect();
         status.looks = looks.collect();
+        status.inputs = inputs.collect();
         lock(&self.page.live).renew(setup.panel.clone(), screens.collect());
     }
+}
+
+/// Those of the panel that the page imitates.
+fn colors() -> Vec<[u8; 3]> {
+    let mut panels = known().into_iter();
+    let panel = panels.find(|panel| panel.palette == Palette::Spectra6);
+    panel.map_or_else(Vec::new, |panel| panel.colors().to_vec())
 }
 
 /// The page before the first picture.
@@ -525,9 +562,11 @@ fn blank(switches: &Switches) -> Page {
         error: None,
         samples: Vec::new(),
         looks: BTreeMap::new(),
+        inputs: BTreeMap::new(),
         switches: switches.clone(),
         data: Value::Null,
         state: Value::Null,
+        states: BTreeMap::new(),
         log: Vec::new(),
     };
     Page {
@@ -565,16 +604,25 @@ fn show(report: Report, page: &Page, shared: &Shared) {
             mistakes.job = Some(text.clone());
             log(status, text);
         }
+        Report::State { screen, state } => {
+            status.states.insert(screen.to_owned(), state.clone());
+        }
+        Report::Entered {
+            result: Err(refusal),
+            ..
+        } => log(status, format!("the entry was refused: {refusal:?}")),
         Report::Missing(feeds) => mistakes.data = feeds.values().cloned().collect(),
         Report::Button { .. }
-        | Report::State { .. }
         | Report::Showing { .. }
         | Report::Shown { .. }
         | Report::Light(_)
         | Report::Blink(_)
         | Report::Trouble { .. }
         | Report::Calendars { .. }
-        | Report::List { .. } => {}
+        | Report::List { .. }
+        | Report::Entered { .. }
+        | Report::Photos(_)
+        | Report::Due(_) => {}
     }
     status.error = mistakes.text();
 }

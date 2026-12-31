@@ -48,7 +48,7 @@ impl Display for Wall {
     }
 }
 
-/// A panel that is not there. It takes as long as a real one.
+/// A panel that is not there. It takes the time that `panel` says.
 pub struct Absent {
     pub panel: Panel,
 }
@@ -59,6 +59,15 @@ impl Display for Absent {
         sleep(fast.unwrap_or(self.panel.normal));
         Ok(())
     }
+}
+
+/// With times that show a refresh, but do not make someone wait who only looks at a page.
+pub fn hurried(mut description: Description) -> Description {
+    description.refresh.normal_s = 3.0;
+    if let Some(fast) = &mut description.refresh.fast {
+        fast.seconds = 1.5;
+    }
+    description
 }
 
 /// How long the parts of a refresh really took.

@@ -1,0 +1,290 @@
+{
+  "pages": {
+    "label": "页面",
+    "panel": "看板",
+    "plugins": "插件",
+    "schedule": "时间表",
+    "settings": "设置",
+    "bad_other": "{{count}}个问题",
+    "steps": "初始设置的三个步骤"
+  },
+  "missing": {
+    "title": "没有这个页面",
+    "text": "可能已经有人把它移除了。",
+    "home": "前往看板"
+  },
+  "broken": "这个页面无法显示。看板仍在正常工作。原因见程序日志。",
+  "saved": {
+    "draws": "已保存。看板正在绘制，大约需要{{seconds}}秒。",
+    "still": "已保存。看板上的画面现在不会变。",
+    "perhaps": "已保存。如果看板上的画面有变化，大约需要{{seconds}}秒。"
+  },
+  "refused": {
+    "changed": "别人已经改过这里",
+    "which": "这个页面打开期间，另一部手机保存了更改。要保留哪个版本？",
+    "theirs": "另一部手机上的",
+    "yours": "你的",
+    "save_mine": "保存我的",
+    "keep": "保留那个",
+    "gone": "别人已经删除了这个插件",
+    "to_plugins": "前往插件",
+    "not_saved": "未保存",
+    "one_entry": "有一处内容需要改正。",
+    "card": "小电脑里的存储卡已满或已老化。看板继续按原来的设置工作。",
+    "again": "再次保存",
+    "details": "如果还是不行，该怎么办",
+    "correct": "去改正",
+    "new": "重新打开页面"
+  },
+  "wrong": {
+    "unknown": "这里不能这样选。换一个选项。",
+    "too_long": "内容太长，最多{{count}}个字符。",
+    "too_many": "列表已满。先删除一个插件。",
+    "out_of_range": "地图上没有这个地点。",
+    "minutes": "输入{{from}}到{{to}}之间的分钟数。",
+    "no_day": "至少选择一天。",
+    "no_time": "没有这个时间。像这样写：06:30。",
+    "no_clock": "看板还不知道现在的时间，所以也不知道今天是哪一天。",
+    "first": "第一个按钮始终用来显示下一个插件。"
+  },
+  "yes": "开",
+  "no": "关",
+  "none": "无",
+  "space": "",
+  "stop": "。",
+  "colon": "：",
+  "removed": "已移除",
+  "things": {
+    "language": "语言",
+    "units": "单位",
+    "zone": "时区",
+    "place": "地点",
+    "look": "样式",
+    "panel": "看板",
+    "turn": "看板的悬挂方向",
+    "fast": "按下按钮后更快刷新",
+    "light": "看板的指示灯",
+    "buttons": "按钮",
+    "button": "按钮{{name}}",
+    "labels": "画面上的按钮名称",
+    "schedule": "时间表",
+    "order": "顺序",
+    "turns": "轮流显示",
+    "by_hand": "手动选择的插件显示多久",
+    "screen": "插件",
+    "new": "新插件",
+    "name": "名称",
+    "when": "时间",
+    "view": "先显示什么",
+    "all": "全部",
+    "setup": "设置"
+  },
+  "units": {
+    "metric": "°C和km/h",
+    "imperial": "°F和mi/h"
+  },
+  "looks": {
+    "colour": "色块",
+    "calendar": "手撕日历",
+    "board": "车站时刻牌"
+  },
+  "turns": {
+    "wide": "横向",
+    "tall": "竖向",
+    "0": "{{shape}}",
+    "90": "{{shape}}，向右转",
+    "180": "{{shape}}，上下颠倒",
+    "270": "{{shape}}，向左转"
+  },
+  "roles": {
+    "offer": "由插件决定",
+    "action": "插件的操作{{number}}",
+    "refresh": "立即刷新",
+    "nothing": "无操作"
+  },
+  "hours": {
+    "always": "没有其他安排时显示",
+    "own": "在指定时段显示",
+    "out": "不在时间表中",
+    "out_note": "只能用边框上的按钮或手机打开。时段会保留。",
+    "out_phone": "只能用手机打开。时段会保留。",
+    "rests": "今天不显示",
+    "in_turn": "和其他插件轮流显示",
+    "from": "从",
+    "to": "到",
+    "week": "星期",
+    "span": "{{from}}–{{to}}",
+    "both": "{{days}} {{hours}}",
+    "all_day": "全天24小时",
+    "no_day": "未选择日期",
+    "every_day": "每天",
+    "weekdays": "周一至周五",
+    "same": "开始和结束时间相同：全天24小时都在看板上显示。",
+    "next_day": "跨过零点：从所选日期开始，到第二天{{to}}结束。",
+    "taken": "“{{name}}”占用了所有空闲时间。",
+    "kept": "它的时段和设置都会保留。",
+    "off": "关",
+    "until_choice": "直到你选择其他插件",
+    "minutes_other": "{{count}}分钟",
+    "hours_other": "{{count}}小时"
+  },
+  "problems": {
+    "since": "从{{date}}{{time}}开始。",
+    "source": "数据来源",
+    "title": {
+      "took_too_long": "{{names}}：绘制时间太长",
+      "too_much_memory": "{{names}}：需要的内存太多",
+      "stopped": "{{names}}：插件出错",
+      "mistake": "{{names}}：插件出错",
+      "setting": "{{names}}：缺少一项设置",
+      "misfit": "{{names}}：有一项设置不合适",
+      "refused": "{{names}}：插件出错",
+      "needs_scripts": "{{names}}：无法在这里运行",
+      "gone": "{{names}}：来源没有这些数据",
+      "forbidden": "{{names}}：来源拒绝提供数据",
+      "unreadable": "{{names}}：来源发来的内容不对",
+      "no_answer": "{{names}}：来源没有响应",
+      "plain": "{{names}}：暂时无法使用",
+      "calendar": "日历“{{name}}”打不开"
+    },
+    "what": {
+      "took_too_long": "画面没有及时绘制好。",
+      "too_much_memory": "它需要的内存超过了插件的上限。",
+      "stopped": "插件中途停止，没有绘制出画面。",
+      "mistake": "插件里有错误，可以由插件作者改正。",
+      "setting": "没有填写，或填写方式不对：“{{setting}}”。",
+      "misfit": "“{{setting}}”的值无效。",
+      "refused": "插件的文件夹里有错误，可以由插件作者改正。",
+      "needs_scripts": "边框后面的小电脑太旧，运行不了这个插件。",
+      "gone": "{{host}}表示这个地址已经没有内容。",
+      "forbidden": "{{host}}不允许看板访问。",
+      "unreadable": "{{host}}发来的内容不是插件需要的。",
+      "no_answer": "{{host}}没有响应。",
+      "plain": "现在无法载入它的数据。"
+    },
+    "meanwhile": {
+      "screen": "时间表会跳过它，每隔{{pause}}重试一次。",
+      "misfit": "改正之前，插件会使用默认值。",
+      "old_data": "看板保留{{date}}{{time}}的数据。插件会自动继续尝试。",
+      "no_data": "收到数据之前，插件不会绘制画面，时间表也会跳过它。它会自动继续尝试。",
+      "no_setting": "在此之前，插件不会绘制画面，时间表也会跳过它。",
+      "calendar": "看板保留上次载入的日程，并会在{{pause}}内重试。",
+      "no_events": "在它能打开之前，看板上不会有它的日程。看板会在{{pause}}内重试。",
+      "refused": "看板会跳过它。其他一切正常。",
+      "needs_scripts": "其他插件可以运行。这个插件需要Raspberry Pi Zero 2 W、3、4或5。看板不用换。"
+    },
+    "panel": {
+      "title": "看板无法绘制画面",
+      "what": "边框后面的小电脑在工作，但看板没有响应它。",
+      "meanwhile": "旧画面会留在墙上，断电也不会消失。拔掉看板的电源，检查它是否牢固地插在小电脑上，然后重新接通电源。"
+    },
+    "clock": {
+      "title": "看板不知道现在几点",
+      "what": "它通常从互联网获取时间，但这次开机后没有成功。",
+      "meanwhile": "没有时间，时间表就停在原处，按下按钮也只会让指示灯闪烁。"
+    },
+    "phone_clock": {
+      "title": "时间来自手机",
+      "what": "看板关机后会再次忘记时间。",
+      "meanwhile": "目前一切正常。一有互联网，看板就会从网上获取时间。"
+    },
+    "network": {
+      "title": "没有互联网",
+      "what": "Wi-Fi已连接，但看板无法载入任何内容。",
+      "meanwhile": "需要互联网的插件会显示上次载入的内容，其他插件照常工作。用连接家里Wi-Fi的手机看看能不能上网。如果不能，把路由器关掉再打开。"
+    },
+    "saving": {
+      "title": "设置无法保存",
+      "what": "小电脑里的存储卡已满或已老化。",
+      "meanwhile": "看板继续按原来的设置工作。把它关掉再打开。如果还是不行，就需要换一张新的存储卡。"
+    },
+    "settings": {
+      "title": "有些设置无法读取",
+      "what": "设置文件已损坏，或者其中有无法识别的内容。",
+      "meanwhile": "看板按能读取的设置工作。如果没有人改过这个文件，可能是存储卡老化了。"
+    },
+    "states": {
+      "title": "插件丢失了一些内容",
+      "what": "保存这些内容的文件已损坏，可能是停电造成的。",
+      "meanwhile": "看板用剩下的内容继续工作。如果再次发生，可能是存储卡老化了。"
+    },
+    "author": "给插件作者",
+    "act": {
+      "show": "马上试试",
+      "settings": "打开它的设置",
+      "calendar": "修复日历",
+      "check": "再次检查",
+      "draw": "尝试绘制",
+      "time": "使用这部手机的时间"
+    }
+  },
+  "silent": {
+    "title": "看板没有响应",
+    "text": "它接通电源了吗？这部手机连接的是家里的Wi-Fi吗？",
+    "stay": "不要关闭这个页面：你的选择还没有保存。"
+  },
+  "save": {
+    "open": "还没有应用到看板",
+    "preview": "预览画面",
+    "undo": "撤销",
+    "save": "保存"
+  },
+  "cancel": "取消",
+  "picture": "看板上的效果",
+  "quoted": "“{{name}}”",
+  "sentence": "{{words}}。",
+  "keys": {
+    "label": "边框上的按钮",
+    "unused": "未使用"
+  },
+  "why": {
+    "label": "问题：{{name}}",
+    "close": "关闭"
+  },
+  "day": {
+    "today": "今天",
+    "on": {
+      "mon": "每周一",
+      "tue": "每周二",
+      "wed": "每周三",
+      "thu": "每周四",
+      "fri": "每周五",
+      "sat": "每周六",
+      "sun": "每周日"
+    },
+    "nobody": "{{begin}}，看板不会自动更换画面。",
+    "turns": "{{begin}}，插件每{{minutes}}分钟轮换一次：{{names}}。",
+    "joins": "指定了时段的插件只在自己的时段参加轮换。",
+    "whole": "{{begin}}全天显示{{name}}。",
+    "full": "{{begin}}显示{{parts}}。",
+    "rest": "{{begin}}显示{{parts}}，其余时间显示{{name}}。",
+    "gap": "{{begin}}显示{{parts}}，其余时间保留上一幅画面。",
+    "from_to": "{{name}}（{{from}}到{{to}}）",
+    "from": "{{name}}（{{from}}起）",
+    "until": "{{name}}（到{{to}}）",
+    "alone": "{{name}}",
+    "stays": "保留上一幅画面",
+    "other": "其余时间",
+    "since": "{{from}}起",
+    "till": "到{{to}}",
+    "edit": "时段和星期"
+  },
+  "find": {
+    "label": "城市或乡镇",
+    "search": "搜索",
+    "which": "是哪一个？",
+    "none": "没有找到“{{name}}”",
+    "spelling": "检查一下写法，或者搜索附近较大的城市。",
+    "silent": "搜索服务没有响应",
+    "again": "检查家里的网络是否正常，一分钟后再试。",
+    "locate": "查找我的位置",
+    "sends": "根据你的网络地址，通过GeoJS查找",
+    "here": "你似乎在这里：{{name}}，{{detail}}",
+    "here_alone": "你似乎在这里：{{name}}",
+    "yes": "对，就是这里",
+    "or": "或者在这里：",
+    "other": "其他城市或乡镇",
+    "lost": "这种方式没能找到你的位置。按名称搜索城市。",
+    "credit": "搜索服务："
+  }
+}

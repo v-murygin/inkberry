@@ -118,17 +118,20 @@ impl Settings {
             region: self.region.clone(),
             time_zone: zone.map_or("UTC", String::as_str).to_owned(),
             imperial: self.imperial,
+            place: self.place.clone(),
         }
     }
 
-    /// In the time of its place; in that of the panel if the plugin uses calendars, or an
-    /// appointment at ten would stand there at another hour.
+    /// With its own units and place, and in the time of this place; in that of the panel if the plugin uses
+    /// calendars, or an appointment at ten would stand there at another hour.
     pub fn locale_of(&self, screen: &Screen, manifest: &Manifest) -> Locale {
         let place = screen.place.as_ref();
         let place = place.filter(|_| !manifest.uses.contains(&Shared::Calendars));
         let locale = self.locale();
         Locale {
             time_zone: place.map_or(locale.time_zone, |place| place.time_zone.clone()),
+            imperial: screen.imperial.unwrap_or(locale.imperial),
+            place: self.place_of(screen).cloned(),
             ..locale
         }
     }
@@ -436,6 +439,8 @@ pub struct Screen {
     pub view: Option<String>,
     /// Absent: that of the panel.
     pub place: Option<Place>,
+    /// Whether it has °F and miles. Absent: as at home.
+    pub imperial: Option<bool>,
     /// On this day, in the time of the panel, the schedule passes over it. Any other day means
     /// nothing.
     pub rests_on: Option<Date>,

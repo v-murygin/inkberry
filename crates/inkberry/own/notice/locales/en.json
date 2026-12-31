@@ -2,7 +2,7 @@
   "name": "Notice",
   "open": "Or open",
   "code": "Code",
-  "offline": "It is not connected to the home network: look at the router.",
+  "offline": "It is not connected to the home network: check the router.",
   "setup": {
     "title": "Set up the panel",
     "text": "Point the camera of a phone at the code."
@@ -17,7 +17,19 @@
   },
   "no_data": {
     "title": "No data have arrived yet",
-    "text": "Look whether the internet works at home; the panel goes on by itself."
+    "text": "Check that the internet works at home; the panel goes on by itself."
+  },
+  "no_place": {
+    "title": "The panel has no place yet",
+    "text": "Open it on a phone and choose where it hangs."
+  },
+  "no_calendar": {
+    "title": "No calendar is connected yet",
+    "text": "Open the panel on a phone and connect one."
+  },
+  "no_place_or_calendar": {
+    "title": "A calendar or a place is missing",
+    "text": "Open the panel on a phone: connect a calendar or choose a place."
   },
   "broken": {
     "title": "“{{screen}}” cannot be drawn",

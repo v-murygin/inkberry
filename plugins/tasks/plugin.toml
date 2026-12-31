@@ -1,0 +1,23 @@
+id = "tasks"
+api = 0
+name = "t:name"
+about = "t:about"
+another = "t:another"
+looks = ["calendar", "colour", "board"]
+script = "main.js"
+update = "1d"
+
+[[input]]
+key = "tasks"
+type = "list"
+label = "t:tasks"
+
+[[action]]
+id = "done"
+label = "t:done"
+repeat = false # a second press would tick off the next task
+
+[[action]]
+id = "later"
+label = "t:put_off"
+repeat = false

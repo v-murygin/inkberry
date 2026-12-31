@@ -35,9 +35,9 @@ body { flex-direction: row; }
 @media (max-aspect-ratio: 1/1) {
   body { flex-direction: column; }
   .leaf { position: relative; align-items: flex-start; width: auto; height: 27rem; border-right: none; border-bottom: .3rem solid var(--ink); }
-  .day { flex-direction: row; align-items: flex-end; margin: 1.8rem 0 1.6rem 2rem; }
+  .day { flex-direction: row; align-items: flex-end; max-width: 31rem; margin: 1.8rem 0 1.6rem 2rem; }
   .date { margin: 0; font-size: 9rem; }
-  .month { margin: 0 0 0 1.2rem; }
+  .month { min-width: 0; margin: 0 0 0 1.2rem; text-fit: shrink; }
   .qr { position: absolute; right: .4rem; top: 6.4rem; margin: 0; }
   .address { width: 30rem; padding: 0 0 0 2rem; text-align: left; }
   .code { margin: 1rem 0 0 2rem; }

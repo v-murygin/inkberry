@@ -3,6 +3,8 @@
 #[path = "common/site.rs"]
 mod common;
 
+use std::sync::Arc;
+
 use axum::http::StatusCode;
 use axum::http::header::LOCATION;
 use inkberry::web::pages::form::{Form, read};
@@ -148,7 +150,7 @@ fn filled(page: &str, button: &str) -> String {
 fn save(world: &World, form: &str) -> Result<(), Refusal> {
     let state = world.state.lock().unwrap().clone();
     let edit = read(&Form::parse(form.as_bytes()), &state, Some(TODAY))?;
-    let settings = edit.apply(&state.setup, &["en", "ru"], &["calendar"])?;
+    let settings = edit.apply(&state.setup, &common::langs(), &["calendar"])?;
     world.state.lock().unwrap().setup.settings = settings;
     Ok(())
 }
@@ -302,10 +304,10 @@ fn a_row_says_why_a_plugin_never_comes() {
     let tasks = row(&page, "tasks");
     let taken = lot(tasks, "taken").unwrap();
     assert!(
-        taken.contains("All the free time belongs to “Today”."),
+        taken.contains("“Today” takes up all the free time."),
         "{taken}"
     );
-    assert!(taken.contains("Give it its own hours") && taken.contains("Show this one instead"));
+    assert!(taken.contains("Give it hours of its own") && taken.contains("Show this one instead"));
     assert!(
         [lot(tasks, "back"), lot(tasks, "rest")]
             .iter()
@@ -561,7 +563,7 @@ fn the_interval_comes_from_the_panel() {
     let form = "change=schedule&turns=1&change_every_minutes=2&by_hand_minutes=10";
     let page = refused(&world, wrong, form).text();
     assert_eq!(field(&page)[2], 2);
-    let says = "id=\"wrong\" role=\"alert\">Write a number of minutes from 41 to 720.";
+    let says = "id=\"wrong\" role=\"alert\">Enter a number of minutes from 41 to 720.";
     assert_eq!(page.matches(says).count(), 1);
 }
 
@@ -674,6 +676,44 @@ fn a_link_opens_one_of_them() {
     assert!(is_open("calendar") && !is_open("weather"));
     assert!(cut(&page, "class=\"picked slip\"", "</p>").contains("<b>Calendar</b>"));
     assert_eq!(world.get("/schedule?id=nobody").status, StatusCode::OK);
+}
+
+#[test]
+fn one_that_waits_has_a_sample_and_no_time() {
+    let mut screens = sample();
+    screens[2].plugin = "weather".to_owned();
+    let world = world(screens);
+    let print = |page: &str| {
+        let summary = cut(row(page, "today"), "<summary>", "</summary>");
+        cut(summary, "src=\"", "\"").replace("&#x2f;", "/")
+    };
+    assert_eq!(print(&world.get("/schedule").text()), "/tiles/today");
+
+    change(&world, |settings| settings.place = None);
+    let page = world.get("/schedule?id=today").text();
+    assert!(print(&page).starts_with("/preview?"));
+    let today = row(&page, "today");
+    assert!(today.contains("<small class=\"is\">No place chosen</small>"));
+    assert!(today.contains("<small>The picture is a sample.</small>"));
+    assert!(!row(&page, "tasks").contains("The picture is a sample."));
+    assert!(cut(&page, "class=\"picked slip\"", "</p>").contains("No place chosen"));
+    // It has no time that it could give, and leaves it to the one below.
+    assert!(cut(today, "data-today", ">").contains("hidden"));
+    assert_eq!(rows(&page)[0], ["calendar", "weather", "today", "tasks"]);
+    let says = "On Tuesdays “Weather” from 06:30 to 09:00, “Calendar” from 18:00 to 22:00, \
+                the rest of the time “Tasks”.";
+    assert_eq!(sentence(&page, "tue"), says);
+
+    // Without a sample there is only its name.
+    let mut state = world.state.lock().unwrap();
+    let mut plugins = (*state.plugins).clone();
+    plugins.get_mut("weather").unwrap().samples.clear();
+    state.plugins = Arc::new(plugins);
+    drop(state);
+    let page = world.get("/schedule").text();
+    let today = cut(row(&page, "today"), "<summary>", "</summary>");
+    assert!(today.contains("class=\"print bare\"") && !today.contains("<img"));
+    assert!(!today.contains("The picture is a sample."));
 }
 
 #[test]

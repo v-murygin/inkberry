@@ -2,9 +2,8 @@
   "calendars": {
     "which": "Which calendars to show",
     "name": "Calendars",
-    "empty": "None yet. Paste the link of a calendar once, and events appear by themselves.",
+    "empty": "None yet.",
     "none": "None. The calendar it showed was disconnected.",
-    "sample": "No calendar is connected, so the plugin does not appear. The picture is a sample.",
     "connect": "Connect a calendar",
     "shared": "All plugins with events share this list: {{names}}.",
     "later": "You can connect another one later, on the page of the plugin.",
@@ -17,10 +16,6 @@
     "gone": "Someone else has disconnected or renamed this calendar",
     "anyone": "Anyone who has the link can open it",
     "advertisement": "An advertisement opens instead? Sign in there and press this button again.",
-    "day": {
-      "near": "{{weekday}} {{day}}",
-      "far": "{{weekday}} {{day}} {{month}}"
-    },
     "next": {
       "at": "Next: {{day}} at {{time}}, {{title}}",
       "on": "Next: {{day}}, {{title}}"
@@ -29,7 +24,7 @@
       "now": "Does not open",
       "today": "Has not opened since {{time}}",
       "yesterday": "Has not opened since yesterday",
-      "day": "Has not opened since {{day}} {{month}}"
+      "day": "Has not opened since {{date}}"
     },
     "wrong": {
       "no_name": "Give the calendar a name.",
@@ -37,13 +32,13 @@
       "too_many": "There are ten calendars already. Disconnect one first."
     },
     "link": {
-      "lead": "Your calendar has a link. Paste it once, and events appear on the panel by themselves.",
+      "lead": "Paste its link once, and its events appear on the panel.",
       "label": "Paste the link of the calendar",
       "here": "Paste the link here",
-      "any": "Any link will do: the panel simply tries to open it. The link is kept like a password and never shown again.",
+      "any": "The link is kept like a password and never shown again.",
       "check": "Check the link",
       "again": "Check again",
-      "opening": "The panel is opening {}. This takes up to 20 seconds.",
+      "opening": "The panel is opening {{host}}. This takes up to 20 seconds.",
       "where": "Where to find the link"
     },
     "sources": {
@@ -74,7 +69,7 @@
       },
       "google_public": {
         "title": "This calendar is not public",
-        "text": "This is its public address, and Google shows nothing there. Take the secret address in iCal format, which stands below it."
+        "text": "This is its public address, and Google shows nothing there. Take the secret address in iCal format, which is below it."
       },
       "outlook": {
         "title": "This is a page of Outlook, not a calendar",
@@ -106,11 +101,11 @@
       },
       "http": {
         "title": "{{host}} does not answer",
-        "text": "The panel waited for 20 seconds. The link begins with http. Paste it with https at the beginning, many sites want that."
+        "text": "The panel got no answer. The link begins with http. Paste it with https at the beginning: many sites require that."
       },
       "no_answer": {
         "title": "{{host}} does not answer",
-        "text": "The panel waited for 20 seconds. The link may be right: try again in a few minutes. If nothing answers, check the internet at home."
+        "text": "The panel got no answer. The link may be right: try again in a few minutes. If nothing answers, check the internet at home."
       },
       "status": {
         "title": "{{host}} has a problem",
@@ -119,7 +114,7 @@
     },
     "found": {
       "title": "The calendar opens",
-      "empty": "The calendar opens, nothing is ahead",
+      "empty": "The calendar opens, but no events are ahead",
       "link": "The new link of {{name}} opens",
       "again": "{{name}} opens again",
       "check": "Check that it is the right one. Nothing is added yet.",
@@ -127,7 +122,6 @@
       "anyway": "You can add it all the same: new ones appear by themselves.",
       "replaces": "Check that this is the right calendar. The old link is replaced when you press the button.",
       "name": "Its name on the panel",
-      "own_name": "This is what it calls itself.",
       "any_name": "You can change it.",
       "where": "Where to show it",
       "add": "Add this calendar",
@@ -137,7 +131,7 @@
     "one": {
       "title": "Calendar {{name}}",
       "today": "Working. Source: {{source}}. Last checked at {{time}}.",
-      "day": "Working. Source: {{source}}. Last checked on {{day}} {{month}}, {{time}}.",
+      "day": "Working. Source: {{source}}. Last checked on {{date}}, {{time}}.",
       "new": "Source: {{source}}. Not checked since the last change.",
       "loads": "The events are not here yet. The panel loads them for a plugin that shows this calendar.",
       "checked": "The panel has just checked. The events come in a moment.",
@@ -150,25 +144,24 @@
       "check": "Check now",
       "do": "What to do",
       "wait": "Wait until tomorrow. If it does not work by then, paste the link again.",
-      "copy": "Open this calendar where you keep it, copy its link again and paste it here. The name and everything else stays."
+      "copy": "Open this calendar where you keep it, copy its link again and paste it here. The name and everything else stay."
     },
     "still": {
       "title": "It still does not open",
       "link": "The panel has just checked. It needs a new link.",
-      "silent": "The panel has just checked. Try again later."
+      "silent": "The panel has just checked. Try again in a few minutes."
     },
     "ask": {
       "title": "Disconnect {{name}}?",
       "events": "Its events leave these plugins: {{names}}.",
-      "link": "The link is forgotten. The calendar itself does not change."
+      "link": "The link is deleted. The calendar itself does not change."
     },
     "google": {
       "title": "Google calendar",
       "lead": "Google shows this link on a computer only, not in its app.",
       "phone": "On a phone? Two ways",
       "send": "Copy the link at a computer, send it to yourself and paste it here.",
-      "computer": "Or open this address on the computer:",
-      "or": "or",
+      "computer": "Or open {{name}} or {{address}} on the computer.",
       "code": "The panel shows the sign-in code: hold button {{button}} on the frame for about a second, or press here.",
       "code_plain": "The panel shows the sign-in code when you press here.",
       "show": "Show the code",
@@ -176,11 +169,11 @@
       "step1": "On a computer open calendar.google.com. Click the gear at the top right, then “Settings”. On the left, under “Settings for my calendars”, choose your calendar.",
       "step2": "Click “Integrate calendar”.",
       "step3": "Copy the link under “Secret address in iCal format”.",
-      "last": "Whoever has the secret address can read the calendar, so give it to nobody. “Reset” in the same place makes a new one. A work or school account may lack it: the administrator can switch it off."
+      "last": "Whoever has the secret address can read the calendar, so give it to nobody. “Reset” in the same place makes a new one. A work or school account may not have it: the administrator can switch it off."
     },
     "apple": {
       "title": "Apple calendar",
-      "open": "Apple gives a link only to a public calendar: anyone who has it can read the calendar, not change it. If that is too open, make a separate calendar for the panel.",
+      "open": "Apple gives a link only for a public calendar: anyone who has it can read the calendar, not change it. If that is too open, make a separate calendar for the panel.",
       "instead": "No iPhone or iPad at hand? The same on a computer",
       "step1": "In the Calendar app tap the calendars button. Then tap the “i” beside the calendar.",
       "step2": "Switch “Public Calendar” on.",
@@ -197,8 +190,8 @@
     },
     "outlook": {
       "title": "Outlook calendar",
-      "lead": "In the browser: the Outlook app lacks these settings.",
-      "open": "Outlook gives one only to a published calendar: others can read it, not change it. To end access, choose “Unpublish” in the same place.",
+      "lead": "In the browser: the Outlook app does not have these settings.",
+      "open": "Outlook gives a link only for a published calendar: others can read it, not change it. To end access, choose “Unpublish” in the same place.",
       "go": "Open Outlook settings",
       "step1": "Open outlook.com in the browser and go to the calendar. Choose “Settings”, then “Calendar”, then “Shared calendars”.",
       "step2": "Under “Publish a calendar”, choose your calendar and how much it may show. Then select “Publish”.",
@@ -209,7 +202,7 @@
       "title": "Another calendar",
       "lead": "Schools, clubs and towns often give a link: for holidays, matches or the collection of waste.",
       "step1": "Look in the calendar’s settings or on the site for “Subscribe”, “Share” or “Export”. The link may be called “iCal” or “ICS”.",
-      "step2": "Copy the whole link. It begins with https or webcal and often ends in .ics. It does not matter what it looks like: the panel tries any.",
+      "step2": "Copy the whole link. It begins with https or webcal and often ends in .ics.",
       "last": "If the link does not fit, the panel says what it has found there."
     },
     "drawn": {

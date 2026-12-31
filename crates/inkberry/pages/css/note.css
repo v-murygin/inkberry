@@ -1,0 +1,4 @@
+/* The page of a plugin with a message. */
+.sheetpaper { margin-top: .9rem; padding: 0; }
+.notepaper textarea { display: block; min-height: 7.5rem; padding: 1rem 1.1rem; border: 0; border-top: .75rem solid var(--flag); border-radius: 0; font: 700 1.625rem/1.25 var(--sign); resize: vertical; }
+.notepaper ::placeholder { opacity: .75; }

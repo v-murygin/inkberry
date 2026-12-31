@@ -8,7 +8,6 @@ pub mod script;
 pub mod summary;
 pub mod template;
 
-use std::fs::File;
 use std::io::{self, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{self, Child, Command, ExitCode, Stdio};
@@ -17,6 +16,7 @@ use std::thread;
 use std::time::Duration;
 
 use inkberry_core::Map;
+use inkberry_core::i18n::{Locale, first_weekday};
 use inkberry_core::image::{Look, Palette, dither, dither_photo};
 use inkberry_core::job::{JobError, JobReply, JobRequest, Output, Surface};
 use serde::Serialize;
@@ -38,7 +38,7 @@ type Picture = (JobReply, Vec<u8>);
 
 /// What a page shows with `<img src="photo">`. The whole page is then reduced like a photo.
 pub struct Photo {
-    pub file: File,
+    pub file: Box<dyn Read + Send>,
     pub look: Look,
 }
 
@@ -57,7 +57,11 @@ pub fn run_job_with(
     run(program, request, Some(photo))
 }
 
-fn run(program: &Path, request: &JobRequest, photo: Option<Photo>) -> Result<Picture, JobError> {
+pub(crate) fn run(
+    program: &Path,
+    request: &JobRequest,
+    photo: Option<Photo>,
+) -> Result<Picture, JobError> {
     let mut input = message(request);
     let what = if photo.is_some() { "photo-job" } else { "job" };
     let file = photo.map(|Photo { file, look }| {
@@ -214,9 +218,8 @@ fn draw_panel(
     request: &JobRequest,
     photo: Option<Vec<u8>>,
 ) -> Result<draw::Picture, String> {
-    let lang = &request.locale.lang;
     let surface = page_surface(request);
-    let mut picture = draw::draw_with(html, &surface, lang, request.check, photo)?;
+    let mut picture = draw::draw_with(html, &surface, request.page_lang(), request.check, photo)?;
     if has_line(request) {
         let line = line::draw(request).map_err(|error| format!("labels: {error}"))?;
         picture.rgba.reserve_exact(line.rgba.len()); // or it would double a large page
@@ -246,14 +249,36 @@ pub fn page_surface(request: &JobRequest) -> Surface {
     }
 }
 
-/// What templates and scripts see as `panel`.
+/// What templates and scripts see as `panel`: its size and colours, and what `of_panel` gives.
 fn panel(request: &JobRequest) -> Value {
     let surface = page_surface(request);
+    let mut panel = of_panel(&request.locale, request.page_lang());
+    panel["width"] = surface.width.into();
+    panel["height"] = surface.height.into();
+    panel["color"] = (surface.palette != Palette::Mono).into();
+    panel
+}
+
+/// The settings of the panel that every plugin may read. What a plugin has of its own, like units,
+/// comes before that of the panel. Never put a link of a calendar here, or anything of another plugin.
+fn of_panel(locale: &Locale, page_lang: &str) -> Value {
     json!({
-        "width": surface.width,
-        "height": surface.height,
-        "color": surface.palette != Palette::Mono,
+        "language": locale.lang,
+        "page_language": page_lang,
+        "units": units(locale),
+        "place": locale.place,
+        "region": locale.region,
+        "time_zone": locale.time_zone,
+        "first_weekday": first_weekday(locale.region.as_deref()).to_monday_one_offset(),
     })
+}
+
+pub(crate) fn units(locale: &Locale) -> &'static str {
+    if locale.imperial {
+        "imperial"
+    } else {
+        "metric"
+    }
 }
 
 /// The length as a little-endian u32, then the JSON.

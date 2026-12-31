@@ -5,8 +5,8 @@
     "plugins": "Plugins",
     "schedule": "Schedule",
     "settings": "Settings",
-    "bad_one": ", one problem",
-    "bad_other": ", problems: {{count}}",
+    "bad_one": "one problem",
+    "bad_other": "{{count}} problems",
     "steps": "Three steps of the setup"
   },
   "missing": {
@@ -14,7 +14,7 @@
     "text": "Perhaps someone has removed it.",
     "home": "To the panel"
   },
-  "broken": "This page cannot be shown. The panel goes on. The reason is in the log of the program.",
+  "broken": "This page cannot be shown. The panel keeps working. The log of the program says why.",
   "saved": {
     "draws": "Saved. The panel is drawing, about {{seconds}} seconds.",
     "still": "Saved. Nothing on the panel changes now.",
@@ -27,30 +27,33 @@
     "yours": "Yours",
     "save_mine": "Save mine",
     "keep": "Keep that one",
-    "gone": "Someone else has removed this plugin",
+    "gone": "Someone else has deleted this plugin",
     "to_plugins": "To the plugins",
     "not_saved": "Not saved",
-    "one_entry": "One entry needs a change. The panel goes on with the old settings.",
-    "card": "The memory card in the small computer is full or worn out. The panel goes on with the old settings.",
+    "one_entry": "One entry needs to be corrected.",
+    "card": "The memory card in the small computer is full or worn out. The panel keeps working with the old settings.",
     "again": "Save again",
     "details": "What to do if that does not help",
     "correct": "Correct it",
-    "new": "Open the page anew"
+    "new": "Open the page again"
   },
   "wrong": {
     "unknown": "This is not possible here. Choose something else.",
-    "too_long": "This is too long. {{count}} characters are the most.",
-    "too_many": "The list is full. Remove a plugin first.",
+    "too_long": "This is too long. The most is {{count}} characters.",
+    "too_many": "The list is full. Delete a plugin first.",
     "out_of_range": "This place is not on the map.",
-    "minutes": "Write a number of minutes from {{from}} to {{to}}.",
+    "minutes": "Enter a number of minutes from {{from}} to {{to}}.",
     "no_day": "Choose at least one day.",
-    "no_time": "There is no such time. Write it like 06:30.",
-    "no_clock": "The panel does not know the time yet, so it has no today.",
-    "first": "The first button always brings the next plugin."
+    "no_time": "There is no such time. Write it like this: 06:30.",
+    "no_clock": "The panel does not know the time yet, so it does not know which day is today.",
+    "first": "The first button always shows the next plugin."
   },
   "yes": "On",
   "no": "Off",
   "none": "None",
+  "space": " ",
+  "stop": ". ",
+  "colon": ": ",
   "removed": "Removed",
   "things": {
     "language": "Language",
@@ -79,10 +82,10 @@
   },
   "units": {
     "metric": "°C and km/h",
-    "imperial": "°F and miles per hour"
+    "imperial": "°F and mph"
   },
   "looks": {
-    "colour": "Fields of colour",
+    "colour": "Colour fields",
     "calendar": "Tear-off calendar",
     "board": "Departure board"
   },
@@ -107,7 +110,7 @@
     "out_note": "Only by a button on the frame or from the phone. Its hours are kept.",
     "out_phone": "Only from the phone. Its hours are kept.",
     "rests": "Not shown today",
-    "in_turn": "In turn with the others",
+    "in_turn": "Takes turns with the others",
     "from": "from",
     "to": "to",
     "week": "Days of the week",
@@ -118,18 +121,18 @@
     "every_day": "every day",
     "weekdays": "on weekdays",
     "same": "Start and end are the same: on the panel all day and night.",
-    "next_day": "Past midnight: from the chosen day until {{to}} on the next.",
-    "taken": "All the free time belongs to “{{name}}”.",
+    "next_day": "Past midnight: from the chosen day until {{to}} on the next day.",
+    "taken": "“{{name}}” takes up all the free time.",
     "kept": "Its hours and settings are kept.",
     "off": "Off",
-    "until_choice": "Until another choice",
+    "until_choice": "Until you choose another",
     "minutes_one": "{{count}} minute",
     "minutes_other": "{{count}} minutes",
     "hours_one": "{{count}} hour",
     "hours_other": "{{count}} hours"
   },
   "problems": {
-    "since": "Since {{day}} {{month}}, {{time}}.",
+    "since": "Since {{date}}, {{time}}.",
     "source": "The source",
     "title": {
       "took_too_long": "{{names}}: takes too long to draw",
@@ -142,7 +145,7 @@
       "needs_scripts": "{{names}}: does not run here",
       "gone": "{{names}}: the source has no such data",
       "forbidden": "{{names}}: the source refuses the data",
-      "unreadable": "{{names}}: the source sends something else",
+      "unreadable": "{{names}}: the source sends something unexpected",
       "no_answer": "{{names}}: no answer from the source",
       "plain": "{{names}}: does not work now",
       "calendar": "The calendar “{{name}}” does not open"
@@ -153,35 +156,35 @@
       "stopped": "The plugin stopped and drew no picture.",
       "mistake": "There is a mistake in the plugin. Its author can correct it.",
       "setting": "Not filled in, or not in the right way: “{{setting}}”.",
-      "misfit": "“{{setting}}” has a value that is not possible.",
+      "misfit": "“{{setting}}” has a value that it cannot have.",
       "refused": "There is a mistake in its folder. The author of the plugin can correct it.",
       "needs_scripts": "The computer behind the frame is too old for this plugin.",
       "gone": "{{host}} says that there is nothing at this address any more.",
-      "forbidden": "{{host}} does not let the panel in.",
-      "unreadable": "{{host}} sends something else than expected.",
+      "forbidden": "{{host}} does not give the panel access.",
+      "unreadable": "{{host}} sends something other than what the plugin needs.",
       "no_answer": "{{host}} does not answer.",
       "plain": "Its data cannot be loaded now."
     },
     "meanwhile": {
-      "screen": "The schedule passes over it and tries it again every {{pause}}.",
-      "misfit": "Until this is corrected, the plugin takes the usual value.",
-      "old_data": "The panel keeps the data from {{day}} {{month}}, {{time}}. The plugin keeps trying by itself.",
-      "no_data": "Until the data come the plugin draws nothing, and the schedule passes over it. It keeps trying by itself.",
-      "no_setting": "Until then the plugin draws nothing, and the schedule passes over it.",
-      "calendar": "The panel keeps the events that it loaded last. It tries again after {{pause}}.",
-      "no_events": "Until it opens, its events are missing on the panel. It tries again after {{pause}}.",
-      "refused": "The panel leaves it out, everything else works.",
-      "needs_scripts": "The other plugins run. For this one a Raspberry Pi Zero 2 W, 3, 4 or 5 will do. The panel stays the same."
+      "screen": "The schedule skips it. It is tried again every {{pause}}.",
+      "misfit": "Until this is corrected, the plugin uses the usual value.",
+      "old_data": "The panel keeps the data from {{date}}, {{time}}. The plugin keeps trying by itself.",
+      "no_data": "Until the data arrive, the plugin draws nothing and the schedule skips it. It keeps trying by itself.",
+      "no_setting": "Until then the plugin draws nothing and the schedule skips it.",
+      "calendar": "The panel keeps the events that it loaded last. It tries again within {{pause}}.",
+      "no_events": "Until it opens, its events are missing on the panel. It tries again within {{pause}}.",
+      "refused": "The panel skips it. Everything else works.",
+      "needs_scripts": "The other plugins run. This one needs a Raspberry Pi Zero 2 W, 3, 4 or 5. You can keep the panel."
     },
     "panel": {
       "title": "The panel does not draw",
       "what": "The small computer behind the frame works, but the panel does not answer it.",
-      "meanwhile": "The old picture stays on the wall. It does not vanish without power. Pull the plug. See that the panel sits firmly on the computer. Plug it in again."
+      "meanwhile": "The old picture stays on the wall, even without power. Unplug the panel. Check that it sits firmly on the computer. Plug it in again."
     },
     "clock": {
       "title": "The panel does not know the time",
-      "what": "It usually learns the time from the internet, but could not after it was switched on.",
-      "meanwhile": "Without the time the schedule stands still, and the buttons only blink."
+      "what": "It usually gets the time from the internet, but could not do so after it was switched on.",
+      "meanwhile": "Without the time the schedule stands still, and the buttons only make the light blink."
     },
     "phone_clock": {
       "title": "The time comes from a phone",
@@ -191,22 +194,22 @@
     "network": {
       "title": "No internet",
       "what": "There is Wi-Fi, but the panel cannot load anything.",
-      "meanwhile": "Plugins that need the internet show what they loaded last. The others work without it. See whether the internet works on a phone in your Wi-Fi. If not, switch the router off and on again."
+      "meanwhile": "Plugins that need the internet show what they loaded last. The others work without it. Check whether the internet works on a phone in your Wi-Fi. If not, switch the router off and on again."
     },
     "saving": {
       "title": "Settings are not saved",
       "what": "The memory card in the small computer is full or worn out.",
-      "meanwhile": "The panel goes on with the old settings. Switch it off and on again. If that does not help, it needs a new memory card."
+      "meanwhile": "The panel keeps working with the old settings. Switch it off and on again. If that does not help, it needs a new memory card."
     },
     "settings": {
       "title": "Not all settings could be read",
       "what": "The file with the settings is damaged, or something in it is unknown.",
-      "meanwhile": "The panel goes on with what it could read. If nobody has changed the file, the memory card may be worn out."
+      "meanwhile": "The panel works with what it could read. If nobody has changed the file, the memory card may be worn out."
     },
     "states": {
       "title": "The plugins have forgotten something",
-      "what": "The file with what they keep was damaged, probably when the power went.",
-      "meanwhile": "The panel goes on with what it has. If it happens again, the memory card may be worn out."
+      "what": "The file in which they keep it was damaged, probably by a power cut.",
+      "meanwhile": "The panel works with what is left. If it happens again, the memory card may be worn out."
     },
     "author": "For the author of the plugin",
     "act": {
@@ -220,7 +223,7 @@
   },
   "silent": {
     "title": "The panel does not answer",
-    "text": "Is it plugged in? Is this phone in the Wi-Fi at home?",
+    "text": "Is it plugged in? Is this phone in your home Wi-Fi?",
     "stay": "Leave this page open: your choice is not saved yet."
   },
   "save": {
@@ -232,6 +235,7 @@
   "cancel": "Cancel",
   "picture": "This is how it looks on the panel",
   "quoted": "“{{name}}”",
+  "sentence": "{{words}}.",
   "keys": {
     "label": "Buttons on the frame",
     "unused": "not used"
@@ -272,22 +276,18 @@
     "label": "Town or village",
     "search": "Search",
     "which": "Which one?",
-    "time": "At the right is the time there now.",
     "none": "No place called “{{name}}”",
     "spelling": "Check the spelling, or look for the next larger town.",
     "silent": "The search does not answer",
     "again": "Check that the internet works at home, and try again in a minute.",
     "locate": "Find my place",
-    "sends": "For this the internet address of your home is sent to GeoJS.",
+    "sends": "From your internet address, through GeoJS",
     "here": "It looks like you are here: {{name}}, {{detail}}",
     "here_alone": "It looks like you are here: {{name}}",
     "yes": "Yes, this is it",
     "or": "Or here:",
     "other": "Another town or village",
-    "lost": "Your place could not be found this way. Look for the town by its name.",
-    "credit": "Search by",
-    "names": "names from",
-    "by_address": "“Find my place” asks",
-    "geolite": "with GeoLite data created by MaxMind,"
+    "lost": "Your place could not be found this way. Search for the town by its name.",
+    "credit": "Search:"
   }
 }

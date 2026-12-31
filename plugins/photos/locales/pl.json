@@ -1,0 +1,24 @@
+{
+  "name": "Zdjęcia",
+  "about": "Twoje zdjęcia w kolorach panelu. Zmieniają się same albo przyciskiem.",
+  "label": {
+    "every": "Jak często się zmieniają",
+    "profile": "Wygląd zdjęć"
+  },
+  "every": {
+    "never": "tylko przyciskiem",
+    "1h": "co godzinę",
+    "3h": "co 3 godziny",
+    "1d": "raz dziennie"
+  },
+  "profile": {
+    "smooth": "Żywe, gładkie",
+    "grainy": "Żywe, ziarniste",
+    "pale": "Jasne, blade",
+    "natural": "Ciemne, naturalne"
+  },
+  "next": "Następne zdjęcie",
+  "previous": "Poprzednie zdjęcie",
+  "one": "zdjęcie",
+  "more": "w kolekcji"
+}

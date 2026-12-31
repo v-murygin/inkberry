@@ -1,0 +1,53 @@
+{
+  "now": "2026-12-29T07:10:00Z",
+  "time_zone": "Europe/Berlin",
+  "words": {
+    "de": {
+      "Buy light bulbs": "Glühbirnen kaufen",
+      "Call the plumber": "Klempner anrufen"
+    },
+    "es": {
+      "Buy light bulbs": "Comprar bombillas",
+      "Call the plumber": "Llamar al técnico"
+    },
+    "fr": {
+      "Buy light bulbs": "Acheter des ampoules",
+      "Call the plumber": "Appeler le plombier"
+    },
+    "it": {
+      "Buy light bulbs": "Comprare le lampadine",
+      "Call the plumber": "Chiamare l’idraulico"
+    },
+    "nl": {
+      "Buy light bulbs": "Lampen kopen",
+      "Call the plumber": "Loodgieter bellen"
+    },
+    "pl": {
+      "Buy light bulbs": "Kupić żarówki",
+      "Call the plumber": "Zadzwonić do hydraulika"
+    },
+    "pt-BR": {
+      "Buy light bulbs": "Comprar lâmpadas",
+      "Call the plumber": "Ligar para o encanador"
+    },
+    "ru": {
+      "Buy light bulbs": "Купить лампочки",
+      "Call the plumber": "Позвонить сантехнику"
+    },
+    "tr": {
+      "Buy light bulbs": "Ampul al",
+      "Call the plumber": "Tesisatçıyı ara"
+    },
+    "zh-Hans": {
+      "Buy light bulbs": "买灯泡",
+      "Call the plumber": "给水管工打电话"
+    }
+  },
+  "data": {},
+  "state": {
+    "tasks": [
+      {"id": 1798480800001, "text": "Buy light bulbs", "done": "2026-12-28T16:20:00Z"},
+      {"id": 1798480800002, "text": "Call the plumber", "done": "2026-12-29T07:05:00Z"}
+    ]
+  }
+}

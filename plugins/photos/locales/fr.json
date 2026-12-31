@@ -1,0 +1,24 @@
+{
+  "name": "Photos",
+  "about": "Vos photos dans les couleurs du panneau. Elles changent d’elles-mêmes ou avec un bouton.",
+  "label": {
+    "every": "Quand changer de photo",
+    "profile": "Aspect des photos"
+  },
+  "every": {
+    "never": "seulement avec le bouton",
+    "1h": "toutes les heures",
+    "3h": "toutes les 3 heures",
+    "1d": "une fois par jour"
+  },
+  "profile": {
+    "smooth": "Vives, lisses",
+    "grainy": "Vives, avec du grain",
+    "pale": "Claires, pâles",
+    "natural": "Sombres, naturelles"
+  },
+  "next": "Photo suivante",
+  "previous": "Photo précédente",
+  "one": "photo",
+  "more": "photos"
+}

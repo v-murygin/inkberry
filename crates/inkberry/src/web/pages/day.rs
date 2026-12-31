@@ -17,7 +17,7 @@ const DAY: u32 = 24 * 60;
 impl Visit {
     /// Who is on the panel when.
     pub fn stretches(&self, day: Date) -> Vec<Stretch> {
-        stretches(&self.state.setup, day, |_| true)
+        stretches(&self.state.setup, day, |id| self.has_content(id))
     }
 
     /// One day in one sentence. `begin` is its beginning, a text like `day.today` or `day.on.mon`.
@@ -27,7 +27,7 @@ impl Visit {
         let here: Vec<_> = self.screens().filter(|its| is_in(&cut, its)).collect();
         let names = |screens: &[&Screen]| {
             let names = screens.iter().map(|its| self.quoted(&self.title(&its.id)));
-            names.collect::<Vec<_>>().join(", ")
+            self.list(names)
         };
         let turns = self.state.setup.settings.change_every_minutes;
         if here.is_empty() {
@@ -38,7 +38,7 @@ impl Visit {
             let says = self.text_with("day.turns", vars);
             return match here.iter().all(|its| its.when.is_none()) {
                 true => says,
-                false => format!("{says} {}", self.text("day.joins")),
+                false => self.sentences(&says, &self.text("day.joins")),
             };
         }
 
@@ -76,7 +76,7 @@ impl Visit {
                 json!({ "name": name, "from": clock(from), "to": clock(to) }),
             )
         });
-        let parts = parts.collect::<Vec<_>>().join(", ");
+        let parts = self.list(parts);
         let key = match rest {
             Some(_) => "day.rest",
             None if cut.iter().any(|part| part.screens.is_empty()) => "day.gap",
@@ -204,7 +204,11 @@ impl Visit {
             };
             // A name that would touch the one before is left out.
             let name = self.title(&its.id);
-            let half = (name.chars().count() as u32 * 19).min(DAY / 2);
+            // Those of Chinese and its neighbours are twice as wide.
+            let letters = name
+                .chars()
+                .map(|letter| if letter < '\u{2e80}' { 1 } else { 2 });
+            let half = (letters.sum::<u32>() * 19).min(DAY / 2);
             let middle = ((part.from + part.to) / 2).clamp(half, DAY - half);
             if middle - half >= edge {
                 names.push(context! { x => share(middle.into()), text => name });
@@ -222,8 +226,8 @@ impl Visit {
     }
 
     /// What `day.js` reads: the plugins with their hours, whether they take turns, the day of the
-    /// board and the texts. A page gives it as `data`. `own` names more parts of the texts for its
-    /// script, and `more` has whatever else that needs.
+    /// board and the texts. `empty` of a plugin says why it never comes. A page gives it as `data`.
+    /// `own` names more parts of the texts for its script, and `more` has whatever else that needs.
     pub fn data(&self, own: &[&str], more: serde_json::Value) -> Value {
         let today = self.today();
         let list = self.state.setup.settings.screens.iter().map(|its| {
@@ -234,10 +238,16 @@ impl Visit {
                 item["to"] = end(hours).into();
                 item["days"] = days(hours).map(|day| json!(day)).collect();
             }
+            let empty = match self.state.setup.screen(&its.id) {
+                Some(_) => self.lacks(its),
+                None => Some(self.text("plugins.not_here")),
+            };
+            if let Some(why) = empty {
+                item["empty"] = why.into();
+            }
             for (key, is) in [
                 ("off", its.out),
                 ("rest", today.is_some() && its.rests_on == today),
-                ("empty", self.state.setup.screen(&its.id).is_none()),
             ] {
                 if is {
                     item[key] = 1.into();
@@ -245,7 +255,7 @@ impl Visit {
             }
             item
         });
-        let mut texts = whole_texts(&["day", "hours", "quoted"], &self.lang);
+        let mut texts = whole_texts(&["day", "hours", "quoted", "list", "space"], &self.lang);
         texts.extend(whole_texts(own, &self.lang));
         let week = WEEK.iter().zip(1..);
         let week = week.map(|(day, number)| {

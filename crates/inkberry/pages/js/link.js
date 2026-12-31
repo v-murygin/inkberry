@@ -22,7 +22,7 @@ $$("form.linkbox[data-opening]").forEach(form => {
       return field.focus();
     }
     answer.hidden = button.disabled = true;
-    says.innerHTML = esc(form.dataset.opening).replace("{}", `<b>${esc(found.split(/[/?#]+/)[1].split("@").pop())}</b>`);
+    says.innerHTML = insert(esc(form.dataset.opening), { host: `<b>${esc(found.split(/[/?#]+/)[1].split("@").pop())}</b>` });
   });
   field.addEventListener("input", () => { field.removeAttribute("aria-invalid"); answer.hidden = true; });
   addEventListener("pageshow", () => { button.disabled = false; says.textContent = ""; });

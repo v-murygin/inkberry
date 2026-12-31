@@ -174,10 +174,36 @@ fn days_follow_the_clock_of_the_place() {
         request.now = now.parse().unwrap();
         assert_eq!(filled(&request).0, expected);
     }
-    for template in ["\n{{ day(9000000) }}", "\n{{ month(200000) }}"] {
+    for template in [
+        "\n{{ day(9000000) }}",
+        "\n{{ month(200000) }}",
+        "\n{{ 'soon'|days_until }}",
+    ] {
         let error = fill_error(template);
         assert!(error.starts_with("template.html, line 2: "), "{error}");
     }
+}
+
+#[test]
+fn days_until_a_date() {
+    // It is the 30th in Berlin.
+    let now = "2026-12-29T23:30:00Z";
+    for (date, expected) in [
+        ("'2026-12-30'", "0"),
+        ("'2027-01-01'", "2"),
+        ("'2026-12-28'", "-2"),
+        ("'2028-02-29'", "426"),
+        ("'2026-12-30T23:30:00Z'", "1"),
+        ("''", "None"),
+        ("none", "None"),
+        ("data.day", "None"),
+    ] {
+        let mut request = request(&format!("{{{{ {date}|days_until }}}}"));
+        request.now = now.parse().unwrap();
+        assert_eq!(filled(&request).0, expected, "{date}");
+    }
+    let year = request("{{ '2027-06-19'|date('long_year') }}");
+    assert_eq!(filled(&year).0, "19 June 2027");
 }
 
 #[test]
@@ -193,12 +219,16 @@ fn a_summary_counts_days_but_has_no_pages() {
             settings: Map::new(),
             state: Map::new(),
             data: Map::new(),
+            place: None,
             time_zone: None,
+            imperial: None,
         }];
         let filled = fill(&request, &Value::Null).unwrap();
         (filled.html, filled.problems)
     };
     assert_eq!(fact("{{ day(1) }}"), ("2026-12-30".to_owned(), vec![]));
+    let days = fact("{{ '2027-01-01'|days_until }}");
+    assert_eq!(days, ("3".to_owned(), vec![]));
     let (html, problems) = fact("{{ paged([1], 1).page }}");
     assert_eq!((html.as_str(), problems.len()), ("", 1));
     assert!(problems[0].contains("unknown function"), "{problems:?}");
@@ -319,7 +349,7 @@ fn template_mistakes_name_the_line() {
         "<p>\n{% if %}",
         "<p>\n{{ 'cold'|degrees }}",
         "<p>\n{{ 'today'|date('full') }}",
-        "<p>\n{{ now|date('long') }}",
+        "<p>\n{{ now|date('wide') }}",
     ] {
         let error = fill_error(template);
         assert!(error.starts_with("template.html, line 2: "), "{error}");
@@ -389,7 +419,7 @@ fn both_alphabets_and_the_signs_are_in_the_font() {
 fn missing_characters_never_become_boxes() {
     for (html, same_as) in [
         ("<p>Hi 😀</p>", "<p>Hi </p>"),
-        ("<p>日本 1</p>", "<p>… 1</p>"),
+        ("<p>일본 1</p>", "<p>… 1</p>"),
         ("<p>1️⃣ 10</p>", "<p>1 10</p>"),
         ("<p>Room\u{fffc} 5</p>", "<p>Room 5</p>"),
         ("<p>a\u{b}b\u{85}c\u{1680}d</p>", "<p>a b c d</p>"),
@@ -398,7 +428,7 @@ fn missing_characters_never_become_boxes() {
             "<p>ab</p>",
         ),
         (
-            r#"<svg viewBox="0 0 90 9"><text y="8">Hi 日本</text></svg>"#,
+            r#"<svg viewBox="0 0 90 9"><text y="8">Hi 일본</text></svg>"#,
             r#"<svg viewBox="0 0 90 9"><text y="8">Hi …</text></svg>"#,
         ),
     ] {
@@ -428,7 +458,7 @@ fn an_escaped_missing_character_is_refused() {
 fn silent_failures_are_reported() {
     for (html, expected) in [
         ("<p>Hi 😀</p>", "no character in the font: 😀"),
-        ("<p>日 1️⃣</p>", r"no character in the font: 日 \u{20e3}"),
+        ("<p>일 1️⃣</p>", r"no character in the font: 일 \u{20e3}"),
         (r#"<img src="photo">"#, "missing picture: photo"),
         (
             "<style>p { colr: red }</style><p>a</p>",

@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::Map;
+use crate::data::Place;
 
 mod events;
 mod sky;
@@ -16,15 +17,18 @@ mod sky;
 pub use sky::sky_icon;
 
 const MILES_PER_KM: f64 = 0.621371;
+/// For a text without placeholders.
+const NONE: [(&str, String); 0] = [];
 
 /// What the user chose for language, place and units.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Locale {
     pub lang: String,
     /// Like "DE".
     pub region: Option<String>,
     pub time_zone: String,
     pub imperial: bool,
+    pub place: Option<Place>,
 }
 
 /// Texts of one plugin or of the program, in i18next v4 style.
@@ -38,7 +42,7 @@ struct Layer {
 }
 
 impl Texts {
-    /// Takes pairs of language and JSON: the chosen language first, English last.
+    /// Takes pairs of language and JSON. A text comes from the first of them that has it.
     pub fn new(layers: &[(String, String)]) -> Result<Texts, String> {
         let layers = layers
             .iter()
@@ -100,6 +104,29 @@ fn suffix(category: PluralCategory) -> &'static str {
     }
 }
 
+/// The plural forms that a file of texts lacks although it has the form `other`, by key: "weeks"
+/// lacks "few" and "many". `other` takes their place.
+pub fn missing_forms(lang: &str, json: &str) -> Result<Vec<(String, Vec<&'static str>)>, String> {
+    let layer = Layer::new(lang, json)?;
+    let forms: Vec<_> = layer.plurals.categories().map(suffix).collect();
+    let mut missing = Vec::new();
+    let mut open = vec![(String::new(), &layer.texts)];
+    while let Some((path, texts)) = open.pop() {
+        for (key, value) in texts {
+            if let Value::Object(inner) = value {
+                open.push((format!("{path}{key}."), inner));
+            } else if let Some(stem) = key.strip_suffix("_other") {
+                let is_missing = |form: &&str| !texts.contains_key(&format!("{stem}_{form}"));
+                let lacks: Vec<_> = forms.iter().copied().filter(is_missing).collect();
+                if !lacks.is_empty() {
+                    missing.push((format!("{path}{stem}"), lacks));
+                }
+            }
+        }
+    }
+    Ok(missing)
+}
+
 /// Replaces every `{{name}}` that has a value.
 fn fill(text: &str, vars: &Map) -> String {
     let mut filled = String::new();
@@ -126,7 +153,27 @@ pub fn zone(name: &str) -> Result<TimeZone, String> {
         .map_err(|error| format!("time zone `{name}`: {error}"))
 }
 
-/// The day on which a week begins, from the week data of CLDR 48. Monday if the region, a code like
+/// In capitals. Turkish has an i with a dot and one without, each in both sizes.
+pub fn upper(text: &str, lang: &str) -> String {
+    match has_dotless_i(lang) {
+        true => text.replace('i', "İ").to_uppercase(),
+        false => text.to_uppercase(),
+    }
+}
+
+/// In small letters.
+pub fn lower(text: &str, lang: &str) -> String {
+    match has_dotless_i(lang) {
+        true => text.replace('İ', "i").replace('I', "ı").to_lowercase(),
+        false => text.to_lowercase(),
+    }
+}
+
+fn has_dotless_i(lang: &str) -> bool {
+    lang == "tr" || lang.starts_with("tr-")
+}
+
+/// The day on which a week begins, from the week data of CLDR 49. Monday if the region, a code like
 /// "DE", is unknown.
 pub fn first_weekday(region: Option<&str>) -> Weekday {
     match region.unwrap_or_default() {
@@ -150,7 +197,8 @@ pub struct Formats {
 }
 
 impl Formats {
-    /// Takes the program's own texts, in the same order as [`Texts::new`].
+    /// Takes the program's own texts and those of `locales/cldr/`, in the same order as
+    /// [`Texts::new`].
     pub fn new(layers: &[(String, String)], locale: &Locale) -> Result<Formats, String> {
         Ok(Formats {
             texts: Texts::new(layers)?,
@@ -176,7 +224,7 @@ impl Formats {
 
     /// The full date with the short name of the day.
     pub fn short_date(&self, date: Date) -> String {
-        self.date(date, self.weekday(date))
+        self.date(date, self.weekday_dated(date))
     }
 
     fn date(&self, date: Date, weekday: String) -> String {
@@ -190,14 +238,63 @@ impl Formats {
         )
     }
 
+    /// The day with the name of the month.
+    pub fn long_date(&self, date: Date) -> String {
+        self.text(
+            "date_long",
+            [("day", date.day().to_string()), ("month", self.month(date))],
+        )
+    }
+
+    /// Like `long_date`, for a day of another year.
+    pub fn date_with_year(&self, date: Date) -> String {
+        self.text(
+            "date_year",
+            [
+                ("day", date.day().to_string()),
+                ("month", self.month(date)),
+                ("year", date.year().to_string()),
+            ],
+        )
+    }
+
+    /// The day of the week and of the month, for a day that is near.
+    pub fn weekday_day(&self, date: Date) -> String {
+        self.text(
+            "weekday_day",
+            [
+                ("weekday", self.weekday_dated(date)),
+                ("day", date.day().to_string()),
+            ],
+        )
+    }
+
+    /// Like `weekday_day`, with the short name of the month.
+    pub fn weekday_day_month(&self, date: Date) -> String {
+        self.text(
+            "weekday_day_month",
+            [
+                ("weekday", self.weekday_dated(date)),
+                ("day", date.day().to_string()),
+                ("month", self.month_short(date)),
+            ],
+        )
+    }
+
+    /// Some languages write its short name in another way beside a day of the month.
+    fn weekday_dated(&self, date: Date) -> String {
+        let weekday = date.weekday().to_monday_one_offset();
+        self.text(&format!("weekdays_dated.{weekday}"), NONE)
+    }
+
     pub fn weekday_long(&self, date: Date) -> String {
         let weekday = date.weekday().to_monday_one_offset();
-        self.text(&format!("weekdays.{weekday}"), [])
+        self.text(&format!("weekdays.{weekday}"), NONE)
     }
 
     /// The name of the month as it stands after the day.
     pub fn month(&self, date: Date) -> String {
-        self.text(&format!("months.{}", date.month()), [])
+        self.text(&format!("months.{}", date.month()), NONE)
     }
 
     /// The day with the short name of the month.
@@ -218,7 +315,7 @@ impl Formats {
             [
                 (
                     "month",
-                    self.text(&format!("months_alone.{}", date.month()), []),
+                    self.text(&format!("months_alone.{}", date.month()), NONE),
                 ),
                 ("year", date.year().to_string()),
             ],
@@ -226,26 +323,19 @@ impl Formats {
     }
 
     fn month_short(&self, date: Date) -> String {
-        self.text(&format!("months_short.{}", date.month()), [])
+        self.text(&format!("months_short.{}", date.month()), NONE)
     }
 
     /// The mark of old data: when they were fetched, with the date.
     pub fn data_from(&self, at: Timestamp) -> String {
-        let date = self.local_date(at);
-        self.text(
-            "data_from",
-            [
-                ("day", date.day().to_string()),
-                ("month", self.month_short(date)),
-                ("time", self.time(at)),
-            ],
-        )
+        let date = self.day_month(self.local_date(at));
+        self.text("data_from", [("date", date), ("time", self.time(at))])
     }
 
-    /// The short name of the day.
+    /// The short name of the day, where it stands alone.
     pub fn weekday(&self, date: Date) -> String {
         let weekday = date.weekday().to_monday_one_offset();
-        self.text(&format!("weekdays_short.{weekday}"), [])
+        self.text(&format!("weekdays_short.{weekday}"), NONE)
     }
 
     pub fn number(&self, value: f64, digits: usize) -> String {
@@ -253,7 +343,7 @@ impl Formats {
         let scale = 10_f64.powi(digits as i32);
         let rounded = (value * scale).round() / scale;
         let sign = if rounded < 0.0 { "\u{2212}" } else { "" };
-        let decimal = self.text("decimal", []);
+        let decimal = self.text("decimal", NONE);
         let figures = format!("{:.digits$}", rounded.abs()).replace('.', &decimal);
         format!("{sign}{figures}")
     }
@@ -273,16 +363,36 @@ impl Formats {
         } else {
             ("speed_metric", kmh)
         };
-        self.text(key, [("value", self.number(value, 0))])
+        // Polish has a word for miles in each of its plural forms.
+        let count = Value::from(value.round() as i64);
+        self.text(
+            key,
+            [("value", self.number(value, 0).into()), ("count", count)],
+        )
     }
 
     /// The nearest of 8 directions; 0° is north, 90° is east.
     pub fn compass(&self, degrees: f64) -> String {
         let direction = (degrees / 45.0).round().rem_euclid(8.0) as u8;
-        self.text(&format!("compass.{direction}"), [])
+        self.text(&format!("compass.{direction}"), NONE)
     }
 
-    fn text<const N: usize>(&self, key: &str, vars: [(&str, String); N]) -> String {
+    /// The items side by side, like "Rain, snow, fog".
+    pub fn list(&self, items: &[String]) -> String {
+        items.join(&self.text("list", NONE))
+    }
+
+    /// The items as part of a sentence, like "rain, snow and fog".
+    pub fn list_with_and(&self, items: &[String]) -> String {
+        match items {
+            [first @ .., last] if !first.is_empty() => {
+                format!("{}{}{last}", self.list(first), self.text("list_end", NONE))
+            }
+            _ => self.list(items),
+        }
+    }
+
+    fn text<const N: usize>(&self, key: &str, vars: [(&str, impl Into<Value>); N]) -> String {
         let vars = vars
             .into_iter()
             .map(|(name, value)| (name.to_owned(), value.into()))

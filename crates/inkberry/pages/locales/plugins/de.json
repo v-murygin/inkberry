@@ -1,0 +1,83 @@
+{
+  "plugins": {
+    "yours": "Deine Plugins",
+    "tap": "Tippe auf ein Plugin, um es einzurichten.",
+    "here": "Gerade auf dem Panel",
+    "more": "Das kannst du hinzufügen",
+    "again_and_again": "Jedes Plugin lässt sich mehrmals hinzufügen.",
+    "add": "Hinzufügen",
+    "add_another": "Noch eines hinzufügen",
+    "have": "Schon hinzugefügt",
+    "not_here": "Läuft hier nicht",
+    "sample": "Das Bild ist ein Beispiel.",
+    "no_calendar": "Es ist kein Kalender verbunden, deshalb erscheint das Plugin nicht.",
+    "no_place": "Das Panel hat noch keinen Ort, deshalb erscheint das Plugin nicht.",
+    "no_place_or_calendar": "Es ist kein Kalender verbunden und das Panel hat noch keinen Ort, deshalb erscheint das Plugin nicht.",
+    "checked": {
+      "wrong": "Geprüft. Der Fehler ist noch da: {{names}}.",
+      "right": "Geprüft. In keinem Plugin ist ein Fehler."
+    },
+    "adds": "{{name}} hinzufügen",
+    "adds_another": "Noch eines hinzufügen: {{name}}",
+    "copy": "Mit eigenem Namen, eigenen Einstellungen und Zeiten.",
+    "added": "Hinzugefügt: {{name}}",
+    "to_schedule": "Zum Zeitplan",
+    "to_plugins": "Zu den Plugins",
+    "why": "Warum?",
+    "show": {
+      "until_choice": "Zeigen, bis du ein anderes wählst",
+      "minutes_one": "{{count}} Minute lang zeigen",
+      "minutes_other": "{{count}} Minuten lang zeigen",
+      "hours_one": "{{count}} Stunde lang zeigen",
+      "hours_other": "{{count}} Stunden lang zeigen"
+    },
+    "look": "Wie es aussieht",
+    "switch": "Taste {{button}} am Rahmen wechselt zwischen beiden.",
+    "boxes": "Optionen",
+    "place": {
+      "same": "Wie das ganze Panel: {{name}}",
+      "none": "Das Panel hat noch keinen Ort.",
+      "other": "Anderer Ort",
+      "only": "Nur für dieses Plugin.",
+      "times": "Die Uhrzeiten in seinem Bild sind die von {{name}}.",
+      "title": "Ort suchen",
+      "lead": "Nur für das Plugin {{name}}. Das ganze Panel bleibt bei {{place}}.",
+      "lead_none": "Nur für das Plugin {{name}}.",
+      "back": "Zurück zu {{name}} ohne anderen Ort"
+    },
+    "units": "Wie das ganze Panel: {{units}}",
+    "name": {
+      "copy": "Damit du es vom ersten unterscheiden kannst."
+    },
+    "when": "Wann es zu sehen ist",
+    "day": "Den ganzen Tag ansehen",
+    "never": {
+      "why": "Vorerst nicht im Zeitplan: {{name}} nimmt die ganze freie Zeit ein. Gib diesem Plugin eigene Zeiten oder {{link}}.",
+      "instead": "zeige es statt {{name}}",
+      "button": "Taste {{button}} und das Handy öffnen es jederzeit.",
+      "phone": "Vom Handy aus lässt es sich jederzeit öffnen."
+    },
+    "weather": "Wetter:",
+    "data": "Daten:",
+    "wrong": "Nicht gespeichert: Prüfe die Zeiten und Tage.",
+    "delete": "Dieses Plugin löschen",
+    "gone": {
+      "done": "Das Plugin ist gelöscht. Du kannst es wieder hinzufügen.",
+      "title": "{{name}} löschen?",
+      "lost": "Sein Stil, seine Einstellungen und seine Zeiten werden gelöscht.",
+      "place": "Der Ort des Panels bleibt.",
+      "calendars": "Die Kalender bleiben.",
+      "rest": "In der übrigen Zeit:",
+      "at": "{{hours}}:",
+      "heirs_one": "{{begin}} {{names}} rückt nach.",
+      "heirs_other": "{{begin}} {{names}} rücken nach.",
+      "gap": "Dazwischen bleibt das letzte Bild.",
+      "nobody": "{{begin}} Das letzte Bild bleibt.",
+      "turns": "Die anderen wechseln sich weiter ab.",
+      "opens": "Taste {{button}} am Rahmen öffnet {{name}}.",
+      "idle": "Danach tut sie nichts, bis du {{link}}.",
+      "choose": "ihr etwas anderes zuweist",
+      "usual": "Danach tut sie, was sie sonst auch tut."
+    }
+  }
+}

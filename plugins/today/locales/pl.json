@@ -1,0 +1,23 @@
+{
+  "name": "Dziś",
+  "about": "Data, pogoda do wieczora i najbliższe plany.",
+  "another": "Dzień pracy",
+  "label": {
+    "calendar": "Kalendarz",
+    "evening": "Po 18:00 pokazuj jutro"
+  },
+  "views": {
+    "today": "Dziś",
+    "tomorrow": "Jutro"
+  },
+  "credit": "Dane pogodowe: {{name}}",
+  "high": "Maks.",
+  "low": "Min.",
+  "rain": "Deszcz",
+  "snow": "Śnieg",
+  "sunrise": "Wschód",
+  "sunset": "Zachód",
+  "busy": "Zajęte",
+  "nothing": "Nic w planach",
+  "missing": "Brak aktualnych danych: {{names}}"
+}

@@ -1,0 +1,20 @@
+{
+  "name": "Météo",
+  "about": "La température actuelle, l’heure de la pluie et les prochains jours.",
+  "views": {
+    "days": "Jours",
+    "hours": "Heures"
+  },
+  "first": {
+    "days": "Les prochains jours",
+    "hours": "Aujourd’hui, heure par heure"
+  },
+  "credit": "Données météo : {{name}}",
+  "feels_like": "Ressenti",
+  "wind": "Vent",
+  "humidity": "Humidité",
+  "sunrise": "Lever",
+  "sunset": "Coucher",
+  "by_day": "Jusqu’à",
+  "by_night": "Cette nuit"
+}

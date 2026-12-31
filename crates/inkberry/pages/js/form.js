@@ -1,6 +1,6 @@
 /* The line that appears after a change, and times that are typed. */
 /* A tick at a task is saved at once and is no open change. Rows can move, so the names are sorted. */
-const listOf = form => JSON.stringify([...new FormData(form)].filter(x => !/^(done|finished)$/.test(x[0])).map(([k, v]) => [k, v.name ?? v]).sort(([a], [b]) => a.localeCompare(b)));
+const listOf = form => JSON.stringify([...new FormData(form)].filter(x => !/^input\.(done|seen)/.test(x[0])).map(([k, v]) => [k, v.name ?? v]).sort(([a], [b]) => a.localeCompare(b)));
 /** Minutes from what people type: 6:30, 6.30, 0630, 6. Undefined: not a time. */
 const minutes = v => { const x = /^\s*(\d\d?)\s*[:.,\s]?\s*(\d\d)?\s*$/.exec(v), m = x && x[1] * 60 + +(x[2] || 0); if (x && m <= 1440 && !(x[2] > 59)) return m % 1440; };
 document.addEventListener("change", e => { if (e.target.matches(".clock")) { const m = minutes(e.target.value); if (m != null) e.target.value = hm(m); } }, true);
@@ -29,7 +29,7 @@ function watch(form, undo) {
   return check;
 }
 $$("form[data-watch]").forEach(f => watch(f));
-/* Without an answer of the board nothing is sent, and what was typed stays. */
+/* Without an answer nothing is sent, and what was typed stays. */
 {
   const silent = $("#silent"); let last, busy, goes;
   document.addEventListener("submit", e => {

@@ -1,16 +1,12 @@
 {%- extends "layout.html" -%}
 {%- import "parts.html" as p -%}
 {%- set css = ["form", "parts", "settings"] -%}
-{%- set js = ["form"] -%}
+{%- set js = ["form", "language"] -%}
 {%- block title %}{{ t("settings.names.language") }}{% endblock -%}
 {%- block up %}{{ p.up("/settings", t("pages.settings")) }}{% endblock -%}
 {%- block content -%}
 {{ p.head(t("settings.names.language"), t("settings.language.lead")) }}
-<div class="duo"><div class="stick"><div class="hung"><i class="nail"></i><div class="print">
-{%- for id, _ in languages %}{% for unit in ["c", "f"] -%}
-<img class="shot s-{{ id }}-{{ unit }}" src="/img/units-{{ unit }}-{{ id }}.png" width="800" height="480" alt="{{ t('picture') }}">
-{%- endfor %}{% endfor -%}
-</div></div></div><div>
+<div class="duo"><div class="stick">{{ p.hung("/samples/weather") }}</div><div>
 <form id="edit" method="post" action="/change" data-watch><fieldset class="set"><legend>{{ t("things.language") }}</legend><div class="pick">
 {%- for id, name in languages -%}
 <label><input type="radio" name="lang" value="{{ id }}"{% if chosen("lang", id, id == language) %} checked{% endif %}><span lang="{{ id }}">{{ name }}</span></label>

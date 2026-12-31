@@ -1,0 +1,10 @@
+{
+  "name": "Tâches",
+  "about": "Les choses à faire. Écrivez-les sur le téléphone, cochez-les avec un bouton du cadre.",
+  "another": "Courses",
+  "tasks": "À faire",
+  "done": "Fait",
+  "put_off": "Reporter",
+  "left": "{{count}} à faire",
+  "all_done": "Tout est fait"
+}

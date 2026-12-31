@@ -1,0 +1,296 @@
+{
+  "pages": {
+    "label": "Pages",
+    "panel": "Panneau",
+    "plugins": "Plugins",
+    "schedule": "Programme",
+    "settings": "Réglages",
+    "bad_one": "{{count}} problème",
+    "bad_many": "{{count}} de problèmes",
+    "bad_other": "{{count}} problèmes",
+    "steps": "Les trois étapes de la configuration"
+  },
+  "missing": {
+    "title": "Cette page n’existe pas",
+    "text": "Quelqu’un l’a peut-être supprimée.",
+    "home": "Vers le panneau"
+  },
+  "broken": "Impossible d’afficher cette page. Le panneau continue de fonctionner. La raison se trouve dans le journal de l’application.",
+  "saved": {
+    "draws": "Enregistré. Le panneau dessine, environ {{seconds}} secondes.",
+    "still": "Enregistré. Rien ne change pour l’instant sur le panneau.",
+    "perhaps": "Enregistré. Si l’image du panneau change, cela prend environ {{seconds}} secondes."
+  },
+  "refused": {
+    "changed": "Quelqu’un d’autre a modifié ceci",
+    "which": "Pendant que cette page était ouverte, un autre téléphone a enregistré une modification. Quelle version gardez-vous ?",
+    "theirs": "De l’autre téléphone",
+    "yours": "La vôtre",
+    "save_mine": "Enregistrer la mienne",
+    "keep": "Garder celle-ci",
+    "gone": "Quelqu’un d’autre a supprimé ce plugin",
+    "to_plugins": "Vers les plugins",
+    "not_saved": "Non enregistré",
+    "one_entry": "Un champ est à corriger.",
+    "card": "La carte mémoire du petit ordinateur est pleine ou usée. Le panneau continue avec les anciens réglages.",
+    "again": "Enregistrer à nouveau",
+    "details": "Que faire si cela ne suffit pas",
+    "correct": "Corriger",
+    "new": "Rouvrir la page"
+  },
+  "wrong": {
+    "unknown": "Ce n’est pas possible ici. Choisissez autre chose.",
+    "too_long": "C’est trop long. Le maximum est de {{count}} caractères.",
+    "too_many": "La liste est pleine. Supprimez d’abord un plugin.",
+    "out_of_range": "Ce lieu n’est pas sur la carte.",
+    "minutes": "Indiquez un nombre de minutes entre {{from}} et {{to}}.",
+    "no_day": "Choisissez au moins un jour.",
+    "no_time": "Cette heure n’existe pas. Écrivez-la ainsi : 06:30.",
+    "no_clock": "Le panneau ne connaît pas encore l’heure et ne sait donc pas quel jour nous sommes.",
+    "first": "Le premier bouton affiche toujours le plugin suivant."
+  },
+  "yes": "Activé",
+  "no": "Désactivé",
+  "none": "Aucun",
+  "space": " ",
+  "stop": ". ",
+  "colon": "\u00a0: ",
+  "removed": "Supprimé",
+  "things": {
+    "language": "Langue",
+    "units": "Unités",
+    "zone": "Fuseau horaire",
+    "place": "Lieu",
+    "look": "Style",
+    "panel": "Panneau",
+    "turn": "Position du panneau",
+    "fast": "Affichage plus rapide après un appui",
+    "light": "Voyant du panneau",
+    "buttons": "Boutons",
+    "button": "Bouton {{name}}",
+    "labels": "Noms des boutons dans l’image",
+    "schedule": "Programme",
+    "order": "Ordre",
+    "turns": "À tour de rôle",
+    "by_hand": "Un plugin choisi à la main reste",
+    "screen": "Plugin",
+    "new": "Un nouveau plugin",
+    "name": "Nom",
+    "when": "Quand",
+    "view": "À afficher en premier",
+    "all": "Tous",
+    "setup": "Configuration"
+  },
+  "units": {
+    "metric": "°C et km/h",
+    "imperial": "°F et mi/h"
+  },
+  "looks": {
+    "colour": "Aplats de couleur",
+    "calendar": "Éphéméride",
+    "board": "Tableau des départs"
+  },
+  "turns": {
+    "wide": "Horizontal",
+    "tall": "Vertical",
+    "0": "{{shape}}",
+    "90": "{{shape}}, tourné vers la droite",
+    "180": "{{shape}}, à l’envers",
+    "270": "{{shape}}, tourné vers la gauche"
+  },
+  "roles": {
+    "offer": "Ce que le plugin propose",
+    "action": "Action {{number}} du plugin",
+    "refresh": "Actualiser",
+    "nothing": "Rien"
+  },
+  "hours": {
+    "always": "Quand rien d’autre n’est prévu",
+    "own": "À ses propres horaires",
+    "out": "Pas au programme",
+    "out_note": "Seulement avec un bouton du cadre ou depuis le téléphone. Ses horaires sont conservés.",
+    "out_phone": "Seulement depuis le téléphone. Ses horaires sont conservés.",
+    "rests": "Pas affiché aujourd’hui",
+    "in_turn": "À tour de rôle avec les autres",
+    "from": "de",
+    "to": "à",
+    "week": "Jours de la semaine",
+    "span": "{{from}}–{{to}}",
+    "both": "{{hours}}, {{days}}",
+    "all_day": "Jour et nuit",
+    "no_day": "aucun jour",
+    "every_day": "tous les jours",
+    "weekdays": "du lundi au vendredi",
+    "same": "Le début et la fin sont identiques : sur le panneau jour et nuit.",
+    "next_day": "Après minuit : du jour choisi jusqu’à {{to}} le lendemain.",
+    "taken": "« {{name}} » occupe tout le temps libre.",
+    "kept": "Ses horaires et ses réglages sont conservés.",
+    "off": "Désactivé",
+    "until_choice": "Jusqu’à ce que vous en choisissiez un autre",
+    "minutes_one": "{{count}} minute",
+    "minutes_many": "{{count}} de minutes",
+    "minutes_other": "{{count}} minutes",
+    "hours_one": "{{count}} heure",
+    "hours_many": "{{count}} d’heures",
+    "hours_other": "{{count}} heures"
+  },
+  "problems": {
+    "since": "Depuis le {{date}}, {{time}}.",
+    "source": "La source",
+    "title": {
+      "took_too_long": "{{names}} : trop lent à dessiner",
+      "too_much_memory": "{{names}} : besoin de trop de mémoire",
+      "stopped": "{{names}} : une erreur dans le plugin",
+      "mistake": "{{names}} : une erreur dans le plugin",
+      "setting": "{{names}} : il manque un réglage",
+      "misfit": "{{names}} : un réglage ne convient pas",
+      "refused": "{{names}} : une erreur dans le plugin",
+      "needs_scripts": "{{names}} : ne fonctionne pas ici",
+      "gone": "{{names}} : la source n’a pas ces données",
+      "forbidden": "{{names}} : la source refuse les données",
+      "unreadable": "{{names}} : la source envoie autre chose",
+      "no_answer": "{{names}} : la source ne répond pas",
+      "plain": "{{names}} : ne fonctionne pas pour l’instant",
+      "calendar": "Le calendrier « {{name}} » ne s’ouvre pas"
+    },
+    "what": {
+      "took_too_long": "L’image n’était pas prête à temps.",
+      "too_much_memory": "Il lui fallait plus de mémoire qu’un plugin ne peut en avoir.",
+      "stopped": "Le plugin s’est arrêté et n’a pas dessiné d’image.",
+      "mistake": "Il y a une erreur dans le plugin. Son auteur peut la corriger.",
+      "setting": "Non rempli, ou mal rempli : « {{setting}} ».",
+      "misfit": "« {{setting}} » a une valeur impossible.",
+      "refused": "Il y a une erreur dans son dossier. L’auteur du plugin peut la corriger.",
+      "needs_scripts": "L’ordinateur derrière le cadre est trop ancien pour ce plugin.",
+      "gone": "{{host}} répond qu’il n’y a plus rien à cette adresse.",
+      "forbidden": "{{host}} refuse l’accès au panneau.",
+      "unreadable": "{{host}} envoie autre chose que ce dont le plugin a besoin.",
+      "no_answer": "{{host}} ne répond pas.",
+      "plain": "Impossible de charger ses données pour l’instant."
+    },
+    "meanwhile": {
+      "screen": "Le programme le saute. Nouvel essai toutes les {{pause}}.",
+      "misfit": "Tant que ce n’est pas corrigé, le plugin utilise la valeur habituelle.",
+      "old_data": "Le panneau garde les données du {{date}}, {{time}}. Le plugin réessaie de lui-même.",
+      "no_data": "Tant que les données n’arrivent pas, le plugin ne dessine rien et le programme le saute. Il réessaie de lui-même.",
+      "no_setting": "D’ici là, le plugin ne dessine rien et le programme le saute.",
+      "calendar": "Le panneau garde les derniers événements chargés. Nouvel essai d’ici {{pause}}.",
+      "no_events": "Tant qu’il ne s’ouvre pas, ses événements manquent sur le panneau. Nouvel essai d’ici {{pause}}.",
+      "refused": "Le panneau le saute. Tout le reste fonctionne.",
+      "needs_scripts": "Les autres plugins fonctionnent. Celui-ci a besoin d’un Raspberry Pi Zero 2 W, 3, 4 ou 5. Vous pouvez garder le panneau."
+    },
+    "panel": {
+      "title": "Le panneau ne dessine pas",
+      "what": "Le petit ordinateur derrière le cadre fonctionne, mais le panneau ne lui répond pas.",
+      "meanwhile": "L’ancienne image reste au mur, même sans courant. Débranchez le panneau. Vérifiez qu’il est bien enfoncé sur l’ordinateur. Rebranchez-le."
+    },
+    "clock": {
+      "title": "Le panneau ne connaît pas l’heure",
+      "what": "D’habitude, il la prend sur internet, mais il n’a pas pu le faire après sa mise en marche.",
+      "meanwhile": "Sans l’heure, le programme est arrêté et les boutons font seulement clignoter le voyant."
+    },
+    "phone_clock": {
+      "title": "L’heure vient d’un téléphone",
+      "what": "Si le panneau est éteint, il oublie de nouveau l’heure.",
+      "meanwhile": "Tout fonctionne pour l’instant. Dès qu’il y a internet, le panneau y prend l’heure."
+    },
+    "network": {
+      "title": "Pas d’internet",
+      "what": "Il y a du Wi-Fi, mais le panneau ne peut rien charger.",
+      "meanwhile": "Les plugins qui ont besoin d’internet montrent ce qu’ils ont chargé en dernier. Les autres fonctionnent sans. Vérifiez si internet marche sur un téléphone connecté à votre Wi-Fi. Sinon, éteignez le routeur et rallumez-le."
+    },
+    "saving": {
+      "title": "Les réglages ne sont pas enregistrés",
+      "what": "La carte mémoire du petit ordinateur est pleine ou usée.",
+      "meanwhile": "Le panneau continue avec les anciens réglages. Éteignez-le et rallumez-le. Si cela ne suffit pas, il lui faut une nouvelle carte mémoire."
+    },
+    "settings": {
+      "title": "Certains réglages n’ont pas pu être lus",
+      "what": "Le fichier des réglages est abîmé, ou il contient quelque chose d’inconnu.",
+      "meanwhile": "Le panneau fonctionne avec ce qu’il a pu lire. Si personne n’a modifié le fichier, la carte mémoire est peut-être usée."
+    },
+    "states": {
+      "title": "Les plugins ont oublié quelque chose",
+      "what": "Le fichier où ils le gardent a été abîmé, sans doute par une coupure de courant.",
+      "meanwhile": "Le panneau fonctionne avec ce qui reste. Si cela se reproduit, la carte mémoire est peut-être usée."
+    },
+    "author": "Pour l’auteur du plugin",
+    "act": {
+      "show": "Réessayer maintenant",
+      "settings": "Ouvrir ses réglages",
+      "calendar": "Réparer le calendrier",
+      "check": "Vérifier à nouveau",
+      "draw": "Essayer de dessiner",
+      "time": "Prendre l’heure de ce téléphone"
+    }
+  },
+  "silent": {
+    "title": "Le panneau ne répond pas",
+    "text": "Est-il branché ? Ce téléphone est-il connecté au Wi-Fi de la maison ?",
+    "stay": "Laissez cette page ouverte : votre choix n’est pas encore enregistré."
+  },
+  "save": {
+    "open": "Pas encore sur le panneau",
+    "preview": "Voir l’image",
+    "undo": "Annuler",
+    "save": "Enregistrer"
+  },
+  "cancel": "Annuler",
+  "picture": "Voici le résultat sur le panneau",
+  "quoted": "« {{name}} »",
+  "sentence": "{{words}}.",
+  "keys": {
+    "label": "Boutons du cadre",
+    "unused": "non utilisé"
+  },
+  "why": {
+    "label": "Problème : {{name}}",
+    "close": "Fermer"
+  },
+  "day": {
+    "today": "Aujourd’hui",
+    "on": {
+      "mon": "Le lundi",
+      "tue": "Le mardi",
+      "wed": "Le mercredi",
+      "thu": "Le jeudi",
+      "fri": "Le vendredi",
+      "sat": "Le samedi",
+      "sun": "Le dimanche"
+    },
+    "nobody": "{{begin}}, le panneau ne change rien de lui-même.",
+    "turns": "{{begin}}, les plugins se relaient toutes les {{minutes}} min : {{names}}.",
+    "joins": "Ceux qui ont leurs propres horaires ne s’y joignent qu’à ces heures-là.",
+    "whole": "{{begin}}, {{name}} toute la journée.",
+    "full": "{{begin}}, {{parts}}.",
+    "rest": "{{begin}}, {{parts}}, et le reste du temps {{name}}.",
+    "gap": "{{begin}}, {{parts}}. Le reste du temps, la dernière image reste.",
+    "from_to": "{{name}} de {{from}} à {{to}}",
+    "from": "{{name}} à partir de {{from}}",
+    "until": "{{name}} jusqu’à {{to}}",
+    "alone": "{{name}}",
+    "stays": "La dernière image reste",
+    "other": "le reste du temps",
+    "since": "dès {{from}}",
+    "till": "jusqu’à {{to}}",
+    "edit": "Horaires et jours"
+  },
+  "find": {
+    "label": "Ville ou village",
+    "search": "Rechercher",
+    "which": "Lequel ?",
+    "none": "Aucun lieu nommé « {{name}} »",
+    "spelling": "Vérifiez l’orthographe, ou cherchez la grande ville la plus proche.",
+    "silent": "La recherche ne répond pas",
+    "again": "Vérifiez qu’internet fonctionne à la maison, puis réessayez dans une minute.",
+    "locate": "Trouver où je suis",
+    "sends": "D’après votre adresse internet, avec GeoJS",
+    "here": "Vous semblez être ici : {{name}}, {{detail}}",
+    "here_alone": "Vous semblez être ici : {{name}}",
+    "yes": "Oui, c’est ici",
+    "or": "Ou ici :",
+    "other": "Une autre ville ou un autre village",
+    "lost": "Impossible de trouver votre lieu de cette façon. Cherchez la ville par son nom.",
+    "credit": "Recherche :"
+  }
+}

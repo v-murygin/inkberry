@@ -1,0 +1,38 @@
+{
+  "name": "Avviso",
+  "open": "Oppure apri",
+  "code": "Codice",
+  "offline": "Non è collegato alla rete di casa: controlla il router.",
+  "setup": {
+    "title": "Configura il pannello",
+    "text": "Inquadra il codice con la fotocamera di un telefono."
+  },
+  "start": {
+    "title": "Non c’è ancora nulla da mostrare",
+    "text": "Apri il pannello su un telefono e scegli cosa mostra."
+  },
+  "no_clock": {
+    "title": "Il pannello non conosce l’ora",
+    "text": "Aprilo su un telefono, e prenderà l’ora da lì."
+  },
+  "no_data": {
+    "title": "Non sono ancora arrivati dati",
+    "text": "Controlla che internet funzioni a casa; il pannello riprende da solo."
+  },
+  "no_place": {
+    "title": "Il pannello non ha ancora un luogo",
+    "text": "Aprilo su un telefono e scegli dove è appeso."
+  },
+  "no_calendar": {
+    "title": "Nessun calendario è ancora collegato",
+    "text": "Apri il pannello su un telefono e collegane uno."
+  },
+  "no_place_or_calendar": {
+    "title": "Manca un calendario o un luogo",
+    "text": "Apri il pannello su un telefono: collega un calendario o scegli un luogo."
+  },
+  "broken": {
+    "title": "Non è possibile disegnare «{{screen}}»",
+    "text": "Apri il pannello su un telefono per vedere perché."
+  }
+}

@@ -7,7 +7,7 @@ use minijinja::{Environment, context};
 
 use crate::job::draw::{self, Picture};
 use crate::job::panel;
-use crate::languages::{self, LOCALES};
+use crate::languages::own_layers;
 use crate::themes::add_parts;
 
 pub fn draw(request: &JobRequest) -> Result<Picture, String> {
@@ -24,8 +24,7 @@ pub fn surface(request: &JobRequest) -> Surface {
 }
 
 pub fn fill(request: &JobRequest) -> Result<String, String> {
-    let layers = languages::layers(LOCALES, &request.locale.lang);
-    let formats = Formats::new(&layers, &request.locale)?;
+    let formats = Formats::new(&own_layers(&request.locale.lang), &request.locale)?;
     let mark = request.data_from.map(|at| formats.data_from(at));
     let template = include_str!("../../templates/line.html");
     let mut env = Environment::new(); // the ending of the name switches HTML escaping on

@@ -1,0 +1,23 @@
+{
+  "name": "Oggi",
+  "about": "La data, il meteo fino a sera e i prossimi impegni.",
+  "another": "Giornata di lavoro",
+  "label": {
+    "calendar": "Calendario",
+    "evening": "Mostra domani dopo le 18:00"
+  },
+  "views": {
+    "today": "Oggi",
+    "tomorrow": "Domani"
+  },
+  "credit": "Dati meteo: {{name}}",
+  "high": "Max",
+  "low": "Min",
+  "rain": "Pioggia",
+  "snow": "Neve",
+  "sunrise": "Alba",
+  "sunset": "Tramonto",
+  "busy": "Occupato",
+  "nothing": "Niente in programma",
+  "missing": "Nessun dato aggiornato: {{names}}"
+}

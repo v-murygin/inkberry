@@ -3,12 +3,17 @@
 #[path = "common/site.rs"]
 mod common;
 
+use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
+use inkberry::plugins::open_beside;
 use inkberry::problems::{Cause, Kind, Problem, Topic};
-use inkberry_core::app::{Blink, Feed, Notice, Page};
-use inkberry_core::settings::{Hours, Settings};
+use inkberry_core::app::{Blink, Feed, Missing, Notice, Page};
+use inkberry_core::data::Shared;
+use inkberry_core::settings::{Hours, Screen, Settings};
 use jiff::civil::{Date, date, time};
+use serde_json::json;
 
 use common::{World, setup};
 
@@ -170,6 +175,33 @@ fn the_panel_page_shows_every_plugin() {
     assert!(is_stopped(None));
     assert!(!is_stopped(Some("2026-12-29T06:00:00Z")));
 
+    // One that waits for a calendar.
+    let world = self::world();
+    {
+        let setup = &mut world.state.lock().unwrap().setup;
+        let plugin = setup.settings.screens[1].plugin.clone();
+        let mut manifest = setup.plugins[&plugin].clone();
+        manifest.uses = vec![Shared::Calendars];
+        setup.plugins.insert("events".to_owned(), manifest);
+        setup.settings.screens[1].plugin = "events".to_owned();
+    }
+    let place = &shelf(&get(&world, "/"))[1];
+    assert!(place.contains(" disabled"), "{place}");
+    assert!(place.contains("No calendar connected"), "{place}");
+
+    // One that waits for a place.
+    let world = self::world();
+    world.state.lock().unwrap().setup.settings.place = None;
+    let places = shelf(&get(&world, "/"));
+    let place = places.iter().find(|its| its.contains("Weather")).unwrap();
+    assert!(place.contains(" disabled"), "{place}");
+    assert!(
+        place.contains("<img src=\"/preview?"),
+        "its sample: {place}"
+    );
+    let note = "<small>No place chosen. The picture is a sample.</small>";
+    assert!(place.contains(note), "{place}");
+
     // One whose plugin has gone has no picture.
     let world = self::world();
     let mut state = world.state.lock().unwrap();
@@ -188,7 +220,7 @@ fn a_panel_without_buttons_has_them_on_its_page() {
     let under = between(&page, "id=\"under\"", "</form>");
     assert!(under.contains("name=\"do\" value=\"next\">Next plugin"));
     assert!(under.contains("formaction=\"/code\">All plugins and the code"));
-    assert!(page.contains("This panel has no buttons."));
+    assert!(!page.contains("on the frame"), "nothing to press there");
     assert!(!page.contains("Let another phone in"), "that is the same");
 }
 
@@ -222,6 +254,21 @@ fn the_panel_page_says_what_comes() {
     set(&|state| state.problems = vec![slow.clone()]);
     assert_eq!(now(&world), next_day);
     set(&|state| state.problems.clear());
+    // Nor does one come that waits for a place, and the day does not name it.
+    let place = world.state.lock().unwrap().setup.settings.place.take();
+    let zone = place.as_ref().unwrap().time_zone.clone();
+    set(&|state| {
+        state.setup.settings.time_zone = Some(zone.clone());
+        state.setup.settings.screens[1].plugin = "weather".to_owned();
+    });
+    let page = get(&world, "/");
+    assert_eq!(now(&world), says(today, "All day.", false));
+    assert!(page.contains("Today “Today” all day."), "{page}");
+    assert!(!between(&page, "class=\"strip\"", "<line").contains("Calendar"));
+    set(&|state| {
+        state.setup.settings.place = place.clone();
+        state.setup.settings.screens[1].plugin = "card".to_owned();
+    });
     at(&world, "2026-12-29T21:30:00Z");
     assert_eq!(now(&world), next_day);
     set(&|state| state.setup.settings.screens.drain(..2).for_each(drop));
@@ -260,12 +307,12 @@ fn a_choice_by_hand_has_an_end() {
     let lead = "Until 09:15, then “Today” by the schedule.";
     assert_eq!(now(&world), says(title, lead, true));
     by_hand(None);
-    let lead = "You chose it yourself. It stays until another choice.";
+    let lead = "You chose it yourself. It stays until you choose another.";
     assert_eq!(now(&world), says(title, lead, true));
 
     show(&world, Page::Screen("weather".to_owned()));
     by_hand(Some(10));
-    let lead = "You chose it yourself. From 08:25 on it goes by the schedule.";
+    let lead = "You chose it yourself. From 08:25 on, the schedule goes on.";
     assert_eq!(now(&world), says("“Weather” is on the panel", lead, true));
 
     // By the schedule nobody or everybody comes then.
@@ -287,7 +334,7 @@ fn a_choice_by_hand_has_an_end() {
     assert!(page.contains("It is on the panel for 10 minutes, then"));
     set(&|settings| settings.by_hand_minutes = 0);
     let page = get(&world, "/");
-    assert!(page.contains("It stays on the panel until another choice."));
+    assert!(page.contains("It stays on the panel until you choose another."));
 }
 
 #[test]
@@ -304,7 +351,7 @@ fn home_and_notices_have_their_words() {
     let (is, how, back) = now(&world);
     assert_eq!((&*is, back), (title, true));
     let expected = "On a phone, point the camera at the square. On a computer, open \
-                    inkberry.local:8080 and type the 8 digits. The code counts until 08:25.";
+                    inkberry.local:8080 and type the 8 digits. The code is valid until 08:25.";
     assert_eq!(how, expected);
     let page = get(&world, "/");
     assert!(!page.contains(&code) && !page.contains(&code[4..]));
@@ -312,7 +359,10 @@ fn home_and_notices_have_their_words() {
 
     world.state.lock().unwrap().door.0 = None;
     let (_, how, _) = now(&world);
-    assert!(how.contains("The panel is not in the network"), "{how}");
+    assert!(
+        how.contains("The panel is not in your home network"),
+        "{how}"
+    );
     world.now.lock().unwrap().steady = Duration::from_secs(600);
     let (is, how, _) = now(&world);
     assert_eq!(is, "All plugins are on the panel");
@@ -326,53 +376,122 @@ fn home_and_notices_have_their_words() {
         (Notice::NoClock, "The panel does not know the time"),
     ] {
         show(&world, Page::Notice(notice));
-        let lead = "It goes on by itself as soon as it can.";
+        let lead = "The panel goes on by itself as soon as it can.";
         let expected = (title.to_owned(), lead.to_owned(), false);
         assert_eq!(now(&world), expected);
+    }
+
+    // Here nothing goes on by itself.
+    for (place, calendars, title, to_do) in [
+        (true, false, "The panel has no place yet", "Choose a place"),
+        (
+            false,
+            true,
+            "No calendar is connected yet",
+            "Connect a calendar",
+        ),
+        (
+            true,
+            true,
+            "A calendar or a place is missing",
+            "Connect a calendar",
+        ),
+    ] {
+        show(
+            &world,
+            Page::Notice(Notice::Unset(Missing { place, calendars })),
+        );
+        let (is, how, _) = now(&world);
+        assert_eq!(is, title);
+        assert!(how.starts_with(to_do), "{how}");
     }
 
     let mut live = world.live.lock().unwrap();
     (live.page, live.status.screen) = (None, None);
     drop(live);
-    assert_eq!(now(&world).0, "The first picture is on its way");
+    assert_eq!(now(&world).0, "The first picture will appear soon");
     // Without a clock there is no today.
     world.now.lock().unwrap().wall = None;
     let page = get(&world, "/");
     assert!(!page.contains("class=\"strip\""));
 }
 
+/// The new picture is there at once, but nothing says that it is on the panel already.
 #[test]
-fn while_it_draws_the_page_says_how_long() {
+fn while_it_draws_one_line_says_so() {
     let world = world();
-    let reload = "http-equiv=\"refresh\"";
+    let (reload, blinks) = ("http-equiv=\"refresh\"", "class=\"glass drawing\"");
     let page = get(&world, "/");
-    assert!(!page.contains(reload) && !page.contains("data-draw"));
+    assert!(!page.contains(reload) && !page.contains(blinks));
     let draw = |page| {
         show(&world, page);
-        world.live.lock().unwrap().status.drawing = Some(19);
-        get(&world, "/")
+        let status = &mut world.live.lock().unwrap().status;
+        status.drawing = Some(19);
+        status.version = 7;
     };
-    let page = draw(Page::Screen("tasks".to_owned()));
-    assert!(page.contains("<h1>The panel is drawing “Tasks”</h1>"));
-    assert!(page.contains("This takes about 19 seconds. The panel blinks, and that is normal."));
-    assert!(page.contains("data-draw=\"19\""));
-    assert!(page.contains(&format!("{reload} content=\"19;url=/\"")));
-    assert!(page.contains("src=\"/tiles/tasks\" width=\"800\" height=\"480\" alt=\"Picture of “T"));
-    let page = draw(Page::Home);
-    assert!(page.contains("<h1>The panel is drawing the sign-in code</h1>"));
-    assert!(page.contains("src=\"/img/code.svg\""));
-    let page = draw(Page::Notice(Notice::NoData));
-    assert!(page.contains("<h1>The panel is drawing</h1>"));
+    let still = "The panel is still drawing: about 19 seconds.";
+    for (page, title) in [
+        (
+            Page::Screen("tasks".to_owned()),
+            "“Tasks” will appear in a moment",
+        ),
+        (Page::Home, "The sign-in code will appear in a moment"),
+        (
+            Page::Notice(Notice::NoData),
+            "A new picture will appear in a moment",
+        ),
+    ] {
+        draw(page);
+        let (is, line, _) = now(&world);
+        assert_eq!((&*is, &*line), (title, still));
+        let page = get(&world, "/");
+        assert!(page.contains("<p class=\"lead quiet\" id=\"till\">"));
+        assert!(page.contains(blinks) && page.contains("src=\"/picture?7\""));
+        assert!(page.contains(&format!("{reload} content=\"19;url=/\"")));
+    }
+    world.live.lock().unwrap().status.drawing = None;
+    let page = get(&world, "/");
+    assert!(!page.contains(still) && !page.contains(blinks));
+    assert!(page.contains("src=\"/picture?7\""), "the same picture");
 
     // The code that was just asked for: the panel has not begun.
     let world = self::world();
     let page = get(&world, "/?code=asked");
-    assert!(page.contains("<h1>The panel is drawing the sign-in code</h1>"));
-    assert!(page.contains("This takes about 10 seconds."));
+    assert!(page.contains("<h1>The sign-in code will appear in a moment</h1>"));
+    assert!(page.contains("about 10 seconds."));
+    assert!(page.contains("src=\"/img/code.svg\""));
     assert!(page.contains(&format!("{reload} content=\"10;url=/\"")));
     show(&world, Page::Home);
     let page = get(&world, "/?code=asked");
-    assert!(!page.contains("The panel is drawing"), "it is there");
+    assert!(!page.contains("on its way"), "it is there");
+}
+
+/// Not that of the phone, which can be in another time zone.
+#[test]
+fn a_page_knows_the_time_of_the_panel() {
+    let world = world();
+    let minute = |address| {
+        let page = world.get(address).text();
+        let (head, _) = page.split_once("/js/room.js").unwrap();
+        let (_, meta) = head.split_once("<meta name=\"minute\" content=\"")?;
+        Some(meta.split_once('"').unwrap().0.to_owned())
+    };
+    let wall = |time: &str| world.now.lock().unwrap().wall = Some(time.parse().unwrap());
+    wall("2026-12-29T07:15:30Z");
+    for address in ["/", "/plugins", "/settings"] {
+        assert_eq!(minute(address).as_deref(), Some("495.5"), "{address}");
+    }
+    let zone = |zone: Option<&str>| {
+        let settings = &mut world.state.lock().unwrap().setup.settings;
+        settings.place = None;
+        settings.time_zone = zone.map(str::to_owned);
+    };
+    zone(Some("America/New_York"));
+    assert_eq!(minute("/").as_deref(), Some("135.5"));
+    zone(None);
+    assert_eq!(minute("/").as_deref(), Some("435.5"));
+    world.now.lock().unwrap().wall = None;
+    assert_eq!(minute("/"), None);
 }
 
 #[test]
@@ -417,7 +536,7 @@ fn a_press_is_answered() {
         (status.blinks, status.blink) = (blinks, Some(blink));
     };
     blink(4, Blink::Refused);
-    let nothing = "Button C does nothing now: “Weather” has no use for it.";
+    let nothing = "Button C does nothing now: “Weather” does not use it.";
     assert_eq!(said(&world, "/?pressed=C&blinks=3"), nothing);
     assert_eq!(said(&world, "/?pressed=C&blinks=4"), "");
     assert_eq!(said(&world, "/?pressed=Z&blinks=3"), "");
@@ -436,13 +555,23 @@ fn a_press_is_answered() {
     world.live.lock().unwrap().status.drawing = Some(10);
     let busy = "Not possible now: the panel is still drawing. Press again when it has finished.";
     assert_eq!(said(&world, "/?pressed=C&blinks=5"), busy);
+    // Another press is not lost.
+    world.state.lock().unwrap().waits = true;
+    let waits = "What you pressed last comes right after this picture.";
+    assert_eq!(said(&world, "/"), waits);
     world.live.lock().unwrap().status.drawing = None;
+    assert_eq!(said(&world, "/"), "");
 
     show(&world, Page::Home);
     assert_eq!(
         said(&world, "/?pressed=C&blinks=5"),
         "Button C does nothing now."
     );
+
+    // It has its use, but that shows nothing.
+    show(&world, Page::Screen("weather".to_owned()));
+    let empty = "Button D has nothing to show now.";
+    assert_eq!(said(&world, "/?pressed=D&blinks=5"), empty);
 }
 
 #[test]
@@ -559,4 +688,61 @@ fn the_sun_shows_another_hour() {
         look(12 * 60),
         "; ; Nothing new at 12:00; The last picture stays."
     );
+}
+
+#[test]
+fn the_panel_says_who_has_it() {
+    let world = world();
+    let note = open_beside(Path::new(""), "note").unwrap();
+    let screen = Screen {
+        id: "note".to_owned(),
+        plugin: "note".to_owned(),
+        ..Screen::default()
+    };
+    let mut state = world.state.lock().unwrap();
+    let manifest = note.manifest.clone();
+    state.setup.plugins.insert("note".to_owned(), manifest);
+    Arc::make_mut(&mut state.plugins).insert("note".to_owned(), note);
+    state.setup.settings.screens.push(screen);
+    drop(state);
+    // Without a message there is nothing to show.
+    let places = shelf(&get(&world, "/"));
+    assert!(places[4].contains(" disabled"), "{}", places[4]);
+    assert!(places[4].contains("Nothing in it yet"), "{}", places[4]);
+    assert!(places[4].contains("The picture is a sample"));
+
+    let message = json!({ "text": "Soup", "sent": "2026-12-29T07:15:00Z", "until": null });
+    let until = "2026-12-29T08:15:00Z".parse().unwrap();
+    let mut state = world.state.lock().unwrap();
+    state.states = [(
+        "note".to_owned(),
+        [("message".to_owned(), message)].into_iter().collect(),
+    )]
+    .into();
+    state.taken_over = Some(("note".to_owned(), until));
+    // A choice by hand below it does not count.
+    state.by_hand = Some(Some(Duration::from_secs(600)));
+    drop(state);
+    show(&world, Page::Screen("note".to_owned()));
+    let says = |lead: &str, back| ("“Note” is on the panel".to_owned(), lead.to_owned(), back);
+    let lead =
+        "Until 09:15, or until someone presses “Got it” on the frame. Then the schedule goes on.";
+    assert_eq!(now(&world), says(lead, true));
+    buttons(&world, &[]);
+    assert_eq!(
+        now(&world),
+        says("Until 09:15. Then the schedule goes on.", true)
+    );
+    buttons(&world, &["Next", "Got it"]);
+
+    // While Home lies over it, that is what is said.
+    show(&world, Page::Home);
+    assert!(!now(&world).0.contains("Note"));
+
+    show(&world, Page::Screen("today".to_owned()));
+    assert!(now(&world).1.starts_with("Until 08:25"), "chosen by hand");
+    let mut state = world.state.lock().unwrap();
+    (state.taken_over, state.by_hand) = (None, None);
+    drop(state);
+    assert!(!now(&world).2, "the list");
 }

@@ -1,0 +1,20 @@
+{
+  "name": "Wetter",
+  "about": "Die Temperatur jetzt, wann Regen kommt und die nächsten Tage.",
+  "views": {
+    "days": "Tage",
+    "hours": "Stunden"
+  },
+  "first": {
+    "days": "Die nächsten Tage",
+    "hours": "Heute Stunde für Stunde"
+  },
+  "credit": "Wetterdaten von {{name}}",
+  "feels_like": "Gefühlt",
+  "wind": "Wind",
+  "humidity": "Feuchte",
+  "sunrise": "Aufgang",
+  "sunset": "Untergang",
+  "by_day": "Bis zu",
+  "by_night": "Nachts bis"
+}

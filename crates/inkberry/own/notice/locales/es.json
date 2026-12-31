@@ -1,0 +1,38 @@
+{
+  "name": "Aviso",
+  "open": "O abre",
+  "code": "Código",
+  "offline": "No está conectado a la red de casa: revisa el router.",
+  "setup": {
+    "title": "Configura el panel",
+    "text": "Apunta al código con la cámara de un teléfono."
+  },
+  "start": {
+    "title": "Todavía no hay nada que mostrar",
+    "text": "Abre el panel en un teléfono y elige qué muestra."
+  },
+  "no_clock": {
+    "title": "El panel no sabe qué hora es",
+    "text": "Ábrelo en un teléfono y tomará la hora de ahí."
+  },
+  "no_data": {
+    "title": "Todavía no han llegado datos",
+    "text": "Comprueba que internet funciona en casa; el panel sigue solo."
+  },
+  "no_place": {
+    "title": "El panel todavía no tiene lugar",
+    "text": "Ábrelo en un teléfono y elige dónde está colgado."
+  },
+  "no_calendar": {
+    "title": "Todavía no hay ningún calendario conectado",
+    "text": "Abre el panel en un teléfono y conecta uno."
+  },
+  "no_place_or_calendar": {
+    "title": "Falta un calendario o un lugar",
+    "text": "Abre el panel en un teléfono: conecta un calendario o elige un lugar."
+  },
+  "broken": {
+    "title": "No se puede dibujar “{{screen}}”",
+    "text": "Abre el panel en un teléfono para ver por qué."
+  }
+}

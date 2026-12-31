@@ -1,0 +1,10 @@
+{
+  "name": "Tareas",
+  "about": "Cosas por hacer. Escríbelas en el teléfono y márcalas como hechas con un botón del marco.",
+  "another": "Compras",
+  "tasks": "Cosas por hacer",
+  "done": "Hecho",
+  "put_off": "Posponer",
+  "left": "Quedan: {{count}}",
+  "all_done": "Todo hecho"
+}

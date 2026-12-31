@@ -38,6 +38,7 @@ It checks the formatting, the lints and all tests, and has to end with `verify: 
 - Write commits like the others: `feat: …`, `fix: …`, `docs: …`, `test: …`, `refactor: …`, in one plain sentence.
 - **No code from projects under the GPL**, also not translated into Rust. If you take something from another project, name the file, the version and the licence where you use it. Your contribution is under the [MIT licence](LICENSE).
 - Never report a security hole in an issue or a pull request: [SECURITY.md](SECURITY.md) says how.
+- English is the main language. Every text that people read is in a `locales/` folder, in English and in all languages of `crates/inkberry/src/languages.rs`. If you do not speak one of them, say so in the pull request.
 - Nothing private in files, samples, pictures and commit messages: no addresses, names of hosts, keys or links to calendars. The city in examples is Berlin.
 
 ## Pictures
@@ -59,43 +60,7 @@ The first run of the container fetches and builds everything and takes a while.
 
 ## Add a language
 
-The program speaks English and Russian. A language can be added if the fonts have its letters: Latin, Cyrillic and Greek work on the panel. The phone pages have Latin and Cyrillic. Other scripts need a font first; open an issue.
-
-1. Copy each `en.json` to a file with the code of your language, such as `de.json`, and translate the copy. `git ls-files '*ru.json'` lists the places:
-
-   | Folder | What it holds |
-   |---|---|
-   | `locales/` | dates, numbers, weather, buttons |
-   | `plugins/*/locales/` | the built-in plugins |
-   | `crates/inkberry/own/*/locales/` | Home and the notices |
-   | `crates/inkberry/pages/locales/*/` | the phone pages |
-
-   `crates/inkberry/tests/parts/locales/` is only for tests. It may stay as it is and then appears in English.
-
-2. Add the language in `crates/inkberry/src/languages.rs`, in the one line that lists `en` and `ru`. A file that is missing stops the build.
-3. Run `cargo test --workspace --no-fail-fast`. About ten tests still know only the two languages and fail:
-   - Some count languages or pictures, such as `every_language_has_every_text` in `crates/inkberry/tests/site.rs`, which also compares only the first two. Raise the number, and let this one compare all of them.
-   - Some look for words and take everything that is not English for Russian, such as those in `crates/inkberry/tests/calendar.rs`. Give them the words of your language.
-   - `the_first_notice_speaks_every_language` says if the setup picture has become too full. If you cannot make room, say so in the pull request.
-4. Look at it:
-
-   ```sh
-   cargo run -p inkberry -- check weather
-   cargo run -p inkberry -- check home
-   cargo run -p inkberry -- check notice
-   cargo run -p inkberry -- render weather --out pictures
-   ```
-
-   The setup picture speaks all languages at once, so it gets fuller with yours. Add yours to `languages` in `crates/inkberry/own/notice/samples/start.json` too, and `render notice` shows it.
-5. Go through [Pictures](#pictures).
-
-**Hints for translators**
-
-- `{{name}}` stands for a value. Move it to where your language wants it, but keep it as it is.
-- Texts with a number have a form for each plural: `_one` and `_other` in English, also `_few` and `_many` in Russian. The names are those of [Unicode](https://www.unicode.org/cldr/charts/latest/supplemental/language_plural_rules.html). Give every form that your language has, always with `_other`.
-- `months` are the names as they stand after the day, "29 декабря", and `date_full` is the order of the parts. `language` is the name of the language in itself: "Deutsch".
-- Short beats exact: a label has the space of one button. [docs/pages.md](docs/pages.md#sentences) says how the phone pages talk.
-- Someone who speaks the language every day should have read it.
+[docs/translating.md](docs/translating.md) says how to improve a text or add a language, on one page. You need no Rust: the texts are JSON files, one test names every text that is missing, and one line offers the language to everybody.
 
 ## Add a panel
 

@@ -2,11 +2,15 @@ name: Language
 description: Offer or improve a translation.
 title: "Language: "
 body:
+  - type: markdown
+    attributes:
+      value: |
+        [docs/translating.md](../blob/main/docs/translating.md) says where the texts are and how a language is added. You can also change a text there and open a pull request at once.
   - type: input
     id: language
     attributes:
       label: Which language?
-      placeholder: Deutsch (de)
+      placeholder: Svenska (sv)
     validations:
       required: true
   - type: dropdown
@@ -15,7 +19,7 @@ body:
       label: What is it about?
       options:
         - I want to translate Inkberry into it
-        - A text in it is wrong or sounds odd
+        - A text in it is wrong, sounds odd or does not fit
         - Letters are missing or look wrong
     validations:
       required: true

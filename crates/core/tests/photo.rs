@@ -1,26 +1,31 @@
 //! Photos in the measured colours of a panel.
 
+use inkberry_core::image::Profile::{self, Grainy, Natural, Pale, Smooth};
 use inkberry_core::image::{Look, Palette, dither_photo};
 use inkberry_core::panel::Description;
 
 const INKY: &str = include_str!("../../../panels/inky-impression-7.3-e673.toml");
+const WHITE: u8 = 1;
+const BLUE: u8 = 4;
+const GREEN: u8 = 5;
 
-fn inky(saturation: u16) -> Look {
+fn inky(profile: Profile) -> Look {
     let colors = Description::parse(INKY).unwrap().colors().to_vec();
-    Look { colors, saturation }
-}
-
-fn pure(palette: Palette) -> Look {
-    let colors = palette.colors().to_vec();
-    Look {
-        colors,
-        saturation: 100,
-    }
+    Look { colors, profile }
 }
 
 /// A picture of one colour, 40 pixels wide.
 fn flat([r, g, b]: [u8; 3]) -> Vec<u8> {
     [r, g, b, 255].repeat(40 * 40)
+}
+
+/// What a flat colour is made of.
+fn inks(color: [u8; 3], profile: Profile) -> Vec<u8> {
+    dither_photo(&flat(color), 40, Palette::Spectra6, &inky(profile)).pixels
+}
+
+fn count(pixels: &[u8], ink: u8) -> usize {
+    pixels.iter().filter(|&&index| index == ink).count()
 }
 
 fn light(value: u8) -> f64 {
@@ -31,8 +36,9 @@ fn light(value: u8) -> f64 {
     }
 }
 
-/// The light that a picture gives back, as a share of that of the panel's white.
-fn seen(pixels: &[u8], look: &Look) -> [f64; 3] {
+/// The light that a flat colour gives back, as a share of that of the panel's white.
+fn seen(color: [u8; 3], profile: Profile) -> [f64; 3] {
+    let (pixels, look) = (inks(color, profile), inky(profile));
     let shades = |channel: usize| look.colors.iter().map(move |color| light(color[channel]));
     std::array::from_fn(|channel| {
         let shades: Vec<f64> = shades(channel).collect();
@@ -43,26 +49,25 @@ fn seen(pixels: &[u8], look: &Look) -> [f64; 3] {
 
 #[test]
 fn black_and_white_stay_whole() {
-    let look = inky(100);
-    for (color, index) in [([0; 3], 0), ([255; 3], 1)] {
-        let frame = dither_photo(&flat(color), 40, Palette::Spectra6, &look);
-        assert_eq!((frame.width, frame.height), (40, 40));
-        assert_eq!(frame.pixels, [index; 1600]);
+    for profile in [Smooth, Grainy, Pale, Natural] {
+        for (color, index) in [([0; 3], 0), ([255; 3], 1)] {
+            let frame = dither_photo(&flat(color), 40, Palette::Spectra6, &inky(profile));
+            assert_eq!((frame.width, frame.height), (40, 40));
+            assert_eq!(frame.pixels, [index; 1600], "{profile:?}");
+        }
     }
 }
 
 #[test]
-fn colours_that_the_panel_can_mix_are_met() {
+fn natural_meets_the_colours_that_the_panel_can_mix() {
     let (skin, sand, sage, dusk) = (
-        [224, 172, 140],
+        [205, 160, 135],
         [210, 185, 150],
         [115, 128, 115],
         [90, 90, 110],
     );
-    let look = inky(100);
     for color in [skin, sand, sage, dusk, [128; 3], [200; 3]] {
-        let frame = dither_photo(&flat(color), 40, Palette::Spectra6, &look);
-        let seen = seen(&frame.pixels, &look);
+        let seen = seen(color, Natural);
         for (wanted, seen) in color.map(light).into_iter().zip(seen) {
             assert!(
                 (wanted - seen).abs() < 0.03,
@@ -72,38 +77,85 @@ fn colours_that_the_panel_can_mix_are_met() {
     }
 }
 
-/// Or they would have a tint on a panel that differs a little from the measured one.
+/// Neither sky nor water may be made of the green ink, which is lighter than the blue one.
 #[test]
-fn greys_are_made_of_black_and_white() {
-    for shade in [60, 128, 200] {
-        let frame = dither_photo(&flat([shade; 3]), 40, Palette::Spectra6, &inky(100));
-        let mixed = frame.pixels.iter().filter(|&&index| index > 1).count();
-        assert!(mixed < 80, "{shade}: {mixed} of 1600 in colour");
+fn blue_does_not_become_green() {
+    for profile in [Smooth, Grainy, Natural] {
+        for color in [[120, 170, 230], [0, 110, 230]] {
+            let pixels = inks(color, profile);
+            let (blue, green) = (count(&pixels, BLUE), count(&pixels, GREEN));
+            assert!(
+                blue > 1000 && green < 40,
+                "{profile:?} {color:?}: {blue} blue, {green} green"
+            );
+        }
     }
 }
 
 #[test]
-fn saturation_changes_colours_and_leaves_greys() {
-    let dither = |color, look: &Look| {
-        let frame = dither_photo(&flat(color), 40, Palette::Spectra6, look);
-        seen(&frame.pixels, look)
-    };
-    let spread = |[r, _, b]: [f64; 3]| r - b;
-    let skin = [200, 160, 135];
-    let [none, less, all, more] = [0, 50, 100, 140].map(|s| spread(dither(skin, &inky(s))));
-    assert!(none.abs() < 0.03, "{none}");
-    assert!(
-        none < less && less < all && all < more,
-        "{less} {all} {more}"
-    );
-    assert_eq!(dither([150; 3], &inky(0)), dither([150; 3], &inky(200)));
+fn the_bright_ones_are_lighter_and_stronger_than_natural() {
+    let skin = [170, 125, 105];
+    let sum = |[r, g, b]: [f64; 3]| r + g + b;
+    let strength = |[r, _, b]: [f64; 3]| r - b;
+    let natural = seen(skin, Natural);
+    for profile in [Smooth, Grainy] {
+        let seen = seen(skin, profile);
+        assert!(sum(seen) > sum(natural) * 1.1, "{profile:?}: {seen:?}");
+        assert!(strength(seen) > strength(natural) * 1.2, "{profile:?}");
+    }
+}
+
+/// They have the same colours. Dark greys are made of all inks, or of black with white dots.
+#[test]
+fn smooth_and_grainy_differ_in_grain() {
+    let skin = [170, 125, 105];
+    for (a, b) in seen(skin, Smooth).into_iter().zip(seen(skin, Grainy)) {
+        assert!((a - b).abs() < 0.03, "{a} {b}");
+    }
+    let [smooth, grainy] = [Smooth, Grainy].map(|profile| {
+        let pixels = inks([60; 3], profile);
+        let colored = pixels.iter().filter(|&&index| index > WHITE).count();
+        (colored, count(&pixels, WHITE))
+    });
+    assert!(smooth.0 > 400 && smooth.1 < grainy.1 / 2, "{smooth:?}");
+    assert!(grainy.0 < 80 && grainy.1 > 80, "{grainy:?}");
 }
 
 #[test]
-fn a_black_and_white_panel_shows_photos_too() {
-    let look = pure(Palette::Mono);
-    let grey = dither_photo(&flat([188; 3]), 40, Palette::Mono, &look);
-    let white = grey.pixels.iter().filter(|&&index| index == 1).count();
+fn greys_have_no_tint() {
+    for profile in [Smooth, Grainy, Natural] {
+        for shade in [60, 128, 200] {
+            let [r, g, b] = seen([shade; 3], profile);
+            let tint = (r - g).abs().max((b - g).abs());
+            assert!(tint < 0.02, "{profile:?} {shade}: {r} {g} {b}");
+        }
+    }
+}
+
+/// Bright areas become white, and everything is lighter than in the other profiles.
+#[test]
+fn pale_is_the_lightest() {
+    assert_eq!(count(&inks([225; 3], Pale), WHITE), 1600);
+    assert!(count(&inks([225; 3], Smooth), WHITE) < 1500);
+    let green = |profile| seen([128; 3], profile)[1];
+    assert!(green(Pale) > green(Smooth) && green(Smooth) > green(Natural));
+}
+
+/// The profiles are for the inks of a panel in colour.
+#[test]
+fn a_black_and_white_panel_has_one_way() {
+    let pixels = |color, profile| {
+        let look = Look::new(Palette::Mono, &[], profile);
+        dither_photo(&flat(color), 40, Palette::Mono, &look).pixels
+    };
+    for profile in [Smooth, Grainy, Pale] {
+        let color = [188, 180, 210];
+        assert!(
+            pixels(color, profile) == pixels(color, Natural),
+            "{profile:?}"
+        );
+    }
+    let white = count(&pixels([188; 3], Smooth), WHITE);
     assert!((760..=840).contains(&white), "half the light: {white}");
 }
 
@@ -114,15 +166,37 @@ fn a_photo_is_dithered_exactly() {
         .flat_map(|(x, y)| [20 + x * 200 / 7, 40 + y * 160 / 3, 200 - x * 150 / 7, 255])
         .map(|value| value as u8)
         .collect();
-    let frame = dither_photo(&source, 8, Palette::Spectra6, &inky(100));
     #[rustfmt::skip]
     let expected = [
-        4, 4, 4, 4, 4, 3, 0, 3,
-        4, 4, 4, 4, 4, 0, 3, 3,
-        4, 4, 4, 4, 5, 0, 3, 0,
-        5, 5, 5, 5, 5, 5, 5, 2,
+        (Smooth, [
+            4, 4, 4, 0, 3, 3, 3, 3,
+            4, 4, 4, 4, 3, 3, 3, 3,
+            4, 4, 4, 1, 5, 1, 3, 2,
+            4, 1, 5, 5, 5, 2, 3, 2,
+        ]),
+        (Grainy, [
+            4, 4, 4, 0, 3, 3, 3, 3,
+            4, 4, 4, 4, 3, 3, 3, 3,
+            4, 4, 4, 5, 1, 3, 3, 2,
+            4, 5, 5, 5, 5, 1, 2, 3,
+        ]),
+        (Pale, [
+            4, 4, 4, 4, 3, 3, 3, 3,
+            4, 4, 1, 4, 1, 3, 1, 3,
+            5, 4, 5, 1, 5, 3, 5, 2,
+            5, 1, 5, 1, 5, 1, 2, 2,
+        ]),
+        (Natural, [
+            4, 4, 0, 0, 0, 3, 3, 3,
+            4, 4, 4, 0, 0, 3, 3, 3,
+            4, 5, 0, 0, 1, 0, 3, 3,
+            4, 5, 5, 5, 5, 1, 2, 1,
+        ]),
     ];
-    assert_eq!(frame.pixels, expected);
+    for (profile, expected) in expected {
+        let frame = dither_photo(&source, 8, Palette::Spectra6, &inky(profile));
+        assert_eq!(frame.pixels, expected, "{profile:?}");
+    }
 }
 
 #[test]
@@ -140,4 +214,14 @@ fn measured_colours_fit_the_palette() {
         with(same).unwrap_err(),
         "`measured`: white is not brighter than black"
     );
+}
+
+#[test]
+fn a_look_needs_a_colour_for_each_ink() {
+    let six = inky(Pale).colors;
+    assert_eq!(Look::new(Palette::Spectra6, &six, Pale), inky(Pale));
+    let mono = Look::new(Palette::Mono, &six, Smooth);
+    assert_eq!(mono.colors, Palette::Mono.colors());
+    let unknown = Look::new(Palette::Spectra6, &[], Smooth);
+    assert_eq!(unknown.colors, Palette::Spectra6.colors());
 }

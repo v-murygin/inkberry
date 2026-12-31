@@ -1,0 +1,38 @@
+{
+  "name": "Komunikat",
+  "open": "Lub otwórz",
+  "code": "Kod",
+  "offline": "Nie ma połączenia z siecią domową: sprawdź router.",
+  "setup": {
+    "title": "Skonfiguruj panel",
+    "text": "Skieruj aparat telefonu na kod."
+  },
+  "start": {
+    "title": "Nie ma jeszcze czego pokazać",
+    "text": "Otwórz panel w telefonie i wybierz, co ma pokazywać."
+  },
+  "no_clock": {
+    "title": "Panel nie wie, która godzina",
+    "text": "Otwórz go w telefonie, a pobierze z niego czas."
+  },
+  "no_data": {
+    "title": "Dane jeszcze nie dotarły",
+    "text": "Sprawdź, czy w domu działa internet. Dalej panel poradzi sobie sam."
+  },
+  "no_place": {
+    "title": "Panel nie ma jeszcze miejsca",
+    "text": "Otwórz go w telefonie i wybierz, gdzie wisi."
+  },
+  "no_calendar": {
+    "title": "Nie podłączono jeszcze kalendarza",
+    "text": "Otwórz panel w telefonie i podłącz kalendarz."
+  },
+  "no_place_or_calendar": {
+    "title": "Brakuje kalendarza lub miejsca",
+    "text": "Otwórz panel w telefonie: podłącz kalendarz lub wybierz miejsce."
+  },
+  "broken": {
+    "title": "Nie da się narysować „{{screen}}”",
+    "text": "Otwórz panel w telefonie, aby zobaczyć dlaczego."
+  }
+}

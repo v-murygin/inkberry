@@ -1,0 +1,79 @@
+{
+  "inputs": {
+    "text": {
+      "example": "Zupa jest w lodówce. Będę o ósmej!",
+      "how": "Im krótszy tekst, tym większe litery. Panel nie rysuje emoji.",
+      "over": "Na godzinę. Potem wraca plan.",
+      "over_button": "Na godzinę albo aż ktoś naciśnie {{button}} na ramce. Potem wraca plan.",
+      "erase": "Wymaż notatkę",
+      "sent_today": "Wysłano dziś o {{time}}.",
+      "sent_on": "Wysłano {{date}} o {{time}}.",
+      "none": "Nie ma notatki, więc wtyczka się nie pojawia. Obraz jest przykładem.",
+      "write": "Napisz notatkę",
+      "send": "Wyślij",
+      "said": "Wysłano. Panel rysuje, potrwa to około {{seconds}} s.",
+      "is_sent": "Notatka wysłana",
+      "is_saved": "Notatka zapisana",
+      "draws": "Panel ją rysuje, potrwa to około {{seconds}} s.",
+      "stays": "Zostanie na godzinę. Potem wraca plan.",
+      "stays_button": "Zostanie na godzinę albo aż ktoś naciśnie {{button}} na ramce. Potem wraca plan.",
+      "open": "Otwórz panel",
+      "instead": "pokazuj ją zamiast {{name}}",
+      "never": "Po godzinie notatka zniknie z panelu i nie wróci sama: cały wolny czas zajmuje {{name}}. Nadaj notatce własne godziny albo {{link}}.",
+      "lost": "Tekst notatki zostanie wymazany."
+    },
+    "list": {
+      "example": {
+        "1": "Kupić żarówki",
+        "2": "Zadzwonić do hydraulika",
+        "3": "Podlać cytrynę",
+        "4": "Oddać książki",
+        "5": "Zamówić tort"
+      },
+      "none": "Lista jest pusta, więc wtyczka się nie pojawia. Obraz jest przykładem.",
+      "empty": "Lista jest pusta. Wpisz pierwsze zadanie.",
+      "task": "Zadanie",
+      "new": "Nowe zadanie",
+      "milk": "Na przykład mleko",
+      "add": "Dodaj",
+      "ticks": "Zrobione: {{name}}",
+      "move": "Przesuń lub usuń: {{name}}",
+      "up": "Wyżej",
+      "down": "Niżej",
+      "delete": "Usuń",
+      "seen": {
+        "wide": "Panel pisze pierwsze zadanie dużą czcionką i pokazuje z nim jeszcze cztery.",
+        "tall": "Panel pisze pierwsze zadanie dużą czcionką i pokazuje z nim jeszcze osiem."
+      },
+      "at_once": "Odhaczenie zadania zapisuje się od razu.",
+      "finished": "Zrobione: {{count}}",
+      "back": "Odznacz zadanie, a wróci na listę.",
+      "said": {
+        "moved": "{{name}}: teraz na pozycji {{place}}.",
+        "deleted": "Usunięto: {{name}}.",
+        "done": "Zrobione i już zapisane: {{name}}. Odznacz, aby zostało na liście.",
+        "undone": "Znowu na liście, już zapisane: {{name}}."
+      },
+      "does": {
+        "done": "{{button}} odhacza pierwsze zadanie",
+        "later": "{{button}} przenosi je na koniec listy",
+        "any": "{{button}}: {{label}}"
+      },
+      "lost": "Lista zostanie wymazana: {{what}}.",
+      "open_one": "{{count}} zadanie do zrobienia",
+      "open_few": "{{count}} zadania do zrobienia",
+      "open_many": "{{count}} zadań do zrobienia",
+      "open_other": "{{count}} zadania do zrobienia",
+      "done_one": "{{count}} zrobione",
+      "done_few": "{{count}} zrobione",
+      "done_many": "{{count}} zrobionych",
+      "done_other": "{{count}} zrobionego"
+    },
+    "wrong": {
+      "no_letters": "Napisz co najmniej jedno słowo. Panel nie rysuje emoji.",
+      "full": "Lista ma już maksymalną liczbę zadań: {{count}}. Najpierw odhacz lub usuń któreś z nich.",
+      "no_task": "Tego zadania nie ma już na liście.",
+      "no_clock": "Panel nie zna jeszcze godziny, więc nie może tego przyjąć. Spróbuj ponownie za minutę."
+    }
+  }
+}

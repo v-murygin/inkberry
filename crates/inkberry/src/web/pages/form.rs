@@ -1,6 +1,5 @@
 //! Reads what a form sends. Every form has the hidden fields `change`, its kind, and `seen`; those
-//! of the setup have `setup` as well, and that at the top of every page, which changes the language,
-//! `here`, the address of the page to stay on. Its other fields:
+//! of the setup have `setup` as well. Its other fields:
 //!
 //! - `language`: `lang`; `units`, `metric` or `imperial`, if it shows them
 //! - `zone`: `time_zone`
@@ -15,14 +14,23 @@
 //!   it no time, and `give`, which gives it hours of its own as well
 //! - `screen`: `id` unless it is a new one; `plugin`; `settings.key` for each setting that the panel
 //!   can use, for each calendar again, and once empty so that none can be chosen; if the form shows
-//!   them `when`, `day`, `from` and `to` as above, `theme`, `view`, `name`, which may be empty, and
-//!   `place`, `panel` or `own`, with `town`, as `place` gives it
+//!   them `when`, `day`, `from` and `to` as above, `theme`, `view`, `name`, which may be empty,
+//!   `place`, `panel` or `own`, with `town`, as `place` gives it, and `units`, `home`, `metric` or
+//!   `imperial`
+//!
+//!   What people type into a plugin is in the same form, and `read_entry` reads it. For a text:
+//!   `input.text`; `input.seen`, when the message was sent that the form showed, or empty; the button
+//!   `input.erase`. For a list, in the order of the page: `input.line` with the id of each line;
+//!   `input.seen.ID`, `mark/done/place` as `Seen` has them, with `done` 0 or 1; `input.text.ID` if the
+//!   line is open; `input.done` with the id of each ticked one; `input.new` for each new one; the
+//!   buttons `input.up`, `input.down` and `input.delete` with an id
 //! - `now`: one of the buttons `rest`, for today, `wake`, `out` and `back`, each with the id of a
 //!   screen
 //! - `remove`: `id`
 //! - `calendar-name`: `name`, `to` and, for the way back, `from`, the id of a plugin
 //! - `calendar-remove`: `name` and `from`
 //! - `start`: nothing
+//! - `photo`, which `/photos/…` takes: `id`, `photo`, its name, and `fit`, see `fitted` there
 //!
 //! A box is `on`, or missing if it is off. `off` says that a screen is not in the schedule: its hours
 //! stay as they are. The form of a screen also takes it out with that, and the others put it back.
@@ -33,7 +41,8 @@ use std::collections::BTreeMap;
 use inkberry_core::Map;
 use inkberry_core::change::{Change, Edit, Refusal, offered};
 use inkberry_core::data::Place;
-use inkberry_core::manifest::SettingKind;
+use inkberry_core::input::{Entry, LineButton, Seen, SentLine};
+use inkberry_core::manifest::{InputKind, Manifest, SettingKind};
 use inkberry_core::schedule::hidden_by;
 use inkberry_core::settings::{Hours, Role, Settings, Turn};
 use jiff::civil::{Date, Time};
@@ -84,7 +93,7 @@ impl Form {
         values
     }
 
-    pub(super) fn set(&mut self, name: &str, values: impl IntoIterator<Item = String>) {
+    pub(in crate::web) fn set(&mut self, name: &str, values: impl IntoIterator<Item = String>) {
         self.0.retain(|(field, _)| field != name);
         let values = values.into_iter().map(|value| (name.to_owned(), value));
         self.0.extend(values);
@@ -99,7 +108,8 @@ impl Form {
 
     /// Before it comes again: the person has now seen how things are, and arrows have done their
     /// work. A list gets the screens that have come meanwhile, and loses those that have gone.
-    pub(super) fn renew(&mut self, state: &State, today: Option<Date>) {
+    /// Without the new time of a message its text would be refused for ever.
+    pub fn renew(&mut self, state: &State, today: Option<Date>) {
         if self.get("change") == Some("schedule") {
             *self = self.pressed(state);
             let screens = &state.setup.settings.screens;
@@ -113,6 +123,35 @@ impl Form {
             let seen = edit.change.seen(&state.setup.settings);
             self.set("seen", [seen.to_string()]);
         }
+        if self.has("input.seen") {
+            self.set("input.seen", [self.sent(state)]);
+        }
+    }
+
+    /// When the message was sent that the screen has now, or empty.
+    fn sent(&self, state: &State) -> String {
+        let sent = self.get("id").and_then(|id| {
+            let (_, manifest) = state.setup.screen(id)?;
+            let message = state.states.get(id)?.get(&manifest.inputs.first()?.key)?;
+            message.get("sent")?.as_str()
+        });
+        sent.unwrap_or_default().to_owned()
+    }
+
+    /// Makes it the form on the page of a photo.
+    pub(in crate::web) fn of_photo(&mut self, screen: String, name: String) {
+        self.set("change", ["photo".to_owned()]);
+        self.set("id", [screen]);
+        self.set("photo", [name]);
+    }
+
+    /// One box of a list, and the screen that has it.
+    pub(in crate::web) fn tick(&self) -> Result<(String, Entry), Refusal> {
+        let tick = Entry::Tick {
+            line: self.number("line")?,
+            done: self.has("done"),
+        };
+        Ok((self.read("screen", |id| Some(id.to_owned()))?, tick))
     }
 
     /// The id of the screen that it is about.
@@ -155,6 +194,10 @@ impl Form {
                 format!("plugins/add/{}", escape_all(plugin))
             }
             "screen" | "remove" => format!("plugins/{}", id()),
+            "photo" => {
+                let photo = self.get("photo").unwrap_or_default();
+                format!("plugins/{}/photos/{}", id(), escape_all(photo))
+            }
             "calendar" | "calendar-name" | "calendar-remove" => self.calendar(self.calendar_name()),
             _ => String::new(),
         }
@@ -172,19 +215,15 @@ impl Form {
     /// The address to go on with when the change is saved.
     pub(in crate::web) fn next(&self, change: &Change, saved: &Saved) -> String {
         let is_setup = self.get("setup").is_some();
-        let here = match change {
-            Change::Language { .. } => self.here(),
-            _ => None,
-        };
         let page = match (change, &saved.screen) {
             (Change::Start, _) => return "/setup/done".to_owned(),
             // It knows the next step.
-            _ if is_setup => return format!("/{}", here.unwrap_or("setup")),
-            _ if let Some(here) = here => here.to_owned(),
+            _ if is_setup => return "/setup".to_owned(),
             (Change::Screen { id: None, .. }, Some(id)) => {
                 format!("plugins/{}/added", escape_all(id))
             }
-            (Change::Screen { id: None, .. } | Change::Remove { .. }, _) => "plugins".to_owned(),
+            (Change::Screen { id: None, .. }, _) => "plugins".to_owned(),
+            (Change::Remove { .. }, _) => "plugins?deleted".to_owned(),
             (Change::RenameCalendar { to, .. }, _) => self.calendar(Some(to.trim())),
             (
                 Change::RemoveCalendar { .. }
@@ -206,15 +245,6 @@ impl Form {
         };
         let and = if page.contains('?') { '&' } else { '?' };
         format!("/{page}{and}saved{draws}")
-    }
-
-    /// The page to stay on, without its first `/`. Nobody is led to another site.
-    fn here(&self) -> Option<&str> {
-        let path = self.get("here")?.strip_prefix('/')?;
-        let is_own = path
-            .bytes()
-            .all(|byte| byte.is_ascii_graphic() && byte != b'\\');
-        (is_own && !path.starts_with('/')).then_some(path)
     }
 
     /// The same form after its arrows without script have changed the other fields.
@@ -257,7 +287,7 @@ impl Form {
         let place = |id: &str| order.iter().position(|other| other == id);
         setup.settings = self.draw(&setup.settings);
         setup.settings.change_every_minutes = 0;
-        place(&hidden_by(&setup, id)?.id)
+        place(&hidden_by(&setup, id, |_| true)?.id)
     }
 
     /// The schedule as the form has it now, but for hours and numbers that cannot be read.
@@ -287,6 +317,10 @@ impl Form {
             field: name.to_owned(),
             reason: "unknown",
         })
+    }
+
+    fn number(&self, name: &str) -> Result<u64, Refusal> {
+        self.read(name, |number| number.parse().ok())
     }
 
     fn has(&self, name: &str) -> bool {
@@ -361,6 +395,7 @@ pub fn read(form: &Form, state: &State, today: Option<Date>) -> Result<Edit, Ref
                 when: hours(form, "")?,
                 theme: form.get("theme").map(str::to_owned),
                 place: own_place(form)?,
+                imperial: own_units(form)?,
                 settings: settings(form, &plugin, state),
                 plugin,
             }
@@ -382,6 +417,98 @@ pub fn read(form: &Form, state: &State, today: Option<Date>) -> Result<Edit, Ref
         seen: seen.unwrap_or_default(),
         change,
     })
+}
+
+/// What somebody has typed into this plugin. None: the form has no fields for it.
+pub fn read_entry(form: &Form, manifest: &Manifest) -> Result<Option<Entry>, Refusal> {
+    if !form.0.iter().any(|(name, _)| name.starts_with("input.")) {
+        return Ok(None);
+    }
+    let input = manifest.inputs.first().ok_or_else(|| Refusal::Wrong {
+        field: "input".to_owned(),
+        reason: "unknown",
+    })?;
+    let entry = match input.kind {
+        InputKind::Text => message(form),
+        InputKind::List => list(form),
+    };
+    entry.map(Some)
+}
+
+/// What somebody has typed into the plugin of this form, and its manifest.
+pub(in crate::web) fn typed<'a>(
+    form: &Form,
+    state: &'a State,
+) -> Result<Option<(&'a Manifest, Entry)>, Refusal> {
+    let plugin = form.get("plugin");
+    let plugin = plugin.filter(|_| form.get("change") == Some("screen"));
+    let Some(manifest) = plugin.and_then(|plugin| state.setup.plugins.get(plugin)) else {
+        return Ok(None);
+    };
+    let entry = read_entry(form, manifest)?;
+    Ok(entry.map(|entry| (manifest, entry)))
+}
+
+fn message(form: &Form) -> Result<Entry, Refusal> {
+    let time = || form.read("input.seen", |time| time.parse().ok());
+    if form.has("input.erase") {
+        return Ok(Entry::Clear { seen: time()? });
+    }
+    let has_seen = form.get("input.seen").is_some_and(|time| !time.is_empty());
+    Ok(Entry::Text {
+        text: form.read("input.text", |text| Some(text.to_owned()))?,
+        seen: has_seen.then(time).transpose()?,
+    })
+}
+
+fn list(form: &Form) -> Result<Entry, Refusal> {
+    let ids = |name: &str| -> Result<Vec<u64>, Refusal> {
+        let ids = form.all(name).map(|id| id.parse());
+        ids.collect::<Result<_, _>>().map_err(|_| Refusal::Wrong {
+            field: name.to_owned(),
+            reason: "unknown",
+        })
+    };
+    let done = ids("input.done")?;
+    let lines = ids("input.line")?.into_iter().map(|id| {
+        let text = form.get(&format!("input.text.{id}"));
+        Ok(SentLine {
+            id,
+            text: text.map(str::to_owned),
+            done: done.contains(&id),
+            seen: form.read(&format!("input.seen.{id}"), seen)?,
+        })
+    });
+    let lines = lines.collect::<Result<_, Refusal>>()?;
+    let button = if form.has("input.up") {
+        Some(LineButton::Up(form.number("input.up")?))
+    } else if form.has("input.down") {
+        Some(LineButton::Down(form.number("input.down")?))
+    } else if form.has("input.delete") {
+        Some(LineButton::Delete(form.number("input.delete")?))
+    } else {
+        None
+    };
+    Ok(Entry::List {
+        lines,
+        new: form.all("input.new").map(str::to_owned).collect(),
+        button,
+    })
+}
+
+/// Reads `mark/done/place`.
+fn seen(text: &str) -> Option<Seen> {
+    let mut parts = text.split('/');
+    let seen = Seen {
+        mark: parts.next()?.parse().ok()?,
+        done: match parts.next()? {
+            "0" => false,
+            "1" => true,
+            _ => return None,
+        },
+        place: parts.next()?.parse().ok()?,
+    };
+    parts.next().is_none().then_some(seen)
 }
 
 fn from_json<T: DeserializeOwned>(value: &(impl Clone + Into<Value>)) -> Option<T> {
@@ -456,6 +583,18 @@ fn own_place(form: &Form) -> Result<Option<Option<Place>>, Refusal> {
     Ok(Some(Some(place)))
 }
 
+/// None: the form does not show them.
+fn own_units(form: &Form) -> Result<Option<Option<bool>>, Refusal> {
+    let read = |units: &str| match units {
+        "home" => Some(None),
+        "metric" => Some(Some(false)),
+        "imperial" => Some(Some(true)),
+        _ => None,
+    };
+    let units = form.has("units").then(|| form.read("units", read));
+    units.transpose()
+}
+
 /// Reads what `place` writes: the place, and the country that it is in.
 pub(super) fn found(json: &str) -> Option<(Place, Option<String>)> {
     serde_json::from_str(json).ok()
@@ -491,7 +630,7 @@ fn settings(form: &Form, plugin: &str, state: &State) -> Map {
         let value = form.get(&name);
         let value = match setting.kind {
             SettingKind::Bool => value.is_some().into(),
-            SettingKind::Text | SettingKind::Choice => value?.into(),
+            SettingKind::Text | SettingKind::Date | SettingKind::Choice => value?.into(),
             SettingKind::Calendar => {
                 value?;
                 let names = form.all(&name).filter(|name| !name.is_empty());
@@ -595,8 +734,13 @@ pub(super) fn hidden(change: &Change, settings: &Settings, path: &str) -> Vec<(S
 pub(super) fn apply(form: &Form, state: &State, today: Option<Date>) -> Result<Settings, Refusal> {
     let change = read(form, state, today)?.change;
     let seen = change.seen(&state.setup.settings);
+    made(Edit { change, seen }, state)
+}
+
+/// The settings that a change would make.
+pub(in crate::web) fn made(edit: Edit, state: &State) -> Result<Settings, Refusal> {
     let langs: Vec<_> = LOCALES.iter().map(|(lang, _)| *lang).collect();
-    Edit { change, seen }.apply(&state.setup, &langs, &themes::names())
+    edit.apply(&state.setup, &langs, &themes::names())
 }
 
 /// For a preview: the settings that a form would make, and the screen that shows them best: that of

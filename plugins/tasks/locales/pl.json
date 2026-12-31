@@ -1,0 +1,10 @@
+{
+  "name": "Zadania",
+  "about": "Rzeczy do zrobienia. Wpisujesz je w telefonie, odhaczasz przyciskiem na ramce.",
+  "another": "Zakupy",
+  "tasks": "Do zrobienia",
+  "done": "Zrobione",
+  "put_off": "Odłóż",
+  "left": "Zostało: {{count}}",
+  "all_done": "Wszystko zrobione"
+}

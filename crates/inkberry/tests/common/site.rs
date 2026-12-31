@@ -15,6 +15,8 @@ use axum::http::{Request, StatusCode};
 use inkberry::display::png;
 use inkberry::fetch::ical::{Fault, Trial};
 use inkberry::fetch::places::Found;
+use inkberry::languages::LOCALES;
+use inkberry::photos;
 use inkberry::plugins::open_beside;
 use inkberry::problems::{Cause, Kind, Problem, Topic};
 use inkberry::run::Subject;
@@ -29,6 +31,8 @@ use inkberry_core::app::{Event, Now, Setup};
 use inkberry_core::change::{Edit, Refusal};
 use inkberry_core::data::{CalendarEvent, Calendars};
 use inkberry_core::image::{Frame, Palette};
+use inkberry_core::input::{self, Entry};
+use inkberry_core::manifest::Manifest;
 use inkberry_core::panel::Panel;
 use inkberry_core::settings::{Calendar, Link, Screen, Settings};
 use jiff::Timestamp;
@@ -37,6 +41,11 @@ use tower::ServiceExt;
 
 pub const START: &str = "2026-12-29T07:15:00Z";
 const STARTER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/starter");
+
+/// The languages that are offered.
+pub fn langs() -> Vec<&'static str> {
+    LOCALES.iter().map(|&(lang, _)| lang).collect()
+}
 
 /// The addresses of all pages.
 pub const ADDRESSES: &[&str] = &[
@@ -73,6 +82,16 @@ pub enum Call {
         settings: Option<Box<Settings>>,
         of: Subject,
     },
+    /// Comes before its `Draw`, for a picture of one photo or of something that is not sent yet.
+    With {
+        photo: Option<String>,
+        entry: Option<Entry>,
+    },
+    /// For the screen with this id.
+    Enter(String, Entry),
+    Upload(String),
+    /// The screen and the name of the photo.
+    RemovePhoto(String, String),
     /// Text and language.
     Find(String, String),
     /// Language.
@@ -97,7 +116,11 @@ pub struct World {
     pub now: Arc<Mutex<Now>>,
     /// What comes of the next changes.
     pub saved: Arc<Mutex<Result<Saved, Refusal>>>,
-    /// Whether changes are made as the loop makes them, unless `saved` is an error.
+    /// What comes of the next entries.
+    pub entered: Arc<Mutex<Result<bool, Refusal>>>,
+    /// What comes of the next photos: their name.
+    pub uploaded: Arc<Mutex<Result<String, photos::Refusal>>>,
+    /// Whether changes are made as the loop makes them, unless `saved` and its neighbours are errors.
     pub is_real: Arc<AtomicBool>,
     pub places: Arc<Mutex<Result<Vec<Found>, String>>>,
     /// Where the board seems to be.
@@ -116,7 +139,13 @@ pub struct World {
     pub kind: String,
     /// Whether somebody says what the newest version is.
     pub knows_newest: Arc<AtomicBool>,
+    /// Whether entries and photos are answered only by what is in `late`.
+    pub is_slow: Arc<AtomicBool>,
+    pub late: Late,
 }
+
+/// Answers that wait. Dropped, they are never given.
+pub type Late = Arc<Mutex<Vec<Box<dyn FnOnce() + Send>>>>;
 
 pub struct Answer {
     pub status: StatusCode,
@@ -198,6 +227,9 @@ impl World {
             let calls = calls.clone();
             move |call| calls.lock().unwrap().push(call)
         };
+        let entered = Arc::new(Mutex::new(Ok(true)));
+        let uploaded = Arc::new(Mutex::new(Ok("1767000000.png".to_owned())));
+        let (enter, upload, remove) = (log(&calls), log(&calls), log(&calls));
         let (send, change, draw) = (log(&calls), log(&calls), log(&calls));
         let (find, phones, clock) = (log(&calls), log(&calls), log(&calls));
         let (locate, here) = (log(&calls), located.clone());
@@ -206,7 +238,17 @@ impl World {
         let (again, newest, save) = (log(&calls), log(&calls), log(&calls));
         let knows_newest = Arc::new(AtomicBool::new(true));
         let is_known = knows_newest.clone();
-        let late = Mutex::new(Vec::new());
+        let newest_answers = Mutex::new(Vec::new());
+        let is_slow = Arc::new(AtomicBool::new(false));
+        let late = Late::default();
+        let later = || {
+            let (is_slow, late) = (is_slow.clone(), late.clone());
+            move |answer: Box<dyn FnOnce() + Send>| match is_slow.load(Ordering::SeqCst) {
+                true => late.lock().unwrap().push(answer),
+                false => answer(),
+            }
+        };
+        let (enter_later, upload_later) = (later(), later());
         let (time, result, found) = (now.clone(), saved.clone(), places.clone());
         let state = Arc::new(Mutex::new(State {
             setup: setup.clone(),
@@ -215,13 +257,23 @@ impl World {
             door: (Some("192.0.2.10:8080".to_owned()), "inkberry".to_owned()),
             clock: true,
             by_hand: None,
+            waits: false,
             refused: Vec::new(),
             panel_name: "Inky Impression 7.3\"".to_owned(),
             calendars: Arc::default(),
             opened: BTreeMap::new(),
+            states: BTreeMap::new(),
+            photos: BTreeMap::new(),
+            due: BTreeMap::new(),
+            taken_over: None,
+            data: Path::new(env!("CARGO_TARGET_TMPDIR")).join("no-photos"),
         }));
         let is_real = Arc::new(AtomicBool::new(false));
         let (makes, board) = (is_real.clone(), state.clone());
+        let (enters, its_state, its_time) = (is_real.clone(), state.clone(), now.clone());
+        let its_result = entered.clone();
+        let (adds, wall, name) = (is_real.clone(), state.clone(), uploaded.clone());
+        let (removes, its_wall) = (is_real.clone(), state.clone());
         let links = Links {
             now: Box::new(move || *time.lock().unwrap()),
             send: Box::new(move |event| send(Call::Send(event))),
@@ -230,14 +282,53 @@ impl World {
                 let mut result = result.lock().unwrap().clone();
                 if result.is_ok() && makes.load(Ordering::SeqCst) {
                     let setup = &mut board.lock().unwrap().setup;
-                    match edit.apply(setup, &["en", "ru"], &themes::names()) {
+                    match edit.apply(setup, &langs(), &themes::names()) {
                         Ok(settings) => setup.settings = settings,
                         Err(refusal) => result = Err(refusal),
                     }
                 }
                 answer(result);
             }),
+            enter: Box::new(move |(id, entry, answer)| {
+                enter(Call::Enter(id.clone(), entry.clone()));
+                let mut result = its_result.lock().unwrap().clone();
+                if result.is_ok() && enters.load(Ordering::SeqCst) {
+                    let now = its_time.lock().unwrap().wall.unwrap();
+                    let state = &mut *its_state.lock().unwrap();
+                    let (screen, manifest) = state.setup.screen(&id).unwrap();
+                    let settings = manifest.settings_with(&screen.settings);
+                    let its = state.states.entry(id).or_default();
+                    let done = input::enter(its, manifest, &settings, entry, now);
+                    result = done.and(result);
+                }
+                enter_later(Box::new(move || answer(result)));
+            }),
+            upload: Box::new(move |(id, _, answer)| {
+                upload(Call::Upload(id.clone()));
+                let result = name.lock().unwrap().clone();
+                if let Ok(name) = &result
+                    && adds.load(Ordering::SeqCst)
+                {
+                    let photos = &mut wall.lock().unwrap().photos;
+                    photos.entry(id).or_default().push(name.clone());
+                }
+                upload_later(Box::new(move || answer(result)));
+            }),
+            remove_photo: Box::new(move |(id, name, answer)| {
+                remove(Call::RemovePhoto(id.clone(), name.clone()));
+                if removes.load(Ordering::SeqCst) {
+                    let photos = &mut its_wall.lock().unwrap().photos;
+                    photos.entry(id).or_default().retain(|its| *its != name);
+                }
+                answer(Ok(()));
+            }),
             draw: Box::new(move |draft| {
+                if draft.photo.is_some() || draft.entry.is_some() {
+                    draw(Call::With {
+                        photo: draft.photo,
+                        entry: draft.entry,
+                    });
+                }
                 draw(Call::Draw {
                     settings: draft.settings,
                     of: draft.of,
@@ -266,7 +357,7 @@ impl World {
                 newest(Call::Newest);
                 match is_known.load(Ordering::SeqCst) {
                     true => answer("9.0.0".parse().ok()),
-                    false => late.lock().unwrap().push(answer),
+                    false => newest_answers.lock().unwrap().push(answer),
                 }
             }),
             save_again: Box::new(move || save(Call::SaveAgain)),
@@ -280,13 +371,15 @@ impl World {
         let auth = Arc::new(Mutex::new(auth));
         let router = router(state.clone(), live.clone(), auth.clone(), links);
         World {
-            router: for_phones(router, "inkberry"),
+            router: for_phones(router, "inkberry", false),
             state,
             live,
             auth,
             calls,
             now,
             saved,
+            entered,
+            uploaded,
             is_real,
             places,
             located,
@@ -297,6 +390,8 @@ impl World {
             origin: "http://192.0.2.10:8080".to_owned(),
             kind: "text/html".to_owned(),
             knows_newest,
+            is_slow,
+            late,
         }
     }
 
@@ -307,6 +402,7 @@ impl World {
         let phones = self.auth.lock().unwrap().phones().to_vec();
         Visit {
             lang: state.setup.settings.language().to_owned(),
+            wanted: None,
             state,
             page: live.page.clone(),
             status: live.status.clone(),
@@ -368,6 +464,69 @@ impl World {
             }
         })
     }
+}
+
+/// Plugins that nobody has written, with something to type or to upload.
+const MADE_UP: [&str; 3] = [
+    r#"
+        id = "note"
+        api = 0
+        name = "Note"
+        update = "1d"
+        [[input]]
+        key = "message"
+        type = "text"
+        label = "Message"
+        takes_over = "at_once"
+        [[settings]]
+        key = "at_once"
+        type = "bool"
+        default = true
+    "#,
+    r#"
+        id = "tasks"
+        api = 0
+        name = "Tasks"
+        update = "1d"
+        [[input]]
+        key = "tasks"
+        type = "list"
+        label = "Tasks"
+    "#,
+    r#"
+        id = "photos"
+        api = 0
+        name = "Photos"
+        update = "1d"
+        uses = ["photos"]
+    "#,
+];
+
+/// The board has Note, Tasks and Photos beside the usual ones. Photos has two, and nothing is typed
+/// yet. The photos lie in an empty folder for this test.
+pub fn with_inputs(test: &str) -> World {
+    let world = World::new(setup());
+    let data = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("site-{test}"));
+    let _ = std::fs::remove_dir_all(&data); // an error means that there was none
+    let mut state = world.state.lock().unwrap();
+    for manifest in MADE_UP {
+        let mut plugin = state.plugins["card"].clone();
+        plugin.manifest = Manifest::parse(manifest).unwrap();
+        let id = plugin.manifest.id.clone();
+        let manifest = plugin.manifest.clone();
+        state.setup.plugins.insert(id.clone(), manifest);
+        Arc::make_mut(&mut state.plugins).insert(id.clone(), plugin);
+        state.setup.settings.screens.push(Screen {
+            id: id.clone(),
+            plugin: id,
+            ..Screen::default()
+        });
+    }
+    let names = ["1767000000.png", "1767000001.png"].map(str::to_owned);
+    state.photos.insert("photos".to_owned(), names.to_vec());
+    state.data = data;
+    drop(state);
+    world
 }
 
 pub const FAMILY: &str = "https://calendar.google.com/calendar/ical/x/private-family/basic.ics";

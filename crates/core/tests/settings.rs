@@ -43,6 +43,7 @@ theme = "plain"
 name = "Early"
 view = "hours"
 place = { name = "Tokyo", latitude = 35.69, longitude = 139.69, time_zone = "Asia/Tokyo" }
+imperial = false
 rests_on = "2026-12-29"
 out = true
 settings = { text = "Hello", large = true }
@@ -94,6 +95,7 @@ fn new_settings_are_written_and_read() {
                 longitude: 139.69,
                 time_zone: "Asia/Tokyo".to_owned(),
             }),
+            imperial: Some(false),
             rests_on: Some(date(2026, 12, 29)),
             out: true,
             settings: serde_json::from_value(json!({ "text": "Hello", "large": true })).unwrap(),
@@ -108,6 +110,7 @@ fn new_settings_are_written_and_read() {
         region: Some("DE".to_owned()),
         time_zone: "Europe/Berlin".to_owned(),
         imperial: true,
+        place: settings.place.clone(),
     };
     assert_eq!(settings.locale(), locale);
 }
@@ -532,6 +535,24 @@ fn a_screen_may_have_a_place_of_its_own() {
     // Or an appointment at ten would stand there at another hour.
     let both = r#"uses = ["weather", "calendars"]"#;
     assert_eq!(zone(there, both), "Europe/Berlin");
+}
+
+#[test]
+fn a_screen_may_have_units_of_its_own() {
+    for home in [false, true] {
+        for own in [None, Some(false), Some(true)] {
+            let own_line = own.map_or(String::new(), |own| format!("imperial = {own}\n"));
+            let text = format!(
+                "imperial = {home}\n[[screens]]\nid = \"a\"\nplugin = \"weather\"\n{own_line}"
+            );
+            let settings = document(&text).settings;
+            let screen = &settings.screens[0];
+            assert_eq!(screen.imperial, own, "{text}");
+            let locale = settings.locale_of(screen, &plugin(r#"uses = ["weather"]"#));
+            assert_eq!(locale.imperial, own.unwrap_or(home), "{text}");
+            assert_eq!(settings.locale().imperial, home);
+        }
+    }
 }
 
 #[test]

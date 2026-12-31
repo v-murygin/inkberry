@@ -1,0 +1,75 @@
+{
+  "inputs": {
+    "text": {
+      "example": "Çorba buzdolabında. Sekizde evdeyim!",
+      "how": "Ne kadar kısa olursa harfler o kadar büyük olur. Panel emoji çizmez.",
+      "over": "Bir saat boyunca. Sonra program devam eder.",
+      "over_button": "Bir saat boyunca veya biri çerçevedeki {{button}} düğmesine basana kadar. Sonra program devam eder.",
+      "erase": "Notu sil",
+      "sent_today": "Bugün gönderildi, saat {{time}}.",
+      "sent_on": "Gönderilme zamanı: {{date}}, {{time}}.",
+      "none": "Not yok, bu yüzden eklenti görünmüyor. Resim bir örnektir.",
+      "write": "Not yaz",
+      "send": "Gönder",
+      "said": "Gönderildi. Panel çiziyor, yaklaşık {{seconds}} saniye.",
+      "is_sent": "Not gönderildi",
+      "is_saved": "Not kaydedildi",
+      "draws": "Panel onu çiziyor, yaklaşık {{seconds}} saniye.",
+      "stays": "Bir saat kalır. Sonra program devam eder.",
+      "stays_button": "Bir saat veya biri çerçevedeki {{button}} düğmesine basana kadar kalır. Sonra program devam eder.",
+      "open": "Paneli aç",
+      "instead": "{{name}} yerine onu gösterin",
+      "never": "Bir saat sonra not panelden kalkar ve kendiliğinden geri gelmez: boş zamanın tamamı {{name}} eklentisinde. Nota kendi saatlerini verin veya {{link}}.",
+      "lost": "Notun metni silinir."
+    },
+    "list": {
+      "example": {
+        "1": "Ampul al",
+        "2": "Tesisatçıyı ara",
+        "3": "Limon ağacını sula",
+        "4": "Kitapları geri ver",
+        "5": "Pasta sipariş et"
+      },
+      "none": "Liste boş, bu yüzden eklenti görünmüyor. Resim bir örnektir.",
+      "empty": "Liste boş. İlk görevi yazın.",
+      "task": "Görev",
+      "new": "Yeni görev",
+      "milk": "Örneğin süt",
+      "add": "Ekle",
+      "ticks": "Bitti: {{name}}",
+      "move": "Taşı veya sil: {{name}}",
+      "up": "Yukarı",
+      "down": "Aşağı",
+      "delete": "Sil",
+      "seen": {
+        "wide": "Panel ilk görevi büyük yazar ve onunla birlikte dört görev daha gösterir.",
+        "tall": "Panel ilk görevi büyük yazar ve onunla birlikte sekiz görev daha gösterir."
+      },
+      "at_once": "Bir görevi işaretlediğinizde hemen kaydedilir.",
+      "finished": "Bitti: {{count}}",
+      "back": "Bir görevi listeye geri koymak için işaretini kaldırın.",
+      "said": {
+        "moved": "{{name}}: artık {{place}}. sırada.",
+        "deleted": "Silindi: {{name}}.",
+        "done": "Bitti ve kaydedildi: {{name}}. Listede kalması için işaretini kaldırın.",
+        "undone": "Yeniden listede ve kaydedildi: {{name}}."
+      },
+      "does": {
+        "done": "{{button}} düğmesi ilk görevi bitti olarak işaretler",
+        "later": "{{button}} düğmesi onu listenin sonuna taşır",
+        "any": "{{button}}: {{label}}"
+      },
+      "lost": "Liste silinir: {{what}}.",
+      "open_one": "{{count}} açık görev",
+      "open_other": "{{count}} açık görev",
+      "done_one": "{{count}} bitmiş görev",
+      "done_other": "{{count}} bitmiş görev"
+    },
+    "wrong": {
+      "no_letters": "En az bir sözcük yazın. Panel emoji çizmez.",
+      "full": "Listede {{count}} görev var, daha fazlası olmaz. Önce birini işaretleyin veya silin.",
+      "no_task": "Bu görev artık listede değil.",
+      "no_clock": "Panel henüz saati bilmiyor, bu yüzden bunu alamıyor. Bir dakika sonra yeniden deneyin."
+    }
+  }
+}

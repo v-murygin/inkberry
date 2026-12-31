@@ -4,6 +4,8 @@ use jiff::{SignedDuration, Timestamp};
 
 const EN: &str = include_str!("../../../locales/en.json");
 const RU: &str = include_str!("../../../locales/ru.json");
+const EN_CLDR: &str = include_str!("../../../locales/cldr/en.json");
+const RU_CLDR: &str = include_str!("../../../locales/cldr/ru.json");
 
 fn formats(lang: &str) -> Formats {
     let locale = Locale {
@@ -11,10 +13,14 @@ fn formats(lang: &str) -> Formats {
         region: None,
         time_zone: "Europe/Berlin".to_owned(),
         imperial: false,
+        place: None,
     };
-    let layers = [("ru", RU), ("en", EN)].map(|(lang, json)| (lang.to_owned(), json.to_owned()));
-    let first = usize::from(lang == "en");
-    Formats::new(&layers[first..], &locale).unwrap()
+    let layers = match lang {
+        "en" => [EN, EN_CLDR],
+        _ => [RU, RU_CLDR],
+    };
+    let layers = layers.map(|json| (lang.to_owned(), json.to_owned()));
+    Formats::new(&layers, &locale).unwrap()
 }
 
 /// A quarter past `hour` in Berlin on one day in winter.

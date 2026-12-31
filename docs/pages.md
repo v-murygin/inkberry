@@ -4,7 +4,7 @@ The site is a room by day and by night. The panel hangs on its wall in its frame
 
 There are four main pages: **Panel** (what is on it now), **Plugins** (add, set up, delete), **Schedule** (what comes when) and **Settings** (only what is about the whole device, and all problems).
 
-What belongs to a plugin is set on the page of that plugin: its look, content, calendars, place, name and hours. That page is made from the plugin's manifest and is the same for every author.
+What belongs to a plugin is set on the page of that plugin: its look, content, calendars, place, units, name and hours. That page is made from the plugin's manifest and is the same for every author.
 
 ## Fonts
 
@@ -31,15 +31,15 @@ Both are variable, cut down to Latin and Cyrillic (32 and 53 KB), under the OFL.
 
 - Text has a contrast of at least 4.5:1 against wall and paper, edges 3:1. A colour never stands without words.
 - Sheets of the schedule have the inks of the panel: Today white, Weather blue, Calendar red, Tasks green, Photos slate, Note yellow. Any other plugin gets one of the six by its id, always the same.
-- Pictures of the panel have its softened inks. At night they are dimmed.
+- Pictures of the panel have its inks as they were measured for photos, beside a lighter white. At night they are dimmed.
 
 ## The wall and its light
 
 - `room.js` stands in the head and sets the light before the page is seen: sun through the window, low gold at its ends, lamp from about 18:30 to 23:00, moon after that. Shadows fall away from it.
 - Night colours count before 06:30, from 18:45, and always if the device asks for dark. Without script only the device decides.
-- The hour is that of the device. On the page Panel the sun can be dragged to another hour; the page then shows that hour and returns after 20 seconds.
+- The hour is that of the panel, not of the phone, which can be in another time zone. Only the setup takes that of the phone until there is a place. On the page Panel the sun can be dragged to another hour; the page then shows that hour and returns after 20 seconds.
 - Light never carries a meaning, and text never stands in it with less contrast.
-- With reduced motion nothing flies, swings or blinks. The bar that shows how long the panel draws stays.
+- With reduced motion nothing flies, swings or blinks.
 
 ## Layout
 
@@ -54,18 +54,21 @@ Both are variable, cut down to Latin and Cyrillic (32 and 53 KB), under the OFL.
 
 | Name | What it is |
 |---|---|
-| panel | frame, lamp, picture; while it draws, the picture blinks and a bar runs as long as the panel takes |
+| panel | frame, lamp, picture. A new picture is there as soon as the board has it and blinks for two seconds, not as long as the panel takes. Until the panel has finished, the title only says what comes, and one quiet line says that it is still drawing |
 | keys | the panel's buttons in their places. Letter and word in one line, centred under the middle of the button, without plate or frame. One without a use is quiet and not underlined |
-| print | a picture in a white mount; on a nail beside its settings, or standing on a shelf with its name |
+| print | a picture in a white mount; on a nail beside its settings, or standing on a shelf with its name. A plugin that waits for a calendar, a place or the first text or photo has its sample everywhere, and only its name if there is none |
 | shelf | what can be shown or added. A place whose print is on the panel stays empty and says so |
 | mark | an exclamation mark in a disc at the corner of a plugin's picture, 44 px to press. It opens a popover with the problem. In the line of pages it stands at Plugins for your plugins, at Settings for the panel itself |
 | slip | a piece of paper for one important thing: a trial, a question, an answer |
 | set | one group of settings with its heading |
-| pick, looks | choices in words; choices as pictures. A plugin with one look or none has no choice |
+| pick, looks | choices in words; choices as pictures, two or four of them in pairs. A plugin with one look or none has no choice |
 | clock, days | a typed time; the days of the week |
-| search for a place | a field, found places with the time there, and "Find my place" with one quiet line that names what is sent and to whom. What it finds is a question with "Yes, this is it", never a setting; the search stays below it |
+| search for a place | a field, found places with the time there, and "Find my place" with a few quiet words that name what is sent and to whom. Below it one line with links to who is asked; licences and credits are in full under "About". What it finds is a question with "Yes, this is it", never a setting; the search stays below it |
+| slip for writing | paper with the coloured edge of the plugin: a note in its yellow, a list with ruled lines, the first task large as on the panel. An empty one shows an example on the print, not in the field |
+| wall of photos | prints in two columns, the newest first, in the colours of the panel. A tap leads to the page of one photo. The one on the panel hangs above them in the frame, with "Move the photo" |
+| placing a photo | the photo in the window of the panel, in its plain colours while it moves and in those of the panel 0.45 s after. Four choices in a line: Automatic, Whole, Fill the panel, By hand, with one sentence for the one that is on. Moving or scaling chooses By hand; only there two short lines with a drawing say how: fingers on a touch device, otherwise mouse and wheel. One finger moves, two scale; the arrow keys, `+` and `-` do the same. The window takes at most 62 percent of the height of a phone, so the page can be scrolled beside it. Without script the first three choices are there, with a button that shows the picture |
 | save line | appears after a change: small picture, "Not on the panel yet", Undo, Save. Later it says what happened |
-| day | the hours with sky and sheets: a strip on Panel, the full height on Schedule |
+| day | the hours with sky and sheets: a strip on Panel, the full height on Schedule. A plugin that waits for a calendar, a place or the first text or photo is not in it, as it is not on the panel |
 | fact | a row on Settings: small picture of the present value, name, value, the way to change it. The picture says nothing that the words do not say |
 | dialog | the question before anything goes: what happens, the action in red, Cancel, which has the focus. A native popover over a dimmed page. What it confirms needs no Save |
 
@@ -83,13 +86,21 @@ One filled button per part of a page, the others outlined. A red outline is for 
 - Before asking for a calendar's link, say who can read the calendar. Never show the link again.
 - Data whose licence asks for a name have it at the foot of the plugin's page.
 - Times are always HH:MM. `6`, `630`, `6.30`, `6,30` and `6:30` are read as 06:30, `24:00` as midnight.
-- No "please", "oops" or exclamation marks. English quotes are “ ”, Russian ones « »; Russian uses small «вы» and «ё».
+- No "please", "oops" or exclamation marks. Quotation marks are those of the language: “ ” in English, « » in Russian, which uses small «вы» and «ё».
 - Quote a provider's own words as its help page writes them.
+
+## Languages
+
+- English is the main language. Until somebody has chosen one, everything is in English: the notice on the panel, sign-in, the first page of the setup. No page speaks two languages at once.
+- The language is chosen in two places, the first step of the setup and Settings, Language, and nowhere else. Each stands there by its own name. Only the setup may put that of the browser first.
+- The text of a plugin that lacks the language of the page has a `lang` attribute of its own.
+- A sentence is one text, also with a link or bold values in it (`linked` and `bold` in `parts.html`), and scripts fill in values by name (`insert` in `site.js`). Dates and lists come from `Formats`, never from pieces in a template: Chinese and German have another order, and Chinese other commas.
 
 ## Script and the content policy
 
-- **The program writes finished HTML.** Lists, times, sentences and states are in the page. Every page works without script; what is missing then is only comfort: the sun, dragging, holding a key, the picture that follows a choice.
+- **The program writes finished HTML.** Lists, times, sentences and states are in the page. Every page works without script, except for adding photos, which the phone has to make smaller; what is missing then is only comfort: the sun, dragging, holding a key, the picture that follows a choice.
 - **A form is one change.** It posts, and the answer is a 303 to the page of that thing. Only a search and a preview use GET. No GET changes anything.
+- **A field that is saved at once** can stand inside a form, like the tick of a task. The script sends it alone, as a change of its own, and says right there that it is saved and how to take it back. It is no open change: Save does not appear for it, and Undo does not touch it. Without script it is a field like the others and goes with Save.
 - **What a dialog confirms counts at once,** as a change of its own. Other changes on the page stay unsaved and are not lost, and Undo does not touch what was confirmed. On the schedule one dialog serves all rows; without script its button acts at once, and the row offers the way back.
 - The policy forbids styles, handlers and scripts inside the HTML, also `style="…"`. A place on the day is therefore a class in steps of 5 minutes: `a6 a_30 b9` is 06:30 to 09:00. Script may set a style through the DOM.
 - `<script type="application/json">` holds data and sentences for script, never code. So no language stands in a `.js` file.

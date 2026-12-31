@@ -8,6 +8,7 @@ pub mod change;
 pub mod data;
 pub mod i18n;
 pub mod image;
+pub mod input;
 pub mod job;
 pub mod manifest;
 pub mod panel;

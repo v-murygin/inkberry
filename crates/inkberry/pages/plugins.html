@@ -4,7 +4,7 @@
 {%- set css = ["parts", "shelf", "plugin", "broken", "why"] + (["form"] if said else []) -%}
 {%- block title %}{{ t("pages.plugins") }}{% endblock -%}
 {%- block content -%}
-{{ p.head(t("pages.plugins"), t("plugins.lead")) }}
+{{ p.head(t("pages.plugins")) }}
 {% if own -%}
 <section class="part"><h2>{{ t("plugins.yours") }}</h2><p class="under">{{ t("plugins.tap") }}</p><ul class="shelf big">
 {%- for its in own -%}
@@ -14,14 +14,14 @@
 {% endif -%}
 <section class="part"><h2>{{ t("plugins.more") }}</h2><p class="under">{{ t("plugins.again_and_again") }}</p><ul class="offers">
 {%- for its in offers -%}
-<li><div class="pic">{% if its.src %}{{ p.print(its.src) }}{% else %}{{ p.bare(its.title) }}{% endif %}{% if its.is_refused %}{{ p.mark(marks.folders[its.id]) }}{% endif %}</div><div class="what"><h3>{{ its.title }}</h3>
-{%- if its.about %}<p>{{ its.about }}</p>{% endif -%}
+<li><div class="pic">{% if its.src %}{{ p.print(its.src) }}{% else %}{{ p.bare(its.title) }}{% endif %}{% if its.is_refused %}{{ p.mark(marks.folders[its.id]) }}{% endif %}</div><div class="what"><h3{{ p.tongue(its.lang) }}>{{ its.title }}</h3>
+{%- if its.about %}<p{{ p.tongue(its.about_lang) }}>{{ its.about }}</p>{% endif -%}
 {%- if its.is_refused -%}
 <p class="has">{{ t("plugins.not_here") }}</p>
 {%- else -%}
-{%- if its.count %}<p class="has">{{ t("plugins.have") }}{% if its.count > 1 %}: {{ its.count }}{% endif %}</p>{% endif -%}
+{%- if its.count %}<p class="has">{{ t("plugins.have") }}{% if its.count > 1 %}{{ t("colon") }}{{ its.count }}{% endif %}</p>{% endif -%}
 {%- set word = t("plugins.add_another") if its.count else t("plugins.add") -%}
-<p><a class="do" href="{{ its.address }}" aria-label="{{ word }}: {{ its.title }}">{{ word }}</a></p>
+<p><a class="do" href="{{ its.address }}" aria-label="{{ word }}{{ t('colon') }}{{ its.title }}">{{ word }}</a></p>
 {%- endif -%}
 </div></li>
 {%- endfor -%}

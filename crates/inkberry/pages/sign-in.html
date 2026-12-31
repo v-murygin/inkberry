@@ -1,16 +1,17 @@
 {#- For everyone in the home network, so it shows nothing of the panel. `way`: `usual`; `short`, `wrong`
-    or `over` after a try; `asked`, `shown` or `wait` after the wish for a code; `let_in` or `used` if
+    or `over` after a try, `on_panel` if the code hangs there; `asked`, `shown` or `wait` after the wish for a code; `let_in` or `used` if
     the code came with the address. `button`: the first one of the panel; none if it has no buttons. -#}
 {%- extends "layout.html" -%}
 {%- import "parts.html" as p -%}
-{%- set css = ["form", "panel", "in"] -%}
+{%- set css = ["form", "panel", "keys", "in"] -%}
 {%- set js = ["in"] -%}
 {%- set is_wrong = way in ["short", "wrong"] -%}
+{%- set is_shown = way == "shown" or (is_wrong and on_panel) -%}
 {%- macro field(focus=false) -%}
-<form class="digits" id="digits" method="post" action="/sign-in{{ along }}" novalidate><label for="code">{{ t("sign_in.digits") }}</label><input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="9" required{% if focus %} autofocus{% endif %}{% if is_wrong %} value="{{ typed_code }}" aria-invalid="true"{% endif %} aria-describedby="wrong"><p class="bad" id="wrong" role="alert">{% if is_wrong %}{{ t("sign_in." ~ way) }}{% endif %}</p><button class="do main">{{ t("sign_in.enter") }}</button></form>
+<form class="digits" id="digits" method="post" action="/sign-in" novalidate><label for="code">{{ t("sign_in.digits") }}</label><input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="9" required{% if focus %} autofocus{% endif %}{% if is_wrong %} value="{{ typed_code }}" aria-invalid="true"{% endif %} aria-describedby="wrong"><p class="bad" id="wrong" role="alert">{% if is_wrong %}{{ t("sign_in." ~ way) }}{% endif %}</p><button class="do main">{{ t("sign_in.enter") }}</button></form>
 {%- endmacro -%}
 {%- macro asks(word, note) -%}
-<form class="tell" method="post" action="/code{{ along }}"><button class="do">{{ word }}</button><p class="small quiet">{{ note }}</p></form>
+<form class="tell" method="post" action="/code"><button class="do">{{ word }}</button><p class="small quiet">{{ note }}</p></form>
 {%- endmacro -%}
 {%- macro show() -%}{{ asks(t("sign_in.show"), t("sign_in.show_time", seconds=time)) }}{%- endmacro -%}
 {%- macro hint(text, more="") -%}<p class="hint{{ more }}">{{ text }}</p>{%- endmacro -%}
@@ -23,26 +24,26 @@
   "shown": [t("sign_in.shown"), t("sign_in.shown_until", time=until) if until else t("sign_in.shown_how")],
   "wait": [t("sign_in.title"), t("sign_in.wait", count=minutes or 1)],
 } -%}
-{%- set head = heads[way] or [t("sign_in.title"), how] -%}
+{%- set head = heads["shown" if is_shown else way] or [t("sign_in.title"), how] -%}
 {%- block title %}{{ t("sign_in.name") }}{% endblock -%}
 {%- block content -%}
 <div class="in">
 {{ p.head(head[0], head[1]) }}
 {%- if way == "let_in" %}
-<div class="body"><form method="post" action="/sign-in{{ along }}"><input type="hidden" name="code" value="{{ code }}"><button class="do main wide">{{ t("sign_in.enter") }}</button></form>{{ hint(t("sign_in.once"), " quiet") }}</div>
+<div class="body"><form method="post" action="/sign-in"><input type="hidden" name="code" value="{{ code }}"><button class="do main wide">{{ t("sign_in.enter") }}</button></form>{{ hint(t("sign_in.once"), " quiet") }}</div>
 {%- endif %}
 {% call p.panel("/img/code.svg", t("sign_in.picture"), draws=time if way == "asked" else none) -%}
-{%- if button and way not in ["asked", "shown", "let_in"] %}{{ p.keys(buttons) }}{% endif -%}
+{%- if button and not is_shown and way not in ["asked", "let_in"] %}{{ p.keys(buttons) }}{% endif -%}
 {%- endcall %}
 {%- if way != "let_in" %}
 <div class="body">
 {%- if way == "used" -%}
-{{ asks(t("sign_in.new"), t("sign_in.new_camera")) }}<p class="hint"><a class="tap" href="/{{ along }}">{{ t("sign_in.digits_instead") }}</a></p>
+{{ asks(t("sign_in.new"), t("sign_in.new_camera")) }}<p class="hint"><a class="tap" href="/">{{ t("sign_in.digits_instead") }}</a></p>
 {%- elif way == "over" -%}
 {{ asks(t("sign_in.new"), t("sign_in.new_or", button=button) if button else t("sign_in.new_plain")) }}<h2>{{ t("sign_in.new_there") }}</h2>{{ field() }}
 {%- elif way == "asked" -%}
 <div id="asked" data-reload="{{ reload }}" hidden></div>{{ field(true) }}{{ hint(t("sign_in.camera")) }}
-{%- elif way == "shown" -%}
+{%- elif is_shown -%}
 {{ field(true) }}{{ hint(t("sign_in.camera")) }}{{ hint(t("sign_in.once"), " quiet") }}
 {%- elif way == "wait" -%}
 {{ field() }}{% if button %}{{ hint(t("sign_in.wait_not", button=button)) }}{% endif %}{{ hint(t("sign_in.once"), " quiet") }}

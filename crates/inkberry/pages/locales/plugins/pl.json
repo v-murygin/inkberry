@@ -1,0 +1,89 @@
+{
+  "plugins": {
+    "yours": "Twoje wtyczki",
+    "tap": "Stuknij we wtyczkę, aby ją skonfigurować.",
+    "here": "Teraz na panelu",
+    "more": "Możesz dodać",
+    "again_and_again": "Każdą wtyczkę można dodać więcej niż raz.",
+    "add": "Dodaj",
+    "add_another": "Dodaj kolejną",
+    "have": "Już dodana",
+    "not_here": "Tutaj nie działa",
+    "sample": "Obraz jest przykładem.",
+    "no_calendar": "Żaden kalendarz nie jest podłączony, więc wtyczka się nie pojawia.",
+    "no_place": "Panel nie ma jeszcze miejsca, więc wtyczka się nie pojawia.",
+    "no_place_or_calendar": "Żaden kalendarz nie jest podłączony, a panel nie ma jeszcze miejsca, więc wtyczka się nie pojawia.",
+    "checked": {
+      "wrong": "Sprawdzono. Błąd nadal jest: {{names}}.",
+      "right": "Sprawdzono. W żadnej wtyczce nie ma błędu."
+    },
+    "adds": "Dodaj {{name}}",
+    "adds_another": "Dodaj kolejną: {{name}}",
+    "copy": "Z własną nazwą, ustawieniami i godzinami.",
+    "added": "Dodano: {{name}}",
+    "to_schedule": "Do planu",
+    "to_plugins": "Do wtyczek",
+    "why": "Dlaczego",
+    "show": {
+      "until_choice": "Pokazuj do wybrania innej",
+      "minutes_one": "Pokaż na {{count}} minutę",
+      "minutes_few": "Pokaż na {{count}} minuty",
+      "minutes_many": "Pokaż na {{count}} minut",
+      "minutes_other": "Pokaż na {{count}} minuty",
+      "hours_one": "Pokaż na {{count}} godzinę",
+      "hours_few": "Pokaż na {{count}} godziny",
+      "hours_many": "Pokaż na {{count}} godzin",
+      "hours_other": "Pokaż na {{count}} godziny"
+    },
+    "look": "Jak wygląda",
+    "switch": "Przełącza je przycisk {{button}} na ramce.",
+    "boxes": "Opcje",
+    "place": {
+      "same": "Jak cały panel: {{name}}",
+      "none": "Panel nie ma jeszcze miejsca.",
+      "other": "Inne miejsce",
+      "only": "Tylko dla tej wtyczki.",
+      "times": "Godziny na obrazie to czas lokalny: {{name}}.",
+      "title": "Znajdź miejsce",
+      "lead": "Tylko dla wtyczki {{name}}. Dla całego panelu zostaje {{place}}.",
+      "lead_none": "Tylko dla wtyczki {{name}}.",
+      "back": "Wróć do wtyczki {{name}}, bez innego miejsca"
+    },
+    "units": "Jak cały panel: {{units}}",
+    "name": {
+      "copy": "Aby odróżnić ją od pierwszej."
+    },
+    "when": "Kiedy się pokazuje",
+    "day": "Zobacz cały dzień",
+    "never": {
+      "why": "Na razie poza planem: cały wolny czas zajmuje {{name}}. Nadaj tej wtyczce własne godziny albo {{link}}.",
+      "instead": "pokazuj ją zamiast {{name}}",
+      "button": "Przycisk {{button}} i telefon otworzą ją w każdej chwili.",
+      "phone": "Telefon otworzy ją w każdej chwili."
+    },
+    "weather": "Pogoda:",
+    "data": "Dane:",
+    "wrong": "Nie zapisano: sprawdź godziny i dni.",
+    "delete": "Usuń tę wtyczkę",
+    "gone": {
+      "done": "Wtyczka usunięta. Możesz dodać ją ponownie.",
+      "title": "Usunąć {{name}}?",
+      "lost": "Jej wygląd, ustawienia i godziny zostaną usunięte.",
+      "place": "Miejsce panelu zostanie.",
+      "calendars": "Kalendarze zostaną.",
+      "rest": "W pozostałym czasie:",
+      "at": "{{hours}}:",
+      "heirs_one": "{{begin}} jej miejsce zajmie {{names}}.",
+      "heirs_few": "{{begin}} jej miejsce zajmą {{names}}.",
+      "heirs_many": "{{begin}} jej miejsce zajmą {{names}}.",
+      "heirs_other": "{{begin}} jej miejsce zajmą {{names}}.",
+      "gap": "W przerwach zostanie ostatni obraz.",
+      "nobody": "{{begin}} zostanie ostatni obraz.",
+      "turns": "Pozostałe nadal będą się zmieniać.",
+      "opens": "Przycisk {{button}} na ramce otwiera {{name}}.",
+      "idle": "Potem nie będzie nic robić, dopóki {{link}}.",
+      "choose": "nie wybierzesz dla niego czegoś innego",
+      "usual": "Potem będzie robić to, co zwykle."
+    }
+  }
+}

@@ -7,7 +7,8 @@ use jiff::Timestamp;
 use jiff::civil::{Date, DateTime, Time};
 use jiff::tz::{Offset, TimeZone};
 
-use crate::app::Setup;
+use crate::app::{Setup, missing};
+use crate::manifest::Manifest;
 use crate::settings::{Hours, Screen, Weekday};
 
 pub(crate) const MINUTE: Duration = Duration::from_secs(60);
@@ -64,10 +65,16 @@ pub struct Stretch {
     pub screens: Vec<String>,
 }
 
-/// The whole day without gaps; two in a row differ. `can_show` says whether a screen, by its id, has
-/// anything to show.
+/// Without a calendar or a place that it needs, a screen has nothing to show and never comes.
+fn waits(setup: &Setup, (screen, manifest): &(&Screen, &Manifest)) -> bool {
+    missing(&setup.settings, screen, manifest).any()
+}
+
+/// The whole day without gaps; two in a row differ. Those that wait for a calendar or a place are not
+/// in it. `can_show` says whether another screen, by its id, has anything to show.
 pub fn stretches(setup: &Setup, day: Date, can_show: impl Fn(&str) -> bool) -> Vec<Stretch> {
-    let screens = setup.list().map(|(screen, _)| screen);
+    let screens = setup.list().filter(|its| !waits(setup, its));
+    let screens = screens.map(|(screen, _)| screen);
     let screens: Vec<_> = screens.filter(|screen| can_show(&screen.id)).collect();
     let most = match setup.settings.change_every_minutes {
         0 => 1,
@@ -131,14 +138,19 @@ fn time_at(minute: u32) -> Time {
 }
 
 /// The screen above this one that is always on, so that this one comes only by hand. None while the
-/// screens take turns.
-pub fn hidden_by<'a>(setup: &'a Setup, screen: &str) -> Option<&'a Screen> {
+/// screens take turns. `can_show` is the one of `stretches`.
+pub fn hidden_by<'a>(
+    setup: &'a Setup,
+    screen: &str,
+    can_show: impl Fn(&str) -> bool,
+) -> Option<&'a Screen> {
     if setup.settings.change_every_minutes > 0 {
         return None;
     }
-    let screens = || setup.list().map(|(screen, _)| screen);
-    let place = screens().position(|other| other.id == screen)?;
-    screens().take(place).find(|screen| screen.is_always_on())
+    let place = setup.list().position(|(other, _)| other.id == screen)?;
+    let above = setup.list().take(place).filter(|its| !waits(setup, its));
+    let mut above = above.map(|(screen, _)| screen);
+    above.find(|screen| screen.is_always_on() && can_show(&screen.id))
 }
 
 fn weekday(date: Date) -> Weekday {
@@ -173,6 +185,14 @@ impl Step {
             offset: zone.to_offset(now),
         }
     }
+}
+
+/// The number of the present part if every day is cut into so many. By the clock on the wall alone,
+/// so that an hour that repeats in autumn is no new part. Always 0 without parts.
+pub(crate) fn part_of_days(local: DateTime, parts: u32) -> i64 {
+    let days = local.date().duration_since(Date::constant(1970, 1, 1));
+    let parts = i64::from(parts);
+    days.as_hours() / 24 * parts + i64::from(local.hour()) * parts / 24
 }
 
 /// How long a screen waits for a fetch.

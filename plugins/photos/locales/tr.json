@@ -1,0 +1,24 @@
+{
+  "name": "Fotoğraflar",
+  "about": "Fotoğraflarınız panelin renkleriyle. Kendiliğinden veya düğmeyle değişir.",
+  "label": {
+    "every": "Ne sıklıkta değişsin",
+    "profile": "Fotoğrafların görünümü"
+  },
+  "every": {
+    "never": "yalnızca düğmeyle",
+    "1h": "saatte bir",
+    "3h": "3 saatte bir",
+    "1d": "günde bir"
+  },
+  "profile": {
+    "smooth": "Canlı, pürüzsüz",
+    "grainy": "Canlı, grenli",
+    "pale": "Açık, soluk",
+    "natural": "Koyu, doğal"
+  },
+  "next": "Sonraki fotoğraf",
+  "previous": "Önceki fotoğraf",
+  "one": "fotoğraf",
+  "more": "fotoğraf"
+}

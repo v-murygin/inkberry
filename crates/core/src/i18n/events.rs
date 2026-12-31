@@ -3,7 +3,7 @@
 use jiff::SignedDuration;
 use jiff::civil::Date;
 
-use super::Formats;
+use super::{Formats, NONE};
 use crate::data::CalendarEvent;
 
 impl Formats {
@@ -12,23 +12,26 @@ impl Formats {
     pub fn event_day(&self, event: &CalendarEvent, today: Date) -> String {
         let date = event.first;
         if date <= today {
-            return self.text("event.today", []);
+            return self.text("event.today", NONE);
         }
         if today.tomorrow().is_ok_and(|tomorrow| date == tomorrow) {
-            return self.text("event.tomorrow", []);
+            return self.text("event.tomorrow", NONE);
         }
-        format!("{} {}", self.weekday(date), self.unbroken_date(date))
+        // In a narrow column a line breaks after the day of the week.
+        let unbroken = self.unbroken_date(date);
+        self.weekday_day_month(date)
+            .replace(&self.day_month(date), &unbroken)
     }
 
     /// When it is on that day: from one time to another, until a day, or all day.
     pub fn event_time(&self, event: &CalendarEvent, today: Date) -> String {
-        let until = |to| self.text("event.until", [("to", to)]);
+        let until = |key, to| self.text(key, [("to", to)]);
         let last_day = || self.unbroken_date(event.last);
         let Some(start) = event.start.filter(|_| event.first >= today) else {
             return match event.end {
-                _ if event.last > event.first.max(today) => until(last_day()),
-                Some(end) => until(self.time(end)),
-                None => self.text("event.all_day", []),
+                _ if event.last > event.first.max(today) => until("event.until_day", last_day()),
+                Some(end) => until("event.until", self.time(end)),
+                None => self.text("event.all_day", NONE),
             };
         };
         let from = self.time(start);

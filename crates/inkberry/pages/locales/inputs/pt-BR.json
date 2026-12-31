@@ -1,0 +1,77 @@
+{
+  "inputs": {
+    "text": {
+      "example": "A sopa está na geladeira. Volto às oito!",
+      "how": "Quanto mais curto, maiores as letras. O painel não desenha emojis.",
+      "over": "Por uma hora. Depois a programação continua.",
+      "over_button": "Por uma hora ou até alguém pressionar {{button}} na moldura. Depois a programação continua.",
+      "erase": "Apagar o recado",
+      "sent_today": "Enviado hoje às {{time}}.",
+      "sent_on": "Enviado em {{date}} às {{time}}.",
+      "none": "Não há nenhum recado, então o plugin não aparece. A imagem é um exemplo.",
+      "write": "Escrever um recado",
+      "send": "Enviar",
+      "said": "Enviado. O painel está desenhando, cerca de {{seconds}} segundos.",
+      "is_sent": "O recado foi enviado",
+      "is_saved": "O recado foi salvo",
+      "draws": "O painel o está desenhando, cerca de {{seconds}} segundos.",
+      "stays": "Ele fica por uma hora. Depois a programação continua.",
+      "stays_button": "Ele fica por uma hora ou até alguém pressionar {{button}} na moldura. Depois a programação continua.",
+      "open": "Abrir o painel",
+      "instead": "mostre-o no lugar de {{name}}",
+      "never": "Depois de uma hora, o recado sai do painel e não volta sozinho: {{name}} ocupa todo o tempo livre. Dê ao recado um horário próprio ou {{link}}.",
+      "lost": "O texto do recado é apagado."
+    },
+    "list": {
+      "example": {
+        "1": "Comprar lâmpadas",
+        "2": "Ligar para o encanador",
+        "3": "Regar o limoeiro",
+        "4": "Devolver os livros",
+        "5": "Encomendar um bolo"
+      },
+      "none": "A lista está vazia, então o plugin não aparece. A imagem é um exemplo.",
+      "empty": "A lista está vazia. Escreva a primeira tarefa.",
+      "task": "Tarefa",
+      "new": "Nova tarefa",
+      "milk": "Leite, por exemplo",
+      "add": "Adicionar",
+      "ticks": "Feita: {{name}}",
+      "move": "Mover ou excluir: {{name}}",
+      "up": "Para cima",
+      "down": "Para baixo",
+      "delete": "Excluir",
+      "seen": {
+        "wide": "O painel escreve a primeira tarefa em letras grandes e mostra mais quatro com ela.",
+        "tall": "O painel escreve a primeira tarefa em letras grandes e mostra mais oito com ela."
+      },
+      "at_once": "Quando você marca uma tarefa como feita, isso é salvo na hora.",
+      "finished": "Feitas: {{count}}",
+      "back": "Desmarque uma tarefa para colocá-la de volta na lista.",
+      "said": {
+        "moved": "{{name}}: agora na posição {{place}}.",
+        "deleted": "Excluída: {{name}}.",
+        "done": "Feita e já salva: {{name}}. Desmarque-a para mantê-la na lista.",
+        "undone": "De volta à lista, já salva: {{name}}."
+      },
+      "does": {
+        "done": "{{button}} marca a primeira tarefa como feita",
+        "later": "{{button}} a leva para o fim da lista",
+        "any": "{{button}}: {{label}}"
+      },
+      "lost": "A lista é apagada: {{what}}.",
+      "open_one": "{{count}} tarefa pendente",
+      "open_many": "{{count}} de tarefas pendentes",
+      "open_other": "{{count}} tarefas pendentes",
+      "done_one": "{{count}} tarefa feita",
+      "done_many": "{{count}} de tarefas feitas",
+      "done_other": "{{count}} tarefas feitas"
+    },
+    "wrong": {
+      "no_letters": "Escreva pelo menos uma palavra. O painel não desenha emojis.",
+      "full": "A lista tem {{count}} tarefas, e esse é o máximo. Marque ou exclua uma antes.",
+      "no_task": "Esta tarefa não está mais na lista.",
+      "no_clock": "O painel ainda não sabe que horas são, então não pode aceitar isto. Tente de novo em um minuto."
+    }
+  }
+}

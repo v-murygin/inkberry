@@ -89,6 +89,7 @@ A **screen** is a plugin with its settings; the phone pages say "plugin" for it.
 
 - The **list** holds the screens in order, each always or at chosen hours and days. The panel shows the first one whose time is now. With "Change every N minutes" it goes round those whose time is now.
 - **By hand** beats the list. A screen that was chosen stays 10 minutes, or as long as the user has set. An action keeps it as well; then its view goes back to the first one.
+- **Take over** beats both: a plugin may interrupt if the user allows it, as Note does with a new message. It ends with its action, with Next, when something else is chosen, or after an hour.
 - A screen can **rest** until midnight or be **taken out** of the schedule, and keeps its settings and hours. Next, a button and the phone still open it.
 - A screen with nothing to show is skipped. Next walks through the whole list, whatever the hours say.
 - Hours are always in the time of the panel, also for a screen with a place of its own.
@@ -129,13 +130,17 @@ Built-in plugins are folders like all others and have no private powers. What th
 - **A plugin says nothing about its problems.** The program finds them, sorts them by general kinds, and one function writes the sentences for all pages.
 - **A page on the phone** is made from the manifest, so a plugin by anybody gets the same one. If something is missing in the manifest, the page leaves it out, and `inkberry check` says so.
 - **Looks** are fonts, colours by meaning and shared parts. A plugin that is built from the parts is right in every theme, also in one that comes later.
-- A text that a plugin lacks in the chosen language appears in English.
+- **What people type** on the phone, a text or a list, is declared in the manifest as `[[input]]`. The program makes the page and keeps the entries in the state of the screen, so script and phone change the same object. Everything that concerns one screen is handled in order: a change from the phone waits for a running script and is applied to its result.
+- **Photos** are turned and made smaller on the phone, without what the camera has noted. The board takes them in with a short process of its own and refuses anything larger.
+- English is the main language. A text that a plugin lacks in the chosen one appears in English, and without English in the first language that has it. Dates and numbers follow the language in which the plugin appears.
 - The fonts do not have every character. Signs that are missing are left out and words become "…", never empty boxes.
 - Pages use only the pure colours of the panel: every other one becomes a pattern of dots, which looks dirty in text and areas. Only photos are meant to be dithered, and that to the measured colours of the panel.
 - Plugins that somebody copies to the board are **not confined**: they can read what their manifest names, also at home. The documents say so wherever it matters.
 
 ## Phone pages
 
+- The language is chosen in the first step of the setup and under Settings, and nowhere else. No page and no notice speaks two languages at once.
+- Every page works without script, except for adding photos.
 - **A form is one change.** It is compared with what its page showed, so that two phones do not overwrite each other. One thread applies the changes in order, saves them, and then tells the main loop.
 - **Settings follow the panel.** Its description says what it can do, and the pages show only what applies. No code asks for a model by name. Settings that no longer fit are kept but hidden, so that going back loses nothing.
 - **Nobody comes in without the panel.** Its code counts once and for 10 minutes. On a notice it counts as long as the picture stands, because a new one every ten minutes would flash all night.

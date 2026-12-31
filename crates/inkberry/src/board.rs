@@ -1,6 +1,6 @@
 //! Everything on a board together: panel, buttons, light, folder and log.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::net::{IpAddr, Ipv4Addr, TcpListener, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -30,6 +30,7 @@ use crate::fetch::{Fetch, places, whereabouts};
 use crate::job::run_job;
 use crate::keeper::{Keeper, Order, all, manifests, titles};
 use crate::light::{self, Signal};
+use crate::photos::Photos;
 use crate::plugins::{self, Refused};
 use crate::problems::{self, Cause, Kind, Topic};
 use crate::release::{PROJECT, newest};
@@ -143,10 +144,7 @@ pub fn run(
     sender: Sender<Message>,
     messages: Receiver<Message>,
 ) -> Result<(), String> {
-    let log = Arc::new(Log {
-        start: Instant::now(),
-        write: Mutex::new(board.log),
-    });
+    let log = Arc::new(Log::new(board.log));
     let store = Store::open(folder)?;
     let damaged = |problem| (Document::default(), vec![problem]);
     let (document, settings_problems) = store.settings().unwrap_or_else(damaged);
@@ -174,10 +172,16 @@ pub fn run(
             door: (None, board.name.clone()),
             clock: false,
             by_hand: None,
+            waits: false,
             refused: refused.clone(),
             panel_name: board.description.name.clone(),
             calendars: Arc::default(),
             opened: BTreeMap::new(),
+            states: states.clone(),
+            photos: photos(folder, &setup),
+            due: BTreeMap::new(),
+            taken_over: None,
+            data: folder.to_owned(),
         })),
         clock: Arc::new(board.clock),
         log,
@@ -195,14 +199,23 @@ pub fn run(
     let auth = Arc::new(Mutex::new(Auth::new(phones.clone())));
     let (signals, light) = channel();
     let (orders, ordered) = channel();
+    let colors = board.description.colors().to_vec();
     let keeper = Keeper {
         store,
         plugins: copied,
         description: board.description,
         document,
         states: states.clone(),
+        // A damaged file says nothing.
+        written: match states_problems.is_empty() {
+            true => states.clone(),
+            false => BTreeMap::new(),
+        },
         phones,
         is_behind: false,
+        due: None,
+        oversized: BTreeSet::new(),
+        refused: None,
         shared: shared.clone(),
         light: signals.clone(),
         sender: sender.clone(),
@@ -221,7 +234,8 @@ pub fn run(
         auth.clone(),
         links,
     );
-    let port = open(board.listener, for_phones(router, &board.name), &shared.log);
+    let router = for_phones(router, &board.name, board.alone.is_some());
+    let port = open(board.listener, router, &shared.log);
     if let Some(listener) = board.alone {
         let sender = sender.clone();
         let send = move |input: Input| {
@@ -267,11 +281,24 @@ pub fn run(
             auth,
             name: board.name,
             address: Box::new(address),
+            data: Some(folder.to_owned()),
+            colors,
             check: false,
         };
         run::run(setup, plugins, states, outside, sender, messages);
     });
     Ok(())
+}
+
+/// The names of the photos on the card, until the loop reports them. It also names what goes wrong.
+fn photos(folder: &Path, setup: &Setup) -> BTreeMap<String, Vec<String>> {
+    let with_photos = setup
+        .list()
+        .filter(|(_, manifest)| manifest.uses.contains(&inkberry_core::data::Shared::Photos));
+    let names = |screen: &str| Photos::new(folder, screen).ok()?.names().ok();
+    with_photos
+        .map(|(screen, _)| (screen.id.clone(), names(&screen.id).unwrap_or_default()))
+        .collect()
 }
 
 /// Serves these pages on a thread of its own. Gives the port; none if nobody can reach them, which
@@ -316,6 +343,27 @@ impl Ways {
             send: link(ways, |ways, event| ways.tell(Message::Event(event))),
             change: link(ways, |ways, (edit, answer)| {
                 ways.order(Order::Edit(Box::new(edit), answer));
+            }),
+            enter: link(ways, |ways, (screen, entry, answer)| {
+                ways.tell(Message::Entry {
+                    screen,
+                    entry,
+                    answer,
+                });
+            }),
+            upload: link(ways, |ways, (screen, held, answer)| {
+                ways.tell(Message::Upload {
+                    screen,
+                    held,
+                    answer,
+                });
+            }),
+            remove_photo: link(ways, |ways, (screen, name, answer)| {
+                ways.tell(Message::RemovePhoto {
+                    screen,
+                    name,
+                    answer,
+                });
             }),
             draw: link(ways, |ways, draft| ways.tell(Message::Draft(draft))),
             find: link(ways, |ways, (text, lang, answer): (String, String, _)| {
@@ -397,6 +445,7 @@ pub fn card(description: &Description, mode: &str) -> JobRequest {
             script: None,
             texts: Vec::new(),
         },
+        title: String::new(),
         event: PluginEvent::Draw,
         now: Timestamp::UNIX_EPOCH, // the card shows no time
         locale: Settings::default().locale(),
@@ -521,17 +570,40 @@ fn reporter(
 ) -> Box<dyn FnMut(Report) + Send> {
     let buttons = lock(&shared.state).setup.panel.buttons.clone();
     Box::new(move |report| {
+        // The keeper has the state already.
+        let report = match report {
+            Report::Entered { answer, result } => {
+                let _ = orders.send(Order::Entered { answer, result }); // as below
+                return;
+            }
+            report => report,
+        };
         live::note(&shared.live, &report);
         let is_lit = || lock(&shared.state).setup.settings.light;
         // Both threads live as long as their senders.
         match &report {
             Report::Light(on) if !on || is_lit() => drop(light.send(Signal::Light(*on))),
             Report::Blink(blink) if is_lit() => drop(light.send(Signal::Blink(*blink))),
-            Report::State { screen, state } => drop(orders.send(Order::State {
-                screen: screen.to_string(),
-                state: (*state).clone(),
-            })),
-            Report::List { by_hand, .. } => lock(&shared.state).by_hand = *by_hand,
+            Report::State { screen, state } => {
+                let (screen, state) = (screen.to_string(), (*state).clone());
+                // The pages need not wait for the card.
+                lock(&shared.state)
+                    .states
+                    .insert(screen.clone(), state.clone());
+                let _ = orders.send(Order::State { screen, state });
+            }
+            Report::List {
+                by_hand,
+                taken_over,
+                waits,
+                ..
+            } => {
+                let state = &mut *lock(&shared.state);
+                (state.by_hand, state.waits) = (*by_hand, *waits);
+                state.taken_over.clone_from(taken_over);
+            }
+            Report::Photos(photos) => lock(&shared.state).photos = (*photos).clone(),
+            Report::Due(due) => lock(&shared.state).due = (*due).clone(),
             Report::Calendars { calendars, opened } => {
                 let state = &mut *lock(&shared.state);
                 state.calendars = Arc::new(calendars.clone());
@@ -577,7 +649,10 @@ fn describe(report: Report, buttons: &[String]) -> Option<String> {
         | Report::Showing { .. }
         | Report::Trouble { .. }
         | Report::Calendars { .. }
-        | Report::List { .. } => return None,
+        | Report::List { .. }
+        | Report::Entered { .. }
+        | Report::Photos(_)
+        | Report::Due(_) => return None,
     })
 }
 
@@ -591,6 +666,13 @@ pub(crate) struct Log {
 }
 
 impl Log {
+    pub fn new(write: Write) -> Log {
+        Log {
+            start: Instant::now(),
+            write: Mutex::new(write),
+        }
+    }
+
     /// Adds the seconds since the start. What others have written cannot begin a line of its own
     /// or command the terminal.
     pub fn line(&self, text: &str) {

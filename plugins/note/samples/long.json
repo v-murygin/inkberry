@@ -1,0 +1,44 @@
+{
+  "now": "2026-12-29T12:30:00Z",
+  "time_zone": "Europe/Berlin",
+  "words": {
+    "de": {
+      "The plumber comes between two and four. Please show him the kitchen.\nThe key to the cellar hangs beside the door. Thank you, see you tonight!": "Der Klempner kommt zwischen zwei und vier. Zeig ihm bitte die Küche.\nDer Kellerschlüssel hängt neben der Tür. Danke, bis heute Abend!"
+    },
+    "es": {
+      "The plumber comes between two and four. Please show him the kitchen.\nThe key to the cellar hangs beside the door. Thank you, see you tonight!": "El técnico viene entre las dos y las cuatro. Enséñale la cocina, por favor.\nLa llave del sótano está colgada junto a la puerta. ¡Gracias, hasta la noche!"
+    },
+    "fr": {
+      "The plumber comes between two and four. Please show him the kitchen.\nThe key to the cellar hangs beside the door. Thank you, see you tonight!": "Le plombier passe entre deux et quatre heures. Montrez-lui la cuisine, s’il vous plaît.\nLa clé de la cave est accrochée à côté de la porte. Merci, à ce soir !"
+    },
+    "it": {
+      "The plumber comes between two and four. Please show him the kitchen.\nThe key to the cellar hangs beside the door. Thank you, see you tonight!": "L’idraulico viene tra le due e le quattro. Mostrategli la cucina, per favore.\nLa chiave della cantina è appesa accanto alla porta. Grazie, a stasera!"
+    },
+    "nl": {
+      "The plumber comes between two and four. Please show him the kitchen.\nThe key to the cellar hangs beside the door. Thank you, see you tonight!": "De loodgieter komt tussen twee en vier. Laat hem de keuken even zien.\nDe sleutel van de kelder hangt naast de deur. Bedankt, tot vanavond!"
+    },
+    "pl": {
+      "The plumber comes between two and four. Please show him the kitchen.\nThe key to the cellar hangs beside the door. Thank you, see you tonight!": "Hydraulik przyjdzie między drugą a czwartą. Pokaż mu, proszę, kuchnię.\nKlucz do piwnicy wisi przy drzwiach. Dziękuję, do wieczora!"
+    },
+    "pt-BR": {
+      "The plumber comes between two and four. Please show him the kitchen.\nThe key to the cellar hangs beside the door. Thank you, see you tonight!": "O encanador vem entre duas e quatro horas. Mostre a cozinha a ele, por favor.\nA chave do porão está pendurada ao lado da porta. Obrigado, até a noite!"
+    },
+    "ru": {
+      "The plumber comes between two and four. Please show him the kitchen.\nThe key to the cellar hangs beside the door. Thank you, see you tonight!": "Сантехник придёт с двух до четырёх. Покажите ему, пожалуйста, кухню.\nКлюч от подвала висит у двери. Спасибо, до вечера!"
+    },
+    "tr": {
+      "The plumber comes between two and four. Please show him the kitchen.\nThe key to the cellar hangs beside the door. Thank you, see you tonight!": "Tesisatçı ikiyle dört arasında gelecek. Ona mutfağı gösterir misin?\nBodrumun anahtarı kapının yanında asılı. Teşekkürler, akşama görüşürüz!"
+    },
+    "zh-Hans": {
+      "The plumber comes between two and four. Please show him the kitchen.\nThe key to the cellar hangs beside the door. Thank you, see you tonight!": "水管工两点到四点之间过来，请带他看一下厨房。\n地下室的钥匙挂在门边。谢谢，晚上见！"
+    }
+  },
+  "data": {},
+  "state": {
+    "message": {
+      "text": "The plumber comes between two and four. Please show him the kitchen.\nThe key to the cellar hangs beside the door. Thank you, see you tonight!",
+      "sent": "2026-12-29T12:25:00Z",
+      "until": null
+    }
+  }
+}

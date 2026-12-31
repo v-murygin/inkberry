@@ -1,0 +1,227 @@
+{
+  "calendars": {
+    "which": "Które kalendarze pokazywać",
+    "name": "Kalendarze",
+    "empty": "Jeszcze żadnego.",
+    "none": "Żadnego. Kalendarz, który był tu pokazywany, został odłączony.",
+    "connect": "Podłącz kalendarz",
+    "shared": "Ta lista jest wspólna dla wszystkich wtyczek z wydarzeniami: {{names}}.",
+    "later": "Kolejny możesz podłączyć później, na stronie wtyczki.",
+    "change": "Zmień",
+    "repair": "Napraw",
+    "replace": "Zmień link",
+    "disconnect": "Odłącz kalendarz",
+    "events": "Najbliższe wydarzenia",
+    "busy": "Zajęte",
+    "gone": "Ktoś inny odłączył ten kalendarz lub zmienił jego nazwę",
+    "anyone": "Każdy, kto ma link, może go otworzyć",
+    "advertisement": "Otwiera się reklama? Zaloguj się tam i naciśnij ten przycisk ponownie.",
+    "next": {
+      "at": "Następne: {{day}} o {{time}}, {{title}}",
+      "on": "Następne: {{day}}, {{title}}"
+    },
+    "bad": {
+      "now": "Nie otwiera się",
+      "today": "Nie otwiera się od {{time}}",
+      "yesterday": "Nie otwiera się od wczoraj",
+      "day": "Nie otwiera się od {{date}}"
+    },
+    "wrong": {
+      "no_name": "Nadaj kalendarzowi nazwę.",
+      "taken": "Kalendarz o tej nazwie już jest. Nadaj temu inną.",
+      "too_many": "Jest już dziesięć kalendarzy. Najpierw odłącz któryś z nich."
+    },
+    "link": {
+      "lead": "Wklej jego link raz, a wydarzenia pojawią się na panelu.",
+      "label": "Wklej link do kalendarza",
+      "here": "Wklej link tutaj",
+      "any": "Link jest przechowywany jak hasło i nigdy więcej nie jest pokazywany.",
+      "check": "Sprawdź link",
+      "again": "Sprawdź ponownie",
+      "opening": "Panel otwiera {{host}}. Potrwa to do 20 sekund.",
+      "where": "Gdzie znaleźć link"
+    },
+    "sources": {
+      "apple": { "name": "Apple", "about": "iPhone, iPad lub icloud.com" },
+      "google": { "name": "Google", "about": "Jeden krok wymaga komputera" },
+      "outlook": { "name": "Outlook", "about": "W przeglądarce, nie w aplikacji" },
+      "other": { "name": "Inny kalendarz", "about": "Szkoła, klub, miasto, święta" }
+    },
+    "no": {
+      "where": "Gdzie go znaleźć",
+      "open": "Otwórz go",
+      "says": "Jego odpowiedź: {{status}}",
+      "no_address": {
+        "title": "Tu nie ma adresu",
+        "text": "Skopiuj cały link i wklej go tutaj. Zaczyna się od https lub webcal."
+      },
+      "connected": {
+        "title": "Ten kalendarz jest już podłączony",
+        "text": "Nazywa się {{name}}."
+      },
+      "old": {
+        "title": "Sprawdź link ponownie",
+        "text": "Od sprawdzenia minęło ponad 10 minut albo link jest już zapisany. Teraz nic się nie zmieniło."
+      },
+      "google": {
+        "title": "To strona Google, nie kalendarz",
+        "text": "Dla panelu Google ma inny link: tajny adres w formacie iCal. Kończy się na .ics."
+      },
+      "google_public": {
+        "title": "Ten kalendarz nie jest publiczny",
+        "text": "To jego adres publiczny, a Google niczego tam nie pokazuje. Użyj tajnego adresu w formacie iCal, który jest poniżej."
+      },
+      "outlook": {
+        "title": "To strona Outlooka, nie kalendarz",
+        "text": "Outlook podaje dwa linki. Skopiuj ten o nazwie „ICS”, a nie „HTML”."
+      },
+      "icloud": {
+        "title": "To strona iCloud, nie kalendarz",
+        "text": "Włącz „Kalendarz publiczny” dla swojego kalendarza, a potem skopiuj link, który się pojawi."
+      },
+      "page": {
+        "title": "To strona, nie kalendarz",
+        "text": "Panel otworzył {{host}} i trafił na zwykłą stronę internetową. Poszukaj tam „Subskrybuj”, „Eksportuj” lub „iCal” i skopiuj ten link."
+      },
+      "other": {
+        "title": "To nie jest kalendarz",
+        "text": "Panel otworzył {{host}} i znalazł coś innego. Poszukaj tam linku o nazwie „iCal” lub „ICS”."
+      },
+      "forbidden": {
+        "title": "Ten link wymaga logowania",
+        "text": "{{host}} pyta o nazwę i hasło, a panel nie może ich wpisać. Potrzebny jest link, który otwiera się bez logowania. Zwykle daje go „Udostępnij” lub „Opublikuj”."
+      },
+      "not_found": {
+        "title": "Pod tym linkiem nic nie ma",
+        "text": "{{host}} odpowiada, że nie ma takiego kalendarza. Może dostęp został zamknięty albo brakuje części linku."
+      },
+      "too_large": {
+        "title": "Ten kalendarz jest za duży",
+        "text": "{{host}} przysyła więcej, niż panel może odczytać. Utwórz osobny kalendarz dla panelu albo wyeksportuj tylko najbliższy rok."
+      },
+      "http": {
+        "title": "{{host}} nie odpowiada",
+        "text": "Panel nie dostał odpowiedzi. Link zaczyna się od http. Wklej go z https na początku: wiele stron tego wymaga."
+      },
+      "no_answer": {
+        "title": "{{host}} nie odpowiada",
+        "text": "Panel nie dostał odpowiedzi. Link może być dobry: spróbuj ponownie za kilka minut. Jeśli nic nie odpowiada, sprawdź internet w domu."
+      },
+      "status": {
+        "title": "{{host}} ma problem",
+        "text": "W odpowiedzi przyszedł błąd po tamtej stronie. Link może być dobry: spróbuj ponownie później."
+      }
+    },
+    "found": {
+      "title": "Kalendarz się otwiera",
+      "empty": "Kalendarz się otwiera, ale nie ma w nim nadchodzących wydarzeń",
+      "link": "Nowy link kalendarza {{name}} się otwiera",
+      "again": "{{name}} znowu się otwiera",
+      "check": "Sprawdź, czy to ten. Nic jeszcze nie dodano.",
+      "ahead": "Najbliższe {{days}} dni: brak wydarzeń.",
+      "anyway": "Możesz go mimo to dodać: nowe pojawią się same.",
+      "replaces": "Sprawdź, czy to właściwy kalendarz. Stary link zostanie zastąpiony, gdy naciśniesz przycisk.",
+      "name": "Nazwa na panelu",
+      "any_name": "Możesz ją zmienić.",
+      "where": "Gdzie go pokazywać",
+      "add": "Dodaj ten kalendarz",
+      "another": "Wklej inny link",
+      "other": "Wklej inny"
+    },
+    "one": {
+      "title": "Kalendarz {{name}}",
+      "today": "Działa. Źródło: {{source}}. Ostatnio sprawdzony o {{time}}.",
+      "day": "Działa. Źródło: {{source}}. Ostatnio sprawdzony {{date}}, {{time}}.",
+      "new": "Źródło: {{source}}. Jeszcze niesprawdzony od ostatniej zmiany.",
+      "loads": "Wydarzeń jeszcze tu nie ma. Panel wczytuje je dla wtyczki, która pokazuje ten kalendarz.",
+      "checked": "Panel właśnie to sprawdził. Wydarzenia pojawią się za chwilę.",
+      "name": "Nazwa na panelu",
+      "save": "Zapisz nazwę",
+      "new_link": "Wklej nowy link",
+      "happened": "Co się stało",
+      "unpublished": "Tak się dzieje, gdy kalendarz przestaje być publikowany lub powstaje nowy link.",
+      "passes": "Pewnie samo minie: link może być nadal dobry.",
+      "check": "Sprawdź teraz",
+      "do": "Co zrobić",
+      "wait": "Poczekaj do jutra. Jeśli nadal nie zadziała, wklej link ponownie.",
+      "copy": "Otwórz ten kalendarz tam, gdzie go prowadzisz, skopiuj ponownie jego link i wklej go tutaj. Nazwa i wszystko inne zostaną."
+    },
+    "still": {
+      "title": "Nadal się nie otwiera",
+      "link": "Panel właśnie to sprawdził. Potrzebny jest nowy link.",
+      "silent": "Panel właśnie to sprawdził. Spróbuj ponownie za kilka minut."
+    },
+    "ask": {
+      "title": "Odłączyć {{name}}?",
+      "events": "Jego wydarzenia znikną z tych wtyczek: {{names}}.",
+      "link": "Link zostanie usunięty. Sam kalendarz się nie zmieni."
+    },
+    "google": {
+      "title": "Kalendarz Google",
+      "lead": "Google pokazuje ten link tylko na komputerze, a nie w aplikacji.",
+      "phone": "Używasz telefonu? Są dwa sposoby",
+      "send": "Skopiuj link na komputerze, wyślij go do siebie i wklej tutaj.",
+      "computer": "Albo otwórz na komputerze {{name}} lub {{address}}.",
+      "code": "Panel pokaże kod logowania: przytrzymaj przycisk {{button}} na ramce przez około sekundę albo naciśnij tutaj.",
+      "code_plain": "Panel pokaże kod logowania, gdy naciśniesz tutaj.",
+      "show": "Pokaż kod",
+      "go": "Otwórz ustawienia Kalendarza Google",
+      "step1": "Na komputerze otwórz calendar.google.com. Kliknij koło zębate w prawym górnym rogu, a potem „Ustawienia”. Po lewej, w sekcji „Ustawienia moich kalendarzy”, wybierz swój kalendarz.",
+      "step2": "Kliknij „Integrowanie kalendarza”.",
+      "step3": "Skopiuj link z sekcji „Tajny adres w formacie iCal”.",
+      "last": "Kto ma tajny adres, może czytać kalendarz, więc nie dawaj go nikomu. „Resetuj” w tym samym miejscu tworzy nowy. Na koncie służbowym lub szkolnym może go nie być: administrator może go wyłączyć."
+    },
+    "apple": {
+      "title": "Kalendarz Apple",
+      "open": "Apple daje link tylko do kalendarza publicznego: każdy, kto go ma, może czytać kalendarz, ale nie zmieniać. Jeśli to zbyt otwarte, utwórz osobny kalendarz dla panelu.",
+      "instead": "Nie masz pod ręką iPhone’a ani iPada? To samo na komputerze",
+      "step1": "W aplikacji Kalendarz stuknij w przycisk kalendarzy. Potem stuknij w „i” obok wybranego kalendarza.",
+      "step2": "Włącz „Kalendarz publiczny”.",
+      "step3": "Stuknij w „Udostępnij łącze”, a potem w „Kopiuj”.",
+      "last": "To musi być kalendarz w iCloud. Aby zakończyć dostęp, wyłącz „Kalendarz publiczny”."
+    },
+    "icloud": {
+      "title": "Kalendarz Apple na icloud.com",
+      "lead": "Na komputerze lub tablecie: na telefonie icloud.com nie pokazuje kalendarza.",
+      "instead": "Zamiast tego na iPhonie lub iPadzie",
+      "go": "Otwórz icloud.com/calendar",
+      "step1": "Otwórz icloud.com/calendar i zaloguj się. Na liście po lewej wskaż swój kalendarz i kliknij przycisk obok jego nazwy.",
+      "step2": "Włącz „Kalendarz publiczny”, a potem kliknij „Kopiuj”."
+    },
+    "outlook": {
+      "title": "Kalendarz Outlook",
+      "lead": "W przeglądarce: aplikacja Outlook nie ma tych ustawień.",
+      "open": "Outlook daje link tylko do opublikowanego kalendarza: inni mogą go czytać, ale nie zmieniać. Aby zakończyć dostęp, wybierz w tym samym miejscu „Cofnij publikowanie”.",
+      "go": "Otwórz ustawienia Outlooka",
+      "step1": "Otwórz outlook.com w przeglądarce i przejdź do kalendarza. Wybierz „Ustawienia”, potem „Kalendarz”, a potem „Kalendarze udostępnione”.",
+      "step2": "W sekcji „Publikuj kalendarz” wybierz swój kalendarz i to, ile ma pokazywać. Potem wybierz „Publikuj”.",
+      "step3": "Pojawią się dwa linki. Skopiuj ten o nazwie „ICS”.",
+      "last": "W przypadku konta służbowego lub szkolnego otwórz jego Outlooka w przeglądarce i wybierz te same ustawienia. Organizacja mogła to wyłączyć."
+    },
+    "other": {
+      "title": "Inny kalendarz",
+      "lead": "Szkoły, kluby i miasta często dają link: do ferii, meczów albo wywozu śmieci.",
+      "step1": "Poszukaj w ustawieniach kalendarza lub na stronie „Subskrybuj”, „Udostępnij” albo „Eksportuj”. Link może się nazywać „iCal” lub „ICS”.",
+      "step2": "Skopiuj cały link. Zaczyna się od https lub webcal i często kończy się na .ics.",
+      "last": "Jeśli link nie pasuje, panel powie, co tam znalazł."
+    },
+    "drawn": {
+      "menu": "Ustawienia…",
+      "settings": "Ustawienia",
+      "options": "Ustawienia",
+      "family": "Rodzina",
+      "work": "Praca",
+      "integrate": "Integrowanie kalendarza",
+      "secret": "Tajny adres w formacie iCal",
+      "calendars": "Kalendarze",
+      "public": "Kalendarz publiczny",
+      "share": "Udostępnij łącze",
+      "copy": "Kopiuj",
+      "shared": "Kalendarze udos…",
+      "published": "Publikuj kalendarz",
+      "details": "Wszystkie…",
+      "publish": "Publikuj",
+      "link": "Link iCal"
+    }
+  }
+}

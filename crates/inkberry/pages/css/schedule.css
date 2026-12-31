@@ -4,7 +4,7 @@
 .hours { position: relative; height: 1.5rem; font: 650 1rem/1.2 var(--sign); color: var(--quiet); } .hours span { position: absolute; }
 .sky { height: .75rem; background: linear-gradient(to var(--to, right), #1d2b45 0 21%, #8d7d9c 26%, #f0c9a4 30%, #f6f0d3 38%, #fbf8e6 50%, #f6e7b4 66%, #eda355 75%, #8a5b75 79%, #26314b 84%, #1d2b45); }
 .blue { --c: #403e7a; } .red { --c: #a93d40; } .green { --c: #34664b; } .slate { --c: #5b6275; } .white { --c: #eef0ec; --on: #1a2024; } .yellow { --c: #dec748; --on: #1a2024; }
-#week span { min-height: 3.1rem; } #week .is span::after { content: attr(data-is); font: 500 .8125rem/1 var(--text); } #week :checked + span { background: var(--ink); color: var(--wall); border-color: var(--ink); }
+#week span { min-height: 3.1rem; } #week .is span::after { content: attr(data-is); font: 500 .75rem/1 var(--text); } #week :checked + span { background: var(--ink); color: var(--wall); border-color: var(--ink); }
 
 .edit * { --at: calc(var(--a) * 100%); --len: calc((var(--b) - var(--a)) * 100%); --part: calc(100% / var(--n, 1)); --nth: calc(var(--i, 0) * var(--part)); }
 .edit { position: relative; font-variant-numeric: tabular-nums; --to: bottom; display: grid; grid-template-columns: 2.9rem .75rem 1fr; height: 40rem; margin-top: 1.75rem; }
@@ -18,7 +18,7 @@
 .base .paper { left: 0; right: 0; box-shadow: 0 0 0 1px rgb(var(--shade) / .25); }
 .word { display: flex; align-items: center; gap: .8rem; padding: .3rem .7rem; font: 700 1.375rem/1.1 var(--sign); overflow: hidden; }
 .word img { width: auto; height: 100%; max-height: 4.6rem; aspect-ratio: 5 / 3; object-fit: contain; border: 2px solid #f6f7f4; background: #e8e9e6; box-shadow: 0 2px 5px rgb(0 0 0 / .4); filter: brightness(var(--dim)); }
-.word b, .word small { display: block; font-weight: 700; } .word small { font: 500 1rem/1.2 var(--sign); color: inherit; }
+.word span { overflow-wrap: anywhere; } .word b, .word small { display: block; font-weight: 700; } .word small { font: 500 1rem/1.2 var(--sign); color: inherit; }
 .word.tiny { padding-block: 0; } .js .on .word.tiny { padding-left: 38%; } .js .on .word.tiny small { display: none; } .word.tiny img { display: none; } .word.tiny span { display: flex; gap: .6rem; align-items: baseline; font-size: 1.125rem; line-height: 1; }
 .empty { display: grid; place-items: center; left: 0; right: 0; padding: .5rem; text-align: center; font: 650 1.125rem/1.2 var(--sign); color: var(--ink); } .empty.tiny b { display: none; }
 .turn { display: grid; place-items: center; left: var(--nth); right: auto; width: var(--part); font: 700 1.125rem/1.1 var(--sign); text-align: center; overflow: hidden; }

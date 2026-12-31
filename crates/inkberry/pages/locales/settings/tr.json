@@ -1,0 +1,153 @@
+{
+  "settings": {
+    "names": {
+      "problems": "Sorunlar",
+      "phones": "Telefonlar ve bilgisayarlar",
+      "buttons": "Çerçevedeki düğmeler",
+      "place": "Konum",
+      "language": "Dil ve birimler",
+      "panel": "Panelin kendisi",
+      "about": "Hakkında"
+    },
+    "list": {
+      "lead": "Bütün ev için. Tek bir eklentinin ayarları {{link}} sayfasındadır.",
+      "plugins": "“Eklentiler”",
+      "itself": "panelin kendisi",
+      "several": "{{count}}: {{names}}",
+      "more": "{{count}}: {{names}} ve diğerleri",
+      "in_one": "{{count}} cihazda giriş yapıldı",
+      "in_other": "{{count}} cihazda giriş yapıldı",
+      "change": "Değiştir",
+      "open": "Aç",
+      "let": "İzin ver, kaldır",
+      "solve": "Ne yapmalı"
+    },
+    "problems": {
+      "one": "Bir tane. Geri kalan her şey çalışıyor.",
+      "more": "Toplam {{count}}. Geri kalan her şey çalışıyor.",
+      "fine": "Her şey çalışıyor"
+    },
+    "phones": {
+      "lead": "Giriş yapan herkes buradaki her şeyi değiştirebilir.",
+      "here": "Giriş yapanlar",
+      "own": "Bu cihaz.",
+      "since": {
+        "today": "Bugün giriş yapıldı",
+        "yesterday": "Dün giriş yapıldı",
+        "on": "Giriş tarihi: {{date}}"
+      },
+      "seen": {
+        "today": "Son ziyaret bugün",
+        "yesterday": "Son ziyaret dün",
+        "on": "Son ziyaret {{date}}"
+      },
+      "kinds": {
+        "android": "Android telefon",
+        "computer": "Bilgisayar, {{name}}",
+        "browser": "Bilinmeyen tarayıcı"
+      },
+      "leave": "Çıkış yap",
+      "leave_title": "Buradan çıkış yapılsın mı?",
+      "leave_text": "Hemen giriş sayfası açılır. Geri dönmek için panelden yeni bir kod almanız gerekir.",
+      "remove": "Kaldır",
+      "remove_title": "Kaldırılsın mı: {{name}}?",
+      "remove_text": "Artık hiçbir şeyi değiştiremez. Geri dönmek için panelden yeni bir kod gerekir.",
+      "others": "Bunun dışındakileri kaldır",
+      "others_title": "Bunun dışındakiler kaldırılsın mı?",
+      "others_text": "Bir telefon kaybolduysa veya biri ayarları sizden habersiz değiştiriyorsa en hızlı yol budur. Diğerleri kodla yeniden giriş yapar.",
+      "others_word": "Diğerlerini kaldır",
+      "another": "Başka bir telefona izin ver",
+      "drawing": "Çizim: panelin solunda kare kod, altında 8 rakamın yeri",
+      "show": "Kodu panelde göster",
+      "camera": "Yeni telefonda kamerayı kareye tutun.",
+      "open": "Bilgisayarda {{name}} veya {{address}} adresini açın ve sekiz rakamı yazın.",
+      "unknown": "Bilgisayarda panelin gösterdiği adresi açın ve sekiz rakamı yazın.",
+      "hold": "Telefon olmadan: çerçevedeki {{name}} düğmesini yaklaşık bir saniye basılı tutun.",
+      "press": "Telefon olmadan: kod gelene kadar çerçevedeki {{name}} düğmesine basın.",
+      "plain": "Bu sayfalar şifreli değildir: Wi-Fi parolasını yalnızca güvendiğiniz kişilere verin."
+    },
+    "buttons": {
+      "lead": {
+        "0": "Bu panelin düğmesi yok. Düğmelerin yaptığı her şeyi telefon yapar.",
+        "1": "Bu panelin bir düğmesi var.",
+        "2": "Bu panelin iki düğmesi var. İkincinin ne yapacağını siz seçersiniz.",
+        "3": "Bu panelin üç düğmesi var. İkisinin ne yapacağını siz seçersiniz.",
+        "4": "Bu panelin dört düğmesi var. Üçünün ne yapacağını siz seçersiniz.",
+        "5": "Bu panelin beş düğmesi var. Dördünün ne yapacağını siz seçersiniz.",
+        "many": "İlki dışındaki bütün düğmelerin ne yapacağını siz seçersiniz."
+      },
+      "without": "Düğme yok",
+      "of_plugin": "{{plugin}}: {{action}}",
+      "picture": "Şu anda paneldeki resim",
+      "first": "{{name}} düğmesi her zaman sonraki eklentiyi gösterir",
+      "hold_act": "Yaklaşık bir saniye basılı tutun, eklentinin ana işlevini yapar.",
+      "last": "Bütün eklentiler ve giriş kodu en sondadır: sona kadar ilerleyin.",
+      "hold_home": "Yaklaşık bir saniye basılı tutun, panel bütün eklentileri ve giriş kodunu gösterir.",
+      "show": "Eklenti göster",
+      "other": "Diğer",
+      "refresh": "Yeniden çiz",
+      "nothing": "Hiçbir şey yapma",
+      "unused": "Eklentilerinizden hiçbiri bunu henüz kullanmıyor.",
+      "again": "Yeniden basın, program devam eder.",
+      "labels": "Resimde düğmelerin adlarını yaz",
+      "labels_note": "Altta bir satır, fotoğraflarda hiç görünmez.",
+      "twice": "Düğmenin yapacak bir şeyi yoksa çerçevedeki ışık iki kez yanıp söner.",
+      "instead": "Düğmeler yerine",
+      "phone": "“Panel” sayfasında resmin altında “Sonraki eklenti” ve “Bütün eklentiler ve kod” vardır.",
+      "open": "“Panel” sayfasını aç"
+    },
+    "place": {
+      "title": "Konum bul",
+      "none": "Yok",
+      "now": "Şu anda: {{name}}.",
+      "lead": "Hava durumu ve saat için.",
+      "own": "Kendi konumu olan ve öyle kalanlar: {{names}}.",
+      "saved": "Konum kaydedildi.",
+      "back": "Ayarlara git",
+      "another": "Başka bir konum bul"
+    },
+    "language": {
+      "lead": "Panel ve bu sayfalar için.",
+      "units": "Sıcaklık ve rüzgâr"
+    },
+    "panel": {
+      "picture": "Panel böyle asılı duracak",
+      "hangs": "Nasıl asılı",
+      "keys": {
+        "0": "Düğmeler altta",
+        "90": "Düğmeler solda",
+        "180": "Düğmeler üstte",
+        "270": "Düğmeler sağda"
+      },
+      "bare": {
+        "0": "Döndürülmemiş",
+        "90": "Sağa dönük",
+        "180": "Baş aşağı",
+        "270": "Sola dönük"
+      },
+      "turn": "Çerçeveyi duvarda kendiniz çevirin, sonra burada nasıl asılı olduğunu belirtin.",
+      "press": "Düğmeye basınca",
+      "fast": "Daha hızlı çiz",
+      "fast_note": "{{normal}} saniye yerine yaklaşık {{fast}} saniye. Üretici bu yönteme deneysel diyor ve yıllar içindeki etkisini bilmiyor.",
+      "light": "Işığı yak",
+      "light_note": "Düğmeye basıldığını hemen gösterir.",
+      "name": "Model",
+      "size": "Boyut",
+      "pixels": "{{width}} × {{height}} piksel",
+      "draws": "Bir resmi çizme süresi",
+      "seconds_one": "yaklaşık {{count}} saniye",
+      "seconds_other": "yaklaşık {{count}} saniye"
+    },
+    "about": {
+      "version": "Sürüm",
+      "latest": "En yeni sürüm",
+      "newer": "Yeni bir sürüm var: {{version}}",
+      "licence": "Lisans",
+      "project": "Proje",
+      "others": "Başkalarına ait parçalar",
+      "list": "Liste ve lisanslar",
+      "free": "kamu malı",
+      "crates": "Rust kütüphaneleri her sürümün THIRD-PARTY.txt dosyasında listelenir."
+    }
+  }
+}

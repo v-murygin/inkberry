@@ -14,7 +14,7 @@
 <form id="edit" method="post" action="/change">
 {% include "hidden.html" %}<input type="hidden" name="place" value="{{ value('place', '') }}">{{ complaint("place") }}</form>
 {%- endif -%}
-<div class="search">{{ p.head(t("settings.place.title"), (t("settings.place.now", name=place) ~ " " if place else "") ~ t("settings.place.lead")) }}
+<div class="search">{{ p.head(t("settings.place.title"), (t("settings.place.now", name=place) ~ t("space") if place else "") ~ t("settings.place.lead")) }}
 <div>{{ p.find("place", "/change", hidden) }}
 {%- if keep %}<p class="gap2">{{ keep }}</p>{% endif -%}
 </div></div>

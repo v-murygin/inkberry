@@ -1,0 +1,18 @@
+{
+  "name": "Calendário",
+  "about": "Eventos do Google, da Apple, do Outlook ou de qualquer link.",
+  "another": "Calendário do trabalho",
+  "label": {
+    "calendar": "Calendário",
+    "show": "Uma lista ou um mês"
+  },
+  "show": {
+    "list": "Uma lista de eventos",
+    "month": "O mês inteiro"
+  },
+  "later": "Depois",
+  "earlier": "Antes",
+  "busy": "Ocupado",
+  "nothing": "Nada marcado",
+  "missing": "Sem dados recentes: {{names}}"
+}

@@ -3,22 +3,27 @@
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::fs;
-use std::io::{self, ErrorKind};
+use std::io::{self, Cursor, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::slice;
 
+use axum::body::Bytes;
 use inkberry_core::Map;
 use inkberry_core::app::Notice;
-use inkberry_core::data::Sample;
+use inkberry_core::data::{PhotoFacts, Place, Sample};
 use inkberry_core::i18n::{Locale, Texts};
-use inkberry_core::image::Palette;
-use inkberry_core::job::{JobRequest, Output, Part, PluginEvent, PluginText, Surface};
+use inkberry_core::image::{Look, Palette};
+use inkberry_core::job::{
+    JobError, JobReply, JobRequest, Output, Part, PluginEvent, PluginText, Surface, page_lang,
+};
 use inkberry_core::manifest::{Action, Credit, Manifest, Ready};
+use inkberry_core::panel::known;
 use inkberry_core::settings::{Screen, look};
 use qrcode::{Color, EcLevel, QrCode};
 use serde_json::{Value, json};
 
-use crate::languages::{self, LOCALES, texts};
+use crate::job::{Photo, run_job, run_job_with};
+use crate::languages::{self, LOCALES, own_layers, texts};
 use crate::problems::{Cause, Kind};
 use crate::run::Door;
 use crate::themes;
@@ -36,7 +41,14 @@ pub struct Plugin {
     pub texts: Vec<(String, String)>,
     /// Pairs of name and JSON.
     pub samples: Vec<(String, String)>,
+    /// The photos that the samples name.
+    pub pictures: Vec<Picture>,
 }
+
+/// A name and a file.
+type Picture = (String, Bytes);
+/// Width and height.
+type Size = (u32, u32);
 
 impl Plugin {
     /// What a job needs of it.
@@ -53,6 +65,12 @@ impl Plugin {
             script: self.script.clone(),
             texts: languages::layers(&self.texts, lang),
         }
+    }
+
+    /// One of `pictures`, with its size.
+    pub(crate) fn picture(&self, name: &str) -> Option<(Size, Bytes)> {
+        let (_, file) = self.pictures.iter().find(|(its, _)| its == name)?;
+        Some((png_size(file)?, file.clone()))
     }
 }
 
@@ -131,13 +149,24 @@ pub(crate) fn cut(text: &str, most: usize) -> String {
 /// A text of the manifest in this language, else in English, else in any other. None if it is
 /// missing in all of them.
 pub(crate) fn written(texts: &[(String, String)], text: &str, lang: &str) -> Option<String> {
+    Some(written_in(texts, text, lang)?.0)
+}
+
+/// The same with the language that the text has. That of one without `t:` is nobody's guess.
+pub(crate) fn written_in(
+    texts: &[(String, String)],
+    text: &str,
+    lang: &str,
+) -> Option<(String, Option<String>)> {
     let Some(key) = text.strip_prefix("t:") else {
-        return tidy(text);
+        return Some((tidy(text)?, None));
     };
-    languages::layers(texts, lang).iter().find_map(|layer| {
-        let texts = Texts::new(slice::from_ref(layer)).ok()?;
-        tidy(&texts.get(key, &Map::new())?)
-    })
+    languages::layers(texts, lang)
+        .into_iter()
+        .find_map(|layer| {
+            let texts = Texts::new(slice::from_ref(&layer)).ok()?;
+            Some((tidy(&texts.get(key, &Map::new())?)?, Some(layer.0)))
+        })
 }
 
 /// The sizes at which every plugin must look right.
@@ -163,6 +192,7 @@ pub fn built_in() -> Vec<Plugin> {
         script: None,
         summary: Some(include_str!("../../../plugins/today/summary.txt").to_owned()),
         texts: owned(texts!("plugins/today/locales")),
+        pictures: Vec::new(),
         samples: owned(&[
             (
                 "morning",
@@ -191,6 +221,7 @@ pub fn built_in() -> Vec<Plugin> {
         script: None,
         summary: Some(include_str!("../../../plugins/weather/summary.txt").to_owned()),
         texts: owned(texts!("plugins/weather/locales")),
+        pictures: Vec::new(),
         samples: owned(&[(
             "berlin",
             include_str!("../../../plugins/weather/samples/berlin.json"),
@@ -213,6 +244,7 @@ pub fn built_in() -> Vec<Plugin> {
         script: None,
         summary: Some(include_str!("../../../plugins/calendar/summary.txt").to_owned()),
         texts: owned(texts!("plugins/calendar/locales")),
+        pictures: Vec::new(),
         samples: owned(&[
             (
                 "agenda",
@@ -224,7 +256,78 @@ pub fn built_in() -> Vec<Plugin> {
             ),
         ]),
     };
-    vec![today, weather, calendar]
+    let note = Plugin {
+        manifest: Manifest::parse(include_str!("../../../plugins/note/plugin.toml"))
+            .expect("the manifest of a built-in plugin is tested"),
+        template: include_str!("../../../plugins/note/template.html").to_owned(),
+        layouts: Vec::new(),
+        script: None,
+        summary: Some(include_str!("../../../plugins/note/summary.txt").to_owned()),
+        texts: owned(texts!("plugins/note/locales")),
+        pictures: Vec::new(),
+        samples: owned(&[
+            (
+                "short",
+                include_str!("../../../plugins/note/samples/short.json"),
+            ),
+            (
+                "long",
+                include_str!("../../../plugins/note/samples/long.json"),
+            ),
+        ]),
+    };
+    let tasks = Plugin {
+        manifest: Manifest::parse(include_str!("../../../plugins/tasks/plugin.toml"))
+            .expect("the manifest of a built-in plugin is tested"),
+        template: include_str!("../../../plugins/tasks/template.html").to_owned(),
+        layouts: Vec::new(),
+        script: Some(include_str!("../../../plugins/tasks/main.js").to_owned()),
+        summary: Some(include_str!("../../../plugins/tasks/summary.txt").to_owned()),
+        texts: owned(texts!("plugins/tasks/locales")),
+        pictures: Vec::new(),
+        samples: owned(&[
+            (
+                "home",
+                include_str!("../../../plugins/tasks/samples/home.json"),
+            ),
+            (
+                "empty",
+                include_str!("../../../plugins/tasks/samples/empty.json"),
+            ),
+        ]),
+    };
+    let photos = Plugin {
+        manifest: Manifest::parse(include_str!("../../../plugins/photos/plugin.toml"))
+            .expect("the manifest of a built-in plugin is tested"),
+        template: include_str!("../../../plugins/photos/template.html").to_owned(),
+        layouts: Vec::new(),
+        script: None,
+        summary: Some(include_str!("../../../plugins/photos/summary.txt").to_owned()),
+        texts: owned(texts!("plugins/photos/locales")),
+        pictures: vec![
+            (
+                "wide.png".to_owned(),
+                Bytes::from_static(include_bytes!("../../../plugins/photos/samples/wide.png")),
+            ),
+            (
+                "upright.png".to_owned(),
+                Bytes::from_static(include_bytes!(
+                    "../../../plugins/photos/samples/upright.png"
+                )),
+            ),
+        ],
+        samples: owned(&[
+            (
+                "wide",
+                include_str!("../../../plugins/photos/samples/wide.json"),
+            ),
+            (
+                "upright",
+                include_str!("../../../plugins/photos/samples/upright.json"),
+            ),
+        ]),
+    };
+    vec![today, weather, calendar, note, tasks, photos]
 }
 
 fn owned(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
@@ -247,6 +350,7 @@ pub fn own() -> Vec<Plugin> {
         script: None,
         summary: None,
         texts: owned(texts!("crates/inkberry/own/home/locales")),
+        pictures: Vec::new(),
         samples: owned(&[("day", include_str!("../own/home/samples/day.json"))]),
     };
     let notice = Plugin {
@@ -256,7 +360,8 @@ pub fn own() -> Vec<Plugin> {
         layouts: Vec::new(),
         script: None,
         summary: None,
-        texts: owned(NOTICE_TEXTS),
+        texts: owned(texts!("crates/inkberry/own/notice/locales")),
+        pictures: Vec::new(),
         samples: owned(&[
             ("start", include_str!("../own/notice/samples/start.json")),
             ("broken", include_str!("../own/notice/samples/broken.json")),
@@ -264,8 +369,6 @@ pub fn own() -> Vec<Plugin> {
     };
     vec![home, notice]
 }
-
-const NOTICE_TEXTS: &[(&str, &str)] = texts!("crates/inkberry/own/notice/locales");
 
 /// Whether this is the id of Home or of the notices, which no plugin may have.
 pub(crate) fn is_own(id: &str) -> bool {
@@ -278,32 +381,13 @@ pub fn home_data(door: &Door, first_button: Option<&str>) -> Map {
 }
 
 /// The data of a notice. `broken` is the title of a screen that fails, for `Notice::Broken`. As
-/// long as `lang` is none, `Notice::Start` speaks every language.
-pub fn notice_data(notice: Notice, door: &Door, broken: Option<&str>, lang: Option<&str>) -> Map {
-    let name = match notice {
-        Notice::Start => "start",
-        Notice::NoClock => "no_clock",
-        Notice::NoData => "no_data",
-        Notice::Broken => "broken",
+/// long as nobody has chosen a language the panel `is_new`, and `Notice::Start` asks for the setup.
+pub fn notice_data(notice: Notice, door: &Door, broken: Option<&str>, is_new: bool) -> Map {
+    let key = match notice {
+        Notice::Start if is_new => "setup",
+        _ => notice.key(),
     };
-    let mut data = map(json!({
-        "door": self::door(door), "notice": name, "screen": broken, "languages": null
-    }));
-    if notice == Notice::Start && lang.is_none() {
-        let to_do = match door.address {
-            Some(_) => "setup.text",
-            None => "offline",
-        };
-        let texts = NOTICE_TEXTS.iter().map(|(lang, _)| {
-            let text = |key| find_text(NOTICE_TEXTS, key, lang).expect("the texts are tested");
-            json!({
-                "lang": lang, "title": text("setup.title"), "text": text(to_do),
-                "open": text("open"), "code": text("code")
-            })
-        });
-        data.insert("languages".to_owned(), texts.collect());
-    }
-    data
+    map(json!({ "door": self::door(door), "notice": key, "screen": broken }))
 }
 
 fn map(value: Value) -> Map {
@@ -527,6 +611,7 @@ pub fn read(folder: &Path) -> Result<Plugin, String> {
     let manifest = Manifest::parse(&read_file(&path)?)
         .map_err(|error| format!("{}, {error}", path.display()))?;
     let script = manifest.script.as_ref();
+    let samples = read_files(&folder.join("samples"), "json")?;
     Ok(Plugin {
         template: read_file(&folder.join("template.html"))?,
         layouts: read_files(&folder.join("themes"), "html")?,
@@ -535,24 +620,61 @@ pub fn read(folder: &Path) -> Result<Plugin, String> {
             .transpose()?,
         summary: read_optional(&folder.join("summary.txt"))?,
         texts: read_files(&folder.join("locales"), "json")?,
-        samples: read_files(&folder.join("samples"), "json")?,
+        pictures: read_pictures(&folder.join("samples"), &samples)?,
+        samples,
         manifest,
     })
 }
 
 /// Much more than a file of a plugin needs, and little for the smallest board.
 const LARGEST_FILE: u64 = 4 << 20;
+/// The photo of a sample stays in the memory.
+const LARGEST_PICTURE: u64 = 1 << 20;
 
 fn read_file(path: &Path) -> Result<String, String> {
+    let bytes = read_bytes(path, LARGEST_FILE)?;
+    String::from_utf8(bytes).map_err(|error| format!("{}: {error}", path.display()))
+}
+
+fn read_bytes(path: &Path, largest: u64) -> Result<Vec<u8>, String> {
     let explain = |error| format!("{}: {error}", path.display());
     let file = fs::metadata(path).map_err(|error| explain(error.to_string()))?;
     if !file.is_file() {
         return Err(explain("not a file".to_owned())); // a pipe would never end
     }
-    if file.len() > LARGEST_FILE {
-        return Err(explain("larger than 4 MB".to_owned()));
+    if file.len() > largest {
+        return Err(explain(format!("larger than {} MB", largest >> 20)));
     }
-    fs::read_to_string(path).map_err(|error| explain(error.to_string()))
+    fs::read(path).map_err(|error| explain(error.to_string()))
+}
+
+/// The photos that the samples name.
+fn read_pictures(folder: &Path, samples: &[(String, String)]) -> Result<Vec<Picture>, String> {
+    let mut pictures = BTreeMap::new();
+    for (sample, json) in samples {
+        // One that cannot be read is named when it is drawn.
+        let Some(name) = read_sample(sample, json).ok().and_then(|its| its.photo) else {
+            continue;
+        };
+        if Path::new(&name).file_name() != Some(OsStr::new(&name)) {
+            return Err(format!("sample `{sample}`: `{name}` is not beside it"));
+        }
+        let path = folder.join(&name);
+        let picture = read_bytes(&path, LARGEST_PICTURE)?;
+        if png_size(&picture).is_none() {
+            return Err(format!("{}: not a PNG", path.display()));
+        }
+        pictures.insert(name, Bytes::from(picture));
+    }
+    Ok(pictures.into_iter().collect())
+}
+
+/// Every PNG has it at the same place.
+fn png_size(file: &[u8]) -> Option<Size> {
+    let sizes = file.strip_prefix(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR")?;
+    let (sizes, _) = sizes.as_chunks::<4>();
+    let (width, height) = (sizes.first()?, sizes.get(1)?);
+    Some((u32::from_be_bytes(*width), u32::from_be_bytes(*height)))
 }
 
 /// None if there is no such file.
@@ -634,7 +756,23 @@ pub(crate) fn find_text(
 
 /// One of the program's own texts.
 pub(crate) fn own_text(key: &str, lang: &str) -> String {
-    find_text(LOCALES, key, lang).expect("the program has all its texts")
+    let texts = Texts::new(&own_layers(lang)).expect("the program's texts are tested");
+    let text = texts.get(key, &Map::new());
+    text.expect("the program has all its texts")
+}
+
+/// The languages of the program in which the plugin does not look like in another one.
+pub(crate) fn langs_of(plugin: &Plugin) -> Vec<&'static str> {
+    let mut seen = Vec::new();
+    let langs = LOCALES.iter().map(|(lang, _)| *lang);
+    let is_new = |lang: &&str| {
+        let texts = languages::layers(&plugin.texts, lang);
+        let page_lang = page_lang(&texts, lang).to_owned();
+        let is_new = !seen.contains(&page_lang);
+        seen.push(page_lang);
+        is_new
+    };
+    langs.filter(is_new).collect()
 }
 
 /// Asks for every picture of the plugin in the given themes: each sample at every size, in every
@@ -648,13 +786,14 @@ pub fn sample_requests(
     }
     let mut sizes = SIZES.to_vec();
     sizes.extend(is_own(&plugin.manifest.id).then_some(SMALL));
+    let langs = langs_of(plugin);
     let mut requests = Vec::new();
     for (name, json) in &plugin.samples {
         let sample = read_sample(name, json)?;
         for theme in themes {
             for &(width, height) in &sizes {
                 for (color, palette) in [("color", Palette::Spectra6), ("mono", Palette::Mono)] {
-                    for (lang, _) in LOCALES {
+                    for lang in &langs {
                         let id = &plugin.manifest.id;
                         let name = format!("{id}-{name}-{theme}-{width}x{height}-{color}-{lang}");
                         let size = (width, height);
@@ -707,6 +846,7 @@ pub fn sample_request(
     let parts: Vec<_> = parts.collect();
     JobRequest {
         plugin: plugin.text(lang, theme),
+        title: plugin.name(lang),
         event: PluginEvent::Draw,
         now: sample.now,
         locale: Locale {
@@ -714,6 +854,7 @@ pub fn sample_request(
             region: None,
             time_zone: sample.time_zone.clone(),
             imperial: false,
+            place: sample_place(sample),
         },
         surface: Surface {
             width,
@@ -725,8 +866,8 @@ pub fn sample_request(
         page: 0,
         line: with_tiles(sample_line(plugin, view.map(String::as_str), lang), &parts),
         settings: plugin.manifest.settings_with(&sample.settings),
-        state: sample.state.clone(),
-        data: sample.data.clone(),
+        state: sample_state(sample, lang),
+        data: sample_data(plugin, sample, lang, (width, height)),
         data_from: None,
         parts,
         output: Output::Frame,
@@ -734,8 +875,88 @@ pub fn sample_request(
     }
 }
 
+/// Where the sample is, if its page can know that.
+fn sample_place(sample: &Sample) -> Option<Place> {
+    serde_json::from_value(sample.data.get("place")?.clone()).ok()
+}
+
+/// With its texts in this language, as far as it has them, and with `photos` if it names one.
+pub(crate) fn sample_data(plugin: &Plugin, sample: &Sample, lang: &str, panel: (u32, u32)) -> Map {
+    let mut data = in_words(&sample.data, sample, lang);
+    if let Some(name) = &sample.photo
+        && let Some((size, _)) = plugin.picture(name)
+    {
+        let facts = PhotoFacts::new(name, (1, 1), size, panel, &sample.state);
+        data.insert(PHOTOS.to_owned(), json!(facts));
+    }
+    data
+}
+
+/// What somebody has written, in this language as far as the sample has it.
+pub fn sample_state(sample: &Sample, lang: &str) -> Map {
+    in_words(&sample.state, sample, lang)
+}
+
+fn in_words(map: &Map, sample: &Sample, lang: &str) -> Map {
+    let mut map = map.clone();
+    if let Some(words) = sample.words.get(lang) {
+        map.values_mut().for_each(|its| translate(its, words));
+    }
+    map
+}
+
+/// Exchanges each text that `words` have.
+fn translate(value: &mut Value, words: &BTreeMap<String, String>) {
+    match value {
+        Value::String(text) => {
+            if let Some(word) = words.get(text) {
+                text.clone_from(word);
+            }
+        }
+        Value::Array(all) => all.iter_mut().for_each(|its| translate(its, words)),
+        Value::Object(all) => all.values_mut().for_each(|its| translate(its, words)),
+        _ => {}
+    }
+}
+
+/// What templates call the photo's facts.
+pub(crate) const PHOTOS: &str = "photos";
+
+/// Has `program` draw a request from `sample_request`, a photo in the colours of the Inky Impression 7.3".
+pub fn draw_sample(
+    program: &Path,
+    plugin: &Plugin,
+    request: &JobRequest,
+) -> Result<(JobReply, Vec<u8>), JobError> {
+    match sample_photo(plugin, request, known()[0].colors()) {
+        Some(photo) => run_job_with(program, request, photo),
+        None => run_job(program, request),
+    }
+}
+
+/// The photo of a request from `sample_request`; none if the sample names none. `colors` are those of
+/// the panel for photos.
+pub fn sample_photo(plugin: &Plugin, request: &JobRequest, colors: &[[u8; 3]]) -> Option<Photo> {
+    let name = request.data.get(PHOTOS)?.get("name")?;
+    let (_, file) = plugin.picture(name.as_str()?)?;
+    Some(Photo {
+        file: Box::new(Cursor::new(file)),
+        look: photo_look(&plugin.manifest, request, colors),
+    })
+}
+
+/// How a photo looks with the settings of a request.
+pub(crate) fn photo_look(manifest: &Manifest, request: &JobRequest, colors: &[[u8; 3]]) -> Look {
+    let keys = manifest.photos.as_ref();
+    let profile = keys.map(|keys| keys.profile(&request.settings));
+    Look::new(request.surface.palette, colors, profile.unwrap_or_default())
+}
+
 /// What four buttons do while the plugin is on the panel. Yours is unused.
 fn sample_line(plugin: &Plugin, view: Option<&str>, lang: &str) -> Vec<(String, String)> {
+    if !plugin.manifest.labels {
+        return Vec::new();
+    }
     let next = own_text("buttons.next", lang);
     let action = |place: usize| {
         let action = plugin.manifest.actions.get(place);

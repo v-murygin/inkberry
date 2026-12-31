@@ -17,5 +17,7 @@
 {%- for name, licence, address in parts -%}
 <li>{{ p.out(address, name) }} <span class="small quiet">{{ licence or t("settings.about.free") }}</span></li>
 {%- endfor -%}
+<li>{{ p.out("https://open-meteo.com/", "Open-Meteo") }}, {{ p.out("https://www.geonames.org/", "GeoNames") }} <span class="small quiet">{{ p.out("https://creativecommons.org/licenses/by/4.0/", "CC BY 4.0") }}</span></li>
+<li>{{ p.out("https://www.geojs.io/", "GeoJS") }} <span class="small quiet" lang="en">This product includes GeoLite Data created by MaxMind, available from {{ p.out("https://www.maxmind.com", "https://www.maxmind.com") }}.</span></li>
 <li class="small quiet">{{ t("settings.about.crates") }}</li></ul></details></dd></div></dl>
 {%- endblock -%}

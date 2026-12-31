@@ -10,6 +10,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use inkberry_core::Map;
+use inkberry_core::i18n::Locale;
 use inkberry_core::manifest::{Format, Manifest, Source};
 use rustls::crypto::{CryptoProvider, ring};
 use ureq::config::Config;
@@ -20,6 +21,7 @@ use ureq::unversioned::resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver
 use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
 use ureq::{Agent, Body, Error};
 
+use crate::job::units;
 use crate::problems::{Cause, Kind};
 
 /// For one fetch with all its redirects.
@@ -353,20 +355,27 @@ pub(crate) fn escape_all(value: &str) -> String {
     })
 }
 
-/// The request for the plugin's source `name`, with the chosen settings in its address. All
-/// sources of the plugin are allowed sites.
-pub fn for_source(manifest: &Manifest, name: &str, settings: &Map) -> Result<FetchRequest, Cause> {
+/// The request for the plugin's source `name`, with the chosen settings and those of the panel in its
+/// address. All sources of the plugin are allowed sites.
+pub fn for_source(
+    manifest: &Manifest,
+    name: &str,
+    settings: &Map,
+    locale: &Locale,
+) -> Result<FetchRequest, Cause> {
     let settings = manifest.settings_with(settings);
     let sources = &manifest.sources;
     let source = sources.iter().find(|source| source.name == name);
     let unknown = || Cause::new(Kind::Mistake, format!("no source is called `{name}`"));
     let source = source.ok_or_else(unknown)?;
-    let url = address(source, &settings).map_err(|key| {
+    let url = address(source, &settings, locale).map_err(|key| {
         let text = format!("setting `{key}` is empty or not the name of a host");
         Cause::new(Kind::Setting, text)
     })?;
     // Another source may have no address yet, because its setting is empty.
-    let filled = sources.iter().flat_map(|other| address(other, &settings));
+    let filled = sources
+        .iter()
+        .flat_map(|other| address(other, &settings, locale));
     Ok(FetchRequest {
         url,
         sites: filled.flat_map(|url| Site::of(&url)).collect(),
@@ -376,14 +385,24 @@ pub fn for_source(manifest: &Manifest, name: &str, settings: &Map) -> Result<Fet
 }
 
 /// The setting without which the plugin's source `name` has no address.
-pub(crate) fn unfilled(manifest: &Manifest, name: &str, settings: &Map) -> Option<String> {
+pub(crate) fn unfilled(
+    manifest: &Manifest,
+    name: &str,
+    settings: &Map,
+    locale: &Locale,
+) -> Option<String> {
     let source = manifest.sources.iter().find(|source| source.name == name)?;
-    address(source, &manifest.settings_with(settings)).err()
+    address(source, &manifest.settings_with(settings), locale).err()
 }
 
 /// Or the key of the setting that is empty or does not fit.
-fn address(source: &Source, settings: &Map) -> Result<String, String> {
+fn address(source: &Source, settings: &Map, locale: &Locale) -> Result<String, String> {
     source.fill_url(|before, key| {
+        match key {
+            "panel.language" => return Ok(escape_all(&locale.lang)),
+            "panel.units" => return Ok(units(locale).to_owned()),
+            _ => {}
+        }
         let value = &settings[key]; // the manifest has no address without its settings
         let value = value
             .as_str()

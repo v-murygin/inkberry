@@ -1,0 +1,299 @@
+{
+  "pages": {
+    "label": "Strony",
+    "panel": "Panel",
+    "plugins": "Wtyczki",
+    "schedule": "Plan",
+    "settings": "Ustawienia",
+    "bad_one": "jeden problem",
+    "bad_few": "{{count}} problemy",
+    "bad_many": "{{count}} problemów",
+    "bad_other": "{{count}} problemu",
+    "steps": "Trzy kroki konfiguracji"
+  },
+  "missing": {
+    "title": "Nie ma takiej strony",
+    "text": "Może ktoś ją usunął.",
+    "home": "Do panelu"
+  },
+  "broken": "Nie można pokazać tej strony. Panel działa dalej. Przyczyna jest zapisana w dzienniku programu.",
+  "saved": {
+    "draws": "Zapisano. Panel rysuje, potrwa to około {{seconds}} s.",
+    "still": "Zapisano. Na panelu nic się teraz nie zmieni.",
+    "perhaps": "Zapisano. Jeśli obraz na panelu się zmieni, potrwa to około {{seconds}} s."
+  },
+  "refused": {
+    "changed": "Ktoś inny już to zmienił",
+    "which": "Gdy ta strona była otwarta, zapisano zmiany z innego telefonu. Którą wersję zostawić?",
+    "theirs": "Z innego telefonu",
+    "yours": "Twoja",
+    "save_mine": "Zapisz moją",
+    "keep": "Zostaw tamtą",
+    "gone": "Ktoś inny usunął tę wtyczkę",
+    "to_plugins": "Do wtyczek",
+    "not_saved": "Nie zapisano",
+    "one_entry": "Jedno pole wymaga poprawki.",
+    "card": "Karta pamięci w małym komputerze jest pełna lub zużyta. Panel działa dalej ze starymi ustawieniami.",
+    "again": "Zapisz ponownie",
+    "details": "Co zrobić, jeśli to nie pomoże",
+    "correct": "Popraw",
+    "new": "Otwórz stronę ponownie"
+  },
+  "wrong": {
+    "unknown": "Tutaj to niemożliwe. Wybierz coś innego.",
+    "too_long": "Za długie. Limit znaków: {{count}}.",
+    "too_many": "Lista jest pełna. Najpierw usuń jakąś wtyczkę.",
+    "out_of_range": "Tego miejsca nie ma na mapie.",
+    "minutes": "Wpisz liczbę minut od {{from}} do {{to}}.",
+    "no_day": "Wybierz co najmniej jeden dzień.",
+    "no_time": "Nie ma takiej godziny. Zapisz ją tak: 06:30.",
+    "no_clock": "Panel nie zna jeszcze godziny, więc nie wie, jaki dziś dzień.",
+    "first": "Pierwszy przycisk zawsze pokazuje następną wtyczkę."
+  },
+  "yes": "Wł.",
+  "no": "Wył.",
+  "none": "Brak",
+  "space": " ",
+  "stop": ". ",
+  "colon": ": ",
+  "removed": "Usunięto",
+  "things": {
+    "language": "Język",
+    "units": "Jednostki",
+    "zone": "Strefa czasowa",
+    "place": "Miejsce",
+    "look": "Wygląd",
+    "panel": "Panel",
+    "turn": "Jak wisi panel",
+    "fast": "Szybsze odświeżanie po naciśnięciu przycisku",
+    "light": "Lampka na panelu",
+    "buttons": "Przyciski",
+    "button": "Przycisk {{name}}",
+    "labels": "Nazwy przycisków na obrazie",
+    "schedule": "Plan",
+    "order": "Kolejność",
+    "turns": "Na zmianę",
+    "by_hand": "Wtyczka wybrana ręcznie zostaje",
+    "screen": "Wtyczka",
+    "new": "Nowa wtyczka",
+    "name": "Nazwa",
+    "when": "Kiedy",
+    "view": "Co pokazać najpierw",
+    "all": "Wszystkie",
+    "setup": "Konfiguracja"
+  },
+  "units": {
+    "metric": "°C i km/godz.",
+    "imperial": "°F i mile/h"
+  },
+  "looks": {
+    "colour": "Kolorowe pola",
+    "calendar": "Kalendarz zdzierak",
+    "board": "Tablica odjazdów"
+  },
+  "turns": {
+    "wide": "Poziomo",
+    "tall": "Pionowo",
+    "0": "{{shape}}",
+    "90": "{{shape}}, obrót w prawo",
+    "180": "{{shape}}, do góry nogami",
+    "270": "{{shape}}, obrót w lewo"
+  },
+  "roles": {
+    "offer": "Co oferuje wtyczka",
+    "action": "Działanie {{number}} wtyczki",
+    "refresh": "Odśwież teraz",
+    "nothing": "Nic"
+  },
+  "hours": {
+    "always": "Gdy w planie nie ma nic innego",
+    "own": "We własnych godzinach",
+    "out": "Poza planem",
+    "out_note": "Tylko przyciskiem na ramce lub z telefonu. Godziny zostają zapamiętane.",
+    "out_phone": "Tylko z telefonu. Godziny zostają zapamiętane.",
+    "rests": "Dziś się nie pokazuje",
+    "in_turn": "Na zmianę z innymi",
+    "from": "od",
+    "to": "do",
+    "week": "Dni tygodnia",
+    "span": "{{from}}–{{to}}",
+    "both": "{{hours}}, {{days}}",
+    "all_day": "Całą dobę",
+    "no_day": "w żaden dzień",
+    "every_day": "codziennie",
+    "weekdays": "w dni robocze",
+    "same": "Początek i koniec są takie same: na panelu całą dobę.",
+    "next_day": "Przez północ: od wybranego dnia do {{to}} dnia następnego.",
+    "taken": "Cały wolny czas zajmuje „{{name}}”.",
+    "kept": "Godziny i ustawienia zostają zapamiętane.",
+    "off": "Wył.",
+    "until_choice": "Do wybrania innej",
+    "minutes_one": "{{count}} minuta",
+    "minutes_few": "{{count}} minuty",
+    "minutes_many": "{{count}} minut",
+    "minutes_other": "{{count}} minuty",
+    "hours_one": "{{count}} godzina",
+    "hours_few": "{{count}} godziny",
+    "hours_many": "{{count}} godzin",
+    "hours_other": "{{count}} godziny"
+  },
+  "problems": {
+    "since": "Od {{date}}, {{time}}.",
+    "source": "Źródło",
+    "title": {
+      "took_too_long": "{{names}}: rysowanie trwa za długo",
+      "too_much_memory": "{{names}}: za mało pamięci",
+      "stopped": "{{names}}: błąd we wtyczce",
+      "mistake": "{{names}}: błąd we wtyczce",
+      "setting": "{{names}}: brakuje ustawienia",
+      "misfit": "{{names}}: ustawienie nie pasuje",
+      "refused": "{{names}}: błąd we wtyczce",
+      "needs_scripts": "{{names}}: tutaj nie działa",
+      "gone": "{{names}}: źródło nie ma takich danych",
+      "forbidden": "{{names}}: źródło odmawia danych",
+      "unreadable": "{{names}}: źródło przysyła coś nieoczekiwanego",
+      "no_answer": "{{names}}: źródło nie odpowiada",
+      "plain": "{{names}}: teraz nie działa",
+      "calendar": "Kalendarz „{{name}}” się nie otwiera"
+    },
+    "what": {
+      "took_too_long": "Obraz nie był gotowy na czas.",
+      "too_much_memory": "Wtyczka potrzebuje więcej pamięci, niż jej wolno użyć.",
+      "stopped": "Wtyczka zatrzymała się i nie narysowała obrazu.",
+      "mistake": "We wtyczce jest błąd. Może go poprawić jej autor.",
+      "setting": "Puste lub źle wypełnione: „{{setting}}”.",
+      "misfit": "„{{setting}}” ma niedozwoloną wartość.",
+      "refused": "W folderze wtyczki jest błąd. Może go poprawić jej autor.",
+      "needs_scripts": "Komputer za ramką jest za stary na tę wtyczkę.",
+      "gone": "{{host}} odpowiada, że pod tym adresem nic już nie ma.",
+      "forbidden": "{{host}} nie daje panelowi dostępu.",
+      "unreadable": "{{host}} przysyła coś innego, niż potrzebuje wtyczka.",
+      "no_answer": "{{host}} nie odpowiada.",
+      "plain": "Nie można teraz wczytać jej danych."
+    },
+    "meanwhile": {
+      "screen": "Plan ją pomija. Odstęp między kolejnymi próbami: {{pause}}.",
+      "misfit": "Do czasu poprawki wtyczka używa zwykłej wartości.",
+      "old_data": "Na panelu zostają dane z {{date}}, {{time}}. Wtyczka sama próbuje dalej.",
+      "no_data": "Dopóki nie ma danych, wtyczka nic nie rysuje, a plan ją pomija. Sama próbuje dalej.",
+      "no_setting": "Do tego czasu wtyczka nic nie rysuje, a plan ją pomija.",
+      "calendar": "Na panelu zostają ostatnio wczytane wydarzenia. Do następnej próby najwyżej {{pause}}.",
+      "no_events": "Dopóki się nie otworzy, na panelu nie ma jego wydarzeń. Do następnej próby najwyżej {{pause}}.",
+      "refused": "Panel ją pomija. Wszystko inne działa.",
+      "needs_scripts": "Pozostałe wtyczki działają. Ta potrzebuje Raspberry Pi Zero 2 W, 3, 4 lub 5. Panel może zostać ten sam."
+    },
+    "panel": {
+      "title": "Panel nie rysuje",
+      "what": "Mały komputer za ramką działa, ale panel mu nie odpowiada.",
+      "meanwhile": "Na ścianie zostaje stary obraz, nawet bez prądu. Odłącz panel od prądu. Sprawdź, czy mocno siedzi na komputerze. Podłącz go ponownie."
+    },
+    "clock": {
+      "title": "Panel nie wie, która godzina",
+      "what": "Zwykle pobiera czas z internetu, ale po włączeniu to się nie udało.",
+      "meanwhile": "Bez godziny plan stoi, a po naciśnięciu przycisku tylko mruga lampka."
+    },
+    "phone_clock": {
+      "title": "Godzina pochodzi z telefonu",
+      "what": "Po wyłączeniu panel znowu ją zapomni.",
+      "meanwhile": "Na razie wszystko działa. Gdy tylko pojawi się internet, panel pobierze czas stamtąd."
+    },
+    "network": {
+      "title": "Brak internetu",
+      "what": "Wi-Fi działa, ale panel nie może niczego wczytać.",
+      "meanwhile": "Wtyczki, które potrzebują internetu, pokazują to, co wczytały ostatnio. Pozostałe działają bez niego. Sprawdź, czy internet działa na telefonie w tej samej sieci Wi-Fi. Jeśli nie, wyłącz router i włącz go ponownie."
+    },
+    "saving": {
+      "title": "Ustawienia się nie zapisują",
+      "what": "Karta pamięci w małym komputerze jest pełna lub zużyta.",
+      "meanwhile": "Panel działa dalej ze starymi ustawieniami. Wyłącz go i włącz ponownie. Jeśli to nie pomoże, potrzebna jest nowa karta pamięci."
+    },
+    "settings": {
+      "title": "Nie wszystkie ustawienia dało się odczytać",
+      "what": "Plik z ustawieniami jest uszkodzony lub zawiera coś nieznanego.",
+      "meanwhile": "Panel korzysta z tego, co udało się odczytać. Jeśli nikt nie zmieniał pliku, karta pamięci może być zużyta."
+    },
+    "states": {
+      "title": "Wtyczki czegoś zapomniały",
+      "what": "Plik, w którym to przechowują, został uszkodzony, pewnie przez brak prądu.",
+      "meanwhile": "Panel działa z tym, co zostało. Jeśli to się powtórzy, karta pamięci może być zużyta."
+    },
+    "author": "Dla autora wtyczki",
+    "act": {
+      "show": "Spróbuj teraz",
+      "settings": "Otwórz jej ustawienia",
+      "calendar": "Napraw kalendarz",
+      "check": "Sprawdź ponownie",
+      "draw": "Spróbuj narysować",
+      "time": "Pobierz czas z tego telefonu"
+    }
+  },
+  "silent": {
+    "title": "Panel nie odpowiada",
+    "text": "Czy jest podłączony do prądu? Czy ten telefon jest w domowej sieci Wi-Fi?",
+    "stay": "Nie zamykaj tej strony: twój wybór nie jest jeszcze zapisany."
+  },
+  "save": {
+    "open": "Jeszcze nie na panelu",
+    "preview": "Pokaż obraz",
+    "undo": "Cofnij",
+    "save": "Zapisz"
+  },
+  "cancel": "Anuluj",
+  "picture": "Tak to wygląda na panelu",
+  "quoted": "„{{name}}”",
+  "sentence": "{{words}}.",
+  "keys": {
+    "label": "Przyciski na ramce",
+    "unused": "wolny"
+  },
+  "why": {
+    "label": "Problem: {{name}}",
+    "close": "Zamknij"
+  },
+  "day": {
+    "today": "Dziś",
+    "on": {
+      "mon": "W poniedziałki",
+      "tue": "We wtorki",
+      "wed": "W środy",
+      "thu": "W czwartki",
+      "fri": "W piątki",
+      "sat": "W soboty",
+      "sun": "W niedziele"
+    },
+    "nobody": "{{begin}} panel sam niczego nie zmienia.",
+    "turns": "{{begin}} wtyczki zmieniają się co {{minutes}} min: {{names}}.",
+    "joins": "Te z własnymi godzinami dołączają tylko wtedy.",
+    "whole": "{{begin}} cały dzień {{name}}.",
+    "full": "{{begin}} {{parts}}.",
+    "rest": "{{begin}} {{parts}}, w pozostałym czasie {{name}}.",
+    "gap": "{{begin}} {{parts}}. W pozostałym czasie zostaje ostatni obraz.",
+    "from_to": "od {{from}} do {{to}} {{name}}",
+    "from": "od {{from}} {{name}}",
+    "until": "do {{to}} {{name}}",
+    "alone": "{{name}}",
+    "stays": "Zostaje ostatni obraz",
+    "other": "w pozostałym czasie",
+    "since": "od {{from}}",
+    "till": "do {{to}}",
+    "edit": "Godziny i dni"
+  },
+  "find": {
+    "label": "Miejscowość",
+    "search": "Szukaj",
+    "which": "Która z nich?",
+    "none": "Nie znaleziono „{{name}}”",
+    "spelling": "Sprawdź pisownię albo poszukaj najbliższego większego miasta.",
+    "silent": "Wyszukiwarka nie odpowiada",
+    "again": "Sprawdź, czy w domu działa internet, i spróbuj ponownie za minutę.",
+    "locate": "Znajdź moje miejsce",
+    "sends": "Po twoim adresie w internecie, przez GeoJS",
+    "here": "Wygląda na to, że jesteś tutaj: {{name}}, {{detail}}",
+    "here_alone": "Wygląda na to, że jesteś tutaj: {{name}}",
+    "yes": "Tak, to tutaj",
+    "or": "Albo tutaj:",
+    "other": "Inna miejscowość",
+    "lost": "W ten sposób nie udało się znaleźć twojego miejsca. Wyszukaj miejscowość po nazwie.",
+    "credit": "Wyszukiwanie:"
+  }
+}

@@ -1,0 +1,9 @@
+{%- if state.tasks is defined -%}
+{%- set open = state.tasks|rejectattr("done")|list -%}
+{%- if open -%}
+{{ t("left", count=open|length) }}
+{{ open[0].text }}
+{%- else -%}
+{{ t("all_done") }}
+{%- endif -%}
+{%- endif %}

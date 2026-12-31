@@ -1,0 +1,75 @@
+{
+  "inputs": {
+    "text": {
+      "example": "Soep staat in de koelkast. Om acht uur terug!",
+      "how": "Hoe korter, hoe groter de letters. Emoji’s tekent het paneel niet.",
+      "over": "Een uur lang. Daarna gaat het schema verder.",
+      "over_button": "Een uur lang, of tot iemand op {{button}} op het frame drukt. Daarna gaat het schema verder.",
+      "erase": "Briefje wissen",
+      "sent_today": "Vandaag om {{time}} verstuurd.",
+      "sent_on": "Op {{date}} om {{time}} verstuurd.",
+      "none": "Er is geen briefje, dus de plug-in verschijnt niet. De afbeelding is een voorbeeld.",
+      "write": "Briefje schrijven",
+      "send": "Versturen",
+      "said": "Verstuurd. Het paneel tekent, ongeveer {{seconds}} seconden.",
+      "is_sent": "Het briefje is verstuurd",
+      "is_saved": "Het briefje is opgeslagen",
+      "draws": "Het paneel tekent het, ongeveer {{seconds}} seconden.",
+      "stays": "Het blijft een uur staan. Daarna gaat het schema verder.",
+      "stays_button": "Het blijft een uur staan, of tot iemand op {{button}} op het frame drukt. Daarna gaat het schema verder.",
+      "open": "Paneel openen",
+      "instead": "toon het in plaats van {{name}}",
+      "never": "Na een uur verdwijnt het briefje van het paneel en het komt niet vanzelf terug: {{name}} neemt alle vrije tijd in. Geef het briefje eigen tijden, of {{link}}.",
+      "lost": "De tekst van het briefje wordt gewist."
+    },
+    "list": {
+      "example": {
+        "1": "Lampen kopen",
+        "2": "Loodgieter bellen",
+        "3": "Citroenboom water geven",
+        "4": "Boeken terugbrengen",
+        "5": "Taart bestellen"
+      },
+      "none": "De lijst is leeg, dus de plug-in verschijnt niet. De afbeelding is een voorbeeld.",
+      "empty": "De lijst is leeg. Schrijf de eerste taak op.",
+      "task": "Taak",
+      "new": "Nieuwe taak",
+      "milk": "Bijvoorbeeld melk",
+      "add": "Toevoegen",
+      "ticks": "Gedaan: {{name}}",
+      "move": "Verplaatsen of verwijderen: {{name}}",
+      "up": "Omhoog",
+      "down": "Omlaag",
+      "delete": "Verwijderen",
+      "seen": {
+        "wide": "Het paneel schrijft de eerste taak groot en toont er vier andere bij.",
+        "tall": "Het paneel schrijft de eerste taak groot en toont er acht andere bij."
+      },
+      "at_once": "Als je een taak afvinkt, wordt dat meteen opgeslagen.",
+      "finished": "Gedaan: {{count}}",
+      "back": "Haal het vinkje weg om een taak terug op de lijst te zetten.",
+      "said": {
+        "moved": "{{name}}: nu op plek {{place}}.",
+        "deleted": "Verwijderd: {{name}}.",
+        "done": "Gedaan en al opgeslagen: {{name}}. Haal het vinkje weg om het op de lijst te houden.",
+        "undone": "Weer op de lijst, al opgeslagen: {{name}}."
+      },
+      "does": {
+        "done": "{{button}} vinkt de eerste taak af",
+        "later": "{{button}} zet hem onderaan de lijst",
+        "any": "{{button}}: {{label}}"
+      },
+      "lost": "De lijst wordt gewist: {{what}}.",
+      "open_one": "{{count}} open taak",
+      "open_other": "{{count}} open taken",
+      "done_one": "{{count}} gedane taak",
+      "done_other": "{{count}} gedane taken"
+    },
+    "wrong": {
+      "no_letters": "Schrijf minstens één woord. Emoji’s tekent het paneel niet.",
+      "full": "De lijst heeft {{count}} taken, en meer kan niet. Vink er eerst een af of verwijder er een.",
+      "no_task": "Deze taak staat niet meer op de lijst.",
+      "no_clock": "Het paneel weet nog niet hoe laat het is, dus het kan dit niet aannemen. Probeer het over een minuut opnieuw."
+    }
+  }
+}

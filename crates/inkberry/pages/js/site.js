@@ -4,17 +4,18 @@ const $ = (q, el = document) => el.querySelector(q), $$ = (q, el = document) => 
 const esc = s => String(s).replace(/[&<>"]/g, c => "&#" + c.charCodeAt() + ";");
 const hm = m => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
 const put = (el, vars) => { for (const k in vars) el.style.setProperty("--" + k, vars[k]); };
-/* What the page gives its scripts, and its texts: say("day.whole", { begin, name }). */
+/* What the page gives its scripts. Its texts: say("day.whole", { begin, name }). */
 const data = JSON.parse($("#data")?.textContent || "{}"), { texts } = data;
-const say = (key, vars) => key.split(".").reduce((x, k) => x[k], texts).replace(/{{(\w+)}}/g, (_, k) => vars[k]);
+const insert = (text, vars) => text.replace(/{{(\w+)}}/g, (_, k) => vars[k]);
+const say = (key, vars) => insert(key.split(".").reduce((x, k) => x[k], texts), vars);
 /* Who leaves a question with the Tab key says no. */
 document.addEventListener("focusin", e => { e.target.closest(".ask") || $(".ask:popover-open")?.hidePopover(); });
-/* The answer after saving does not need its place for long, and a new change needs it. */
+/* The answer after saving goes soon, or with a new change. */
 { const said = $(".said[data-said]"), gone = () => { said.hidden = true; }; if (said) { setTimeout(gone, 7000); addEventListener("input", gone); } }
-/* A board without a clock gets the time of the phone. */
+/* A board without a clock gets that of the phone. */
 if ("clock" in document.body.dataset) fetch("/clock", { method: "POST", body: new URLSearchParams({ now: Date.now() }) }).catch(() => {});
 document.addEventListener("submit", e => { if (e.submitter?.name === "now") e.submitter.value = Date.now(); }, true);
-/* The board draws one picture after another, and refuses some if too many wait. */
+/* The board draws one picture at a time and refuses some if too many wait. */
 const tries = new Map();
 function again(img) {
   img.style.visibility = "hidden"; img.onload = () => { img.style.visibility = ""; };

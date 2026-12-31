@@ -1,10 +1,11 @@
 //! Fills the `summary.txt` of the screens on Home.
 
-use inkberry_core::job::{JobRequest, Part};
+use inkberry_core::job::{JobRequest, Part, page_lang};
 use minijinja::context;
 use minijinja::value::Serde;
 use serde::Serialize;
 
+use crate::job::of_panel;
 use crate::job::template::render;
 
 /// Less than a page has, because Home waits for all of them. It also limits the memory.
@@ -48,22 +49,34 @@ pub(super) fn tiles(request: &JobRequest) -> (Vec<Tile<'_>>, Vec<String>) {
     (tiles.collect(), problems)
 }
 
+/// What Home shows of the first screen: no line, one or two.
+pub(crate) fn lines(request: &JobRequest) -> Vec<String> {
+    let first = tiles(request).0.into_iter().next();
+    let lines = first.map(|tile| [tile.fact, tile.rest]);
+    let lines = lines.into_iter().flatten();
+    lines.filter(|line| !line.is_empty()).collect()
+}
+
 /// The text of the summary, and the problems that it has all the same.
 fn fill(request: &JobRequest, part: &Part) -> Result<(String, Vec<String>), String> {
     let Some(summary) = &part.summary else {
         return Ok(Default::default());
     };
+    let mut locale = request.locale.clone();
+    if let Some(zone) = &part.time_zone {
+        locale.time_zone.clone_from(zone);
+    }
+    locale.imperial = part.imperial.unwrap_or(locale.imperial);
+    locale.place = part.place.clone().or(locale.place);
+    let page_lang = page_lang(&part.texts, &locale.lang);
     let values = context! {
         data => Serde(&part.data),
         settings => Serde(&part.settings),
         state => Serde(&part.state),
         now => request.now.to_string(),
+        panel => Serde(of_panel(&locale, page_lang)),
     };
     let file = ("summary.txt", summary.as_str());
-    let mut locale = request.locale.clone();
-    if let Some(zone) = &part.time_zone {
-        locale.time_zone.clone_from(zone);
-    }
     let filled = render(request, &locale, file, &part.texts, values, None, FUEL)?;
     Ok((filled.html, filled.problems))
 }

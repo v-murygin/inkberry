@@ -1,0 +1,10 @@
+{
+  "name": "Attività",
+  "about": "Le cose da fare. Scrivile sul telefono, spuntale con un pulsante sulla cornice.",
+  "another": "Spesa",
+  "tasks": "Cose da fare",
+  "done": "Fatto",
+  "put_off": "Rimanda",
+  "left": "{{count}} da fare",
+  "all_done": "Tutto fatto"
+}

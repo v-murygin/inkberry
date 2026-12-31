@@ -106,8 +106,11 @@ mod with_scripts {
             "settings": { "large": true },
             "state": { "n": 1 },
             "now": "2026-12-29T05:15:00Z",
-            "locale": { "lang": "en", "region": null, "time_zone": "Europe/Berlin", "imperial": false },
-            "panel": { "width": 200, "height": 100, "color": true },
+            "panel": {
+                "language": "en", "page_language": "en", "units": "metric", "place": null,
+                "region": null, "time_zone": "Europe/Berlin", "first_weekday": 1,
+                "width": 200, "height": 100, "color": true,
+            },
             "view": null,
         });
         assert_eq!(value_of("ctx", PluginEvent::Draw), expected);
@@ -313,9 +316,13 @@ fn a_script_needs_a_program_that_runs_it() {
     let (plugins, refused) = all(&folder);
     let has_scripts = cfg!(feature = "scripts");
     assert_eq!(plugins.contains_key("card"), has_scripts);
-    assert_eq!(refused.is_empty(), has_scripts);
-    for its in refused {
-        assert_eq!((&*its.id, its.cause.kind), ("card", Kind::NeedsScripts));
-        assert_eq!(its.title("en"), "Card");
-    }
+    // Tasks is the one built-in plugin with a script.
+    assert_eq!(plugins.contains_key("tasks"), has_scripts);
+    let refused: Vec<_> = refused
+        .iter()
+        .map(|its| (&*its.id, its.title("en"), its.cause.kind))
+        .collect();
+    let expected = [("card", "Card"), ("tasks", "Tasks")];
+    let expected = expected.map(|(id, title)| (id, title.into(), Kind::NeedsScripts));
+    assert_eq!(refused, if has_scripts { &[][..] } else { &expected });
 }

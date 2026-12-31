@@ -1,0 +1,20 @@
+{
+  "name": "Meteo",
+  "about": "La temperatura di adesso, quando arriva la pioggia e i prossimi giorni.",
+  "views": {
+    "days": "Giorni",
+    "hours": "Ore"
+  },
+  "first": {
+    "days": "I prossimi giorni",
+    "hours": "Oggi, ora per ora"
+  },
+  "credit": "Dati meteo: {{name}}",
+  "feels_like": "Percepita",
+  "wind": "Vento",
+  "humidity": "Umidità",
+  "sunrise": "Alba",
+  "sunset": "Tramonto",
+  "by_day": "Fino a",
+  "by_night": "Stanotte"
+}

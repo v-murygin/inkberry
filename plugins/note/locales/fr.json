@@ -1,0 +1,9 @@
+{
+  "name": "Petit mot",
+  "about": "Quelques mots pour ceux qui sont à la maison. Il apparaît dès que vous l’envoyez.",
+  "message": "Votre petit mot",
+  "label": {
+    "at_once": "L’afficher dès qu’il est envoyé"
+  },
+  "got_it": "J’ai lu"
+}

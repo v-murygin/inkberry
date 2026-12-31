@@ -9,7 +9,8 @@
 .events caption { margin-bottom: .75rem; text-align: left; font: 700 1.375rem/1.2 var(--sign); }
 .events :is(th, td) { padding: .55rem .75rem .55rem 0; border-top: 1px solid var(--line); vertical-align: top; font-weight: 400; }
 .events :is(th, td:nth-child(2)) { width: 1%; padding-right: 1.25rem; font-weight: 650; white-space: nowrap; }
-.events td:nth-child(2) { font-weight: 400; }
+@media (max-width: 30em) { .events :is(th, td:nth-child(2)) { padding-right: .75rem; } }
+.events td:nth-child(2) { font-weight: 400; } .events td:last-child { padding-right: 0; overflow-wrap: anywhere; }
 
 .steps { counter-reset: s; margin-top: 1rem; }
 .steps > li { counter-increment: s; display: grid; grid-template-columns: minmax(0, 1fr); gap: .9rem; padding: 1.25rem 0; border-top: 1px solid var(--line); }

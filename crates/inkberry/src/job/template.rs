@@ -4,15 +4,15 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use inkberry_core::Map;
 use inkberry_core::data::{CalendarEvent, Calendars, Weather};
-use inkberry_core::i18n::{Formats, Locale, Texts, first_weekday, sky_icon};
-use inkberry_core::job::{JobRequest, PluginText};
+use inkberry_core::i18n::{Formats, Locale, Texts, first_weekday, lower, sky_icon, upper};
+use inkberry_core::job::{JobRequest, PluginText, page_lang};
 use jiff::civil::{Date, Weekday};
 use jiff::{Span, Timestamp};
 use minijinja::value::{Kwargs, Serde};
 use minijinja::{Environment, Error, ErrorKind, Value, context};
 
 use crate::job::{panel, summary};
-use crate::languages::{self, LOCALES};
+use crate::languages::own_layers;
 use crate::themes::add_parts;
 
 const FUEL: u64 = 500_000;
@@ -37,6 +37,7 @@ pub struct Filled {
 pub fn fill(request: &JobRequest, result: &serde_json::Value) -> Result<Filled, String> {
     let (tiles, mut problems) = summary::tiles(request);
     let values = context! {
+        title => &request.title,
         data => Serde(&request.data),
         settings => Serde(&request.settings),
         state => Serde(&request.state),
@@ -67,7 +68,7 @@ pub fn fill(request: &JobRequest, result: &serde_json::Value) -> Result<Filled, 
 }
 
 /// Fills one file, given by its name and content, with everything that templates can use, in this
-/// language and time zone. Without `page` it cannot divide a list into pages.
+/// locale but in the language of these texts. Without `page` it cannot divide a list into pages.
 pub(super) fn render(
     request: &JobRequest,
     locale: &Locale,
@@ -77,11 +78,13 @@ pub(super) fn render(
     page: Option<usize>,
     fuel: u64,
 ) -> Result<Filled, String> {
+    let page_lang = page_lang(texts, &locale.lang);
     let problems = Arc::default();
     let mut env = Environment::new();
     env.set_fuel(Some(fuel));
-    let formats = Formats::new(&languages::layers(LOCALES, &locale.lang), locale)?;
+    let formats = Formats::new(&own_layers(page_lang), locale)?;
     add_parts(&mut env, &request.theme);
+    add_letters(&mut env, page_lang);
     for (name, source) in OWN_PARTS {
         env.add_template(name, source)
             .expect("the parts of Home are tested");
@@ -125,6 +128,21 @@ fn explain(error: &Error, file: &str, check: bool) -> String {
     }
 }
 
+/// Capital and small letters by the rules of the language, in place of the filters of MiniJinja.
+fn add_letters(env: &mut Environment, lang: &str) {
+    fn capitalize(text: &str, lang: &str) -> String {
+        let end = text.chars().next().map_or(0, char::len_utf8);
+        let (first, rest) = text.split_at(end);
+        upper(first, lang) + &lower(rest, lang)
+    }
+    let own = lang.to_owned();
+    env.add_filter("upper", move |text: &str| upper(text, &own));
+    let own = lang.to_owned();
+    env.add_filter("lower", move |text: &str| lower(text, &own));
+    let own = lang.to_owned();
+    env.add_filter("capitalize", move |text: &str| capitalize(text, &own));
+}
+
 fn add_filters(env: &mut Environment, formats: Arc<Formats>, now: Timestamp) {
     let f = Arc::clone(&formats);
     env.add_filter("time", move |value: Option<&str>| {
@@ -137,12 +155,14 @@ fn add_filters(env: &mut Environment, formats: Arc<Formats>, now: Timestamp) {
             match style {
                 "full" => Ok(f.full_date(date)),
                 "short" => Ok(f.short_date(date)),
+                "long" => Ok(f.long_date(date)),
                 "weekday" => Ok(f.weekday(date)),
                 "weekday_long" => Ok(f.weekday_long(date)),
                 "day" => Ok(date.day().to_string()),
                 "month" => Ok(f.month(date)),
                 "day_month" => Ok(f.day_month(date)),
                 "month_year" => Ok(f.month_year(date)),
+                "long_year" => Ok(f.date_with_year(date)),
                 "iso" => Ok(date.to_string()),
                 _ => Err(wrong(format!("no date style is called `{style}`"))),
             }
@@ -169,6 +189,10 @@ fn add_filters(env: &mut Environment, formats: Arc<Formats>, now: Timestamp) {
     });
     env.add_filter("sky_icon", sky_icon);
     let f = Arc::clone(&formats);
+    env.add_filter("listed", move |items: Option<Vec<String>>| {
+        f.list(&items.unwrap_or_default())
+    });
+    let f = Arc::clone(&formats);
     env.add_filter("sky", move |code: u8| f.sky(code));
     let f = Arc::clone(&formats);
     env.add_filter("headline", move |weather: Value| {
@@ -184,6 +208,12 @@ fn add_filters(env: &mut Environment, formats: Arc<Formats>, now: Timestamp) {
     });
     env.add_filter("only", only);
     let today = formats.local_date(now);
+    let f = Arc::clone(&formats);
+    env.add_filter("days_until", move |value: Option<&str>| {
+        let date = value.filter(|text| !text.is_empty());
+        let date = date.map(|text| parse_date(text, &f)).transpose()?;
+        Ok::<_, Error>(date.map(|date| (date - today).get_days()))
+    });
     let f = Arc::clone(&formats);
     env.add_filter("event_day", move |event: Value| {
         Ok::<_, Error>(f.event_day(&read_event(event)?, today))

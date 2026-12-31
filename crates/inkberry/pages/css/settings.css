@@ -10,7 +10,6 @@
 .pick span { font-weight: 650; } .pick small { font-weight: 400; }
 
 .rest > * + * { margin-top: .75rem; } .rest form { display: inline; }
-.shot { display: none; }
 
 .keyrow:target > b { background: var(--flag); color: #1a2024; } .keyrow > b { align-self: start; text-align: center; }
 .keyrow { display: grid; grid-template-columns: 2.25rem 1fr; gap: 0 .75rem; padding: 1rem 0; border-top: 1px solid var(--line); } .keyrow:first-child { border-top: 0; padding-top: 0; }
@@ -29,8 +28,6 @@ main:has(#turn-0:checked) .t0, main:has(#turn-90:checked) .t90, main:has(#turn-1
 .ways input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; } .ways svg { width: 3.6rem; height: 3.6rem; margin-bottom: .4rem; } .ways label:has(:checked) { background: var(--paper); box-shadow: inset 0 0 0 3px var(--berry); font-weight: 600; } .ways label:has(:focus-visible) { outline: 3px solid var(--berry); outline-offset: 3px; }
 
 main:has(#turn-90:checked) .frame { rotate: 90deg; } main:has(#turn-180:checked) .frame { rotate: 180deg; } main:has(#turn-270:checked) .frame { rotate: -90deg; }
-
-main:has([name=lang][value=ru]:checked):has([name=units][value=metric]:checked) .s-ru-c, main:has([name=lang][value=ru]:checked):has([name=units][value=imperial]:checked) .s-ru-f, main:has([name=lang][value=en]:checked):has([name=units][value=metric]:checked) .s-en-c, main:has([name=lang][value=en]:checked):has([name=units][value=imperial]:checked) .s-en-f { display: block; }
 
 /* People's devices, and what does not work. */
 .rowed > li { padding: .9rem 0; border-top: 1px solid var(--line); } .rowed > li:last-child { border-bottom: 1px solid var(--line); } .rowed b { font: 700 1.25rem/1.2 var(--sign); }

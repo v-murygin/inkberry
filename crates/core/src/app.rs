@@ -4,20 +4,22 @@ use std::collections::BTreeMap;
 use std::mem;
 use std::time::Duration;
 
-use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
+use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::Map;
 use crate::buttons::{Buttons, Press, meaning};
+use crate::change::Refusal;
 use crate::data::Shared;
 use crate::i18n;
+use crate::input::{self, Entry, FITS, Note};
 use crate::job::{JobError, PluginEvent};
-use crate::manifest::{Action, Format, Manifest, Ready};
+use crate::manifest::{Action, Format, Input, InputKind, Manifest, Ready, Source};
 use crate::panel::Panel;
-use crate::schedule::{Fetching, MINUTE, Step};
+use crate::schedule::{Fetching, MINUTE, Step, part_of_days};
 use crate::settings::{FIRST_LOOK, Screen, Settings, look};
 
 /// If a refresh takes longer than this, a press of Next waits for more of them.
@@ -36,6 +38,8 @@ const NO_CLOCK: Duration = Duration::from_secs(3 * 60);
 /// How long Home stays, and how long if a phone needs its code.
 const HOME: Duration = MINUTE;
 const HOME_FOR_CODE: Duration = Duration::from_secs(10 * 60);
+/// How far ahead a message may have been sent, because the clock has been corrected since.
+const CORRECTED: SignedDuration = SignedDuration::from_mins(5);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Now {
@@ -70,8 +74,46 @@ pub enum Notice {
     NoClock,
     /// The data of no screen have arrived.
     NoData,
+    /// No screen can be shown before the user has given what is missing.
+    Unset(Missing),
     /// No screen can be shown, at least one because it fails.
     Broken,
+}
+
+/// What the user has not given yet although a plugin has nothing to show without it. With both,
+/// one of them can be enough.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Missing {
+    pub place: bool,
+    pub calendars: bool,
+}
+
+impl Notice {
+    /// The key of its texts.
+    pub fn key(self) -> &'static str {
+        match self {
+            Notice::Start => "start",
+            Notice::NoClock => "no_clock",
+            Notice::NoData => "no_data",
+            Notice::Unset(missing) => missing.key(),
+            Notice::Broken => "broken",
+        }
+    }
+}
+
+impl Missing {
+    pub fn any(self) -> bool {
+        self.place || self.calendars
+    }
+
+    /// The key of its texts.
+    pub fn key(self) -> &'static str {
+        match (self.place, self.calendars) {
+            (true, true) => "no_place_or_calendar",
+            (true, false) => "no_place",
+            _ => "no_calendar",
+        }
+    }
 }
 
 impl Page {
@@ -135,6 +177,15 @@ pub enum Event {
     Door,
     /// Someone wants these data fetched now. The panel need not refresh for it.
     Renew(Feed),
+    /// Somebody has typed or chosen something.
+    Entry {
+        /// Comes back with `Effect::Entered`.
+        number: u64,
+        screen: String,
+        entry: Entry,
+    },
+    /// The names of the photos on every screen that uses some, in the order of adding.
+    Photos(BTreeMap<String, Vec<String>>),
 }
 
 /// What a page can ask for without buttons.
@@ -202,6 +253,13 @@ pub enum Effect {
         screen: String,
         state: Map,
     },
+    /// Once for each `Event::Entry`, after the `Save` that belongs to it.
+    Entered {
+        number: u64,
+        /// Whether the panel draws because of it: it shows the screen now or from now on, and the entry
+        /// has changed something there.
+        result: Result<bool, Refusal>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -226,6 +284,8 @@ pub struct Job {
     /// Complete, from `Manifest::settings_with`.
     pub settings: Map,
     pub state: Map,
+    /// The name of the photo that is due.
+    pub photo: Option<String>,
     /// One label for each button; none if there is no line.
     pub line: Vec<Label>,
     /// Only for Home.
@@ -264,6 +324,8 @@ pub struct App {
     now: Now,
     /// By the screen's id.
     memories: BTreeMap<String, Memory>,
+    /// Their names, by the screen's id.
+    photos: BTreeMap<String, Vec<String>>,
     /// The same for Home and notices.
     own: Memory,
     /// Only those that screens in the list need.
@@ -290,11 +352,18 @@ pub struct App {
     /// A script's action that has not begun.
     action: Option<ScriptAction>,
     running: Option<Running>,
+    /// What changes the state of the screen whose job is running, in order.
+    waiting: Vec<Waiting>,
+    /// Entries that have no answer yet.
+    entered: Vec<Entered>,
     /// Whether the panel is drawing, and if so whether for a press.
     drawing: Option<bool>,
     picture: Option<Picture>,
-    /// The last screen on the panel, which returns after Home if the time of none is now.
+    /// The last screen on the panel, which returns after Home or a message if the time of none is
+    /// now. One that was there only for its message does not count.
     last: Option<String>,
+    /// When the last message on the panel was sent. Only it and older ones can have been read.
+    read: Option<Timestamp>,
     /// The hash of what the panel shows; none if that is not known.
     shown: Option<u64>,
 
@@ -320,11 +389,20 @@ struct Memory {
     state: Map,
     /// What was chosen by hand.
     spot: Spot,
+    /// The photo that was shown last.
+    photo: Option<Hung>,
     /// The step in which there is nothing to show.
     empty: Option<Step>,
     /// Failed jobs in a row, and when to try again.
     failures: u32,
     retry: Duration,
+}
+
+/// A photo and the part of the days, see `App::part`, for which it hangs.
+#[derive(Clone)]
+struct Hung {
+    name: String,
+    part: i64,
 }
 
 /// What of a screen is shown.
@@ -363,6 +441,8 @@ struct Attempt {
     home: Option<Home>,
     /// For Next, which then goes on: where it began.
     next_from: Option<Page>,
+    /// A picture ends the messages that were sent until then.
+    ends: Option<Timestamp>,
 }
 
 /// What a press will do, decided when the button goes down.
@@ -391,7 +471,11 @@ struct Act {
     action: Action,
     /// What to show then.
     spot: Spot,
+    /// The photo to hang up.
+    photo: Option<String>,
     item: Option<Value>,
+    /// When the message in the picture was sent.
+    sent: Option<Timestamp>,
 }
 
 struct ScriptAction {
@@ -401,9 +485,33 @@ struct ScriptAction {
     old: bool,
 }
 
+/// A change of the state of a screen, which may have to wait for the end of its job.
+#[derive(Clone)]
+enum Waiting {
+    Entry {
+        number: u64,
+        entry: Entry,
+    },
+    /// The message that was sent then leaves the panel.
+    EndMessage {
+        sent: Timestamp,
+        /// It stays in the list.
+        is_kept: bool,
+    },
+}
+
+struct Entered {
+    number: u64,
+    screen: String,
+    result: Result<(), Refusal>,
+    /// The picture of the screen is another one now.
+    has_changed: bool,
+}
+
 struct Running {
     page: Page,
     spot: Spot,
+    photo: Option<Hung>,
     /// None for Home and notices.
     step: Option<Step>,
     /// Only on Home.
@@ -421,11 +529,14 @@ struct Running {
 struct Picture {
     page: Page,
     spot: Spot,
+    photo: Option<String>,
     /// How many pages the screen has.
     pages: usize,
     /// None for Home and notices.
     step: Option<Step>,
     items: Map,
+    /// When its message was sent.
+    sent: Option<Timestamp>,
     /// Only on Home.
     tiles: Vec<Tile>,
     /// Something but time has changed since.
@@ -501,6 +612,20 @@ pub fn lacks_data(feeds: &[Feed], has_failed: impl Fn(&Feed) -> bool) -> bool {
     own.into_iter().any(&has_failed) || !shared.is_empty() && shared.into_iter().all(has_failed)
 }
 
+/// What a screen waits for before it has anything to show.
+pub fn missing(settings: &Settings, screen: &Screen, manifest: &Manifest) -> Missing {
+    let uses = |shared| manifest.uses.contains(&shared);
+    let missing = Missing {
+        place: uses(Shared::Weather) && settings.place_of(screen).is_none(),
+        calendars: uses(Shared::Calendars) && settings.calendars.is_empty(),
+    };
+    let feeds = feeds(settings, screen, manifest).into_iter();
+    let feeds: Vec<_> = feeds.map(|(feed, _)| feed).collect();
+    let is_missing = |feed: &Feed| missing.place && matches!(feed, Feed::Weather(_));
+    let waits = missing.calendars && feeds.is_empty() || lacks_data(&feeds, is_missing);
+    if waits { missing } else { Missing::default() }
+}
+
 /// Whether data that were fetched for one setup are right for another.
 pub fn same_data(feed: &Feed, old: &Setup, new: &Setup) -> bool {
     match feed {
@@ -516,12 +641,18 @@ pub fn same_data(feed: &Feed, old: &Setup, new: &Setup) -> bool {
             let both = old.screen(screen).zip(new.screen(screen));
             both.is_some_and(|((before, its), (screen, manifest))| {
                 // The days of its events are those of a zone.
-                let mut sources = manifest.sources.iter();
-                let is_calendar =
-                    sources.any(|its| its.name == *name && its.format == Format::Calendar);
+                let source = manifest.sources.iter().find(|its| its.name == *name);
+                let is_calendar = source.is_some_and(|its| its.format == Format::Calendar);
                 let is_same_zone = || old.zone_of(before, its) == new.zone_of(screen, manifest);
+                let of_panel = |setup: &Setup, screen, manifest| {
+                    let locale = setup.settings.locale_of(screen, manifest);
+                    (locale.lang, locale.imperial)
+                };
+                let is_same_panel =
+                    || of_panel(old, before, its) == of_panel(new, screen, manifest);
                 before.plugin == screen.plugin
                     && (!is_calendar || is_same_zone())
+                    && (!source.is_some_and(Source::reads_panel) || is_same_panel())
                     && its.sources == manifest.sources
                     && its.settings_with(&before.settings)
                         == manifest.settings_with(&screen.settings)
@@ -542,6 +673,7 @@ impl App {
                 wall: None,
             },
             memories: BTreeMap::new(),
+            photos: BTreeMap::new(),
             own: Memory::default(),
             feeds: BTreeMap::new(),
             buttons: Buttons::default(),
@@ -556,9 +688,12 @@ impl App {
             remembered: None,
             action: None,
             running: None,
+            waiting: Vec::new(),
+            entered: Vec::new(),
             drawing: None,
             picture: None,
             last: None,
+            read: None,
             shown: None,
             asked: false,
             renewed: false,
@@ -600,10 +735,36 @@ impl App {
         }
     }
 
+    /// The screen whose message has the panel, and until when.
+    pub fn taken_over(&self) -> Option<(&str, Timestamp)> {
+        let (screen, note) = self.message()?;
+        Some((screen, note.until?))
+    }
+
+    /// The name of the photo that is due on this screen.
+    pub fn photo(&self, screen: &str) -> Option<&str> {
+        let part = self.part(screen)?;
+        let names = self.photos.get(screen).filter(|names| !names.is_empty())?;
+        let place = match &self.memories.get(screen)?.photo {
+            // Not the same one each time that a board is switched on.
+            None => part.rem_euclid(names.len() as i64) as usize,
+            Some(hung) => {
+                let place = names.iter().position(|name| *name == hung.name);
+                place.unwrap_or(0) + usize::from(hung.part != part)
+            }
+        };
+        names.get(place % names.len()).map(String::as_str)
+    }
+
     /// Whether the screen on the panel was chosen by hand, and until when, on the clock of
     /// `Now::steady`. `Some(None)`: until another choice.
     pub fn by_hand(&self) -> Option<Option<Duration>> {
         self.by_hand.as_ref().map(|choice| self.end_of(choice))
+    }
+
+    /// Whether a press waits until the panel has drawn.
+    pub fn waits(&self) -> bool {
+        self.remembered.is_some()
     }
 
     /// That of a screen in the list, by its id.
@@ -617,8 +778,13 @@ impl App {
         let state = self.state(screen);
         let state = state.filter(|_| same_plugin(&self.setup, &setup, screen));
         let states = state.map(|state| (screen.to_owned(), state.clone()));
+        let photo = state.and_then(|_| self.photo(screen));
         let mut other = App::new(setup, states.into_iter().collect());
         other.now = now;
+        other.photos.clone_from(&self.photos);
+        if let Some(name) = photo {
+            other.hang(screen, name.to_owned());
+        }
         other.screen_job(screen, PluginEvent::Draw)
     }
 
@@ -665,6 +831,12 @@ impl App {
                 self.home.take_if(|home| home.for_code);
             }
             Event::Door => self.renew_address(),
+            Event::Entry {
+                number,
+                screen,
+                entry,
+            } => self.enter(&screen, number, entry),
+            Event::Photos(photos) => self.renew_photos(photos),
             Event::Renew(feed) => {
                 if let Some(fetching) = self.feeds.get_mut(&feed) {
                     fetching.ask();
@@ -675,9 +847,11 @@ impl App {
             self.fetch();
             self.check_choice();
             self.check_list();
+            self.check_last();
         }
         self.home
             .take_if(|home| home.end().is_some_and(|end| end <= now.steady));
+        self.answer_entries();
         self.start();
         self.answer()
     }
@@ -790,10 +964,13 @@ impl App {
     fn aim(&self, meaning: Meaning) -> Option<Aim> {
         let aim = match meaning {
             Meaning::Next => Aim::Next,
-            Meaning::Screen(id) => match &self.by_hand {
-                Some(choice) if choice.screen == id => Aim::BackToList,
-                _ => Aim::Choose(id),
-            },
+            Meaning::Screen(id) => {
+                let is_covered = self.covering().is_some_and(|screen| screen != id);
+                match &self.by_hand {
+                    Some(choice) if choice.screen == id && !is_covered => Aim::BackToList,
+                    _ => Aim::Choose(id),
+                }
+            }
             Meaning::Refresh => Aim::Refresh,
             Meaning::Action(number) => return self.aim_at(|actions| actions.get(number - 1)),
             Meaning::Home => Aim::Home {
@@ -828,21 +1005,34 @@ impl App {
             view: view.clone(),
             page_number,
         };
+        let has_photos = manifest.uses.contains(&Shared::Photos);
+        let mut photo = None;
         let spot = match action.does {
             Some(Ready::SwitchView) => Spot {
                 view: manifest.view_after(view.as_deref()).map(str::to_owned),
                 page_number: 0,
             },
+            Some(turn @ (Ready::NextPage | Ready::PreviousPage)) if has_photos => {
+                let before = picture.photo.as_deref()?;
+                photo = Some(self.photo_beside(screen, before, turn)?.to_owned());
+                picture.spot.clone()
+            }
             Some(Ready::NextPage | Ready::PreviousPage) if pages < 2 => return None,
             Some(Ready::NextPage) => turned_to((page_number + 1) % pages),
             Some(Ready::PreviousPage) => turned_to((page_number + pages - 1) % pages),
-            Some(Ready::Refresh) | None => picture.spot.clone(),
+            Some(Ready::Refresh | Ready::Clear) | None => picture.spot.clone(),
         };
+        let item = picture.items.get(&action.id);
+        if item.is_some_and(Value::is_null) {
+            return None;
+        }
         let aim = Aim::Act(Act {
             screen: screen.to_owned(),
             action: action.clone(),
             spot,
-            item: picture.items.get(&action.id).cloned(),
+            photo,
+            item: item.cloned(),
+            sent: picture.sent,
         });
         Some(aim).filter(|aim| self.is_possible(aim))
     }
@@ -857,15 +1047,27 @@ impl App {
             && match aim {
                 Aim::Next => {
                     let here = self.here();
-                    self.next_from(here.as_ref(), here.as_ref()).is_some()
+                    self.message_to_leave().is_some()
+                        || self.next_from(here.as_ref(), here.as_ref()).is_some()
                 }
                 Aim::Choose(screen) => self.setup.screen(screen).is_some(),
                 Aim::BackToList | Aim::Home { .. } => true,
                 Aim::Refresh => self.to_refresh().is_some(),
                 Aim::Act(act) => {
                     let screen = self.setup.screen(&act.screen);
+                    let photos = self.photos.get(&act.screen);
+                    let has = |name| photos.is_some_and(|names| names.contains(name));
                     screen.is_some_and(|(_, manifest)| manifest.actions.contains(&act.action))
-                        && (act.action.does.is_some() || !is_acting())
+                        && act.photo.as_ref().is_none_or(has)
+                        && match act.action.does {
+                            // Another message is not the one that was read.
+                            Some(Ready::Clear) => {
+                                let note = self.note(&act.screen);
+                                note.is_some_and(|note| Some(note.sent) == act.sent)
+                            }
+                            Some(_) => true,
+                            None => !is_acting(),
+                        }
                 }
             }
     }
@@ -898,6 +1100,7 @@ impl App {
             }
             Aim::BackToList => {
                 self.home = None;
+                self.end_messages(self.read, None);
                 self.end_choice();
             }
             Aim::Refresh => {
@@ -934,13 +1137,18 @@ impl App {
 
     fn next(&mut self) {
         let from = self.here();
-        match self.next_from(from.as_ref(), from.as_ref()) {
-            Some(Page::Screen(to)) => self.choose(to, from),
-            Some(_) => {
-                self.attempt = None;
-                self.open_home(true, false);
+        if let Some((screen, sent)) = self.message_to_leave() {
+            // What it lies over comes back.
+            self.end_message(&screen, sent, true);
+        } else {
+            match self.next_from(from.as_ref(), from.as_ref()) {
+                Some(Page::Screen(to)) => self.choose(to, from),
+                Some(_) => {
+                    self.attempt = None;
+                    self.open_home(true, false);
+                }
+                None => {}
             }
-            None => {}
         }
         if self.setup.refresh_time() > SLOW {
             self.next_waits = self.now.steady + NEXT_WAITS;
@@ -961,21 +1169,35 @@ impl App {
             before,
             home,
             next_from,
+            ends: self.read,
         });
     }
 
     fn act(&mut self, act: Act) {
         self.try_again(&act.screen);
         self.attempt = None;
-        self.by_hand = Some(Choice {
-            screen: act.screen.clone(),
-            since: self.now.steady,
-        });
+        let has_message = self
+            .message()
+            .is_some_and(|(screen, _)| screen == act.screen);
+        if !has_message && act.action.does != Some(Ready::Clear) {
+            self.by_hand = Some(Choice {
+                screen: act.screen.clone(),
+                since: self.now.steady,
+            });
+        }
         if let Some(memory) = self.memories.get_mut(&act.screen) {
             memory.spot = act.spot;
         }
+        if let Some(name) = act.photo {
+            self.hang(&act.screen, name);
+        }
         match act.action.does {
             Some(Ready::SwitchView | Ready::NextPage | Ready::PreviousPage) => {}
+            Some(Ready::Clear) => {
+                if let Some(sent) = act.sent {
+                    self.end_message(&act.screen, sent, false);
+                }
+            }
             Some(Ready::Refresh) => self.refresh(&act.screen),
             None => {
                 self.action = Some(ScriptAction {
@@ -1059,10 +1281,19 @@ impl App {
             self.setup.screen(id).is_none()
                 || memory.is_some_and(|memory| memory.failures >= PATIENCE)
         };
+        let (mut unset, mut lacks_data) = (Missing::default(), false);
+        for (screen, manifest) in self.setup.list() {
+            let missing = missing(&self.setup.settings, screen, manifest);
+            unset.place |= missing.place;
+            unset.calendars |= missing.calendars;
+            lacks_data |= !missing.any() && self.lacks_data(&screen.id);
+        }
         Some(if screens.iter().any(|screen| fails(&screen.id)) {
             Notice::Broken
-        } else if screens.iter().any(|screen| self.lacks_data(&screen.id)) {
+        } else if lacks_data {
             Notice::NoData
+        } else if unset.any() {
+            Notice::Unset(unset)
         } else {
             Notice::Start
         })
@@ -1070,10 +1301,21 @@ impl App {
 
     /// The screen that should be on the panel when Home is closed; none: the picture stays.
     fn wanted(&self) -> Option<&str> {
-        let by_hand = self.by_hand.as_ref().map(|choice| choice.screen.as_str());
-        by_hand
-            .or(self.listed.as_deref())
-            .or_else(|| self.out_of_hours())
+        // A choice ends the message only when it has a picture.
+        let attempt = self.chosen().filter(|_| self.attempt.is_some());
+        let message = || self.message().map(|(screen, _)| screen);
+        attempt.or_else(message).or_else(|| self.below_messages())
+    }
+
+    /// The screen that was chosen by hand.
+    fn chosen(&self) -> Option<&str> {
+        self.by_hand.as_ref().map(|choice| choice.screen.as_str())
+    }
+
+    /// What would be wanted if there were no messages.
+    fn below_messages(&self) -> Option<&str> {
+        let own = self.chosen().or(self.listed.as_deref());
+        own.or_else(|| self.out_of_hours())
     }
 
     /// What to draw although the time of no screen is now.
@@ -1081,6 +1323,7 @@ impl App {
         let today = self.today();
         let is_left_out = |id: &str| is_left_out(&self.setup, id, today);
         let on_panel = self.picture.as_ref().zip(self.screen_on_panel());
+        let on_panel = on_panel.filter(|(_, screen)| self.last.as_deref() == Some(screen));
         if let Some((picture, screen)) = on_panel {
             if !picture.outdated && !self.asked && !self.renewed {
                 return None;
@@ -1098,7 +1341,8 @@ impl App {
             all.filter(|id| !self.rests(id))
         };
         let next = others().find(|id| !is_left_out(id));
-        // A screen stays then, and so does what was there before a restart, but not Home or a notice.
+        // A screen stays then, and so does what was there before a restart, but not Home, a notice or
+        // a message.
         let has_to_go = self.picture.is_some() && on_panel.is_none();
         next.or_else(|| others().next().filter(|_| has_to_go))
     }
@@ -1108,9 +1352,12 @@ impl App {
         if self.home.is_some() {
             return Some(Page::Home);
         }
-        let by_hand = self.by_hand.as_ref().map(|choice| &*choice.screen);
-        let here = by_hand.or(self.screen_on_panel());
-        let here = here.or_else(|| self.wanted());
+        // Not the picture of a message, which is left or about to be.
+        let covers = self.covering().is_some();
+        let is_there = |id: &&str| !covers && self.last.as_deref() == Some(id);
+        let here = self.chosen().or(self.screen_on_panel().filter(is_there));
+        let here = here.or_else(|| self.below_messages());
+        let here = here.or(self.screen_on_panel());
         here.map(|id| Page::Screen(id.to_owned()))
     }
 
@@ -1155,10 +1402,12 @@ impl App {
     /// until a new setup.
     pub fn rests(&self, screen: &str) -> bool {
         let known = self.setup.screen(screen).zip(self.memories.get(screen));
-        let Some((_, memory)) = known else {
+        let Some(((_, manifest), memory)) = known else {
             return true;
         };
         memory.empty.is_some()
+            || manifest.uses.contains(&Shared::Photos)
+                && self.photos.get(screen).is_none_or(Vec::is_empty)
             || memory.failures >= PATIENCE && self.now.steady < memory.retry
             || self.lacks_data(screen)
     }
@@ -1240,13 +1489,15 @@ impl App {
         (minutes > 0).then(|| choice.since + MINUTE * minutes)
     }
 
-    /// Finds the list's own screen, which stands still during a choice by hand.
+    /// Finds the list's own screen, which stands still during a choice by hand and does not turn
+    /// during a message.
     fn check_list(&mut self) {
-        if self.by_hand.is_some() {
+        let every = MINUTE * self.setup.settings.change_every_minutes;
+        let turns = !every.is_zero() && self.listed.is_some();
+        if self.by_hand.is_some() || turns && self.message().is_some() {
             return;
         }
         let can_show = |id: &&str| self.is_due(id) && !self.rests(id);
-        let every = MINUTE * self.setup.settings.change_every_minutes;
         let next = if every.is_zero() {
             self.list_after(None).find(can_show)
         } else {
@@ -1259,6 +1510,252 @@ impl App {
         if next != self.listed || self.now.steady >= self.listed_since + every {
             self.listed = next;
             self.listed_since = self.now.steady;
+        }
+    }
+
+    /// A screen that came with its message may stay without it.
+    fn check_last(&mut self) {
+        let on_panel = self.screen_on_panel();
+        let own = on_panel.filter(|&id| self.is_own(id)).map(str::to_owned);
+        self.last = own.or(self.last.take());
+    }
+
+    /// Whether the screen would be wanted without a message.
+    fn is_own(&self, screen: &str) -> bool {
+        self.chosen().or(self.listed.as_deref()) == Some(screen)
+    }
+}
+
+/// Messages that take over the panel.
+impl App {
+    /// The message of a screen, whether it takes over or not.
+    fn note(&self, screen: &str) -> Option<Note> {
+        let (_, manifest) = self.setup.screen(screen)?;
+        Note::of(self.state(screen)?, &text_input(manifest)?.key)
+    }
+
+    /// The screens whose messages take over now.
+    fn messages(&self) -> impl Iterator<Item = (&str, Note)> {
+        self.setup.list().filter_map(|(screen, manifest)| {
+            let now = self.now.wall?;
+            let key = manifest.inputs.first()?.takes_over.as_ref()?;
+            let is_on = manifest.settings_with(&screen.settings)[key] == true;
+            let note = self.note(&screen.id).filter(|_| is_on)?;
+            let hangs = note.until? > now && note.sent <= now + CORRECTED;
+            (hangs && !self.rests(&screen.id)).then_some((&*screen.id, note))
+        })
+    }
+
+    /// The one that has the panel: that which was sent last.
+    fn message(&self) -> Option<(&str, Note)> {
+        self.messages().max_by_key(|(_, note)| note.sent)
+    }
+
+    /// Its screen, if the message is on the panel and not only on its way there.
+    fn covering(&self) -> Option<&str> {
+        let (screen, _) = self.message()?;
+        self.screen_on_panel().filter(|id| *id == screen)
+    }
+
+    /// The message that Next leaves for what lies below. None if it leads to another screen, also
+    /// from a message whose screen would be there anyway.
+    fn message_to_leave(&self) -> Option<(String, Timestamp)> {
+        if self.home.is_some() || self.attempt.is_some() {
+            return None;
+        }
+        let read = self
+            .messages()
+            .filter(|(_, note)| Some(note.sent) <= self.read);
+        let (screen, note) = read.max_by_key(|(_, note)| note.sent)?;
+        let is_alone = self.messages().count() == 1 && self.below_messages() == Some(screen);
+        (!is_alone).then(|| (screen.to_owned(), note.sent))
+    }
+
+    /// All that were sent until then, but for that of one screen. They stay in the list.
+    fn end_messages(&mut self, until: Option<Timestamp>, but: Option<&str>) {
+        let ended = self
+            .messages()
+            .filter(|(screen, note)| Some(note.sent) <= until && Some(*screen) != but);
+        let ended: Vec<_> = ended
+            .map(|(screen, note)| (screen.to_owned(), note.sent))
+            .collect();
+        for (screen, sent) in ended {
+            self.end_message(&screen, sent, true);
+        }
+    }
+}
+
+/// What changes the state of a screen beside its own jobs.
+impl App {
+    /// At once, for the picture of a press; and once more in the state that a running job gives.
+    fn end_message(&mut self, screen: &str, sent: Timestamp, is_kept: bool) {
+        let end = Waiting::EndMessage { sent, is_kept };
+        if self.is_working_on(screen) {
+            self.waiting.push(end.clone());
+        }
+        self.change_state(screen, None, vec![end]);
+    }
+
+    fn enter(&mut self, screen: &str, number: u64, entry: Entry) {
+        let entry = Waiting::Entry { number, entry };
+        if self.is_working_on(screen) {
+            self.waiting.push(entry);
+        } else {
+            self.change_state(screen, None, vec![entry]);
+        }
+    }
+
+    fn is_working_on(&self, screen: &str) -> bool {
+        let running = self.running.as_ref();
+        running.is_some_and(|job| job.page.screen() == Some(screen))
+    }
+
+    /// Makes the changes in the state that a job has given, otherwise in the present one, and keeps
+    /// the result. Whether it is another state then.
+    fn change_state(&mut self, screen: &str, given: Option<Map>, changes: Vec<Waiting>) -> bool {
+        let before = given.or_else(|| self.state(screen).cloned());
+        let before = before.unwrap_or_default();
+        let mut state = before.clone();
+        for change in changes {
+            match change {
+                Waiting::EndMessage { sent, is_kept } => {
+                    let known = self.setup.screen(screen);
+                    let input = known.and_then(|(_, manifest)| text_input(manifest));
+                    if let Some(input) = input {
+                        end_message(&mut state, &input.key, sent, is_kept);
+                    }
+                }
+                Waiting::Entry { number, entry } => {
+                    let old = state.clone();
+                    let is_due = match &entry {
+                        Entry::Fit { photo, .. } => self.photo(screen) == Some(photo),
+                        _ => true,
+                    };
+                    let result = self.apply(screen, &mut state, entry);
+                    self.entered.push(Entered {
+                        number,
+                        screen: screen.to_owned(),
+                        result,
+                        has_changed: is_due && state != old,
+                    });
+                }
+            }
+        }
+        let has_changed = state != before;
+        if has_changed {
+            self.try_again(screen);
+        }
+        self.keep_state(screen, state);
+        has_changed
+    }
+
+    fn apply(&self, screen: &str, state: &mut Map, entry: Entry) -> Result<(), Refusal> {
+        let (its, manifest) = self.setup.screen(screen).ok_or(Refusal::Gone)?;
+        let now = self.now.wall.ok_or(Refusal::NoClock)?;
+        let photos = self.photos.get(screen);
+        let is_there = |photo: &String| photos.is_some_and(|names| names.contains(photo));
+        if matches!(&entry, Entry::Fit { photo, .. } if !is_there(photo)) {
+            return Err(Refusal::Gone);
+        }
+        let is_fit = matches!(entry, Entry::Fit { .. });
+        let settings = manifest.settings_with(&its.settings);
+        input::enter(state, manifest, &settings, entry, now)?;
+        if is_fit && let Some(Value::Object(fits)) = state.get_mut(FITS) {
+            fits.retain(|photo, _| is_there(photo));
+        }
+        Ok(())
+    }
+
+    fn answer_entries(&mut self) {
+        for entered in mem::take(&mut self.entered) {
+            let screen = Some(&*entered.screen);
+            // Without its message a screen may be about to leave the panel.
+            let is_shown = self.page().as_ref().and_then(Page::screen) == screen
+                || self.screen_on_panel() == screen;
+            let draws = entered.has_changed && is_shown;
+            // Like a changed setting, without the interval.
+            self.renewed |= draws;
+            self.effects.push(Effect::Entered {
+                number: entered.number,
+                result: entered.result.map(|()| draws),
+            });
+        }
+    }
+}
+
+/// Photos.
+impl App {
+    /// The part of the days, counted from 1970, whose photo is due on a screen. None: it shows no
+    /// photos, or the clock is not set.
+    fn part(&self, screen: &str) -> Option<i64> {
+        let (its, manifest) = self.setup.screen(screen)?;
+        let local = self.zone.to_datetime(self.now.wall?);
+        let shows_photos = manifest.uses.contains(&Shared::Photos);
+        shows_photos.then(|| part_of_days(local, photos_a_day(its, manifest)))
+    }
+
+    /// Makes a photo the one that is due now.
+    fn hang(&mut self, screen: &str, name: String) {
+        if let Some(part) = self.part(screen)
+            && let Some(memory) = self.memories.get_mut(screen)
+        {
+            memory.photo = Some(Hung { name, part });
+        }
+    }
+
+    /// The one that follows or comes before. None if there is no other.
+    fn photo_beside(&self, screen: &str, name: &str, turn: Ready) -> Option<&str> {
+        let names = self.photos.get(screen).filter(|names| names.len() > 1)?;
+        let place = names.iter().position(|other| other == name)?;
+        let step = match turn {
+            Ready::PreviousPage => names.len() - 1,
+            _ => 1,
+        };
+        Some(&names[(place + step) % names.len()])
+    }
+
+    /// The one after it takes the place of a photo that is gone.
+    fn renew_photos(&mut self, photos: BTreeMap<String, Vec<String>>) {
+        // Others beside it do not change which one is due.
+        let screens: Vec<_> = self.photos.keys().cloned().collect();
+        for screen in screens {
+            if let Some(due) = self.photo(&screen).map(str::to_owned) {
+                self.hang(&screen, due);
+            }
+        }
+        let old = mem::replace(&mut self.photos, photos);
+        let photos = &self.photos;
+        let is_there = |screen: &str, name: &String| {
+            let names = photos.get(screen);
+            names.is_some_and(|names| names.contains(name))
+        };
+        if let Some(job) = &mut self.running
+            && let Some((screen, hung)) = job.page.screen().zip(job.photo.as_ref())
+        {
+            job.old |= !is_there(screen, &hung.name);
+        }
+        let on_panel = self.picture.as_ref();
+        let on_panel = on_panel.and_then(|its| its.page.screen().zip(its.photo.as_ref()));
+        self.renewed |= on_panel.is_some_and(|(screen, name)| !is_there(screen, name));
+
+        let mut next = Vec::new();
+        for (screen, names) in &old {
+            let memory = self.memories.get_mut(screen);
+            let gone = memory.and_then(|memory| {
+                let photo = &mut memory.photo;
+                photo.take_if(|hung| !is_there(screen, &hung.name))
+            });
+            let place = gone.and_then(|hung| names.iter().position(|name| *name == hung.name));
+            let Some(place) = place else {
+                continue;
+            };
+            let mut after = names[place..].iter().chain(&names[..place]);
+            if let Some(name) = after.find(|name| is_there(screen, name)) {
+                next.push((screen, name.clone()));
+            }
+        }
+        for (screen, name) in next {
+            self.hang(screen, name);
         }
     }
 }
@@ -1312,14 +1809,15 @@ impl App {
 
     /// Whether the panel shows the page as it should be.
     fn is_shown(&self, page: &Page) -> bool {
-        let (spot, step) = match page.screen() {
-            Some(id) => (self.spot(id), self.step(id)),
-            None => (Some(Spot::default()), None),
+        let (spot, step, photo) = match page.screen() {
+            Some(id) => (self.spot(id), self.step(id), self.photo(id)),
+            None => (Some(Spot::default()), None, None),
         };
         self.picture.as_ref().is_some_and(|picture| {
             picture.page == *page
                 && Some(&picture.spot) == spot.as_ref()
                 && picture.step == step
+                && picture.photo.as_deref() == photo
                 && !picture.outdated
         })
     }
@@ -1332,8 +1830,13 @@ impl App {
         }
         // The interval is for changes that come by the schedule, from screen to screen, and for
         // refreshes that have failed.
+        let has_message = || {
+            let message = self.message().map(|(screen, _)| screen);
+            message.is_some() && message == page.screen()
+        };
         let at_once = self.on_panel().is_some_and(|before| {
-            before != page && (before.screen().is_none() || page.screen().is_none())
+            before != page
+                && (before.screen().is_none() || page.screen().is_none() || has_message())
         });
         let retry = match page.screen() {
             Some(id) => self.memories.get(id).map(|memory| memory.retry),
@@ -1350,8 +1853,11 @@ impl App {
         let Some(job) = job else {
             return;
         };
+        let part = job.page.screen().and_then(|id| self.part(id));
+        let photo = job.photo.clone().zip(part);
         self.running = Some(Running {
             page: job.page.clone(),
+            photo: photo.map(|(name, part)| Hung { name, part }),
             spot: Spot {
                 view: job.view.clone(),
                 page_number: job.page_number,
@@ -1376,7 +1882,11 @@ impl App {
             page_number,
             settings: manifest.settings_with(&screen.settings),
             state: self.memories.get(id)?.state.clone(),
-            line: self.line(self.labels(manifest)),
+            photo: self.photo(id).map(str::to_owned),
+            line: match manifest.labels {
+                true => self.line(self.labels(manifest)),
+                false => Vec::new(),
+            },
             tiles: Vec::new(),
             new_code: false,
             event,
@@ -1395,6 +1905,7 @@ impl App {
             page_number: 0,
             settings: Map::new(),
             state: Map::new(),
+            photo: None,
             line: self.line(self.own_labels(&page, &tiles)),
             tiles,
             new_code: mem::take(&mut self.new_code),
@@ -1460,17 +1971,19 @@ impl App {
         labels.collect()
     }
 
-    fn job_ended(&mut self, result: Result<Drawn, JobError>) {
-        let Some(job) = self.running.take() else {
+    fn job_ended(&mut self, mut result: Result<Drawn, JobError>) {
+        let Some(mut job) = self.running.take() else {
             return;
         };
+        let waiting = mem::take(&mut self.waiting);
+        if let Some(screen) = job.page.screen() {
+            let drawn = result.as_mut().ok().filter(|_| !job.forgotten);
+            let given = drawn.map(|drawn| mem::take(&mut drawn.state));
+            // The picture does not show what has been entered since.
+            job.old |= self.change_state(screen, given, waiting) && result.is_ok();
+        }
         match result {
-            Ok(mut drawn) => {
-                if let Some(screen) = job.page.screen()
-                    && !job.forgotten
-                {
-                    self.keep_state(screen, mem::take(&mut drawn.state));
-                }
+            Ok(drawn) => {
                 if job.old {
                     return;
                 }
@@ -1511,6 +2024,7 @@ impl App {
             memory.failures = 0;
             memory.retry = Duration::ZERO;
             memory.empty = job.step.filter(|_| picture.is_none());
+            memory.photo = job.photo.clone();
         }
         if picture.is_none() {
             return;
@@ -1524,21 +2038,30 @@ impl App {
                     memory.spot = Spot::default();
                 }
             }
-            self.last = Some(screen.to_owned());
+            let has_message = self.message().is_some_and(|(id, _)| id == screen);
+            if !has_message || self.is_own(screen) {
+                self.last = Some(screen.to_owned());
+            }
         }
+        let note = job.page.screen().and_then(|screen| self.note(screen));
+        let sent = note.map(|note| note.sent);
+        self.read = self.read.max(sent);
+        let ends = self.attempt.take().and_then(|attempt| attempt.ends);
+        self.end_messages(ends, job.page.screen());
         self.picture = Some(Picture {
             page: job.page,
             spot: Spot {
                 page_number: drawn.page,
                 ..job.spot
             },
+            photo: job.photo.map(|hung| hung.name),
             pages: drawn.pages,
             step: job.step,
             items: drawn.items,
+            sent,
             tiles: job.tiles,
             outdated: job.outdated,
         });
-        self.attempt = None;
         self.renewed = false;
         let asked = mem::take(&mut self.asked);
         if self.shown != picture {
@@ -1696,10 +2219,23 @@ impl App {
 /// Changes from outside.
 impl App {
     fn renew(&mut self, setup: Setup, states: Option<BTreeMap<String, Map>>) {
+        let parts = self.setup.list();
+        let parts =
+            parts.filter_map(|(screen, _)| Some((screen.id.clone(), self.part(&screen.id)?)));
+        let parts: Vec<_> = parts.collect();
         let old = mem::replace(&mut self.setup, setup);
         self.zone = self.setup.zone();
         self.renew_feeds(&old, states.is_some());
         self.renew_memories(&old, states);
+        for (screen, before) in parts {
+            // The same photo stays due, however the days are cut now.
+            if let Some(part) = self.part(&screen)
+                && let Some(memory) = self.memories.get_mut(&screen)
+                && let Some(hung) = &mut memory.photo
+            {
+                hung.part += part - before;
+            }
+        }
 
         if old.panel.buttons != self.setup.panel.buttons {
             self.buttons = Buttons::default();
@@ -1764,7 +2300,7 @@ impl App {
         self.feeds = kept;
     }
 
-    /// Keeps state, view and page of the screens that stay, and ends all rests.
+    /// Keeps state, view, page and photo of the screens that stay, and ends all rests.
     fn renew_memories(&mut self, old: &Setup, mut states: Option<BTreeMap<String, Map>>) {
         let mut before = mem::take(&mut self.memories);
         for Screen { id, .. } in &self.setup.settings.screens {
@@ -1778,6 +2314,7 @@ impl App {
             let memory = Memory {
                 state,
                 spot: kept.spot,
+                photo: kept.photo,
                 ..Memory::default()
             };
             self.memories.insert(id.clone(), memory);
@@ -1788,6 +2325,39 @@ impl App {
             let is_same = screen.is_some_and(|screen| same_plugin(old, &self.setup, screen));
             job.forgotten |= states.is_some() || !is_same;
         }
+    }
+}
+
+fn text_input(manifest: &Manifest) -> Option<&Input> {
+    let mut inputs = manifest.inputs.iter();
+    inputs.find(|input| input.kind == InputKind::Text)
+}
+
+/// Lets the message that was sent then take over no longer, or removes it.
+fn end_message(state: &mut Map, key: &str, sent: Timestamp, is_kept: bool) {
+    let Some(note) = Note::of(state, key).filter(|note| note.sent == sent) else {
+        return;
+    };
+    if is_kept {
+        let until = None;
+        state.insert(key.to_owned(), json!(Note { until, ..note }));
+    } else {
+        state.remove(key);
+    }
+}
+
+/// How many parts a day has, each with another photo. 0: the photo stays.
+fn photos_a_day(screen: &Screen, manifest: &Manifest) -> u32 {
+    let key = manifest
+        .photos
+        .as_ref()
+        .and_then(|keys| keys.every.as_ref());
+    let settings = manifest.settings_with(&screen.settings);
+    match key.and_then(|key| settings[key].as_str()) {
+        Some("1h") => 24,
+        Some("3h") => 8,
+        Some("1d") => 1,
+        _ => 0,
     }
 }
 

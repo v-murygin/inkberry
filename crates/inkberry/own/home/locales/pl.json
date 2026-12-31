@@ -1,0 +1,7 @@
+{
+  "name": "Przegląd",
+  "open": "Lub otwórz",
+  "code": "Kod",
+  "more": "Jeszcze {{count}}",
+  "offline": "Brak sieci. Sprawdź router."
+}

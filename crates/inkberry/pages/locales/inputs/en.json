@@ -1,0 +1,75 @@
+{
+  "inputs": {
+    "text": {
+      "example": "Soup is in the fridge. Back at eight!",
+      "how": "The shorter it is, the larger the letters. The panel draws no emoji.",
+      "over": "For an hour. Then the schedule goes on.",
+      "over_button": "For an hour, or until someone presses {{button}} on the frame. Then the schedule goes on.",
+      "erase": "Erase the note",
+      "sent_today": "Sent today at {{time}}.",
+      "sent_on": "Sent on {{date}} at {{time}}.",
+      "none": "There is no note, so the plugin does not appear. The picture is a sample.",
+      "write": "Write a note",
+      "send": "Send",
+      "said": "Sent. The panel is drawing, about {{seconds}} seconds.",
+      "is_sent": "The note is sent",
+      "is_saved": "The note is saved",
+      "draws": "The panel is drawing it, about {{seconds}} seconds.",
+      "stays": "It stays for an hour. Then the schedule goes on.",
+      "stays_button": "It stays for an hour, or until someone presses {{button}} on the frame. Then the schedule goes on.",
+      "open": "Open the panel",
+      "instead": "show it instead of {{name}}",
+      "never": "After an hour the note leaves the panel and does not come back by itself: {{name}} takes up all the free time. Give the note hours of its own, or {{link}}.",
+      "lost": "The text of the note is erased."
+    },
+    "list": {
+      "example": {
+        "1": "Buy light bulbs",
+        "2": "Call the plumber",
+        "3": "Water the lemon tree",
+        "4": "Return the books",
+        "5": "Order a cake"
+      },
+      "none": "The list is empty, so the plugin does not appear. The picture is a sample.",
+      "empty": "The list is empty. Write the first task.",
+      "task": "Task",
+      "new": "New task",
+      "milk": "Milk, for example",
+      "add": "Add",
+      "ticks": "Done: {{name}}",
+      "move": "Move or delete: {{name}}",
+      "up": "Up",
+      "down": "Down",
+      "delete": "Delete",
+      "seen": {
+        "wide": "The panel writes the first task large and shows four more with it.",
+        "tall": "The panel writes the first task large and shows eight more with it."
+      },
+      "at_once": "Ticking a task off is saved at once.",
+      "finished": "Done: {{count}}",
+      "back": "Untick a task to put it back on the list.",
+      "said": {
+        "moved": "{{name}}: now at position {{place}}.",
+        "deleted": "Deleted: {{name}}.",
+        "done": "Done and saved already: {{name}}. Untick it to keep it on the list.",
+        "undone": "On the list again, saved already: {{name}}."
+      },
+      "does": {
+        "done": "{{button}} ticks off the first task",
+        "later": "{{button}} moves it to the end of the list",
+        "any": "{{button}}: {{label}}"
+      },
+      "lost": "The list is erased: {{what}}.",
+      "open_one": "{{count}} open task",
+      "open_other": "{{count}} open tasks",
+      "done_one": "{{count}} done task",
+      "done_other": "{{count}} done tasks"
+    },
+    "wrong": {
+      "no_letters": "Write at least one word. The panel draws no emoji.",
+      "full": "The list has {{count}} tasks, and that is the most. Tick one off or delete one first.",
+      "no_task": "This task is no longer on the list.",
+      "no_clock": "The panel does not know the time yet, so it cannot take this. Try again in a minute."
+    }
+  }
+}

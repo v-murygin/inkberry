@@ -1,0 +1,9 @@
+{
+  "name": "Biglietto",
+  "about": "Qualche parola per chi è in casa. Appare appena lo invii.",
+  "message": "Cosa scrivere",
+  "label": {
+    "at_once": "Mostralo appena viene inviato"
+  },
+  "got_it": "Ho letto"
+}

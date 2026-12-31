@@ -1,0 +1,55 @@
+{
+  "data_from": "Dane: {{date}} {{time}}",
+  "compass": {
+    "0": "N",
+    "1": "NE",
+    "2": "E",
+    "3": "SE",
+    "4": "S",
+    "5": "SW",
+    "6": "W",
+    "7": "NW"
+  },
+  "sky": {
+    "clear": "Bezchmurnie",
+    "mostly_clear": "Prawie bezchmurnie",
+    "partly_cloudy": "Częściowe zachmurzenie",
+    "overcast": "Pochmurno",
+    "fog": "Mgła",
+    "drizzle": "Mżawka",
+    "freezing_rain": "Marznący deszcz",
+    "rain": "Deszcz",
+    "showers": "Przelotny deszcz",
+    "snow": "Śnieg",
+    "thunderstorm": "Burza",
+    "unknown": "Brak danych"
+  },
+  "headline": {
+    "rain": "Deszcz",
+    "snow": "Śnieg",
+    "rain_and_snow": "Deszcz ze śniegiem",
+    "freezing_rain": "Marznący deszcz",
+    "thunderstorm": "Burza",
+    "dry": "Dziś bez deszczu",
+    "dry_in_frost": "Dziś bez śniegu",
+    "from_to": "{{what}} od {{from}} do {{to}}",
+    "from": "{{what}} od {{from}}",
+    "until": "{{what}} do {{to}}",
+    "all_day": "{{what}} przez cały dzień",
+    "from_to_at_times": "{{what}} chwilami, {{from}}–\u2060{{to}}",
+    "from_at_times": "{{what}} chwilami od {{from}}",
+    "until_at_times": "{{what}} chwilami do {{to}}",
+    "all_day_at_times": "{{what}} chwilami przez cały dzień"
+  },
+  "event": {
+    "today": "Dziś",
+    "tomorrow": "Jutro",
+    "all_day": "cały dzień",
+    "until": "do {{to}}",
+    "until_day": "do {{to}}"
+  },
+  "buttons": {
+    "next": "Dalej",
+    "refresh": "Odśwież"
+  }
+}

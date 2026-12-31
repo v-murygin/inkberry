@@ -1,0 +1,9 @@
+{
+  "name": "Notiz",
+  "about": "Ein paar Worte für alle zu Hause. Sie erscheinen, sobald du sie abschickst.",
+  "message": "Was darauf stehen soll",
+  "label": {
+    "at_once": "Zeigen, sobald sie abgeschickt ist"
+  },
+  "got_it": "Gelesen"
+}

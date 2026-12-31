@@ -13,7 +13,7 @@
 {%- if replace is not none %}<input type="hidden" name="replace" value="{{ replace }}">{% endif %}
 <div class="answer no" id="answer" role="alert"{% if not answer %} hidden{% endif %}>
 {%- if answer -%}
-<h2>{{ answer.title }}</h2><p>{{ strong(answer.text, answer.host) }}{% if answer.more %} <a href="{{ answer.more.address }}">{{ answer.more.name }}</a>{% endif %}{% if answer.status %}<br><small>{{ t("calendars.no.says", status=answer.status) }}</small>{% endif %}</p>
+<h2>{{ answer.title }}</h2><p>{{ strong(answer.text, answer.host) }}{% if answer.more %}{{ t("space") }}<a href="{{ answer.more.address }}">{{ answer.more.name }}</a>{% endif %}{% if answer.status %}<br><small>{{ t("calendars.no.says", status=answer.status) }}</small>{% endif %}</p>
 {%- endif -%}
 </div>
 <label for="url">{{ label }}</label><input id="url" name="link" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://" aria-describedby="{% if answer %}answer {% endif %}keep"{% if answer %} aria-invalid="true"{% endif %}><p class="small quiet" id="keep">{{ t("calendars.link.any") }}</p><p class="dos"><button class="do main">{{ t("calendars.link.again") if answer else t("calendars.link.check") }}</button></p><p role="status" data-status></p><template><h2>{{ t("calendars.no.no_address.title") }}</h2><p>{{ t("calendars.no.no_address.text") }}</p></template></form>
@@ -23,7 +23,7 @@
 {%- macro events(rows) -%}
 <table class="events"><caption>{{ t("calendars.events") }}</caption><tbody>
 {%- for its in rows -%}
-<tr><th scope="row">{% if loop.previtem and loop.previtem.day == its.day %}<span class="unseen">{{ its.day }}</span>{% else %}{{ its.day }}{% endif %}</th><td>{{ its.time }}</td><td>{{ its.title }}</td></tr>
+<tr><th scope="row">{% if loop.changed(its.day) %}{{ its.day }}{% else %}<span class="unseen">{{ its.day }}</span>{% endif %}</th><td>{{ its.time }}</td><td>{{ its.title }}</td></tr>
 {%- endfor -%}
 </tbody></table>
 {%- endmacro -%}

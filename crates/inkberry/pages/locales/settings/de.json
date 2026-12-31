@@ -1,0 +1,153 @@
+{
+  "settings": {
+    "names": {
+      "problems": "Probleme",
+      "phones": "Handys und Computer",
+      "buttons": "Tasten am Rahmen",
+      "place": "Ort",
+      "language": "Sprache und Einheiten",
+      "panel": "Das Panel selbst",
+      "about": "Info"
+    },
+    "list": {
+      "lead": "Für das ganze Zuhause. Die Einstellungen eines einzelnen Plugins findest du unter {{link}}.",
+      "plugins": "„Plugins“",
+      "itself": "das Panel selbst",
+      "several": "{{count}}: {{names}}",
+      "more": "{{count}}: {{names}} und andere",
+      "in_one": "{{count}} angemeldet",
+      "in_other": "{{count}} angemeldet",
+      "change": "Ändern",
+      "open": "Öffnen",
+      "let": "Zulassen, entfernen",
+      "solve": "Was tun?"
+    },
+    "problems": {
+      "one": "Eines. Alles andere funktioniert.",
+      "more": "Insgesamt {{count}}. Alles andere funktioniert.",
+      "fine": "Alles funktioniert"
+    },
+    "phones": {
+      "lead": "Wer angemeldet ist, kann hier alles ändern.",
+      "here": "Angemeldet",
+      "own": "Dieses Gerät.",
+      "since": {
+        "today": "Heute angemeldet",
+        "yesterday": "Gestern angemeldet",
+        "on": "Angemeldet am {{date}}"
+      },
+      "seen": {
+        "today": "Zuletzt heute hier",
+        "yesterday": "Zuletzt gestern hier",
+        "on": "Zuletzt am {{date}} hier"
+      },
+      "kinds": {
+        "android": "Android-Handy",
+        "computer": "Computer, {{name}}",
+        "browser": "Unbekannter Browser"
+      },
+      "leave": "Abmelden",
+      "leave_title": "Hier abmelden?",
+      "leave_text": "Du kommst sofort zur Anmeldeseite. Um dich wieder anzumelden, brauchst du einen neuen Code vom Panel.",
+      "remove": "Entfernen",
+      "remove_title": "{{name}} entfernen?",
+      "remove_text": "Das Gerät kann dann nichts mehr ändern. Um es wieder anzumelden, brauchst du einen neuen Code vom Panel.",
+      "others": "Alle außer diesem entfernen",
+      "others_title": "Alle außer diesem entfernen?",
+      "others_text": "Wenn ein Handy verloren geht oder jemand ohne dich die Einstellungen ändert, ist das der schnellste Weg. Die anderen melden sich mit einem Code neu an.",
+      "others_word": "Andere entfernen",
+      "another": "Weiteres Handy zulassen",
+      "drawing": "Zeichnung: links auf dem Panel ein quadratischer Code, darunter der Platz für die 8 Ziffern",
+      "show": "Code auf dem Panel zeigen",
+      "camera": "Richte auf dem neuen Handy die Kamera auf das Quadrat.",
+      "open": "Öffne auf einem Computer {{name}} oder {{address}} und gib die acht Ziffern ein.",
+      "unknown": "Öffne auf einem Computer die Adresse, die das Panel zeigt, und gib die acht Ziffern ein.",
+      "hold": "Ohne Handy: Halte Taste {{name}} am Rahmen etwa eine Sekunde gedrückt.",
+      "press": "Ohne Handy: Drücke Taste {{name}} am Rahmen, bis der Code kommt.",
+      "plain": "Diese Seiten sind nicht verschlüsselt: Gib das WLAN-Passwort nur Leuten, denen du vertraust."
+    },
+    "buttons": {
+      "lead": {
+        "0": "Dieses Panel hat keine Tasten. Alles, was Tasten tun, geht mit dem Handy.",
+        "1": "Dieses Panel hat eine Taste.",
+        "2": "Dieses Panel hat zwei Tasten. Du bestimmst, was die zweite tut.",
+        "3": "Dieses Panel hat drei Tasten. Du bestimmst, was zwei davon tun.",
+        "4": "Dieses Panel hat vier Tasten. Du bestimmst, was drei davon tun.",
+        "5": "Dieses Panel hat fünf Tasten. Du bestimmst, was vier davon tun.",
+        "many": "Du bestimmst, was alle Tasten außer der ersten tun."
+      },
+      "without": "Ohne Tasten",
+      "of_plugin": "{{plugin}}: {{action}}",
+      "picture": "Das Bild, das gerade auf dem Panel ist",
+      "first": "Taste {{name}} zeigt immer das nächste Plugin",
+      "hold_act": "Halte sie etwa eine Sekunde gedrückt, dann löst sie die Hauptaktion des Plugins aus.",
+      "last": "Alle Plugins und der Anmeldecode kommen zuletzt: Drücke weiter bis zum Ende.",
+      "hold_home": "Halte sie etwa eine Sekunde gedrückt, dann zeigt das Panel alle Plugins und den Anmeldecode.",
+      "show": "Ein Plugin zeigen",
+      "other": "Anderes",
+      "refresh": "Neu zeichnen",
+      "nothing": "Nichts tun",
+      "unused": "Noch keines deiner Plugins benutzt sie.",
+      "again": "Drücke sie noch einmal, dann geht es nach Zeitplan weiter.",
+      "labels": "Tasten im Bild beschriften",
+      "labels_note": "Eine Zeile am unteren Rand, nie auf Fotos.",
+      "twice": "Hat eine Taste nichts zu tun, blinkt das Lämpchen am Rahmen zweimal.",
+      "instead": "Statt Tasten",
+      "phone": "Auf der Seite „Panel“ stehen unter dem Bild „Nächstes Plugin“ und „Alle Plugins und der Code“.",
+      "open": "„Panel“ öffnen"
+    },
+    "place": {
+      "title": "Ort suchen",
+      "none": "Keiner",
+      "now": "Jetzt: {{name}}.",
+      "lead": "Für das Wetter und die Uhrzeit.",
+      "own": "Mit eigenem Ort, der bleibt, wie er ist: {{names}}.",
+      "saved": "Der Ort ist gespeichert.",
+      "back": "Zu den Einstellungen",
+      "another": "Anderen Ort suchen"
+    },
+    "language": {
+      "lead": "Für das Panel und für diese Seiten.",
+      "units": "Temperatur und Wind"
+    },
+    "panel": {
+      "picture": "So wird das Panel hängen",
+      "hangs": "Wie es hängt",
+      "keys": {
+        "0": "Tasten unten",
+        "90": "Tasten links",
+        "180": "Tasten oben",
+        "270": "Tasten rechts"
+      },
+      "bare": {
+        "0": "Nicht gedreht",
+        "90": "Nach rechts gedreht",
+        "180": "Auf dem Kopf",
+        "270": "Nach links gedreht"
+      },
+      "turn": "Dreh den Rahmen an der Wand selbst und gib dann hier an, wie er hängt.",
+      "press": "Nach einem Tastendruck",
+      "fast": "Schneller zeichnen",
+      "fast_note": "Etwa {{fast}} statt {{normal}} Sekunden. Der Hersteller nennt dieses Verfahren experimentell und weiß nicht, wie es sich über die Jahre auswirkt.",
+      "light": "Lämpchen einschalten",
+      "light_note": "Es zeigt sofort, dass die Taste gedrückt wurde.",
+      "name": "Modell",
+      "size": "Größe",
+      "pixels": "{{width}} × {{height}} Pixel",
+      "draws": "Zeichnet ein Bild in",
+      "seconds_one": "etwa {{count}} Sekunde",
+      "seconds_other": "etwa {{count}} Sekunden"
+    },
+    "about": {
+      "version": "Version",
+      "latest": "Die neueste Version",
+      "newer": "Es gibt die neue Version {{version}}",
+      "licence": "Lizenz",
+      "project": "Projekt",
+      "others": "Teile von anderen",
+      "list": "Liste und Lizenzen",
+      "free": "gemeinfrei",
+      "crates": "Die Rust-Bibliotheken stehen in THIRD-PARTY.txt jeder Veröffentlichung."
+    }
+  }
+}

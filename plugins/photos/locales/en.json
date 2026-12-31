@@ -1,0 +1,24 @@
+{
+  "name": "Photos",
+  "about": "Your photos in the colours of the panel. They change by themselves or with a button.",
+  "label": {
+    "every": "How often they change",
+    "profile": "How photos look"
+  },
+  "every": {
+    "never": "only with the button",
+    "1h": "every hour",
+    "3h": "every 3 hours",
+    "1d": "once a day"
+  },
+  "profile": {
+    "smooth": "Bright, smooth",
+    "grainy": "Bright, grainy",
+    "pale": "Light, pale",
+    "natural": "Dark, natural"
+  },
+  "next": "Next photo",
+  "previous": "Previous photo",
+  "one": "photo",
+  "more": "photos"
+}

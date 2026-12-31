@@ -20,17 +20,11 @@
 .way a { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .25em; }
 .way [aria-current] { color: var(--ink); }
 
-/* Two prints on their nails: each shows the panel in its own language. */
-.tongues { display: grid; gap: 1.75rem; margin-top: 1.75rem; max-width: 58rem; }
-.second { color: var(--quiet); }
-.hang { position: relative; display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; text-align: left; }
-.hang .nail { top: -.35rem; }
-.hang .print { transform-origin: 50% 0; }
-.hang:hover .print, .hang:focus-visible .print { transform: rotate(-.8deg); }
-.hang:active .print { transform: rotate(.4deg); }
-.plate { display: flex; align-items: baseline; gap: .75rem; padding: .8rem .2rem 0; }
-.plate b { font: 700 1.625rem/1.1 var(--sign); color: var(--berry); text-decoration: underline; text-decoration-thickness: 1px; }
-.hang:hover .plate b { text-decoration-thickness: 2px; }
+/* Each language by its own name. */
+.tongues { max-width: 40rem; margin-top: 1.25rem; columns: 15rem; column-gap: 2.5rem; }
+.tongues li { break-inside: avoid; border-bottom: 1px solid var(--line); }
+.tongues button { width: 100%; min-height: 3.25rem; padding: .5rem 0; border: 0; background: none; font: 700 1.375rem/1.2 var(--sign); color: var(--berry); text-align: left; text-decoration: underline; text-decoration-thickness: 1px; }
+.tongues button:hover { text-decoration-thickness: 2px; }
 
 /* the search for a place */
 .search { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
@@ -55,7 +49,6 @@
 .pane.dawn { background: linear-gradient(#9fb4cc, #f0c9a4 75%, #f6e2b0); } .pane.dusk { background: linear-gradient(#26314b, #8a5b75 55%, #eda355); } .pane.night { background: linear-gradient(#111a2c, #26365a); }
 .credit { margin-top: 2rem; }
 
-@media (min-width: 40em) { .tongues { grid-template-columns: 1fr 1fr; gap: 2.5rem; } }
 @media (min-width: 56em) {
   .in { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); grid-template-rows: auto 1fr; gap: 1.75rem 3.5rem; }
   .in header, .in .body { grid-column: 1; }

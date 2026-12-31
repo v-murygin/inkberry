@@ -1,0 +1,153 @@
+{
+  "settings": {
+    "names": {
+      "problems": "Problemen",
+      "phones": "Telefoons en computers",
+      "buttons": "Knoppen op het frame",
+      "place": "Plaats",
+      "language": "Taal en eenheden",
+      "panel": "Het paneel zelf",
+      "about": "Info"
+    },
+    "list": {
+      "lead": "Voor het hele huis. De instellingen van één plug-in vind je onder {{link}}.",
+      "plugins": "“Plug-ins”",
+      "itself": "het paneel zelf",
+      "several": "{{count}}: {{names}}",
+      "more": "{{count}}: {{names}} en andere",
+      "in_one": "{{count}} ingelogd",
+      "in_other": "{{count}} ingelogd",
+      "change": "Wijzigen",
+      "open": "Openen",
+      "let": "Toelaten, verwijderen",
+      "solve": "Wat te doen"
+    },
+    "problems": {
+      "one": "Eén. Al het andere werkt.",
+      "more": "{{count}} in totaal. Al het andere werkt.",
+      "fine": "Alles werkt"
+    },
+    "phones": {
+      "lead": "Wie is ingelogd, kan hier alles wijzigen.",
+      "here": "Ingelogd",
+      "own": "Dit apparaat.",
+      "since": {
+        "today": "Vandaag ingelogd",
+        "yesterday": "Gisteren ingelogd",
+        "on": "Ingelogd op {{date}}"
+      },
+      "seen": {
+        "today": "Laatst hier: vandaag",
+        "yesterday": "Laatst hier: gisteren",
+        "on": "Laatst hier: {{date}}"
+      },
+      "kinds": {
+        "android": "Android-telefoon",
+        "computer": "Computer, {{name}}",
+        "browser": "Onbekende browser"
+      },
+      "leave": "Uitloggen",
+      "leave_title": "Hier uitloggen?",
+      "leave_text": "Je gaat meteen naar de inlogpagina. Om weer in te loggen heb je een nieuwe code van het paneel nodig.",
+      "remove": "Verwijderen",
+      "remove_title": "{{name}} verwijderen?",
+      "remove_text": "Dit apparaat kan dan niets meer wijzigen. Om er weer mee in te loggen heb je een nieuwe code van het paneel nodig.",
+      "others": "Alle andere verwijderen",
+      "others_title": "Alle andere apparaten verwijderen?",
+      "others_text": "Als een telefoon kwijt is of iemand de instellingen zonder jou wijzigt, is dit de snelste manier. De anderen loggen opnieuw in met een code.",
+      "others_word": "Andere verwijderen",
+      "another": "Nog een telefoon toelaten",
+      "drawing": "Tekening: links op het paneel een vierkante code, met daaronder de plek voor de 8 cijfers",
+      "show": "Code op het paneel tonen",
+      "camera": "Richt op de nieuwe telefoon de camera op het vierkant.",
+      "open": "Open op een computer {{name}} of {{address}} en typ de acht cijfers.",
+      "unknown": "Open op een computer het adres dat het paneel toont en typ de acht cijfers.",
+      "hold": "Zonder telefoon: houd knop {{name}} op het frame ongeveer een seconde ingedrukt.",
+      "press": "Zonder telefoon: druk op knop {{name}} op het frame tot de code komt.",
+      "plain": "Deze pagina’s zijn niet versleuteld: geef het wifi-wachtwoord alleen aan mensen die je vertrouwt."
+    },
+    "buttons": {
+      "lead": {
+        "0": "Dit paneel heeft geen knoppen. Alles wat knoppen doen, kan met de telefoon.",
+        "1": "Dit paneel heeft één knop.",
+        "2": "Dit paneel heeft twee knoppen. Jij kiest wat de tweede doet.",
+        "3": "Dit paneel heeft drie knoppen. Jij kiest wat twee daarvan doen.",
+        "4": "Dit paneel heeft vier knoppen. Jij kiest wat drie daarvan doen.",
+        "5": "Dit paneel heeft vijf knoppen. Jij kiest wat vier daarvan doen.",
+        "many": "Jij kiest wat alle knoppen behalve de eerste doen."
+      },
+      "without": "Zonder knoppen",
+      "of_plugin": "{{plugin}}: {{action}}",
+      "picture": "De afbeelding die nu op het paneel staat",
+      "first": "Knop {{name}} toont altijd de volgende plug-in",
+      "hold_act": "Houd hem ongeveer een seconde ingedrukt, dan voert hij de hoofdactie van de plug-in uit.",
+      "last": "Alle plug-ins en de inlogcode komen als laatste: ga door tot het eind.",
+      "hold_home": "Houd hem ongeveer een seconde ingedrukt, dan toont het paneel alle plug-ins en de inlogcode.",
+      "show": "Een plug-in tonen",
+      "other": "Anders",
+      "refresh": "Opnieuw tekenen",
+      "nothing": "Niets doen",
+      "unused": "Nog geen van je plug-ins gebruikt hem.",
+      "again": "Druk er nog eens op, dan gaat het schema verder.",
+      "labels": "Knoppen in de afbeelding benoemen",
+      "labels_note": "Een regel onderaan, nooit op foto’s.",
+      "twice": "Als een knop niets te doen heeft, knippert het lampje op het frame twee keer.",
+      "instead": "In plaats van knoppen",
+      "phone": "Op de pagina “Paneel” staan onder de afbeelding “Volgende plug-in” en “Alle plug-ins en de code”.",
+      "open": "“Paneel” openen"
+    },
+    "place": {
+      "title": "Plaats zoeken",
+      "none": "Geen",
+      "now": "Nu: {{name}}.",
+      "lead": "Voor het weer en de tijd.",
+      "own": "Met een eigen plaats, die blijft zoals hij is: {{names}}.",
+      "saved": "De plaats is opgeslagen.",
+      "back": "Naar de instellingen",
+      "another": "Andere plaats zoeken"
+    },
+    "language": {
+      "lead": "Voor het paneel en voor deze pagina’s.",
+      "units": "Temperatuur en wind"
+    },
+    "panel": {
+      "picture": "Zo komt het paneel te hangen",
+      "hangs": "Hoe het hangt",
+      "keys": {
+        "0": "Knoppen onder",
+        "90": "Knoppen links",
+        "180": "Knoppen boven",
+        "270": "Knoppen rechts"
+      },
+      "bare": {
+        "0": "Niet gedraaid",
+        "90": "Naar rechts gedraaid",
+        "180": "Ondersteboven",
+        "270": "Naar links gedraaid"
+      },
+      "turn": "Draai het frame zelf aan de muur en geef dan hier aan hoe het hangt.",
+      "press": "Na een druk op een knop",
+      "fast": "Sneller tekenen",
+      "fast_note": "Ongeveer {{fast}} seconden in plaats van {{normal}}. De fabrikant noemt deze methode experimenteel en weet niet wat het effect over de jaren is.",
+      "light": "Lampje aanzetten",
+      "light_note": "Het laat meteen zien dat de knop is ingedrukt.",
+      "name": "Model",
+      "size": "Formaat",
+      "pixels": "{{width}} × {{height}} pixels",
+      "draws": "Tekent een afbeelding in",
+      "seconds_one": "ongeveer {{count}} seconde",
+      "seconds_other": "ongeveer {{count}} seconden"
+    },
+    "about": {
+      "version": "Versie",
+      "latest": "De nieuwste versie",
+      "newer": "Er is een nieuwe versie {{version}}",
+      "licence": "Licentie",
+      "project": "Project",
+      "others": "Onderdelen van anderen",
+      "list": "Lijst en licenties",
+      "free": "publiek domein",
+      "crates": "De Rust-bibliotheken staan in THIRD-PARTY.txt van elke release."
+    }
+  }
+}

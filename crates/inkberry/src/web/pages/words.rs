@@ -3,9 +3,8 @@
 use std::collections::BTreeMap;
 
 use inkberry_core::Map;
-use inkberry_core::app::{Feed, Setup, feeds};
+use inkberry_core::app::{Feed, Setup, feeds, missing};
 use inkberry_core::change::{Change, Refusal, offered};
-use inkberry_core::schedule::hidden_by;
 use inkberry_core::settings::{Hours, Role, Screen, Settings, Turn, Weekday, look};
 use jiff::Timestamp;
 use jiff::civil::Time;
@@ -16,6 +15,7 @@ use super::day::days;
 use super::form::{self, Form};
 use super::{Visit, calendars, languages, text};
 use crate::fetch::escape_all;
+use crate::languages::formats;
 use crate::plugins::{LONGEST_ABOUT, Plugin, cut, find_text, own_text, title};
 use crate::problems::{self, Kind, Problem, Remedy, Topic, host, remedy, touches};
 use crate::run::screen_title;
@@ -90,21 +90,49 @@ impl Visit {
         say(key, vars, &self.lang)
     }
 
+    /// One after the other. Some languages have no space between them.
+    pub(super) fn sentences(&self, first: &str, second: &str) -> String {
+        [first, &self.text("space"), second].concat()
+    }
+
     /// A name in the quotes of the language.
     pub fn quoted(&self, name: &str) -> String {
         self.text_with("quoted", json!({ "name": name }))
+    }
+
+    /// Words that are no sentence yet, with the point of the language.
+    pub(super) fn sentence(&self, words: &str) -> String {
+        self.text_with("sentence", json!({ "words": words }))
     }
 
     /// When a screen comes, or why it does not: "06:30–09:00, on weekdays".
     pub fn when(&self, screen: &Screen) -> String {
         let setup = &self.state.setup;
         let today = self.today();
+        if screen.out || self.hidden_by(setup, &screen.id).is_some() {
+            return self.text("hours.out");
+        }
+        if let Some(why) = self.lacks(screen) {
+            return why;
+        }
         match &screen.when {
-            _ if screen.out || hidden_by(setup, &screen.id).is_some() => self.text("hours.out"),
             _ if today.is_some() && screen.rests_on == today => self.text("hours.rests"),
             None if setup.settings.change_every_minutes > 0 => self.text("hours.in_turn"),
             when => self.hours(when.as_ref()),
         }
+    }
+
+    /// What a screen waits for, so that it never comes: "No calendar connected".
+    pub(super) fn lacks(&self, screen: &Screen) -> Option<String> {
+        let setup = &self.state.setup;
+        let manifest = setup.plugins.get(&screen.plugin)?;
+        let missing = missing(&setup.settings, screen, manifest);
+        let key = match missing.any() {
+            true => missing.key(),
+            false if self.is_blank(screen, manifest) => "blank",
+            false => return None,
+        };
+        Some(self.text(&format!("shelf.{key}")))
     }
 
     /// "06:30–09:00, on weekdays". None: always.
@@ -138,7 +166,13 @@ impl Visit {
         let names = WEEK.iter().zip(1..).filter(|(day, _)| days.contains(day));
         let names =
             names.map(|(_, number)| own_text(&format!("weekdays_short.{number}"), &self.lang));
-        names.collect::<Vec<_>>().join(", ")
+        self.list(names)
+    }
+
+    /// The items side by side.
+    pub(super) fn list(&self, items: impl IntoIterator<Item = impl Into<String>>) -> String {
+        let items: Vec<_> = items.into_iter().map(Into::into).collect();
+        formats(&self.lang).list(&items)
     }
 
     /// A length of time. `none` is the key of the text for 0.
@@ -151,6 +185,14 @@ impl Visit {
 
     pub(super) fn theme(&self, name: &str) -> String {
         self.text(&format!("looks.{name}"))
+    }
+
+    /// "°C and km/h".
+    pub(super) fn units(&self, imperial: bool) -> String {
+        self.text(match imperial {
+            true => "units.imperial",
+            false => "units.metric",
+        })
     }
 
     /// How the panel hangs: "Tall, turned to the right".
@@ -259,6 +301,9 @@ impl Visit {
 
     /// What is wrong with a field.
     fn wrong(&self, field: &str, reason: &str) -> String {
+        if field.starts_with("input.") {
+            return self.wrong_input(field, reason);
+        }
         let (key, vars) = match (reason, field) {
             ("too_long", "to") => (reason, json!({ "count": 40 })),
             ("no_name" | "taken", _) | ("too_many", "name") => {
@@ -287,11 +332,7 @@ impl Visit {
             Change::Language { imperial, .. } => {
                 let mut langs = languages().into_iter();
                 let lang = langs.find(|(lang, _)| *lang == settings.language());
-                let units = match settings.imperial {
-                    true => "units.imperial",
-                    false => "units.metric",
-                };
-                let units = imperial.map(|_| line("units", self.text(units)));
+                let units = imperial.map(|_| line("units", self.units(settings.imperial)));
                 let lang = lang.map(|(_, name)| line("language", name));
                 lang.into_iter().chain(units).collect()
             }
@@ -300,7 +341,10 @@ impl Visit {
             }
             Change::Place { .. } => {
                 let place = settings.place.as_ref().map(|place| place.name.clone());
-                vec![line("place", place.unwrap_or_else(|| self.text("none")))]
+                vec![line(
+                    "place",
+                    place.unwrap_or_else(|| self.text("settings.place.none")),
+                )]
             }
             Change::Panel { fast, light, .. } => {
                 let fast = fast.map(|_| line("fast", self.yes(settings.fast)));
@@ -324,7 +368,7 @@ impl Visit {
                 let screens = screens.filter(|screen| when.contains_key(&screen.id));
                 let hours = screens.map(|its| (self.title(&its.id), self.hours(its.when.as_ref())));
                 let lines = [
-                    line("order", titles.join(", ")),
+                    line("order", self.list(titles)),
                     line(
                         "turns",
                         self.minutes(settings.change_every_minutes, "hours.off"),
@@ -364,9 +408,14 @@ impl Visit {
             false => self.hours(screen.when.as_ref()),
         };
         let mut lines = vec![(self.text("things.when"), when)];
-        let place = screen.place.as_ref().map(|place| &place.name);
-        for (key, value) in [("name", screen.name.as_ref()), ("place", place)] {
-            lines.extend(value.map(|value| (self.text(&format!("things.{key}")), value.clone())));
+        let place = screen.place.as_ref().map(|place| place.name.clone());
+        let units = screen.imperial.map(|imperial| self.units(imperial));
+        for (key, value) in [
+            ("name", screen.name.clone()),
+            ("place", place),
+            ("units", units),
+        ] {
+            lines.extend(value.map(|value| (self.text(&format!("things.{key}")), value)));
         }
         let Some(plugin) = self.state.plugins.get(&screen.plugin) else {
             return lines;
@@ -387,7 +436,7 @@ impl Visit {
                 serde_json::Value::Array(names) if names.is_empty() => self.text("things.all"),
                 serde_json::Value::Array(names) => {
                     let names = names.iter().filter_map(|name| name.as_str());
-                    names.collect::<Vec<_>>().join(", ")
+                    self.list(names)
                 }
                 value => {
                     let value = value.as_str().unwrap_or_default();
@@ -473,12 +522,9 @@ pub fn problem(problem: &Problem, state: &State, lang: &str) -> Trouble {
     let say = |key: &str, vars| say(&format!("problems.{key}"), vars, lang);
     let moment = |key: &str, time: Timestamp| {
         let time = setup.zone().to_datetime(time);
-        let month = own_text(&format!("months.{}", time.month()), lang);
+        let date = formats(lang).long_date(time.date());
         let clock = time.strftime("%H:%M").to_string();
-        say(
-            key,
-            json!({ "day": time.day(), "month": month, "time": clock }),
-        )
+        say(key, json!({ "date": date, "time": clock }))
     };
     let (title, what, meanwhile) = match own {
         Some(own) => {
@@ -499,7 +545,7 @@ pub fn problem(problem: &Problem, state: &State, lang: &str) -> Trouble {
                     let names = names(problem, state, lang).into_iter();
                     let names =
                         names.map(|name| self::say("quoted", json!({ "name": name }), lang));
-                    let names = names.collect::<Vec<_>>().join(", ");
+                    let names = formats(lang).list(&names.collect::<Vec<_>>());
                     say(&format!("title.{word}"), json!({ "names": names }))
                 }
             };
@@ -615,9 +661,13 @@ fn without_folder(id: &str, text: &str) -> String {
 pub(super) fn sentence(visit: &Visit, form: &Form, refusal: &Refusal) -> String {
     match refusal {
         Refusal::Changed if let Some(gone) = gone(visit, form) => gone,
+        Refusal::Changed if form.get("line").is_some() => visit.text("inputs.wrong.no_task"),
         Refusal::Changed => visit.text("refused.changed"),
         Refusal::Wrong { field, reason } => visit.wrong(field, reason),
         Refusal::NotSaved(_) => visit.text("refused.card"),
+        Refusal::NoClock if form.get("change") == Some("now") => visit.wrong("", "no_clock"),
+        Refusal::NoClock => visit.text("inputs.wrong.no_clock"),
+        Refusal::Gone => visit.text("refused.gone"),
     }
 }
 
@@ -647,10 +697,26 @@ pub(super) fn refused(visit: &Visit, form: &Form, refusal: &Refusal) -> Value {
             let sentence = visit.wrong(field, reason);
             // The small form of the schedule has no fields to look at.
             let is_now = form.get("change") == Some("now");
-            let is_hidden = is_now || HIDDEN.contains(&field.as_str());
+            let is_text = field.starts_with("input.text") || field.starts_with("input.new");
+            let is_input = field.starts_with("input");
+            let is_hidden = is_now || HIDDEN.contains(&field.as_str()) || is_input && !is_text;
             context! { kind => "wrong", field, sentence, is_hidden }
         }
         Refusal::NotSaved(_) => context! { kind => "not_saved" },
+        Refusal::NoClock => {
+            let sentence = sentence(visit, form, refusal);
+            match form.get("change") {
+                Some("now") => context! { kind => "wrong", sentence, is_hidden => true },
+                _ => context! { kind => "not_saved", sentence },
+            }
+        }
+        Refusal::Gone if form.get("change") == Some("photo") && gone(visit, form).is_none() => {
+            let page = form
+                .get("id")
+                .map(|id| format!("/plugins/{}", escape_all(id)));
+            context! { kind => "gone", gone => visit.text("photos.gone"), photos => &page, page }
+        }
+        Refusal::Gone => context! { kind => "gone", gone => visit.text("refused.gone") },
     };
     context! { ..more, ..page }
 }
@@ -670,7 +736,7 @@ fn heading(visit: &Visit, form: &Form) -> String {
                 None => visit.text("calendars.connect"),
             };
         }
-        "screen" | "remove" | "now" => {
+        "screen" | "remove" | "now" | "photo" => {
             return match form.screen() {
                 Some(id) => visit.title(id),
                 None => visit.text("things.new"),
@@ -697,5 +763,9 @@ fn versions(visit: &Visit, form: &Form) -> (Lines, Lines) {
     let (mut left, mut right) = (theirs.clone(), yours.clone());
     left.retain(|line| !is_same(line, &yours));
     right.retain(|line| !is_same(line, &theirs));
+    if let Some((label, theirs, yours)) = visit.both_messages(form) {
+        left.insert(0, (label.clone(), theirs));
+        right.insert(0, (label, yours));
+    }
     (left, right)
 }

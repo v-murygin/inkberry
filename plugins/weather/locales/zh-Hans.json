@@ -1,0 +1,20 @@
+{
+  "name": "天气",
+  "about": "现在的气温、什么时候下雨，以及未来几天的天气。",
+  "views": {
+    "days": "每日",
+    "hours": "每小时"
+  },
+  "first": {
+    "days": "未来几天",
+    "hours": "今天每小时"
+  },
+  "credit": "天气数据：{{name}}",
+  "feels_like": "体感",
+  "wind": "风",
+  "humidity": "湿度",
+  "sunrise": "日出",
+  "sunset": "日落",
+  "by_day": "最高",
+  "by_night": "夜间最低"
+}

@@ -11,6 +11,18 @@ A code lets in once. It counts for 10 minutes, or as long as its picture stands 
 
 A phone or computer signs in once and stays signed in for 400 days after its last visit. **Settings, Phones and computers** lists them all. There you sign out yourself, remove one of them, or press "Remove all but this one".
 
+## Notes, tasks and photos
+
+These three plugins are filled on their pages, under **Plugins**.
+
+- **Note.** What you send is on the panel at once, for an hour or until someone presses "Got it" on the frame, which also erases it. Next, another plugin or "Back to the schedule" end it earlier; then it stays among the plugins, and after a loss of power it goes on for the time that was left. Switch off "Show it as soon as it is sent" to let it wait for its turn. A note has at most 160 characters, and the shorter it is, the larger the letters. The panel draws no emoji.
+- **Tasks.** The first task is written large. "Done" on the frame ticks it off, "Put off" moves it to the end. On the phone a tick is saved at once, everything else with Save. Several people can write at the same time: what one adds or ticks off is not lost when another saves; only if two change the text of the same task, the later one counts. A list has at most 50 open tasks and remembers the last 20 that are done. On a Zero W or another board of the first generation there is no Tasks, because it needs a script.
+- **Photos.** Choose as many as you like, up to 50 for each plugin of this kind. The phone turns them upright, makes them smaller and leaves out what the camera has written into them, such as the place, before it sends them. Only that smaller copy is on the board. A photo fills the panel if at most a quarter of it is cut off, and otherwise is shown whole; a tap on it lets you choose, or move and scale it in the frame yourself. They change once a day, every hour or every three hours, or only by the button.
+
+JPEG and PNG work everywhere, a HEIC file only in a browser that can read it; otherwise the page says so. Adding photos is the one thing that needs JavaScript.
+
+What you write and the photos stay on the memory card of the board. Nothing of it is sent anywhere, or written into the log. Deleting a plugin deletes them too.
+
 ## If the address has changed
 
 The router may give the board another address, and a saved page then leads nowhere. Hold the first button: the panel shows the present one. The phone signs in again there, because a browser keeps a sign-in for each address by itself. The name beside the address, like `inkberry.local`, stays the same, but not every phone finds it.
@@ -40,4 +52,4 @@ As with every request, each of them also sees the internet address of your home.
 
 ## Without script, without the internet
 
-Every page works without script; only comfort is missing, such as dragging the hours of a plugin. Without the internet the pages stay as they are, and the panel goes on with the data that it has. A change that does not reach the board is not lost: the page keeps what you have typed and says that it is not saved.
+Every page works without script, except for adding photos; only comfort is missing, such as dragging the hours of a plugin. Without the internet the pages stay as they are, and the panel goes on with the data that it has. A change that does not reach the board is not lost: the page keeps what you have typed and says that it is not saved.

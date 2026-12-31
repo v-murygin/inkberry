@@ -1,7 +1,9 @@
 //! Home and the notices: what they say, that all of it fits, and that a phone can read the code.
 
+#[path = "common/layout.rs"]
+mod layout;
+
 use std::path::Path;
-use std::sync::Arc;
 
 use inkberry::check::check;
 use inkberry::job::draw::draw;
@@ -15,26 +17,35 @@ use inkberry::plugins::{
 use inkberry::run::Door;
 use inkberry::themes::{self, THEMES};
 use inkberry_core::Map;
-use inkberry_core::app::Notice;
+use inkberry_core::app::{Missing, Notice};
 use inkberry_core::data::Sample;
 use inkberry_core::image::{Palette, dither};
 use inkberry_core::job::{JobRequest, Part};
+use layout::overlaps;
 use qrcode::{Color, EcLevel, QrCode};
 use serde_json::{Value, json};
-use takumi::prelude::{
-    FontResource, FontSource, Fonts, FromHtmlOptions, Lang, MeasuredNode, RenderOptions,
-    StyleSheet, Viewport,
-};
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_inkberry");
 const PALETTES: [Palette; 2] = [Palette::Spectra6, Palette::Mono];
 const ADDRESS: &str = "192.0.2.10:8080";
 /// With a full address behind the longest usual names of a board.
 const NAMES: [&str; 2] = ["inkberry", "raspberrypi-in-the-kitchen"];
-const NOTICES: [Notice; 4] = [
+const NOTICES: [Notice; 7] = [
     Notice::Start,
     Notice::NoClock,
     Notice::NoData,
+    Notice::Unset(Missing {
+        place: true,
+        calendars: false,
+    }),
+    Notice::Unset(Missing {
+        place: false,
+        calendars: true,
+    }),
+    Notice::Unset(Missing {
+        place: true,
+        calendars: true,
+    }),
     Notice::Broken,
 ];
 
@@ -58,6 +69,8 @@ fn sample(data: Map, parts: Vec<Part>) -> Sample {
         data,
         settings: Map::new(),
         state: Map::new(),
+        words: Default::default(),
+        photo: None,
         parts,
     }
 }
@@ -72,7 +85,9 @@ fn part(title: &str, summary: Option<&str>) -> Part {
         settings: Map::new(),
         state: Map::new(),
         data: Map::new(),
+        place: None,
         time_zone: None,
+        imperial: None,
     }
 }
 
@@ -111,13 +126,9 @@ fn home(parts: &[Part], theme: &str, lang: &str, size: (u32, u32), palette: Pale
     sample_request(&plugin("home"), &sample, theme, lang, size, palette)
 }
 
-/// `chosen`: whether someone has chosen the language.
+/// `chosen`: whether someone has chosen the language, which ends the first setup.
 fn notice(notice: Notice, door: &Door, chosen: bool, lang: &str, size: (u32, u32)) -> JobRequest {
-    let lang_chosen = chosen.then_some(lang);
-    let sample = sample(
-        notice_data(notice, door, Some("Bus"), lang_chosen),
-        Vec::new(),
-    );
+    let sample = sample(notice_data(notice, door, Some("Bus"), !chosen), Vec::new());
     sample_request(
         &plugin("notice"),
         &sample,
@@ -175,7 +186,7 @@ fn problems(request: &JobRequest) -> Vec<String> {
     let filled = fill(request, &Value::Null).unwrap();
     let surface = page_surface(request);
     let picture = draw(&filled.html, &surface, &request.locale.lang, true).unwrap();
-    let overlaps = overlaps(&filled.html, request);
+    let overlaps = overlaps(&filled.html, &surface, &request.locale.lang);
     [filled.problems, picture.problems, overlaps].concat()
 }
 
@@ -185,75 +196,6 @@ fn assert_fine(requests: &[JobRequest], what: &str) {
         let problems = problems(request);
         assert_eq!(problems, [""; 0], "{what} {theme} {lang} {surface:?}");
     }
-}
-
-struct Text {
-    text: String,
-    left: f32,
-    right: f32,
-    top: f32,
-    bottom: f32,
-}
-
-/// Pairs of texts that lie on each other. The box of a line is higher than its letters, so only
-/// the middle half of it counts.
-fn overlaps(html: &str, request: &JobRequest) -> Vec<String> {
-    let mut texts = Vec::new();
-    collect(&measure(html, request), &mut texts);
-    let mut found = Vec::new();
-    for (i, a) in texts.iter().enumerate() {
-        for b in &texts[i + 1..] {
-            let width = a.right.min(b.right) - a.left.max(b.left);
-            let height = a.bottom.min(b.bottom) - a.top.max(b.top);
-            if width > 1.0 && height > 1.0 {
-                found.push(format!("`{}` and `{}` overlap", a.text, b.text));
-            }
-        }
-    }
-    found
-}
-
-fn collect(node: &MeasuredNode, texts: &mut Vec<Text>) {
-    let [.., left, top] = node.transform;
-    for run in node.runs.iter().filter(|run| !run.text.trim().is_empty()) {
-        let (left, top) = (left + run.x, top + run.y);
-        texts.push(Text {
-            text: run.text.clone(),
-            left,
-            right: left + run.width,
-            top: top + run.height * 0.25,
-            bottom: top + run.height * 0.75,
-        });
-    }
-    node.children.iter().for_each(|child| collect(child, texts));
-}
-
-/// Lays the page out as `draw` does.
-fn measure(html: &str, request: &JobRequest) -> MeasuredNode {
-    let inter: &[u8] = include_bytes!("../../../fonts/Inter.ttf");
-    let mut fonts = Fonts::default();
-    for file in [inter]
-        .into_iter()
-        .chain(THEMES.iter().map(|theme| theme.font_file))
-    {
-        let font = FontResource::new(FontSource::from_static(file));
-        fonts.register(font).unwrap();
-    }
-    let options = FromHtmlOptions::builder().document(true).build();
-    let page = takumi::parse_html(html, options).unwrap();
-    let base = "html, body { margin: 0 } body { font-family: Inter }";
-    let css = [base]
-        .into_iter()
-        .chain(page.css.iter().map(String::as_str));
-    let surface = page_surface(request);
-    let options = RenderOptions::builder()
-        .viewport(Viewport::new((surface.width, surface.height)))
-        .fonts(&fonts)
-        .stylesheet(Arc::new(StyleSheet::parse_list_loosy(css)))
-        .lang(Some(Lang::parse(&request.locale.lang).unwrap()))
-        .node(page.node)
-        .build();
-    takumi::measure(options).unwrap()
 }
 
 fn expected_code() -> (usize, Vec<bool>) {
@@ -362,7 +304,10 @@ fn home_from_one_to_twelve_screens() {
         let parts = many(count);
         let requests = everywhere(&parts);
         assert_fine(&requests, &format!("{count} screens"));
-        for request in &requests[..requests.len() - 12] {
+        for request in &requests {
+            if (request.surface.width, request.surface.height) == SMALL {
+                continue;
+            }
             let words = words(request);
             let shown = parts.iter().filter(|part| words.contains(&part.title));
             assert!(shown.count() >= count.min(8), "{count}: {words}");
@@ -454,6 +399,9 @@ fn every_notice_says_what_to_do() {
                 ["There is nothing to show yet", "choose what it shows"],
                 ["The panel does not know the time", "takes the time from"],
                 ["No data have arrived yet", "internet"],
+                ["The panel has no place yet", "where it hangs"],
+                ["No calendar is connected yet", "connect one"],
+                ["A calendar or a place is missing", "choose a place"],
                 ["“Bus” cannot be drawn", "why"],
             ],
             "router",
@@ -464,6 +412,9 @@ fn every_notice_says_what_to_do() {
                 ["Показывать пока нечего", "выберите, что показывать"],
                 ["Панель не знает, который час", "возьмёт время"],
                 ["Данные ещё не пришли", "интернет"],
+                ["У панели ещё нет места", "где она висит"],
+                ["Календарь ещё не подключён", "подключите его"],
+                ["Не хватает календаря или места", "выберите место"],
                 ["«Bus» не получается нарисовать", "почему"],
             ],
             "роутер",
@@ -497,7 +448,7 @@ fn every_notice_says_what_to_do() {
 
 /// Nobody has chosen a language yet.
 #[test]
-fn the_first_notice_speaks_every_language() {
+fn the_first_notice_speaks_english_alone() {
     let offline = Door {
         address: None,
         ..door()
@@ -505,9 +456,9 @@ fn the_first_notice_speaks_every_language() {
     for (door, texts) in [
         (
             door(),
-            ["Set up the panel", "Настройте панель", "4839 2071"],
+            ["Set up the panel", "Point the camera", "4839 2071"],
         ),
-        (offline, ["Set up the panel", "router", "роутер"]),
+        (offline, ["Set up the panel", "not connected", "router"]),
     ] {
         for size in SIZES.into_iter().chain([SMALL]) {
             for request in in_every_look(&notice(Notice::Start, &door, false, "en", size)) {
@@ -515,6 +466,7 @@ fn the_first_notice_speaks_every_language() {
                 for text in texts {
                     assert!(words.contains(text), "{size:?} {text}: {words}");
                 }
+                assert!(words.is_ascii(), "{words}");
                 assert_fine(&[request], "start");
             }
         }
@@ -649,6 +601,8 @@ fn check_finds_a_broken_summary() {
     let verdict = check(Path::new(PROGRAM), &weather);
     let texts: Vec<_> = verdict.problems.iter().map(|p| p.text.as_str()).collect();
     assert_eq!(texts, ["Weather, summary.txt: missing text: lost"]);
+    let place = verdict.problems[0].picture.as_deref().unwrap();
+    assert!(place.starts_with("Home, "), "{place}");
 }
 
 #[test]
@@ -672,9 +626,9 @@ fn samples_have_the_form_of_the_real_data() {
     };
     let door = door();
     assert_eq!(data("home", "day"), home_data(&door, Some("A")));
-    let start = notice_data(Notice::Start, &door, None, None);
+    let start = notice_data(Notice::Start, &door, None, true);
     assert_eq!(data("notice", "start"), start);
-    let broken = notice_data(Notice::Broken, &door, Some("Bus"), Some("en"));
+    let broken = notice_data(Notice::Broken, &door, Some("Bus"), false);
     assert_eq!(data("notice", "broken"), broken);
 }
 

@@ -17,6 +17,9 @@ unsafe_code = "deny"
 opt-level = 3
 [profile.dev.package.inkberry-core]
 opt-level = 3
+# The tests draw thousands of pictures.
+[profile.dev.package.inkberry]
+opt-level = 1
 
 [profile.release]
 lto = "fat"

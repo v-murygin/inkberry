@@ -1,0 +1,9 @@
+{
+  "name": "Nota",
+  "about": "Unas palabras para quienes están en casa. Aparece en cuanto la envías.",
+  "message": "Qué escribir",
+  "label": {
+    "at_once": "Mostrarla en cuanto se envíe"
+  },
+  "got_it": "Entendido"
+}

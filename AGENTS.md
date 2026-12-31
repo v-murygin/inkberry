@@ -17,6 +17,7 @@ cargo run -p inkberry -- dev crates/inkberry/starter/list.toml   # try it on a v
 tools/build   # the program for the boards, arm64 and ARMv6
 tools/pictures check    # ./verify on Linux in a container, which also compares pictures; needs Docker
 tools/pictures update   # makes the reference pictures in tests/pictures/ and docs/plugins.png anew
+tools/memory            # the memory of what tools/build made, at rest and after use; needs Docker
 tools/installer         # tries packaging/install.sh in a container without a network; needs Docker
 tools/release           # the files of a release in target/release-files/, with all licences; publishes nothing
 ```

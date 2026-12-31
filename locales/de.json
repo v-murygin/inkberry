@@ -1,0 +1,55 @@
+{
+  "data_from": "Stand: {{date}} {{time}}",
+  "compass": {
+    "0": "N",
+    "1": "NO",
+    "2": "O",
+    "3": "SO",
+    "4": "S",
+    "5": "SW",
+    "6": "W",
+    "7": "NW"
+  },
+  "sky": {
+    "clear": "Klar",
+    "mostly_clear": "Meist klar",
+    "partly_cloudy": "Teils bewölkt",
+    "overcast": "Bedeckt",
+    "fog": "Nebel",
+    "drizzle": "Nieselregen",
+    "freezing_rain": "Eisregen",
+    "rain": "Regen",
+    "showers": "Schauer",
+    "snow": "Schnee",
+    "thunderstorm": "Gewitter",
+    "unknown": "Unbekannt"
+  },
+  "headline": {
+    "rain": "Regen",
+    "snow": "Schnee",
+    "rain_and_snow": "Regen und Schnee",
+    "freezing_rain": "Eisregen",
+    "thunderstorm": "Gewitter",
+    "dry": "Heute kein Regen",
+    "dry_in_frost": "Heute kein Schnee",
+    "from_to": "{{what}} von {{from}} bis {{to}}",
+    "from": "{{what}} ab {{from}}",
+    "until": "{{what}} bis {{to}}",
+    "all_day": "{{what}} den ganzen Tag",
+    "from_to_at_times": "Zeitweise {{what}}, {{from}}–\u2060{{to}}",
+    "from_at_times": "Zeitweise {{what}} ab {{from}}",
+    "until_at_times": "Zeitweise {{what}} bis {{to}}",
+    "all_day_at_times": "Heute immer wieder {{what}}"
+  },
+  "event": {
+    "today": "Heute",
+    "tomorrow": "Morgen",
+    "all_day": "ganztägig",
+    "until": "bis {{to}}",
+    "until_day": "bis {{to}}"
+  },
+  "buttons": {
+    "next": "Weiter",
+    "refresh": "Neu laden"
+  }
+}

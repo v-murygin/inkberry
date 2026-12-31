@@ -1,0 +1,77 @@
+{
+  "inputs": {
+    "text": {
+      "example": "La sopa está en la nevera. ¡Vuelvo a las ocho!",
+      "how": "Cuanto más corta, más grandes las letras. El panel no dibuja emojis.",
+      "over": "Durante una hora. Después sigue la programación.",
+      "over_button": "Durante una hora o hasta que alguien presione {{button}} en el marco. Después sigue la programación.",
+      "erase": "Borrar la nota",
+      "sent_today": "Enviada hoy a las {{time}}.",
+      "sent_on": "Enviada el {{date}} a las {{time}}.",
+      "none": "No hay ninguna nota, así que el plugin no aparece. La imagen es un ejemplo.",
+      "write": "Escribir una nota",
+      "send": "Enviar",
+      "said": "Enviada. El panel está dibujando, unos {{seconds}} segundos.",
+      "is_sent": "La nota se ha enviado",
+      "is_saved": "La nota se ha guardado",
+      "draws": "El panel la está dibujando, unos {{seconds}} segundos.",
+      "stays": "Se queda una hora. Después sigue la programación.",
+      "stays_button": "Se queda una hora o hasta que alguien presione {{button}} en el marco. Después sigue la programación.",
+      "open": "Abrir el panel",
+      "instead": "muéstrala en lugar de {{name}}",
+      "never": "Después de una hora, la nota deja el panel y no vuelve sola: {{name}} ocupa todo el tiempo libre. Dale a la nota su propio horario o {{link}}.",
+      "lost": "Se borra el texto de la nota."
+    },
+    "list": {
+      "example": {
+        "1": "Comprar bombillas",
+        "2": "Llamar al técnico",
+        "3": "Regar el limonero",
+        "4": "Devolver los libros",
+        "5": "Encargar un pastel"
+      },
+      "none": "La lista está vacía, así que el plugin no aparece. La imagen es un ejemplo.",
+      "empty": "La lista está vacía. Escribe la primera tarea.",
+      "task": "Tarea",
+      "new": "Nueva tarea",
+      "milk": "Leche, por ejemplo",
+      "add": "Añadir",
+      "ticks": "Hecha: {{name}}",
+      "move": "Mover o eliminar: {{name}}",
+      "up": "Subir",
+      "down": "Bajar",
+      "delete": "Eliminar",
+      "seen": {
+        "wide": "El panel escribe la primera tarea en grande y muestra cuatro más con ella.",
+        "tall": "El panel escribe la primera tarea en grande y muestra ocho más con ella."
+      },
+      "at_once": "Al marcar una tarea como hecha, se guarda al instante.",
+      "finished": "Hechas: {{count}}",
+      "back": "Desmarca una tarea para devolverla a la lista.",
+      "said": {
+        "moved": "{{name}}: ahora en la posición {{place}}.",
+        "deleted": "Eliminada: {{name}}.",
+        "done": "Hecha y ya guardada: {{name}}. Desmárcala para dejarla en la lista.",
+        "undone": "Otra vez en la lista, ya guardada: {{name}}."
+      },
+      "does": {
+        "done": "{{button}} marca la primera tarea como hecha",
+        "later": "{{button}} la mueve al final de la lista",
+        "any": "{{button}}: {{label}}"
+      },
+      "lost": "Se borra la lista: {{what}}.",
+      "open_one": "{{count}} tarea pendiente",
+      "open_many": "{{count}} de tareas pendientes",
+      "open_other": "{{count}} tareas pendientes",
+      "done_one": "{{count}} tarea hecha",
+      "done_many": "{{count}} de tareas hechas",
+      "done_other": "{{count}} tareas hechas"
+    },
+    "wrong": {
+      "no_letters": "Escribe al menos una palabra. El panel no dibuja emojis.",
+      "full": "La lista tiene {{count}} tareas, y ese es el máximo. Marca o elimina una antes.",
+      "no_task": "Esta tarea ya no está en la lista.",
+      "no_clock": "El panel todavía no sabe qué hora es, así que no puede aceptar esto. Inténtalo de nuevo en un minuto."
+    }
+  }
+}

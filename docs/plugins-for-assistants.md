@@ -18,13 +18,13 @@ This text is complete. Use only what it describes. Do not guess keys, filters, p
 ## How to work
 
 1. **Clarify.** You need: what is the one fact to see first; the address of the data, which answers a plain GET with JSON or text without special headers; what the user wants to choose. Ask if something is missing. Never invent an address or the shape of an answer: fetch it once, or ask the user for a real answer.
-2. **Write** all files. If you cannot write files yourself, give each file completely, with its path above it.
-3. **Check:** `inkberry check NAME`. Repeat until it says `no problems` and gives no line with `hint:`. `--json` gives the same as JSON: `plugin`, `ok`, `pictures`, `problems` with `picture` and `text`, and `hints`.
+2. **Write** all files; `inkberry new NAME` makes a first set. If you cannot write files yourself, give each file completely, with its path above it.
+3. **Check:** `inkberry check NAME`. Repeat until it says `no problems` and gives no line with `hint:`. `--json` gives the same as JSON: `plugin`, `ok`, `pictures`, `problems` with `picture` and `text`, `hints`, and `home`. Read its lines `Home, SAMPLE, LANGUAGE: …`: that is what `summary.txt` gives.
 4. **Render:** `inkberry render NAME --out pictures`. The files are called `NAME-SAMPLE-THEME-SIZE-COLOURS-LANGUAGE.png`, with `-VIEW` at the end if there are views.
-5. **Look** at the pictures, at least for each theme: 800x480 in colour and English, 480x800 mono in Russian, and every view. If you cannot see pictures, ask the user to send them or to describe them. Ask yourself: Is the main fact the largest thing? Is anything cut, crowded, or lost in a large empty space? Is every text easy to read from two metres? Do both languages fit?
+5. **Look** at the pictures, at least for each theme: 800x480 in colour and English, 480x800 mono in the other language with the longest texts, and every view. If you cannot see pictures, ask the user to send them or to describe them. Ask yourself: Is the main fact the largest thing? Is anything cut, crowded, or lost in a large empty space? Is every text easy to read from two metres? Do both languages fit? `check` does not see small letters, grey, letters that touch the line above, or titles and labels that end in "…".
 6. **Correct** and go back to 3. End when check has no problems **and** you have found nothing to improve in the pictures. Say plainly what you could not try, such as the live data or the buttons.
 
-The user tries it with `inkberry dev NAME` at <http://localhost:8080>: buttons, themes, languages, and live data with the switch Data. The settings there are those of the sample.
+The user tries it with `inkberry dev NAME` at <http://localhost:8080>: buttons, themes, languages, and live data with the switch Data. If 8080 is taken: `--port 8123`. The settings there are those of the sample. `dev` asks the sources again at each start and each switch to Live, and many free services allow only a few requests an hour. `inkberry COMMAND --help` lists the options of a command.
 
 `NAME` is the path of the folder. In a copy of the source code, `inkberry` is `cargo run -p inkberry --`.
 
@@ -35,13 +35,13 @@ NAME/plugin.toml            required
 NAME/template.html          required, the page
 NAME/samples/*.json         at least one: recorded data
 NAME/locales/en.json        English texts
-NAME/locales/ru.json        Russian texts, the only other language so far
+NAME/locales/ru.json        Russian texts; any other language in the same way, by its code: de, pt-BR, zh-Hans
 NAME/summary.txt            optional, one or two lines for Home, the overview
 NAME/themes/THEME.html      optional, takes the place of template.html in one theme
 NAME/main.js                optional, a script
 ```
 
-The name of the folder is the id. Names of plugins, settings, options, sources, views and actions have 1 to 32 characters of `a-z`, `0-9`, `-`, `_`. Not allowed as a plugin: `today`, `weather`, `calendar`, `home`, `notice`; better avoid `photos`, `tasks` and `note` too, which are to come. Other files are not read.
+The name of the folder is the id. Names of plugins, settings, options, sources, views and actions have 1 to 32 characters of `a-z`, `0-9`, `-`, `_`. Not allowed as a plugin: `today`, `weather`, `calendar`, `photos`, `tasks`, `note`, `home`, `notice`. Other files are not read.
 
 ## plugin.toml
 
@@ -56,7 +56,10 @@ about = "t:about"         # wanted: one sentence that says what it shows, at mos
 another = "t:another"     # optional: the name that is proposed for a second one, like "Other rates"
 looks = ["calendar", "colour", "board"]  # wanted: the themes that it is made for; all three if the page is made of the parts
 update = "1h"             # required; draws again in steps from midnight; 1m to 7d, units m, h, d
-uses = ["weather"]        # optional shared data: "weather", "calendars", "place"
+uses = ["weather"]        # optional shared data: "weather", "calendars", "place", "photos"
+# labels = false          # optional: no line with button labels, for a page that is one picture
+# photos = { every = "every", profile = "profile" }  # optional, with "photos": settings of the type choice that steer them,
+                          # out of never, 1h, 3h, 1d and out of smooth, grainy, pale, natural
 views = ["days", "hours"] # optional; the first one is shown first
 later = { view = "hours", from = "18:00" }  # optional: from then until midnight this view comes first
                           # setting = "evening" in it: only while this setting, a bool, is true
@@ -70,8 +73,8 @@ licence = "CC BY 4.0"     # optional, like licence_url = "https://…"
 [[settings]]              # what the user can choose
 key = "city"              # required
 label = "t:label.city"    # wanted; without it the user reads the key
-type = "text"             # required: "text", "bool", "choice" or "calendar"; there is no number
-default = "Berlin"        # required, of that type; always [] for a calendar
+type = "text"             # required: "text", "bool", "choice", "date" or "calendar"; there is no number
+default = "Berlin"        # required, of that type; always [] for a calendar; never "t:…", because it is not translated
 # options = ["a", "b"]    # required for a choice only; their names are the texts KEY.OPTION
 # pictures = true         # optional, for a choice only: the user sees each option as a picture of the page
 # needs = "color"         # optional: only for panels with colours
@@ -82,19 +85,29 @@ url = "https://api.example.com/latest?in={{city}}"  # {{key}} is a setting, esca
 format = "json"           # required: "json", "text", or "calendar" for an iCal file
 every = "6h"              # required, a time as in update
 
+[[input]]                 # optional, at most one: what people write on the phone; it lies in state.KEY
+key = "message"           # required
+type = "text"             # required: "text" or "list"
+label = "t:message"       # required
+# takes_over = "at_once"  # optional, for a text only: a setting of the type bool; while it is on, a new text has the panel at once, for an hour
+
 [[action]]                # for the buttons, the most important first
 id = "switch"             # required
 label = "t:views"         # required
-does = "switch-view"      # "switch-view", "next-page", "previous-page", "refresh", or left out: then the script gets it
+does = "switch-view"      # "switch-view", "next-page", "previous-page", "refresh", "clear" (removes the text of the input; repeat = false), or left out: then the script gets it
 repeat = true             # required; false for what must not happen twice
 ```
 
 - `switch-view` needs two views or more. Its label `t:views` stands for the text `views.NAME` of the view that comes next. On the phone, the same texts name the views where the user chooses the first one.
 - `next-page` and `previous-page` turn the pages of `paged`, see below.
-- Most panels show one or two actions on buttons. The page must make sense without them. Never write the name of a button into the page.
-- Addresses: `https://`, or `http://` for a device at home. Only GET, no headers, 1 MiB, 20 seconds. The answer must say that it is JSON or text. Only settings can stand in an address: no date, no place.
+- `[credit]`, `[[settings]]`, `[[sources]]`, `[[input]]` and `[[action]]` can all be left out.
+- A setting of the type `date` is a day like `"2027-06-19"`, or `""` while none is chosen: test `{% if settings.day %}`. The phone shows a calendar for it.
+- Most panels show one or two actions on buttons. In the pictures button A is Inkberry's own, and your actions begin at B. The page must make sense without them. Never write the name of a button into the page. A label has room for about 15 letters.
+- Addresses: `https://`, or `http://` for a device at home. Only GET, no headers, 1 MiB, 20 seconds. The answer must say that it is JSON or text. Only settings can stand in an address, and `{{panel.language}}` and `{{panel.units}}`: no date, no place.
 - The user can add the plugin more than once, each with settings of its own. The page on the phone comes from the manifest: write nothing for it. Problems, such as a source that does not answer, are told there by Inkberry: write no page for them either.
-- What the user types on the phone apart from settings, photos and messages that interrupt are not there yet. Say so if the wish needs them.
+- With `"weather"` or `"place"` in `uses` that page also offers a place, and with `"weather"` units: write no settings for them. `degrees` and `speed` follow the units. Without a place, or a calendar for `"calendars"`, the plugin does not appear until the user has given it, and the page says so.
+- With `[[input]]` of the type `text`: `state.KEY.text`, at most 160 characters, and `state.KEY.sent`. Of the type `list`: `state.KEY` is a list of `{ id, text, done }`, where `done` is a time or none, and a text has at most 80 characters. A script may change the same object; it finds a line by its `id`, never by its place. While nothing is written, the plugin does not appear.
+- With `uses = ["photos"]`: the page shows the photo that is due with `<img src="photo">`. `data.photos` has `name`, `number`, `count`, `width`, `height`, `frame` and `fit`. `frame` is where the photo lies on the panel: `left`, `top`, `width` and `height` in pixels, for `position: absolute`; `left` and `top` can be below 0. `fit` is `"fill"`, `"whole"` or `{"hand": {"x", "y", "size"}}`, for a photo in a part of the page. `next-page` and `previous-page` go through the photos. A sample names its picture: `"photo": "wide.png"`, a file beside it.
 - The page is drawn only after every source has answered once.
 - `update` need not be shorter than the shortest `every`. Take the longest times that are still useful.
 
@@ -106,15 +119,16 @@ repeat = true             # required; false for what must not happen twice
   "time_zone": "Europe/Berlin",
   "settings": { "city": "Berlin" },
   "data": { "rates": { "the answer": "as the source gives it" } },
-  "state": {}
+  "state": {},
+  "words": { "ru": { "a text in data": "the same in Russian" } }
 }
 ```
 
-`now`, `time_zone` and `data` are required. `data` has one entry for each source, and for `weather`, `calendars` and `place` if they are used. Make one ordinary sample with the longest realistic texts and some missing values, and one that is empty. Put nothing private into them.
+`now`, `time_zone` and `data` are required. `data` has one entry for each source, or is `{}` without any, and for `weather`, `calendars` and `place` if they are used. Make one ordinary sample with the longest realistic texts and some missing values, and one that is empty. The user sees samples too, on the phone, as long as the plugin has no data: the one whose `settings` are most like the choice. So make one for each option that changes the page much, with data that suit it. `words` is optional: texts of `data` and `state` in other languages. Put nothing private into them.
 
 ## template.html
 
-MiniJinja, almost the same as Jinja2. The page sees `data`, `settings`, `state`, `result` (the `view` of the script), `view` (the name of the active view), `now`, `theme` (`"calendar"`, `"colour"`, `"board"`), and `panel.width`, `panel.height`, `panel.color` (true or false).
+MiniJinja, almost the same as Jinja2. The page sees `title` (what the user calls the plugin), `data`, `settings`, `state`, `result` (the `view` of the script), `view` (the name of the active view), `now`, `theme` (`"calendar"`, `"colour"`, `"board"`), and `panel`: `width`, `height`, `color` (true or false), and the settings of the panel: `language` (like `"pt-BR"`), `page_language` (the one in which this plugin appears), `units` (`"metric"` or `"imperial"`), `place` (`name`, `latitude`, `longitude`, `time_zone`; can be missing), `region` (like `"DE"`; can be missing), `time_zone`, `first_weekday` (1 is Monday). There is no clock of 12 hours and no other setting to read. The filters below already follow them.
 
 **A page of only white space means "nothing to show"**, and the plugin is skipped. Wrap the page in an `{%- if … -%}` for that.
 
@@ -122,17 +136,21 @@ MiniJinja, almost the same as Jinja2. The page sees `data`, `settings`, `state`,
 |---|---|
 | `t("key")`, `t("a.b")`, `t("key", name="Ada")`, `t("key", count=3)` | a text; values take the place of `{{name}}` in it; `count`, a whole number, chooses the plural form |
 | `x\|time` | 10:15, from a time with a zone like `2026-12-30T09:15:00Z` |
-| `x\|date("full")` | Wednesday 30 December; also `"short"` (Wed 30 December), `"weekday"` (Wed), `"weekday_long"`, `"day"` (30), `"month"`, `"day_month"` (30 Dec), `"month_year"` (December 2026), `"iso"` (2026-12-30); from such a time or from `2026-12-30` |
+| `x\|date("full")` | Wednesday 30 December; also `"long"` (30 December), `"short"` (Wed 30 December), `"weekday"` (Wed), `"weekday_long"`, `"day"` (30), `"month"`, `"day_month"` (30 Dec), `"month_year"` (December 2026), `"long_year"` (30 December 2026), `"iso"` (2026-12-30); from such a time or from `2026-12-30` |
+| `x\|days_until` | the whole days from today to a date or a time: 0 is today, below 0 is over; `none` for a missing or empty one |
 | `x\|number(2)` | 1.07, with the comma or point of the language |
-| `x\|degrees` | 7°, from Celsius |
-| `x\|speed`, `x\|compass` | 19 km/h, from km/h; W, from degrees |
+| `x\|degrees` | 7°, from Celsius; 45° for a user of °F |
+| `x\|speed`, `x\|compass` | 19 km/h, from km/h, or 12 mph; W, from degrees |
+| `list\|listed` | A, B: a list of texts as the language writes it |
 
-- These filters write "–" for a missing value. They refuse text: `"1.5"|float|number(1)`. Only a script can read seconds since 1970 or calculate with dates.
-- `time` refuses a time without a zone, like `2026-12-30T09:15`. If it is UTC, write `(x ~ "Z")|time`; if it is already the local time, `x[11:16]`. `now` is UTC: compare it only with UTC.
+- These filters write "–" for a missing value, except `days_until`. They refuse text: `"1.5"|float|number(1)`; `int` and `float` stop the page at a text that is no number. Only a script can read seconds since 1970 or add days to a date other than today.
+- A countdown: `{% set days = settings.day|days_until %}{% if days is number and days >= 0 %}…{{ t("days", count=days) }}`.
+- `time` refuses a time without a zone, like `2026-12-30T09:15`. If it is UTC, write `(x ~ "Z")|time`; if it is already the local time, `x[11:16]`. If only the day of a time is certain, cut the rest off, or the zone can move it: `x[:10]|date("full")`. `now` is a text in UTC, `2026-12-30T09:15:00Z`: compare it with `<` or `>=`, and only with times written in the same way.
 - Available filters: `abs batch bool chain default first float format groupby int items join last length lines list lower map max min reject rejectattr replace reverse round select selectattr slice sort split string sum title trim unique upper zip`, and `|safe`, which is not for data from the network. Two lists side by side: `{% for a, b in x|zip(y) %}`. Functions besides `t`: `range`, `dict`, `namespace`, and `day`, `month` and `paged`:
-- `day(n)`: the date n days from today, like `2026-12-31`. Such dates can be compared. `month(n)`: the month n months from this one, with `first`, a date, and `weeks`, lists of seven dates.
+- `day(n)`: the date n days from today, like `2026-12-31`; n can be negative. Such dates can be compared. `month(n)`: the month n months from this one, with `first`, a date, and `weeks`, lists of seven dates.
 - `paged(list, 8)`: a page of a long list, with `rows`, `page` from 1, and `pages`. Only once in a template.
-- Text is joined with `~`.
+- Text is joined with `~`, lists with `+`. `//`, `%`, slices like `x[:3]`, and `{% macro %}` work as in Jinja2.
+- The work of a template is limited: "the template does too much work". A loop over some thousand entries is fine, a loop within it is not. `summary.txt` may do a twenty-fifth of that: some hundred rounds.
 - Values have no methods: `x|split(",")`, not `x.split(",")`; `x|items`, not `x.items()`. No `break`, `truncate`, `striptags`, `tojson`, `urlencode`.
 - `data.a.b` fails if `data.a` is missing. Test `{% if data.a %}` first. A missing number: `{% if x is number %}`.
 - For loops that keep a value: `{% set ns = namespace(sum=0) %}`, then `{% set ns.sum = ns.sum + 1 %}`.
@@ -187,7 +205,9 @@ The sheet can also hold tiles, things side by side, and a chart:
 
 - `body` is a flex column, one part under the other. Leave out what you do not need: at 800×480 all parts together have 45rem. With their margins they take about: `header` 5, `number` 13, `headline` 6 for each line, `facts` 7, a `row` 5, `tiles` 14, `chart` 13. So below a number and a headline there is room for tiles **or** a chart.
 - `facts` are for short values such as "19 km/h": they are neither cut nor wrapped, so a name or a title runs off the page. Put those into the `span` of a `row`, which is cut with "…".
-- A comma hangs below the `number` in Russian. If the number has decimals, give what follows `margin-top: 2.8rem`.
+- A comma and letters such as y, g, J or д hang below the `number`. If it has them, give what follows `margin-top: 2.8rem`.
+- The title in the `header` is cut with "…": beside a short date it has room for about 20 letters upright, 35 across.
+- Larger tiles: set `font-size` on `.tile`, and `font-size` and `margin` on `.tile b`. Leave the `padding` of `.tile` as it is.
 - `on` marks what matters now. `class="rain"` or `class="sun"` on `body` gives the page the colour of rain or sun. `--value` goes from 0 to 100.
 - `{{ icon("rain") }}`: `sun`, `moon`, `partly`, `partly-night`, `cloud`, `fog`, `rain`, `snow`, `storm`. Any other symbol: draw an SVG.
 - Letters: `number` 14 to 17rem, `headline` 3.4 to 5.6rem, `row` 2.6 to 3.6rem, depending on the theme.
@@ -219,23 +239,23 @@ The page must work at 800×480 **and** 480×800, in colour and in black and whit
 2. Main fact at least 6rem, daily facts at least 2.4rem, nothing under 1.6rem.
 3. White or yellow on blue, green, red and black; black on yellow and white. No meaning by colour alone.
 4. A refresh takes 10 to 20 seconds and flashes. It happens only if the picture changes, so show no clock, no "updated at", no "5 minutes ago", nothing random. Round values that tremble.
-5. All words come from `locales/`, never from the page. Russian texts are longer.
+5. All words come from `locales/`, never from the page. German, Russian and others are a third longer.
 6. It must hold with the longest text, a word of 40 letters, a negative number, one entry, no entry and a missing value.
 
-## locales/en.json and locales/ru.json
+## locales/en.json, locales/ru.json and others
 
-JSON with any nesting; `t("label.city")` reads `{"label": {"city": "City"}}`. Both files have the same keys, apart from the plural forms: English `key_one`, `key_other`; Russian `key_one`, `key_few`, `key_many`, `key_other`. Every `t:` in the manifest, every option of a choice (`KEY.OPTION`) and every view named by `t:views` (`views.NAME`) needs a text.
+JSON with any nesting; `t("label.city")` reads `{"label": {"city": "City"}}`. All files have the same keys, apart from the plural forms: English, German, Dutch, Turkish `key_one`, `key_other`; Spanish, French, Italian, Portuguese also `key_many`; Russian, Polish `key_one`, `key_few`, `key_many`, `key_other`; Chinese only `key_other`. `check` names those that are missing. The user chooses the language for the whole panel, and each text comes from the first of these that has it: that language, the same language of another country, English, the others in the order of their codes. Dates and numbers follow the language in which the plugin appears. English is a must; write other languages only if you know them well. Every `t:` in the manifest, every option of a choice (`KEY.OPTION`) and every view named by `t:views` (`views.NAME`) needs a text.
 
 ## summary.txt
 
-For Home, the overview: a template like the page, but its result is plain text. First line: the main fact, as short as possible. Second line: the rest. `data` can be empty here, so begin with an `if`. It does not see `view`, `panel`, `theme` or `result`.
+For Home, the overview: a template like the page, but its result is plain text. First line: the main fact, as short as possible. Second line: the rest. `data` can be empty here, so begin with an `if`. All filters and functions but `paged` work. It does not see `view`, `theme`, `result` or the size and colours in `panel`.
 
 ## main.js, only if the template cannot do it
 
 ```js
 export function run(event, ctx) {
   // event: { type: "draw" } or { type: "action", id: "done", item: … }
-  // ctx: data, settings, state, now, view, panel, locale { lang, region, time_zone, imperial }
+  // ctx: data, settings, state, now, view, panel (as in the page)
   const state = { count: ctx.state.count ?? 0 };
   if (event.type === "action" && event.id === "more") state.count += 1;
   return { view: { count: state.count }, state, items: {} };
@@ -244,7 +264,7 @@ export function run(event, ctx) {
 
 - `view` is `result` in the page. `state` is kept for the next time. `items` holds, for each action, the item that it means in this picture; it comes back as `event.item` when the button is pressed. All three are optional.
 - `run` is not `async`. There is no `fetch`, `import`, `require`, `console`, `setTimeout`, `Intl` or `URL`. Data comes only from the sources.
-- The clock stands still at `ctx.now`, in the user's time zone. Format numbers and dates in the page, not here.
+- The clock stands still at `ctx.now`, a text like `now` in the page; `new Date()` gives the same moment in the user's time zone. Format numbers and dates in the page, not here.
 - Change `state` only after an action. Limits: 5 seconds, 16 MiB.
 - `check` does not press actions: ask the user to try them with `inkberry dev`.
 

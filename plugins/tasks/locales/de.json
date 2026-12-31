@@ -1,0 +1,10 @@
+{
+  "name": "Aufgaben",
+  "about": "Was zu tun ist. Schreib es am Handy auf und hake es mit einer Taste am Rahmen ab.",
+  "another": "Einkaufen",
+  "tasks": "Was zu tun ist",
+  "done": "Erledigt",
+  "put_off": "Aufschieben",
+  "left": "{{count}} offen",
+  "all_done": "Alles erledigt"
+}

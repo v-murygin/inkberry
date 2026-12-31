@@ -1,0 +1,10 @@
+{
+  "name": "Taken",
+  "about": "Wat er te doen is. Schrijf het op je telefoon en vink het af met een knop op het frame.",
+  "another": "Boodschappen",
+  "tasks": "Wat er te doen is",
+  "done": "Gedaan",
+  "put_off": "Uitstellen",
+  "left": "nog {{count}}",
+  "all_done": "Alles gedaan"
+}

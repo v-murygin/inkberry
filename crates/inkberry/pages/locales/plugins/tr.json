@@ -1,0 +1,83 @@
+{
+  "plugins": {
+    "yours": "Eklentileriniz",
+    "tap": "Ayarlamak için bir eklentiye dokunun.",
+    "here": "Şu anda panelde",
+    "more": "Ekleyebilecekleriniz",
+    "again_and_again": "Her eklenti birden çok kez eklenebilir.",
+    "add": "Ekle",
+    "add_another": "Bir tane daha ekle",
+    "have": "Zaten ekli",
+    "not_here": "Burada çalışmıyor",
+    "sample": "Resim bir örnektir.",
+    "no_calendar": "Bağlı takvim yok, bu yüzden eklenti görünmüyor.",
+    "no_place": "Panelin henüz konumu yok, bu yüzden eklenti görünmüyor.",
+    "no_place_or_calendar": "Bağlı takvim yok ve panelin henüz konumu yok, bu yüzden eklenti görünmüyor.",
+    "checked": {
+      "wrong": "Kontrol edildi. Hata hâlâ duruyor: {{names}}.",
+      "right": "Kontrol edildi. Hiçbir eklentide hata yok."
+    },
+    "adds": "{{name}} ekle",
+    "adds_another": "Bir tane daha ekle: {{name}}",
+    "copy": "Kendi adı, ayarları ve saatleriyle.",
+    "added": "Eklendi: {{name}}",
+    "to_schedule": "Programa git",
+    "to_plugins": "Eklentilere git",
+    "why": "Neden",
+    "show": {
+      "until_choice": "Siz başkasını seçene kadar göster",
+      "minutes_one": "{{count}} dakika göster",
+      "minutes_other": "{{count}} dakika göster",
+      "hours_one": "{{count}} saat göster",
+      "hours_other": "{{count}} saat göster"
+    },
+    "look": "Nasıl görünsün",
+    "switch": "Çerçevedeki {{button}} düğmesi aralarında geçiş yapar.",
+    "boxes": "Seçenekler",
+    "place": {
+      "same": "Bütün panelle aynı: {{name}}",
+      "none": "Panelin henüz konumu yok.",
+      "other": "Başka bir konum",
+      "only": "Yalnızca bu eklenti için.",
+      "times": "Resmindeki saatler yerel saattir: {{name}}.",
+      "title": "Konum bul",
+      "lead": "Yalnızca {{name}} eklentisi için. Bütün panelin konumu aynı kalır: {{place}}.",
+      "lead_none": "Yalnızca {{name}} eklentisi için.",
+      "back": "Başka konum seçmeden {{name}} eklentisine dön"
+    },
+    "units": "Bütün panelle aynı: {{units}}",
+    "name": {
+      "copy": "İlkinden ayırt edebilmeniz için."
+    },
+    "when": "Ne zaman gösterilsin",
+    "day": "Bütün günü gör",
+    "never": {
+      "why": "Şimdilik programda değil: boş zamanın tamamı {{name}} eklentisinde. Bu eklentiye kendi saatlerini verin veya {{link}}.",
+      "instead": "{{name}} yerine bunu gösterin",
+      "button": "{{button}} düğmesi ve telefon onu her zaman açar.",
+      "phone": "Telefon onu her zaman açar."
+    },
+    "weather": "Hava durumu:",
+    "data": "Veriler:",
+    "wrong": "Kaydedilmedi: saatleri ve günleri kontrol edin.",
+    "delete": "Bu eklentiyi sil",
+    "gone": {
+      "done": "Eklenti silindi. Yeniden ekleyebilirsiniz.",
+      "title": "{{name}} silinsin mi?",
+      "lost": "Görünümü, ayarları ve saatleri silinir.",
+      "place": "Panelin konumu kalır.",
+      "calendars": "Takvimler kalır.",
+      "rest": "Kalan zamanda:",
+      "at": "{{hours}}:",
+      "heirs_one": "{{begin}} yerine {{names}} gelir.",
+      "heirs_other": "{{begin}} yerine {{names}} gelir.",
+      "gap": "Aralarda son resim kalır.",
+      "nobody": "{{begin}} son resim kalır.",
+      "turns": "Diğerleri sırayla gösterilmeye devam eder.",
+      "opens": "Çerçevedeki {{button}} düğmesi {{name}} eklentisini açar.",
+      "idle": "Sonrasında {{link}} hiçbir şey yapmaz.",
+      "choose": "siz ona başka bir şey seçene kadar",
+      "usual": "Sonrasında her zamanki işini yapar."
+    }
+  }
+}

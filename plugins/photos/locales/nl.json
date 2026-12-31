@@ -1,0 +1,24 @@
+{
+  "name": "Foto’s",
+  "about": "Je foto’s in de kleuren van het paneel. Ze wisselen vanzelf of met een knop.",
+  "label": {
+    "every": "Hoe vaak ze wisselen",
+    "profile": "Hoe foto’s eruitzien"
+  },
+  "every": {
+    "never": "alleen met de knop",
+    "1h": "elk uur",
+    "3h": "elke 3 uur",
+    "1d": "één keer per dag"
+  },
+  "profile": {
+    "smooth": "Helder, glad",
+    "grainy": "Helder, korrelig",
+    "pale": "Licht, bleek",
+    "natural": "Donker, natuurlijk"
+  },
+  "next": "Volgende foto",
+  "previous": "Vorige foto",
+  "one": "foto",
+  "more": "foto’s"
+}

@@ -7,12 +7,14 @@ use std::time::Duration;
 use inkberry_core::Map;
 use inkberry_core::app::{
     App, Blink, Command, Drawn, Effect, Event, Feed, Job, Label, Meaning, Notice, Now, Page, Setup,
-    feeds, same_data,
+    feeds, missing, same_data,
 };
-use inkberry_core::data::Place;
+
+use inkberry_core::data::{Fit, Place};
 use inkberry_core::image::Palette;
+use inkberry_core::input::{Entry, Line, LineButton, Note};
 use inkberry_core::job::{JobError, PluginEvent};
-use inkberry_core::manifest::Manifest;
+use inkberry_core::manifest::{InputKind, Manifest};
 use inkberry_core::panel::Panel;
 use inkberry_core::settings::{Calendar, Hours, Link, Role, Screen, Settings};
 use jiff::Timestamp;
@@ -86,6 +88,63 @@ later = { view = "tomorrow", from = "18:00" }
 id = "switch"
 label = "Switch"
 does = "switch-view"
+repeat = true
+"#;
+
+const NOTE: &str = r#"
+[[settings]]
+key = "at_once"
+type = "bool"
+default = true
+
+[[input]]
+key = "message"
+type = "text"
+label = "Message"
+takes_over = "at_once"
+
+[[action]]
+id = "got-it"
+label = "Got it"
+does = "clear"
+repeat = false
+"#;
+
+const TASKS: &str = r#"
+script = "main.js"
+
+[[input]]
+key = "tasks"
+type = "list"
+label = "Tasks"
+
+[[action]]
+id = "done"
+label = "Done"
+repeat = false
+"#;
+
+const PHOTOS: &str = r#"
+uses = ["photos"]
+labels = false
+photos = { every = "every" }
+
+[[settings]]
+key = "every"
+type = "choice"
+options = ["never", "1h", "3h", "1d"]
+default = "3h"
+
+[[action]]
+id = "next"
+label = "Next"
+does = "next-page"
+repeat = true
+
+[[action]]
+id = "previous"
+label = "Previous"
+does = "previous-page"
 repeat = true
 "#;
 
@@ -173,6 +232,27 @@ fn only(count: usize) -> Setup {
     setup
 }
 
+/// These screens, each of the plugin with its name: `n` and `m` are notes, `t` has tasks and `p`
+/// photos. The last button opens `w`.
+fn typed(ids: &[&str]) -> Setup {
+    setup_with(|setup| {
+        setup.plugins.extend([
+            plugin("n", NOTE),
+            plugin("m", NOTE),
+            plugin("t", TASKS),
+            plugin("p", PHOTOS),
+        ]);
+        setup.settings.screens = ids.iter().map(|id| screen(id, id)).collect();
+    })
+}
+
+/// Another value for a setting of a screen.
+fn set(setup: &mut Setup, id: &str, key: &str, value: Value) {
+    let mut screens = setup.settings.screens.iter_mut();
+    let screen = screens.find(|screen| screen.id == id).unwrap();
+    screen.settings.insert(key.to_owned(), value);
+}
+
 /// The time of no screen is near.
 fn at_night() -> Setup {
     setup_with(|setup| {
@@ -231,6 +311,11 @@ struct World {
     /// How long a fetch takes, if not half a second.
     slow: BTreeMap<Feed, f64>,
     panel_broken: bool,
+    /// Counts the entries, and those with an answer.
+    entries: u64,
+    answered: u64,
+    /// What went to the card since the last look.
+    saved: Vec<(String, Map)>,
 }
 
 impl World {
@@ -263,6 +348,21 @@ impl World {
             dead: BTreeSet::new(),
             slow: BTreeMap::new(),
             panel_broken: false,
+            entries: 0,
+            answered: 0,
+            saved: Vec::new(),
+        }
+    }
+
+    /// At ten in the morning in Berlin, with these states.
+    fn at_ten(setup: Setup, states: Value) -> World {
+        World::since("2026-12-29T09:00:00Z", setup, states)
+    }
+
+    fn since(wall: &str, setup: Setup, states: Value) -> World {
+        World {
+            app: App::new(setup.clone(), serde_json::from_value(states).unwrap()),
+            ..World::at(setup, Some(wall.parse().unwrap()))
         }
     }
 
@@ -343,7 +443,12 @@ impl World {
                 self.light = on;
                 return;
             }
-            Effect::Blink(_) | Effect::Save { .. } => return,
+            Effect::Save { screen, state } => return self.saved.push((screen, state)),
+            Effect::Entered { .. } => {
+                self.answered += 1;
+                return;
+            }
+            Effect::Blink(_) => return,
         };
         self.coming.push((self.now.steady + after, reply));
     }
@@ -361,19 +466,56 @@ impl World {
             return Err(JobError::Crashed);
         }
         let page = job.page_number.min(self.pages - 1);
+        let (typed, state, items) = self.play(job);
         let mut hasher = DefaultHasher::new();
         (name(&job.page), &job.view, page, self.number, self.code).hash(&mut hasher);
+        (&job.photo, &typed).hash(&mut hasher);
         let (state, items) = match self.gives.get(id) {
             Some((state, items)) => (object(state.clone()), object(items.clone())),
-            None => (job.state.clone(), Map::new()),
+            None => (state, items),
         };
+        let is_empty = self.empty.contains(id) || typed.is_none();
         Ok(Drawn {
-            picture: (!self.empty.contains(id)).then(|| hasher.finish()),
+            picture: (!is_empty).then(|| hasher.finish()),
             state,
             items,
             page,
             pages: self.pages,
         })
+    }
+
+    /// What a plugin makes of its input: the words on its page, or none if it has nothing to show,
+    /// the new state and the items.
+    fn play(&self, job: &Job) -> (Option<String>, Map, Map) {
+        let mut state = job.state.clone();
+        let screen = job.page.screen().and_then(|id| self.app.setup().screen(id));
+        let input = screen.and_then(|(_, manifest)| manifest.inputs.first());
+        let Some(input) = input else {
+            let fit = job
+                .photo
+                .as_ref()
+                .and_then(|name| Fit::chosen(&state, name));
+            return (Some(format!("{fit:?}")), state, Map::new());
+        };
+        if input.kind == InputKind::Text {
+            let note = Note::of(&state, &input.key);
+            let words = note.map(|note| format!("{} {}", note.text, note.sent));
+            return (words, state, Map::new());
+        }
+        let Some(lines) = state.get(&input.key) else {
+            return (None, state, Map::new());
+        };
+        let mut lines: Vec<Line> = serde_json::from_value(lines.clone()).unwrap();
+        if let PluginEvent::Action { item, .. } = &job.event {
+            let is_meant = |line: &&mut Line| Some(&json!(line.id)) == item.as_ref();
+            if let Some(line) = lines.iter_mut().find(is_meant) {
+                line.done = Some(job.now);
+            }
+        }
+        let first = lines.iter().find(|line| line.done.is_none());
+        let items = object(json!({ "done": first.map(|line| line.id) }));
+        state.insert(input.key.clone(), json!(lines));
+        (Some(json!(lines).to_string()), state, items)
     }
 
     /// Lets time pass and compares all effects since the last look.
@@ -435,6 +577,73 @@ impl World {
         });
     }
 
+    fn enter(&mut self, screen: &str, entry: Entry, at: f64) {
+        self.entries += 1;
+        let event = Event::Entry {
+            number: self.entries,
+            screen: screen.to_owned(),
+            entry,
+        };
+        self.event(event, at);
+    }
+
+    /// Sends a message with the form that shows the present one.
+    fn message(&mut self, screen: &str, text: &str, at: f64) {
+        self.until(at);
+        let seen = self.note(screen).map(|note| note.sent);
+        let text = text.to_owned();
+        self.enter(screen, Entry::Text { text, seen }, at);
+    }
+
+    fn add_task(&mut self, text: &str, at: f64) {
+        let entry = Entry::List {
+            lines: Vec::new(),
+            new: vec![text.to_owned()],
+            button: None,
+        };
+        self.enter("t", entry, at);
+    }
+
+    fn note(&self, screen: &str) -> Option<Note> {
+        Note::of(self.app.state(screen)?, "message")
+    }
+
+    /// The text of a note, and whether it would still take over.
+    fn text(&self, screen: &str) -> Option<(String, bool)> {
+        let note = self.note(screen)?;
+        Some((note.text, note.until.is_some()))
+    }
+
+    /// The tasks, with a tick in front of those that are done.
+    fn tasks(&self) -> Vec<String> {
+        let lines = self.app.state("t").unwrap()["tasks"].clone();
+        let lines: Vec<Line> = serde_json::from_value(lines).unwrap();
+        let tick = |line: &Line| if line.done.is_some() { "+" } else { "" };
+        lines
+            .iter()
+            .map(|line| format!("{}{}", tick(line), line.text))
+            .collect()
+    }
+
+    /// The photos on every screen of the plugin `p`.
+    fn photos(&mut self, names: &[&str], at: f64) {
+        let names: Vec<_> = names.iter().map(|name| name.to_string()).collect();
+        // The main loop tells them before the first tick.
+        if at > 0.0 {
+            self.until(at);
+        }
+        let screens = &self.app.setup().settings.screens;
+        let screens = screens.iter().filter(|screen| screen.plugin == "p");
+        let photos = screens.map(|screen| (screen.id.clone(), names.clone()));
+        let photos = photos.collect();
+        self.send(Event::Photos(photos));
+    }
+
+    /// Whose message has the panel.
+    fn taken_over(&self) -> Option<&str> {
+        self.app.taken_over().map(|(screen, _)| screen)
+    }
+
     /// Someone sets the wall clock.
     fn jump(&mut self, hours: i64) {
         let hours = jiff::SignedDuration::from_hours(hours);
@@ -454,6 +663,11 @@ fn name(page: &Page) -> &str {
         Page::Notice(Notice::NoClock) => "no-clock",
         Page::Notice(Notice::NoData) => "no-data",
         Page::Notice(Notice::Broken) => "broken",
+        Page::Notice(Notice::Unset(missing)) => match (missing.calendars, missing.place) {
+            (true, false) => "no-calendar",
+            (false, true) => "no-place",
+            _ => "no-calendar-or-place",
+        },
     }
 }
 
@@ -475,7 +689,9 @@ fn describe(effect: &Effect) -> String {
                 0 => String::new(),
                 number => format!(" page {number}"),
             };
-            format!("run {}{view}{number}{event}{code}", name(&job.page))
+            let photo = job.photo.as_ref().map(|name| format!(" photo {name}"));
+            let photo = photo.unwrap_or_default();
+            format!("run {}{view}{number}{photo}{event}{code}", name(&job.page))
         }
         Effect::Show { fast: true } => "show fast".to_owned(),
         Effect::Show { fast: false } => "show".to_owned(),
@@ -490,6 +706,7 @@ fn describe(effect: &Effect) -> String {
         Effect::Save { screen, state } => {
             format!("save {screen} {}", Value::Object(state.clone()))
         }
+        Effect::Entered { number, result } => format!("entered {number} {result:?}"),
     }
 }
 
@@ -1940,6 +2157,34 @@ fn a_calendar_of_a_plugin_belongs_to_a_zone() {
     assert_eq!(same(&own, &elsewhere), [true, true]);
 }
 
+/// An address with the language or the units of the panel gives other data when they change.
+#[test]
+fn an_address_follows_the_settings_of_the_panel() {
+    let mut setup = setup();
+    let source = |name: &str, query: &str| {
+        format!(
+            "[[sources]]\nname = \"{name}\"\nurl = \"https://a.example/{query}\"\nformat = \"json\"\nevery = \"6h\"\n"
+        )
+    };
+    let sources = source("words", "{{panel.language}}")
+        + &source("winds", "{{ panel.units }}")
+        + &source("rates", "");
+    let (id, manifest) = plugin("a", &sources);
+    setup.plugins.insert(id, manifest);
+    let same = |change: &dyn Fn(&mut Settings)| {
+        let mut other = setup.clone();
+        change(&mut other.settings);
+        ["words", "winds", "rates"].map(|name| {
+            let (screen, name) = ("a".to_owned(), name.to_owned());
+            same_data(&Feed::Source { screen, name }, &setup, &other)
+        })
+    };
+    assert_eq!(same(&|its| its.fast = false), [true; 3]);
+    let german = |its: &mut Settings| its.lang = Some("de".to_owned());
+    assert_eq!(same(&german), [false, false, true]);
+    assert_eq!(same(&|its| its.imperial = true), [false, false, true]);
+}
+
 fn tokyo() -> Place {
     Place {
         name: "Tokyo".to_owned(),
@@ -2973,6 +3218,54 @@ fn without_data_there_is_a_notice() {
     world.expect_runs(9000.0, &["2700 run a", "6300 run a"]);
 }
 
+/// What the user has to do is not a matter of the internet.
+#[test]
+fn a_list_without_place_and_calendars_says_what_is_missing() {
+    const WEATHER: &str = "uses = [\"weather\"]";
+    const CALENDARS: &str = "uses = [\"calendars\"]";
+    const BOTH: &str = "uses = [\"weather\", \"calendars\"]";
+    let with = |a: &str, b: &str, has_place: bool, has_calendar: bool| {
+        setup_with(|setup| {
+            *setup = only(2);
+            setup.plugins.extend([plugin("a", a), plugin("b", b)]);
+            if !has_place {
+                setup.settings.place = None;
+            }
+            if has_calendar {
+                setup.settings.calendars = vec![Calendar {
+                    name: "Family".to_owned(),
+                    link: Link::new("https://example.com/a.ics").unwrap(),
+                }];
+            }
+        })
+    };
+    for (setup, notice) in [
+        (with(CALENDARS, CALENDARS, true, false), "no-calendar"),
+        (with(WEATHER, WEATHER, false, true), "no-place"),
+        (
+            with(CALENDARS, WEATHER, false, false),
+            "no-calendar-or-place",
+        ),
+        (with(BOTH, BOTH, false, false), "no-calendar-or-place"),
+        // One of them is enough for this plugin, so now it is the internet.
+        (with(BOTH, BOTH, true, false), "no-data"),
+        (with(BOTH, BOTH, false, true), "no-data"),
+        (with(CALENDARS, WEATHER, true, false), "no-data"),
+        (with(CALENDARS, WEATHER, false, true), "no-data"),
+    ] {
+        let mut world = World::new(setup);
+        world.empty.extend(["a", "b"]);
+        world.offline = true;
+        world.until(60.0);
+        assert_eq!(world.on_panel.as_ref().map(name), Some(notice));
+    }
+
+    let settings = Settings::default();
+    let (_, manifest) = plugin("a", &format!("{WEATHER}\n{SOURCE}"));
+    let missing = missing(&settings, &screen("a", "a"), &manifest);
+    assert!(missing.place && !missing.calendars);
+}
+
 #[test]
 fn a_broken_list_says_so() {
     let mut world = World::new(only(1));
@@ -3308,6 +3601,910 @@ fn an_action_whose_data_are_gone_is_refused() {
     );
 }
 
+// What people type
+
+/// Two open tasks of the plugin `t`.
+fn two_tasks() -> Value {
+    let line = |id, text| json!({ "id": id, "text": text, "done": null });
+    json!({ "t": { "tasks": [line(1, "One"), line(2, "Two")] } })
+}
+
+#[test]
+fn an_entry_waits_for_the_script() {
+    let on_t = || {
+        let mut world = World::at_ten(typed(&["t", "w"]), two_tasks());
+        world.skip(99.0);
+        world.job_time = 2.0;
+        world
+    };
+    let mut world = on_t();
+    world.press('B', 100.0);
+    world.add_task("Milk", 101.0);
+    world.expect(102.0, &["100 light", "100.2 run t done 1"]);
+    world.until(102.2);
+    let log = std::mem::take(&mut world.log);
+    assert!(log[0].starts_with("102.2 save t "), "{log:?}");
+    assert_eq!(log[1..], ["102.2 entered 1 Ok(true)", "102.2 run t"]);
+    assert_eq!(world.tasks(), ["+One", "Two", "Milk"]);
+    world.expect(200.0, &["104.2 show fast", "113.7 dark"]);
+
+    let mut world = on_t();
+    world.failing.insert("t");
+    world.press('B', 100.0);
+    world.failing.clear();
+    world.add_task("Milk", 101.0);
+    world.skip(102.0);
+    world.until(102.2);
+    let log = std::mem::take(&mut world.log);
+    assert_eq!(log[..2], ["102.2 dark", "102.2 failed"]);
+    assert_eq!(log[3..], ["102.2 entered 1 Ok(true)", "102.2 run t"]);
+    assert_eq!(world.tasks(), ["One", "Two", "Milk"]);
+
+    // It waits for a job that only draws, too. Those of one screen keep their order, and nobody else
+    // waits.
+    let mut world = World::at_ten(typed(&["t", "w", "n"]), two_tasks());
+    world.job_time = 2.0;
+    for (task, at) in [("Three", 0.5), ("Four", 1.0)] {
+        world.add_task(task, at);
+    }
+    world.message("n", "Hello", 1.5);
+    assert_eq!(world.tasks().len(), 2);
+    assert!(world.log.last().unwrap().starts_with("1.5 entered 3"));
+    world.log.clear();
+    world.until(2.0);
+    assert_eq!(world.tasks(), ["One", "Two", "Three", "Four"]);
+    let entered: Vec<_> = world
+        .log
+        .iter()
+        .filter(|line| line.contains("entered"))
+        .collect();
+    assert_eq!(entered, ["2 entered 1 Ok(false)", "2 entered 2 Ok(false)"]);
+}
+
+#[test]
+fn an_entry_is_shown_soon() {
+    let mut world = World::at_ten(typed(&["t", "w", "n"]), two_tasks());
+    world.expect(39.0, &["0 run t", "0.2 show"]);
+    world.add_task("Milk", 39.0);
+    world.until(60.0);
+    let log = std::mem::take(&mut world.log);
+    assert!(log[0].starts_with("39 save t "));
+    assert_eq!(log[1..], ["39 entered 1 Ok(true)", "39 run t", "39.2 show"]);
+
+    let nothing = Entry::List {
+        lines: Vec::new(),
+        new: Vec::new(),
+        button: None,
+    };
+    world.enter("t", nothing, 100.0);
+    world.expect(200.0, &["100 entered 2 Ok(false)"]);
+
+    world.command(Command::Show("w".to_owned()), 200.0);
+    world.skip(250.0);
+    world.add_task("Bread", 300.0);
+    world.until(350.0);
+    let log = std::mem::take(&mut world.log);
+    assert!(log[0].starts_with("300 save t "));
+    assert_eq!(log[1..], ["300 entered 3 Ok(false)"]);
+
+    // Something to show ends the rest of a screen, and the list goes back to it.
+    let mut setup = typed(&["n", "w"]);
+    set(&mut setup, "n", "at_once", json!(false));
+    let mut world = World::at_ten(setup, json!({}));
+    world.expect_runs(60.0, &["0 run n", "0.2 run w:days"]);
+    world.message("n", "Hello", 60.0);
+    world.expect_runs(100.0, &["60 run n"]);
+
+    // It may come while the panel draws.
+    let mut world = World::at_ten(typed(&["t", "w"]), two_tasks());
+    world.add_task("Milk", 5.0);
+    world.expect_runs(100.0, &["0 run t", "19.2 run t"]);
+}
+
+#[test]
+fn an_entry_needs_its_screen_and_a_clock() {
+    let gone = |log: &[String], number| {
+        let answer = format!("entered {number} Err(Gone)");
+        assert!(log.iter().any(|line| line.ends_with(&answer)), "{log:?}");
+    };
+    let mut world = World::at_ten(typed(&["t", "w"]), two_tasks());
+    world.message("n", "Hello", 100.0);
+    gone(&world.log, 1);
+    world.job_time = 2.0;
+    world.command(Command::Refresh, 200.0);
+    world.add_task("Milk", 201.0);
+    world.change(201.5, typed(&["w"]), None);
+    world.skip(201.9);
+    world.until(202.0);
+    gone(&world.log, 2);
+    assert!(!world.log.iter().any(|line| line.contains("save")));
+
+    let mut world = World::at(typed(&["t", "w"]), None);
+    world.add_task("Milk", 1.0);
+    world.expect(2.0, &["1 entered 1 Err(NoClock)"]);
+    assert_eq!(world.app.state("t"), Some(&Map::new()));
+
+    // Nor may a mistake wait for ever.
+    let mut world = World::at_ten(typed(&["t", "w"]), two_tasks());
+    world.skip(99.0);
+    world.add_task("🎂", 100.0);
+    let refusal = "Wrong { field: \"input.new.1\", reason: \"no_letters\" }";
+    world.expect(200.0, &[&format!("100 entered 1 Err({refusal})")]);
+}
+
+#[test]
+fn done_means_the_task_on_the_panel() {
+    let mut world = World::at_ten(typed(&["t", "w"]), two_tasks());
+    world.skip(99.0);
+    world.job_time = 2.0;
+    let delete = Entry::List {
+        lines: Vec::new(),
+        new: Vec::new(),
+        button: Some(LineButton::Delete(1)),
+    };
+    world.enter("t", delete, 100.0);
+    world.press('B', 100.5);
+    world.expect_runs(200.0, &["100 run t", "102 run t done 1"]);
+    assert_eq!(world.tasks(), ["Two"]);
+    world.press('B', 201.0);
+    world.expect_runs(300.0, &["201.2 run t done 2"]);
+}
+
+#[test]
+fn an_action_without_an_item_is_refused() {
+    let done = json!({ "t": { "tasks": [{ "id": 1, "text": "One", "done": START }] } });
+    let mut world = World::at_ten(typed(&["t", "w"]), done);
+    world.skip(99.0);
+    world.press('B', 100.0);
+    world.command(Command::Action("done".to_owned()), 101.0);
+    world.expect(200.0, &["100 refused", "101 refused"]);
+}
+
+/// `w` hangs, and `n` gets a message after 100 seconds.
+fn with_message(ids: &[&str]) -> World {
+    let mut world = World::at_ten(typed(ids), json!({}));
+    world.message("n", "Hello", 100.0);
+    world.skip(130.0);
+    assert_eq!(world.taken_over(), Some("n"));
+    assert_eq!(world.on_panel, Some(Page::Screen("n".to_owned())));
+    world
+}
+
+fn hello(would_take_over: bool) -> Option<(String, bool)> {
+    Some(("Hello".to_owned(), would_take_over))
+}
+
+#[test]
+fn a_message_takes_over() {
+    let mut world = World::at_ten(typed(&["w", "c", "n"]), json!({}));
+    world.skip(99.0);
+    world.message("n", "Hello", 100.0);
+    world.until(130.0);
+    let log = std::mem::take(&mut world.log);
+    assert!(log[0].starts_with("100 save n "));
+    assert_eq!(
+        log[1..],
+        ["100 entered 1 Ok(true)", "100 run n", "100.2 show"]
+    );
+    let until = "2026-12-29T10:01:40Z".parse().unwrap();
+    assert_eq!(world.app.taken_over(), Some(("n", until)));
+
+    let runs_after = |change: &dyn Fn(&mut Setup), by_hand: bool| {
+        let mut setup = typed(&["w", "c", "n"]);
+        change(&mut setup);
+        let mut world = World::at_ten(setup, json!({}));
+        if by_hand {
+            world.command(Command::Show("c".to_owned()), 60.0);
+        }
+        world.skip(99.0);
+        world.message("n", "Hello", 100.0);
+        world.until(130.0);
+        world
+            .log
+            .retain(|line| line.contains("run") || line.contains("entered"));
+        world.log
+    };
+    let comes = ["100 entered 1 Ok(true)", "100 run n"];
+    assert_eq!(runs_after(&|_| {}, true), comes);
+    let not_at_once = |setup: &mut Setup| set(setup, "n", "at_once", json!(false));
+    assert_eq!(runs_after(&not_at_once, false), ["100 entered 1 Ok(false)"]);
+    let at_night = |setup: &mut Setup| setup.settings.screens[2].when = hours(1, 2);
+    assert_eq!(runs_after(&at_night, false), comes);
+    let out = |setup: &mut Setup| setup.settings.screens[2].out = true;
+    assert_eq!(runs_after(&out, true), comes);
+
+    // One that cannot be drawn does not hold the panel.
+    let mut world = World::at_ten(typed(&["w", "n"]), json!({}));
+    world.failing.insert("n");
+    world.message("n", "Hello", 100.0);
+    world.skip(300.0);
+    assert_eq!(world.taken_over(), None);
+    world.failing.clear();
+    world.message("n", "Hello again", 301.0);
+    world.expect_runs(400.0, &["301 run n"]);
+}
+
+#[test]
+fn the_panel_comes_back() {
+    let mut world = with_message(&["w", "c", "n"]);
+    world.press('B', 200.0);
+    let shown = [
+        "200 light",
+        "200.2 save n {}",
+        "200.2 run w:days",
+        "200.4 show fast",
+        "209.9 dark",
+    ];
+    world.expect(300.0, &shown);
+    assert_eq!(world.app.by_hand(), None);
+
+    let mut world = with_message(&["w", "c", "n"]);
+    world.expect(3800.0, &["3600 run n", "3720 run w:days", "3720.2 show"]);
+    assert_eq!((world.app.by_hand(), world.taken_over()), (None, None));
+    assert_eq!(world.text("n"), hello(true));
+
+    let mut world = with_message(&["w", "c", "n"]);
+    world.press('A', 200.0);
+    world.until(300.0);
+    let log = std::mem::take(&mut world.log);
+    assert!(log[1].starts_with("200.2 save n "));
+    assert_eq!(
+        log[2..],
+        ["201.2 run w:days", "201.4 show fast", "210.9 dark"]
+    );
+    assert_eq!(world.app.by_hand(), None);
+    assert_eq!(world.text("n"), hello(false));
+
+    // At night the last one returns, not the first of the list.
+    let mut setup = typed(&["c", "w", "n"]);
+    for screen in &mut setup.settings.screens {
+        screen.when = hours(1, 2);
+    }
+    for button in ['A', 'B', ' '] {
+        let mut world = World::at_ten(setup.clone(), json!({}));
+        world.command(Command::Show("w".to_owned()), 30.0);
+        world.skip(1000.0);
+        world.message("n", "Hello", 1001.0);
+        world.skip(1100.0);
+        if button != ' ' {
+            world.press(button, 1200.0);
+        }
+        world.until(6000.0);
+        assert_eq!(world.on_panel, Some(Page::Screen("w".to_owned())));
+    }
+}
+
+#[test]
+fn an_erased_message_leaves_the_panel() {
+    let mut world = with_message(&["w", "c", "n"]);
+    let seen = world.note("n").unwrap().sent;
+    world.enter("n", Entry::Clear { seen }, 140.0);
+    let shown = [
+        "140 save n {}",
+        "140 entered 2 Ok(true)",
+        "140 run w:days",
+        "140.2 show",
+    ];
+    world.expect(200.0, &shown);
+}
+
+#[test]
+fn a_screen_stays_after_its_message() {
+    // The hours of `n` begin while its message hangs, and end long after it.
+    let mut setup = typed(&["w", "n"]);
+    setup.settings.screens[0].when = hours(9, 11);
+    setup.settings.screens[1].when = hours(11, 13);
+    setup.plugins.get_mut("n").unwrap().update_minutes = 24 * 60;
+    let mut world = World::at_ten(setup, json!({}));
+    world.message("n", "Hello", 3000.0);
+    world.skip(5.0 * 3600.0);
+    assert_eq!(world.on_panel, Some(Page::Screen("n".to_owned())));
+}
+
+#[test]
+fn turns_wait_for_the_message() {
+    let mut setup = typed(&["w", "c", "n"]);
+    setup.settings.change_every_minutes = 30;
+    let mut world = World::at_ten(setup, json!({}));
+    world.message("n", "Hello", 1700.0);
+    world.press('B', 1750.0);
+    world.message("n", "Hello", 1780.0);
+    world.press('B', 3700.0);
+    let runs = [
+        "0 run w:days",
+        "1700 run n",
+        "1750.2 run w:days",
+        "1780 run n",
+        "3600 run n",
+        "3700.2 run c",
+    ];
+    world.expect_runs(3800.0, &runs);
+}
+
+#[test]
+fn a_choice_by_hand_comes_back() {
+    let with_c = |minutes| {
+        let mut setup = typed(&["w", "c", "n"]);
+        setup.settings.by_hand_minutes = minutes;
+        let mut world = World::at_ten(setup, json!({}));
+        world.command(Command::Show("c".to_owned()), 0.0);
+        world.message("n", "Hello", 120.0);
+        world.skip(200.0);
+        world
+    };
+    let mut world = with_c(10);
+    world.press('B', 300.0);
+    world.expect_runs(1000.0, &["300.2 run c", "600 run w:days"]);
+    let mut world = with_c(10);
+    world.press('B', 900.0);
+    world.expect_runs(1000.0, &["900.2 run w:days"]);
+    let mut world = with_c(0);
+    world.expect_runs(4000.0, &["3600 run n", "3720 run c"]);
+}
+
+#[test]
+fn next_leaves_the_message() {
+    let presses = |ids: &[&str], count: usize| {
+        let mut world = with_message(ids);
+        for index in 0..count {
+            world.press('A', 200.0 + 0.3 * index as f64);
+        }
+        world.jobs.clear();
+        world.until(250.0);
+        assert_eq!(world.text("n"), hello(false));
+        assert_eq!(world.taken_over(), None);
+        let runs: Vec<_> = world.jobs.iter().map(screen_of).collect();
+        runs.join(" ")
+    };
+    // The list is at `n` itself.
+    let own = ["n", "w", "c", "a"];
+    assert_eq!([1, 2, 3].map(|count| presses(&own, count)), ["w", "c", "a"]);
+    let other = ["w", "c", "a", "n"];
+    let presses = [1, 2, 3, 4].map(|count| presses(&other, count));
+    assert_eq!(presses, ["w", "c", "a", "n"]);
+
+    // Who presses before the message is there has not read it.
+    let mut world = World::at_ten(typed(&["w", "c", "n"]), json!({}));
+    world.skip(99.0);
+    world.job_time = 2.0;
+    world.message("n", "Hello", 100.0);
+    world.press('A', 101.0);
+    world.expect_runs(200.0, &["100 run n", "102.2 run c", "113.7 run n"]);
+    assert_eq!(world.taken_over(), Some("n"));
+
+    // A single screen has no next one.
+    let mut world = World::at_ten(typed(&["n"]), json!({}));
+    world.message("n", "Hello", 100.0);
+    world.skip(150.0);
+    world.command(Command::Next, 200.0);
+    world.expect(300.0, &["200 refused"]);
+    assert_eq!(world.taken_over(), Some("n"));
+}
+
+#[test]
+fn another_screen_ends_it() {
+    let show_w = |world: &mut World| world.command(Command::Show("w".to_owned()), 200.0);
+    let press_w = |world: &mut World| world.press('D', 200.0);
+    let from_home = |world: &mut World| {
+        world.command(Command::Home, 180.0);
+        world.press('C', 200.0);
+    };
+    let ways: [&dyn Fn(&mut World); 3] = [&show_w, &press_w, &from_home];
+    for way in ways {
+        let mut world = with_message(&["a", "w", "n"]);
+        way(&mut world);
+        world.until(300.0);
+        assert_eq!(world.on_panel, Some(Page::Screen("w".to_owned())));
+        assert_eq!((world.text("n"), world.taken_over()), (hello(false), None));
+        assert!(world.app.by_hand().is_some());
+        world.until(1000.0);
+        assert_eq!(world.on_panel, Some(Page::Screen("a".to_owned())));
+    }
+
+    // `w` is chosen by hand below the message, so its button does not lead back to the list.
+    let mut world = World::at_ten(typed(&["a", "w", "n"]), json!({}));
+    world.press('D', 50.0);
+    world.message("n", "Hello", 100.0);
+    world.skip(150.0);
+    world.press('D', 200.0);
+    world.expect_runs(300.0, &["200.2 run w:days"]);
+    world.message("n", "Hello", 400.0);
+    world.skip(450.0);
+    world.command(Command::List, 500.0);
+    world.expect_runs(600.0, &["500 run a"]);
+    assert_eq!((world.text("n"), world.app.by_hand()), (hello(false), None));
+
+    let mut world = with_message(&["a", "w", "n"]);
+    world.command(Command::Home, 200.0);
+    world.expect_runs(300.0, &["200 run home new", "269.7 run n"]);
+    assert_eq!(world.taken_over(), Some("n"));
+
+    // A screen that has nothing to show does not.
+    let mut world = with_message(&["a", "w", "n"]);
+    world.empty.insert("w");
+    world.press('D', 200.0);
+    let refused = [
+        "200 light",
+        "200.2 run w:days",
+        "200.4 dark",
+        "200.4 refused",
+    ];
+    world.expect(300.0, &refused);
+    assert_eq!(world.taken_over(), Some("n"));
+
+    // Nor does a choice end a message that came after it.
+    let mut world = World::at_ten(typed(&["a", "w", "n"]), json!({}));
+    world.skip(99.0);
+    world.job_time = 2.0;
+    world.press('D', 100.0);
+    world.message("n", "Hello", 101.0);
+    world.expect_runs(200.0, &["100.2 run w:days", "111.7 run n"]);
+}
+
+#[test]
+fn the_newest_message_wins() {
+    let mut world = World::at_ten(typed(&["w", "m", "n"]), json!({}));
+    world.message("n", "First", 0.0);
+    world.skip(59.0);
+    world.message("m", "Second", 60.0);
+    world.expect_runs(100.0, &["60 run m"]);
+    world.press('B', 100.0);
+    world.expect_runs(200.0, &["100.2 run n"]);
+    let until = "2026-12-29T10:00:00Z".parse().unwrap();
+    assert_eq!(world.app.taken_over(), Some(("n", until)));
+    world.expect_runs(3700.0, &["3600 run w:days"]);
+
+    world.message("n", "First", 4000.0);
+    world.message("m", "Third", 4100.0);
+    world.skip(4200.0);
+    // Next leaves one after the other, any other choice both.
+    world.press('A', 4200.0);
+    world.expect_runs(4300.0, &["4201.2 run n"]);
+    world.press('A', 4300.0);
+    world.expect_runs(4400.0, &["4301.2 run w:days"]);
+    world.message("m", "Third", 4400.0);
+    world.message("n", "First", 4500.0);
+    world.skip(4600.0);
+    world.command(Command::List, 4600.0);
+    world.expect_runs(4700.0, &["4600 run w:days"]);
+
+    // Also if the list is at the screen of the first.
+    let mut world = World::at_ten(typed(&["n", "w", "m"]), json!({}));
+    world.message("m", "Older", 0.0);
+    world.message("n", "Newer", 60.0);
+    world.skip(100.0);
+    world.press('A', 100.0);
+    world.expect_runs(200.0, &["101.2 run m"]);
+
+    // Next leaves the one that the panel is drawing, not the one that came meanwhile.
+    let mut world = World::at_ten(typed(&["w", "m", "n"]), json!({}));
+    world.skip(99.0);
+    world.job_time = 2.0;
+    world.message("n", "First", 100.0);
+    world.message("m", "Second", 101.0);
+    world.press('A', 110.0);
+    world.expect_runs(200.0, &["100 run n", "121 run m"]);
+    assert_eq!(world.text("n"), Some(("First".to_owned(), false)));
+    assert_eq!(world.taken_over(), Some("m"));
+}
+
+#[test]
+fn got_it_means_the_message_on_the_panel() {
+    let mut world = with_message(&["w", "n"]);
+    world.job_time = 2.0;
+    world.message("n", "Second", 200.0);
+    world.log.clear();
+    world.press('B', 200.5);
+    let refused = ["200.5 refused", "202 show"];
+    world.expect(250.0, &refused);
+    assert_eq!(world.text("n"), Some(("Second".to_owned(), true)));
+    world.press('B', 300.0);
+    world.button('B', true, 301.0);
+    let removed = [
+        "300 light",
+        "300.2 save n {}",
+        "300.2 run w:days",
+        "301 refused",
+        "302.2 show fast",
+        "311.7 dark",
+    ];
+    world.expect(400.0, &removed);
+
+    // The job that draws it gives the old state back.
+    let mut world = with_message(&["w", "n"]);
+    world.job_time = 2.0;
+    for (button, text) in [('B', None), ('A', hello(false))] {
+        world.message("n", "Hello", 400.0);
+        world.skip(450.0);
+        world.command(Command::Refresh, 500.0);
+        world.press(button, 501.0);
+        world.skip(501.5);
+        world.until(600.0);
+        assert_eq!(world.text("n"), text);
+        assert!(!world.log.iter().any(|line| line.contains("save")));
+        assert_eq!(world.on_panel, Some(Page::Screen("w".to_owned())));
+        world = with_message(&["w", "n"]);
+        world.job_time = 2.0;
+    }
+
+    // From the list it is removed as well, and nothing counts as chosen by hand.
+    let mut world = with_message(&["n", "w"]);
+    world.skip(3800.0);
+    world.press('B', 4000.0);
+    world.expect_runs(4100.0, &["4000.2 run n", "4000.4 run w:days"]);
+}
+
+#[test]
+fn a_restart_continues_the_hour() {
+    let mut world = with_message(&["w", "n"]);
+    let states = json!({ "n": world.app.state("n").unwrap() });
+    let restarted = |wall: &str, states: &Value| {
+        let mut world = World::since(wall, typed(&["w", "n"]), states.clone());
+        world.until(30.0);
+        let name = world.on_panel.as_ref().map(|page| page.name().to_owned());
+        (
+            name.unwrap(),
+            world.app.taken_over().map(|(_, until)| until),
+        )
+    };
+    let until = Some("2026-12-29T10:01:40Z".parse().unwrap());
+    let running = restarted("2026-12-29T09:30:00Z", &states);
+    assert_eq!(running, ("n".to_owned(), until));
+    let over = restarted("2026-12-29T10:10:00Z", &states);
+    assert_eq!(over, ("w".to_owned(), None));
+    world.press('A', 200.0);
+    world.until(250.0);
+    let states = json!({ "n": world.app.state("n").unwrap() });
+    let left = restarted("2026-12-29T09:30:00Z", &states);
+    assert_eq!(left, ("w".to_owned(), None));
+}
+
+#[test]
+fn a_wrong_clock_does_not_hold_the_panel() {
+    let minutes = |world: &mut World, minutes| {
+        let by = jiff::SignedDuration::from_mins(minutes);
+        world.now.wall = world.now.wall.map(|wall| wall + by);
+        world.pass(world.now.steady + seconds(400.0));
+        world.taken_over().map(str::to_owned)
+    };
+    let hangs = Some("n".to_owned());
+    let mut world = with_message(&["w", "n"]);
+    assert_eq!(minutes(&mut world, -4), hangs);
+    let mut world = with_message(&["w", "n"]);
+    assert_eq!(minutes(&mut world, -1440), None);
+    assert_eq!(world.on_panel, Some(Page::Screen("w".to_owned())));
+
+    let states = json!({ "n": with_message(&["w", "n"]).app.state("n").unwrap() });
+    let mut world = World::since("2026-12-29T09:20:00Z", typed(&["w", "n"]), states);
+    let wall = world.now.wall.take();
+    world.skip(100.0);
+    assert_eq!(world.taken_over(), None);
+    world.now.wall = wall;
+    world.expect_runs(200.0, &["100 run n"]);
+}
+
+#[test]
+fn a_message_behind_home() {
+    let mut world = World::at_ten(typed(&["w", "n"]), json!({}));
+    world.command(Command::Code { new: true }, 60.0);
+    world.skip(99.0);
+    world.message("n", "Hello", 100.0);
+    world.log.remove(0);
+    world.expect(200.0, &["100 entered 1 Ok(false)"]);
+    world.event(Event::SignedIn, 200.0);
+    world.expect(230.0, &["200 run n", "200.2 show"]);
+}
+
+// Photos
+
+fn with_photos(ids: &[&str], names: &[&str]) -> World {
+    let mut world = World::at_ten(typed(ids), json!({}));
+    world.photos(names, 0.0);
+    world
+}
+
+/// The photo of every job of `p` until then, without repetitions.
+fn photos_until(world: &mut World, end: f64) -> String {
+    let before = world.jobs.len();
+    world.until(end);
+    let jobs = world.jobs[before..]
+        .iter()
+        .filter(|job| job.page.screen() == Some("p"));
+    let mut names: Vec<_> = jobs.map(|job| job.photo.clone().unwrap()).collect();
+    names.dedup();
+    names.join(" ")
+}
+
+/// So many hours after ten.
+fn hours_later(hours: f64) -> f64 {
+    hours * 3600.0
+}
+
+#[test]
+fn the_photo_stays_until_its_time() {
+    let mut setup = typed(&["p", "w"]);
+    setup.settings.change_every_minutes = 30;
+    let mut world = World::since("2026-12-29T08:00:00Z", setup, json!({}));
+    world.photos(&["1", "2", "3"], 0.0);
+    let day = [10799.0, 21599.0, 32399.0].map(|end| photos_until(&mut world, end));
+    assert_eq!(day, ["2", "3", "1"]);
+
+    // Those that nobody has seen are not passed over.
+    let mut setup = typed(&["p", "w"]);
+    setup.settings.screens[0].when = hours(10, 11);
+    let mut world = World::at_ten(setup, json!({}));
+    world.photos(&["1", "2", "3"], 0.0);
+    assert_eq!(world.jobs[0].photo.as_deref(), Some("2"));
+    assert_eq!(photos_until(&mut world, hours_later(24.5)), "3");
+
+    let mut world = with_photos(&["p"], &["1", "2", "3"]);
+    world.until(hours_later(1.99));
+    let shows = |world: &World| {
+        let shows = world.log.iter().filter(|line| line.contains("show"));
+        shows.count()
+    };
+    assert_eq!(shows(&world), 1);
+    world.until(hours_later(2.01));
+    assert_eq!(shows(&world), 2);
+}
+
+#[test]
+fn photos_change_at_hours_of_the_day() {
+    // The clock goes back from three to two on this day.
+    let changes = |every: &str| {
+        let mut setup = typed(&["p"]);
+        set(&mut setup, "p", "every", json!(every));
+        let mut world = World::since("2026-10-24T22:00:00Z", setup, json!({}));
+        world.photos(&["1", "2", "3", "4", "5"], 0.0);
+        world.until(25.0 * 3600.0 + 60.0);
+        let jobs: Vec<_> = world.jobs.iter().map(|job| (job.now, &job.photo)).collect();
+        let changes = jobs.windows(2).filter(|jobs| jobs[0].1 != jobs[1].1);
+        let hours = changes.map(|jobs| {
+            let local = berlin().to_datetime(jobs[1].0);
+            assert!(local.minute() == 0, "{local}");
+            local.hour()
+        });
+        hours.collect::<Vec<_>>()
+    };
+    let mut each: Vec<_> = (1..24).collect();
+    each.push(0);
+    assert_eq!(changes("1h"), each);
+    assert_eq!(changes("3h"), [3, 6, 9, 12, 15, 18, 21, 0]);
+    assert_eq!(changes("1d"), [0]);
+    assert!(changes("never").is_empty());
+
+    // The first one after a start is not always the same.
+    let first = |wall: &str, every: &str| {
+        let mut setup = typed(&["p"]);
+        set(&mut setup, "p", "every", json!(every));
+        let mut world = World::since(wall, setup, json!({}));
+        world.photos(&["1", "2", "3"], 0.0);
+        world.app.photo("p").unwrap().to_owned()
+    };
+    let days = [
+        "2026-12-29T07:00:00Z",
+        "2026-12-30T07:00:00Z",
+        "2026-12-31T07:00:00Z",
+    ];
+    assert_eq!(days.map(|day| first(day, "1d")), ["3", "1", "2"]);
+    assert_eq!(days.map(|day| first(day, "never")), ["1", "1", "1"]);
+}
+
+#[test]
+fn photos_by_hand() {
+    let mut setup = typed(&["w", "p"]);
+    set(&mut setup, "p", "every", json!("1d"));
+    let mut world = World::at_ten(setup, json!({}));
+    world.photos(&["1", "2", "3"], 0.0);
+    world.command(Command::Show("p".to_owned()), 60.0);
+    world.expect_runs(99.0, &["0 run w:days", "60 run p photo 3"]);
+    for at in [100.0, 200.0, 300.0] {
+        world.press('B', at);
+    }
+    world.press('C', 400.0);
+    let turned = [
+        "100.2 run p photo 1",
+        "200.2 run p photo 2",
+        "300.2 run p photo 3",
+        "400.2 run p photo 2",
+    ];
+    world.expect_runs(999.0, &turned);
+    // It goes back to the list after ten minutes, and has its photo when it returns.
+    world.expect_runs(1100.0, &["1000.2 run w:days"]);
+    world.command(Command::Show("p".to_owned()), 2000.0);
+    world.expect_runs(2100.0, &["2000 run p photo 2"]);
+    world.command(Command::Show("p".to_owned()), hours_later(15.5));
+    world.skip(hours_later(15.6));
+    assert_eq!(world.last_job().photo.as_deref(), Some("3"));
+
+    // While the panel draws, a press counts from what it draws.
+    let mut world = with_photos(&["p"], &["1", "2", "3"]);
+    world.skip(1.0);
+    let first = world.last_job().photo.clone();
+    for at in [1.0, 2.0] {
+        world.press('B', at);
+    }
+    world.skip(100.0);
+    assert_eq!(world.jobs.len(), 2);
+    world.press('C', 100.0);
+    // Nothing is drawn when the choice by hand ends.
+    world.skip(1000.0);
+    assert_eq!(world.last_job().photo, first);
+    assert_eq!(world.jobs.len(), 3);
+}
+
+#[test]
+fn one_photo_is_never_drawn_again() {
+    let mut setup = typed(&["p"]);
+    set(&mut setup, "p", "every", json!("1h"));
+    let mut world = World::at_ten(setup, json!({}));
+    world.photos(&["1"], 0.0);
+    world.until(hours_later(24.0));
+    let mut shows = world.log.iter().filter(|line| line.contains("show"));
+    assert_eq!(
+        (shows.next().unwrap().as_str(), shows.next()),
+        ("0.2 show", None)
+    );
+    world.log.clear();
+    let at = hours_later(24.0) + 10.0;
+    world.press('B', at);
+    world.expect(at + 10.0, &[&format!("{at} refused")]);
+}
+
+#[test]
+fn photos_come_and_go() {
+    let mut world = with_photos(&["p", "w"], &["1", "2", "3"]);
+    world.expect(60.0, &["0 run p photo 2", "0.2 show"]);
+    world.press('B', 60.0);
+    world.skip(99.0);
+    assert_eq!(world.app.photo("p"), Some("3"));
+    world.photos(&["1", "2", "3", "4", "5"], 99.0);
+    world.expect(100.0, &[]);
+    world.photos(&["1", "2", "4", "5"], 100.0);
+    world.expect(130.0, &["100 run p photo 4", "100.2 show"]);
+    world.photos(&["1", "2"], 200.0);
+    world.expect(230.0, &["200 run p photo 1", "200.2 show"]);
+    world.photos(&["2"], 300.0);
+    world.photos(&[], 400.0);
+    world.expect(
+        430.0,
+        &[
+            "300 run p photo 2",
+            "300.2 show",
+            "400 run w:days",
+            "400.2 show",
+        ],
+    );
+    assert!(world.app.rests("p"));
+    world.command(Command::Show("p".to_owned()), 500.0);
+    world.expect(530.0, &["500 refused"]);
+
+    // One that is deleted while its picture is made does not appear.
+    let mut world = with_photos(&["p", "w"], &["1", "2", "3"]);
+    world.photos(&["1", "3"], 0.1);
+    world.expect(60.0, &["0 run p photo 2", "0.2 run p photo 3", "0.4 show"]);
+    // Nor one that a press has chosen.
+    world.press('B', 100.0);
+    world.photos(&["3"], 100.25);
+    world.expect_runs(150.0, &["100.2 run p photo 1", "100.4 run p photo 3"]);
+
+    let mut world = with_photos(&["w", "p"], &[]);
+    world.skip(60.0);
+    world.photos(&["1"], 60.0);
+    world.expect(100.0, &[]);
+    assert!(!world.app.rests("p"));
+    world.press('A', 100.0);
+    world.expect_runs(200.0, &["101.2 run p photo 1"]);
+
+    let mut world = with_photos(&["p"], &[]);
+    world.photos(&["1"], 60.0);
+    world.expect_runs(100.0, &["0 run start", "60 run p photo 1"]);
+}
+
+#[test]
+fn the_first_photo_comes_first() {
+    // Whatever the day is: the page that adds them promises it.
+    for day in 0..5 {
+        let mut world = with_photos(&["a", "p"], &[]);
+        world.until(f64::from(day) * 86_400.0);
+        for names in [&["1"][..], &["1", "2"], &["1", "2", "3"]] {
+            world.photos(names, 0.0);
+            assert_eq!(world.app.photo("p"), Some("1"), "day {day}, {names:?}");
+        }
+    }
+}
+
+#[test]
+fn a_setup_keeps_the_photo() {
+    let mut world = with_photos(&["p", "w"], &["1", "2", "3", "4"]);
+    world.press('B', 100.0);
+    world.skip(150.0);
+    let photo = world.last_job().photo.clone();
+    let mut setup = typed(&["p", "w"]);
+    for (at, screen, key, value) in [
+        (200.0, "p", "every", "1h"),
+        (300.0, "p", "every", "never"),
+        (400.0, "p", "every", "1d"),
+        (500.0, "w", "text", "x"),
+    ] {
+        set(&mut setup, screen, key, json!(value));
+        let draft = world.app.draft(setup.clone(), "p", world.now).unwrap();
+        assert_eq!(draft.photo, photo);
+        world.change(at, setup.clone(), None);
+        world.skip(at + 50.0);
+        assert_eq!(world.last_job().photo, photo);
+        assert_eq!(world.app.photo("p"), photo.as_deref());
+    }
+    // The next time is that of the new setting.
+    assert_eq!(
+        photos_until(&mut world, hours_later(13.9)),
+        photo.clone().unwrap()
+    );
+    world.until(hours_later(14.1));
+    assert_ne!(world.last_job().photo, photo);
+
+    let mut new = setup.clone();
+    new.settings.screens.push(screen("new", "p"));
+    let draft = world.app.draft(new, "new", world.now).unwrap();
+    assert_eq!(draft.photo, None);
+}
+
+#[test]
+fn a_photo_is_fitted() {
+    let mut world = with_photos(&["p", "w"], &["1", "2", "3"]);
+    world.skip(30.0);
+    let fit = |photo: &str, fit| {
+        let photo = photo.to_owned();
+        Entry::Fit { photo, fit }
+    };
+    let place = Fit::Hand {
+        x: 0.25,
+        y: 0.5,
+        size: 1.5,
+    };
+    world.enter("p", fit("2", Some(Fit::Whole)), 60.0);
+    let shown = [
+        "60 save p {\"fits\":{\"2\":\"whole\"}}",
+        "60 entered 1 Ok(true)",
+        "60 run p photo 2",
+        "60.2 show",
+    ];
+    world.expect(100.0, &shown);
+    world.enter("p", fit("1", Some(Fit::Fill)), 100.0);
+    world.until(150.0);
+    let log = std::mem::take(&mut world.log);
+    assert!(log[0].contains("save"));
+    assert_eq!(log[1..], ["100 entered 2 Ok(false)"], "2 hangs");
+    world.enter("p", fit("4", Some(Fit::Fill)), 200.0);
+    world.expect(250.0, &["200 entered 3 Err(Gone)"]);
+    world.photos(&["2", "3"], 300.0);
+    world.enter("p", fit("3", Some(place)), 400.0);
+    let by_hand = json!({ "hand": { "x": 0.25, "y": 0.5, "size": 1.5 } });
+    let fits = json!({ "fits": { "2": "whole", "3": by_hand } });
+    assert_eq!(world.app.state("p"), Some(&object(fits)));
+    world.enter("p", fit("2", None), 500.0);
+    let fits = json!({ "fits": { "3": by_hand } });
+    assert_eq!(world.app.state("p"), Some(&object(fits)));
+}
+
+#[test]
+fn the_phone_keeps_its_labels() {
+    let mut world = with_photos(&["p", "w"], &["1", "2"]);
+    world.until(60.0);
+    assert_eq!(world.last_job().line, []);
+    assert_eq!(world.app.buttons().len(), 4);
+    world.command(Command::Show("w".to_owned()), 60.0);
+    world.until(100.0);
+    assert_eq!(world.last_job().line.len(), 4);
+
+    let mut setup = typed(&["w"]);
+    setup.settings.labels = false;
+    let mut world = World::at_ten(setup, json!({}));
+    world.until(60.0);
+    assert_eq!(world.last_job().line, []);
+    assert_eq!(world.app.buttons().len(), 4);
+}
+
 /// A small generator (SplitMix64), so that a failure can be repeated.
 struct Dice(u64);
 
@@ -3485,6 +4682,138 @@ fn random_days_end_in_order() {
             }
             if count % 500 == 0 {
                 check_quiet(&mut world);
+            }
+        }
+    }
+}
+
+/// An entry for one of the plugins with an input or photos.
+fn random_entry(world: &World, dice: &mut Dice) -> (&'static str, Entry) {
+    let screen = ["n", "m", "t", "t", "p"][dice.below(5) as usize];
+    let seen = world.note(screen).map(|note| note.sent);
+    let seen = seen.filter(|_| dice.below(5) > 0);
+    let line = dice.below(6);
+    let entry = match (screen, dice.below(4)) {
+        ("p", _) => Entry::Fit {
+            photo: dice.below(6).to_string(),
+            fit: [None, Some(Fit::Whole), Some(Fit::Fill)][dice.below(3) as usize],
+        },
+        ("t", 0) => Entry::Tick {
+            line,
+            done: dice.below(2) == 0,
+        },
+        ("t", _) => Entry::List {
+            lines: Vec::new(),
+            new: vec!["Milk".to_owned()],
+            button: (dice.below(2) == 0).then_some(LineButton::Delete(line)),
+        },
+        (_, 0) => Entry::Clear {
+            seen: seen.unwrap_or_default(),
+        },
+        _ => Entry::Text {
+            text: "Hello".to_owned(),
+            seen,
+        },
+    };
+    (screen, entry)
+}
+
+fn random_typed(dice: &mut Dice, buttons: usize) -> Setup {
+    let mut setup = typed(&["n", "w", "t", "p", "m", "c"]);
+    let count = setup.settings.screens.len() as u64;
+    setup
+        .settings
+        .screens
+        .rotate_left(dice.below(count) as usize);
+    for screen in &mut setup.settings.screens {
+        let from = dice.below(24) as i8;
+        screen.when = hours(from, (from + 8) % 24).filter(|_| dice.below(3) == 0);
+        screen.out = dice.below(5) == 0;
+    }
+    if dice.below(3) == 0 {
+        setup.settings.screens.pop();
+    }
+    let every = ["1h", "3h", "1d", "never"][dice.below(4) as usize];
+    if setup.screen("p").is_some() {
+        set(&mut setup, "p", "every", json!(every));
+    }
+    setup.settings.change_every_minutes = [0, 15][dice.below(2) as usize];
+    setup.settings.by_hand_minutes = [1, 10, 0][dice.below(3) as usize];
+    setup.panel = panel(buttons);
+    if buttons < 4 {
+        setup.settings.buttons.clear();
+    }
+    setup
+}
+
+#[test]
+fn random_entries_are_all_answered() {
+    for buttons in 0..=5 {
+        let mut dice = Dice(100 + buttons as u64);
+        let mut world = World::at_ten(random_typed(&mut dice, buttons), json!({}));
+        let mut saved: BTreeMap<String, Map> = BTreeMap::new();
+        for count in 1..=10_000 {
+            let now = world.now.steady.as_secs_f64();
+            let pause = [0.1, 0.5, 2.0, 15.0, 100.0, 1000.0][dice.below(6) as usize];
+            let mut pressed = false;
+            world.log.clear();
+            world.saved.clear();
+            match dice.below(16) {
+                0..=6 => {
+                    let (screen, entry) = random_entry(&world, &mut dice);
+                    world.enter(screen, entry, now);
+                }
+                7 => {
+                    let names = ["0", "1", "2", "3", "4", "5"];
+                    let names = names.into_iter().filter(|_| dice.below(3) > 0);
+                    world.photos(&names.collect::<Vec<_>>(), now);
+                }
+                8 => {
+                    world.change(now, random_typed(&mut dice, buttons), None);
+                    let setup = world.app.setup();
+                    saved.retain(|id, _| setup.screen(id).is_some());
+                }
+                9 => {
+                    let minutes = dice.below(9) as i64 - 4;
+                    let by = jiff::SignedDuration::from_mins(minutes);
+                    world.now.wall = world.now.wall.map(|wall| wall + by);
+                }
+                10 => {
+                    world.failing = dice.some(&["n", "t", "p", "w"]).into_iter().collect();
+                    world.panel_broken = dice.below(8) == 0;
+                    world.job_time = [0.2, 2.0][dice.below(2) as usize];
+                }
+                kind => {
+                    pressed = true;
+                    let ids = ["n", "w", "t", "p", "m", "c"];
+                    let id = ids[dice.below(6) as usize].to_owned();
+                    let name = "ABCDE".as_bytes()[dice.below(buttons.max(1) as u64) as usize];
+                    let command = match (kind, dice.below(5)) {
+                        (11..=13, _) => None,
+                        (14, _) => Some(Command::Show(id)),
+                        (_, 0) => Some(Command::List),
+                        (_, 1) => Some(Command::Home),
+                        (_, 2) => Some(Command::Refresh),
+                        _ => Some(Command::Next),
+                    };
+                    match command {
+                        None => world.press(name as char, now),
+                        Some(command) => world.command(command, now),
+                    }
+                }
+            }
+            world.pass(world.now.steady + seconds(pause));
+
+            for (screen, state) in world.saved.drain(..) {
+                saved.insert(screen, state);
+            }
+            for (screen, state) in &saved {
+                assert_eq!(world.app.state(screen), Some(state), "event {count}");
+            }
+            if pause >= 100.0 {
+                assert_eq!(world.answered, world.entries, "event {count}");
+                let is_answered = !pressed || world.log.iter().any(|line| is_answer(line));
+                assert!(is_answered, "event {count}: {:?}", world.log);
             }
         }
     }

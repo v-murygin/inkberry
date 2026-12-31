@@ -5,6 +5,7 @@ mod server;
 
 use std::collections::{BTreeMap, VecDeque};
 use std::fs;
+use std::mem;
 use std::net::{IpAddr, Ipv4Addr, TcpListener};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -18,6 +19,7 @@ use inkberry::display::Display;
 use inkberry::fetch::{Fetch, FetchError, FetchRequest, Live, Reach};
 use inkberry::job::line;
 use inkberry::job::template::fill;
+use inkberry::photos::{self, Held, Photos};
 use inkberry::plugins::{Plugin, open, open_beside};
 use inkberry::problems::{Cause, Kind, Problem, Topic, note};
 use inkberry::run::{Delivery, Draft, Message, Outside, Report, Subject, Supply, draws, live, run};
@@ -25,17 +27,19 @@ use inkberry::themes;
 use inkberry::web::auth::{Auth, Denied};
 use inkberry_core::Map;
 use inkberry_core::app::{Blink, Command, Event, Feed, Now, Setup};
-use inkberry_core::data::{CalendarEvent, Calendars, Place, Weather};
+use inkberry_core::change::Refusal;
+use inkberry_core::data::{CalendarEvent, Calendars, Fit, Place, Weather};
 use inkberry_core::image::{Frame, Palette};
+use inkberry_core::input::Entry;
 use inkberry_core::job::{JobReply, JobRequest};
 use inkberry_core::manifest::Manifest;
-use inkberry_core::panel::Panel;
+use inkberry_core::panel::{Panel, known};
 use inkberry_core::settings::{Calendar, Link, Role, Screen, Settings, Turn};
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp, ToSpan};
 use serde_json::{Value, json};
-use takumi::prelude::{Bitmap, ImageSource};
+use takumi::prelude::{Bitmap, ImageSource, OutputFormat};
 
 use server::{redirect, reply, serve, untouched, url_of};
 
@@ -44,6 +48,7 @@ const FORECAST: &str = include_str!("data/open-meteo.json");
 /// Five minutes after the first hour of the recorded forecast; 20:05 in Berlin.
 const START: &str = "2026-12-29T19:05:00Z";
 const LIMIT: Duration = Duration::from_secs(20);
+const WHITE: u8 = 1;
 const RED: u8 = 3;
 const BLUE: u8 = 4;
 /// What a phone types, whatever its address.
@@ -66,6 +71,7 @@ enum Seen {
         screen: String,
         state: Map,
     },
+    Entered(Result<bool, Refusal>),
     Problem(String),
     Failed(String),
     Light(bool),
@@ -117,7 +123,7 @@ impl<F: Fn(&FetchRequest) -> Result<Vec<u8>, String> + Send + Sync> Fetch for An
 
 type Plugins = BTreeMap<String, Plugin>;
 /// What `Report::List` says.
-type List = (Option<Option<Duration>>, Vec<(String, String)>);
+type List = (Option<Option<Duration>>, bool, Vec<(String, String)>);
 
 /// The loop on a thread of its own.
 struct World {
@@ -134,6 +140,10 @@ struct World {
     problems: Arc<Mutex<Vec<Problem>>>,
     /// What the last `Report::Calendars` said.
     calendars: Arc<Mutex<(Calendars, BTreeMap<String, Timestamp>)>>,
+    /// What the last `Report::Photos` said.
+    photos: Arc<Mutex<BTreeMap<String, Vec<String>>>>,
+    /// What the last `Report::Due` said.
+    due: Arc<Mutex<BTreeMap<String, String>>>,
     auth: Arc<Mutex<Auth>>,
     address: Arc<Mutex<Option<String>>>,
     /// What has been received but not asked for.
@@ -183,6 +193,10 @@ impl World {
         let door = address.clone();
         let calendars = Arc::new(Mutex::new(Default::default()));
         let heard = calendars.clone();
+        let photos = Arc::new(Mutex::new(BTreeMap::new()));
+        let found = photos.clone();
+        let due = Arc::new(Mutex::new(BTreeMap::new()));
+        let hangs = due.clone();
         let own = seen.clone();
         let mut outside = Outside {
             program: PathBuf::from(env!("CARGO_BIN_EXE_inkberry")),
@@ -219,12 +233,29 @@ impl World {
                         let _ = refreshed.send(());
                         return;
                     }
-                    Report::List { by_hand, buttons } => {
-                        let _ = listed.send((by_hand, buttons));
+                    Report::List {
+                        by_hand,
+                        waits,
+                        buttons,
+                        ..
+                    } => {
+                        let _ = listed.send((by_hand, waits, buttons));
                         return;
                     }
                     Report::Calendars { calendars, opened } => {
                         *heard.lock().unwrap() = (calendars, opened.clone());
+                        return;
+                    }
+                    Report::Entered { answer, result } => {
+                        answer(result.clone());
+                        Seen::Entered(result)
+                    }
+                    Report::Photos(photos) => {
+                        found.lock().unwrap().clone_from(photos);
+                        return;
+                    }
+                    Report::Due(due) => {
+                        hangs.lock().unwrap().clone_from(due);
                         return;
                     }
                     Report::Button { .. } | Report::Showing { .. } => return,
@@ -238,6 +269,8 @@ impl World {
             auth: auth.clone(),
             name: "inkberry".to_owned(),
             address: Box::new(move || door.lock().unwrap().clone()),
+            data: None,
+            colors: Vec::new(),
             check: true,
         };
         change(&mut outside, own);
@@ -254,6 +287,8 @@ impl World {
             lists,
             problems,
             calendars,
+            photos,
+            due,
             auth,
             address,
             seen: VecDeque::new(),
@@ -361,14 +396,69 @@ impl World {
         of: Subject,
         settings: Option<Settings>,
     ) -> Receiver<Result<Vec<u8>, String>> {
+        self.draft_with(of, settings, None, None)
+    }
+
+    fn draft_with(
+        &self,
+        of: Subject,
+        settings: Option<Settings>,
+        photo: Option<&str>,
+        entry: Option<Entry>,
+    ) -> Receiver<Result<Vec<u8>, String>> {
         let (answer, answers) = channel();
         let draft = Draft {
             settings: settings.map(Box::new),
             of,
+            photo: photo.map(str::to_owned),
+            entry,
             answer: Box::new(move |result| answer.send(result).unwrap()),
         };
         self.sender.send(Message::Draft(draft)).unwrap();
         answers
+    }
+
+    /// Types something on a phone.
+    fn enter(&self, screen: &str, entry: Entry) -> Receiver<Result<bool, Refusal>> {
+        let (answer, answers) = channel();
+        let message = Message::Entry {
+            screen: screen.to_owned(),
+            entry,
+            answer: Box::new(move |result| drop(answer.send(result))),
+        };
+        self.sender.send(message).unwrap();
+        answers
+    }
+
+    /// Gives the name of the photo.
+    fn upload(&self, screen: &str, held: Held) -> Receiver<Result<String, photos::Refusal>> {
+        let (answer, answers) = channel();
+        let message = Message::Upload {
+            screen: screen.to_owned(),
+            held,
+            answer: Box::new(move |result| answer.send(result).unwrap()),
+        };
+        self.sender.send(message).unwrap();
+        answers
+    }
+
+    fn remove_photo(&self, screen: &str, name: &str) -> Result<(), String> {
+        let (answer, answers) = channel();
+        let message = Message::RemovePhoto {
+            screen: screen.to_owned(),
+            name: name.to_owned(),
+            answer: Box::new(move |result| answer.send(result).unwrap()),
+        };
+        self.sender.send(message).unwrap();
+        answers.recv_timeout(LIMIT).unwrap()
+    }
+
+    fn photos_of(&self, screen: &str) -> Vec<String> {
+        self.photos.lock().unwrap()[screen].clone()
+    }
+
+    fn due(&self) -> String {
+        self.due.lock().unwrap()["photos"].clone()
     }
 
     /// Waits until the problems are about these topics.
@@ -421,6 +511,7 @@ fn names(seen: &[Seen]) -> Vec<String> {
             None => screen.clone(),
         },
         Seen::State { screen, state } => format!("{screen} {}", json!(state)),
+        Seen::Entered(result) => format!("entered {result:?}"),
         Seen::Problem(text) => format!("problem: {text}"),
         Seen::Failed(text) => format!("failed: {text}"),
         Seen::Light(on) => format!("light {on}"),
@@ -521,6 +612,7 @@ fn plugin(id: &str, more: &str, template: &str) -> (String, Plugin) {
         summary: None,
         texts: Vec::new(),
         samples: Vec::new(),
+        pictures: Vec::new(),
     };
     (id.to_owned(), plugin)
 }
@@ -905,6 +997,7 @@ export function run(event, { state }) {
     let setup = setup(list(&plugins, &["counter"]), &plugins, 4);
     let mut world = World::new(setup, plugins, nothing());
     world.until_picture();
+    world.refreshes.recv_timeout(LIMIT).unwrap(); // before that it has nothing to press a button for
 
     let count = |world: &mut World, seconds, state| {
         world.press(seconds, 1);
@@ -1070,6 +1163,8 @@ fn a_stop_waits_for_the_panel() {
             auth: Arc::new(Mutex::new(Auth::new(Vec::new()))),
             name: "inkberry".to_owned(),
             address: Box::new(|| None),
+            data: None,
+            colors: Vec::new(),
             check: false,
         };
         let (sender, messages) = channel();
@@ -1142,6 +1237,29 @@ fn home_gets_what_its_screens_know() {
 /// The time of a page, and what is there of its weather.
 const TIMES: &str = "{{ data.weather.place }} {{ now|date('iso') }} {{ now|time }} \
     {{ data.weather.now.temperature }} {{ data.weather.days[0].date }} {{ data.weather.hours[0].time|time }}";
+
+#[test]
+fn a_page_has_units_of_its_own() {
+    const WARM: &str = "{{ data.weather.now.temperature|degrees }}";
+    let (id, mut page) = plugin("page", "uses = [\"weather\"]\n", WARM);
+    page.summary = Some(format!("{WARM}\n"));
+    let plugins = Plugins::from([(id, page)]);
+    let mut setup = setup(list(&plugins, &["page"]), &plugins, 4);
+    setup.settings.screens.push(Screen {
+        imperial: Some(true),
+        ..screen("other", "page")
+    });
+    let supply = live(Arc::new(Answer(|_: &FetchRequest| {
+        Ok(FORECAST.to_owned().into_bytes())
+    })));
+    let mut world = World::new(setup, plugins, supply);
+    assert_eq!(html(&world.until_drawn()), "7°");
+    world.command(1.0, Command::Show("other".to_owned()));
+    assert_eq!(html(&world.until_drawn()), "45°");
+    world.command(2.0, Command::Home);
+    let page = html(&world.until_drawn());
+    assert!(page.contains("7°") && page.contains("45°"), "{page}");
+}
 
 #[test]
 fn two_places_do_not_mix() {
@@ -1274,8 +1392,8 @@ fn a_notices_code_ends_with_it() {
         };
         let mut world = World::new(setup(empty, &plugins, 4), plugins.clone(), nothing());
         let request = world.until_drawn();
-        assert_eq!(request.data["notice"], json!("start"));
-        assert_eq!(request.data["languages"].as_array().unwrap().len(), 2);
+        assert_eq!(request.data["notice"], json!("setup"));
+        assert_eq!(request.locale.lang, "en");
         let code = request.data["door"]["code"].as_str().unwrap();
         world.refreshes.recv_timeout(LIMIT).unwrap();
         world.tick(3600.0);
@@ -1426,6 +1544,64 @@ fn a_sample_is_a_draft() {
     assert!(ask(&world, "nobody").is_err());
     world.settle();
     assert_eq!(names(&world.stop()), [""; 0]);
+}
+
+/// Nothing is connected yet: a choice or a look is shown with the sample that fits it best, with the
+/// words, units and settings of the user, and with or without a clock.
+#[test]
+fn a_draft_without_calendars_or_a_place_is_a_sample() {
+    let color = "'#f00' if data.is_there == t('lang') ~ settings.show ~ settings.text ~ theme \
+        ~ 7|degrees ~ now|time and settings.calendar == ['Work'] else '#00f'";
+    let more = "looks = [\"colour\", \"board\"]\nuses = [\"weather\", \"calendars\"]\n\
+        [[settings]]\nkey = \"show\"\ntype = \"choice\"\noptions = [\"list\", \"month\"]\n\
+        default = \"list\"\n\
+        [[settings]]\nkey = \"text\"\ntype = \"text\"\ndefault = \"\"\n\
+        [[settings]]\nkey = \"calendar\"\ntype = \"calendar\"\ndefault = []\n";
+    let (id, mut page) = field_plugin("page", more, color);
+    let texts = [("en", "en"), ("ru", "ru")];
+    page.texts = texts
+        .map(|(lang, text)| (lang.to_owned(), format!("{{\"lang\": \"{text}\"}}")))
+        .into();
+    // 04:05 in Tokyo.
+    let sample = |show: &str| {
+        json!({
+            "now": START, "time_zone": "Asia/Tokyo", "data": { "is_there": show },
+            "settings": { "show": show, "text": "Not mine", "calendar": ["Work"] },
+            "words": { "ru": {
+                "list": "rulistMineboard45°04:05", "month": "rumonthMineboard45°04:05"
+            } }
+        })
+        .to_string()
+    };
+    page.samples = ["list", "month"]
+        .map(|show| (show.to_owned(), sample(show)))
+        .into();
+    let plugins = Plugins::from([(id, page), plugin("card", "", "card")]);
+    let mut setup = setup(list(&plugins, &["card", "page"]), &plugins, 4);
+    let home = setup.settings.place.take();
+    assert!(home.is_some());
+    for clock in [Some(START.parse().unwrap()), None] {
+        let world = World::with(clock, setup.clone(), plugins.clone(), nothing(), |_, _| {});
+        for show in ["list", "month"] {
+            let mut settings = in_board(setup.settings.clone());
+            settings.lang = Some("ru".to_owned());
+            let page = settings
+                .screens
+                .iter_mut()
+                .find(|its| its.id == "page")
+                .unwrap();
+            page.settings =
+                serde_json::from_value(json!({ "show": show, "text": "Mine" })).unwrap();
+            page.imperial = Some(true);
+            let draft = world.draft("page", Some(settings.clone()));
+            assert_eq!(field_of(answer(&draft)), RED, "{show}");
+            // Also when it could be drawn from its own data, but they do not come.
+            settings.place = home.clone();
+            let of = Subject::Look("page".to_owned());
+            assert_eq!(field_of(answer(&world.draft_of(of, Some(settings)))), RED);
+        }
+        drop(world);
+    }
 }
 
 #[test]
@@ -1640,6 +1816,25 @@ impl Display for Gate {
 }
 
 #[test]
+fn a_press_that_waits_is_reported() {
+    let (settings, plugins) = starter();
+    let start = Some(START.parse().unwrap());
+    let setup = setup(settings, &plugins, 4);
+    let (go, wait) = channel();
+    let mut world = World::starting(start, setup, plugins, recorded(), |seen| {
+        Box::new(Gate(Album(seen), wait))
+    });
+    world.until_picture();
+    world.command(1.0, Command::Show("one".to_owned()));
+    let waits = |world: &World| world.lists.recv_timeout(LIMIT).unwrap().1;
+    assert!(!waits(&world), "the first picture is chosen");
+    assert!(waits(&world));
+    go.send(()).unwrap();
+    assert!(!waits(&world), "it is carried out");
+    go.send(()).unwrap();
+}
+
+#[test]
 fn a_picture_keeps_its_turn() {
     let (_, plugins) = starter();
     let wide = setup(list(&plugins, &["card"]), &plugins, 4);
@@ -1827,7 +2022,9 @@ fn a_name_is_used_everywhere() {
         .into();
     let setup = setup(settings, &plugins, 4);
     let mut world = World::new(setup, plugins, recorded());
-    let line = world.until_drawn().line;
+    let first = world.until_drawn();
+    assert_eq!(first.title, "Shopping & more", "in the picture itself");
+    let line = first.line;
     let labels: Vec<_> = line.iter().map(|(_, label)| label.as_str()).collect();
     assert_eq!(
         labels[1..],
@@ -1899,7 +2096,7 @@ fn what_the_buttons_do_is_reported() {
         let names = ["A", "B", "C", "D"].into_iter().zip(names);
         let names = names.map(|(button, name)| (button.to_owned(), name.to_owned()));
         let by_hand = by_hand.map(|end| Some(Duration::from_secs(end)));
-        (by_hand, names.collect())
+        (by_hand, false, names.collect())
     };
     let weather = ["Next", "Hours", "", ""];
     let seen = |world: &World| world.lists.try_iter().collect::<Vec<_>>();
@@ -2369,4 +2566,566 @@ fn the_day_changes_at_six() {
     let page = html(request);
     assert!(page.contains("Dentist") && !page.contains("Cinema"));
     assert_eq!(names(&world.stop()), [""; 0]);
+}
+
+/// The folder of a board, empty, for one test.
+fn board(test: &str) -> PathBuf {
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("run-{test}"));
+    let _ = fs::remove_dir_all(&folder); // an error means that there was none
+    fs::create_dir_all(&folder).unwrap();
+    folder
+}
+
+/// A photo with the colour that each place has.
+fn photo((width, height): (u32, u32), color: impl Fn(u32, u32) -> [u8; 3]) -> Vec<u8> {
+    let places = (0..height).flat_map(|y| (0..width).map(move |x| (x, y)));
+    let rgba = places.flat_map(|(x, y)| {
+        let [r, g, b] = color(x, y);
+        [r, g, b, 255]
+    });
+    let bitmap = Bitmap::from_raw(width, height, rgba.collect()).unwrap();
+    let mut file = Vec::new();
+    takumi::write_image(&bitmap, &mut file, OutputFormat::Png).unwrap();
+    file
+}
+
+/// One that fills the panel with an ink.
+fn plain(color: [u8; 3]) -> Vec<u8> {
+    photo((80, 48), |_, _| color)
+}
+
+/// Brings an upload to the card.
+fn hold(data: &Path, screen: &str, file: &[u8]) -> Held {
+    let photos = Photos::new(data, screen).unwrap();
+    photos.hold(file).unwrap()
+}
+
+const IN_RED: [u8; 3] = [255, 0, 0];
+const IN_BLUE: [u8; 3] = [0, 0, 255];
+
+fn built_in(ids: &[&str]) -> Plugins {
+    let plugins = ids.iter();
+    plugins
+        .map(|&id| (id.to_owned(), open(id).unwrap()))
+        .collect()
+}
+
+/// Photos that change only by hand, after the screens of these plugins.
+fn with_photos(before: &[(String, Plugin)]) -> (Setup, Plugins) {
+    let mut plugins = built_in(&["photos"]);
+    plugins.extend(before.iter().cloned());
+    let ids = before.iter().map(|(id, _)| id.as_str());
+    let ids: Vec<_> = ids.chain(["photos"]).collect();
+    let mut settings = list(&plugins, &ids);
+    let photos = settings.screens.last_mut().unwrap();
+    photos.settings.insert("every".to_owned(), json!("never"));
+    (setup(settings, &plugins, 4), plugins)
+}
+
+/// A loop with the photos in this folder, to which these are added first.
+fn album(data: &Path, setup: &Setup, plugins: &Plugins, files: &[Vec<u8>]) -> World {
+    album_with(data, setup, plugins, files, |_| {})
+}
+
+fn album_with(
+    data: &Path,
+    setup: &Setup,
+    plugins: &Plugins,
+    files: &[Vec<u8>],
+    change: impl FnOnce(&mut Outside),
+) -> World {
+    let photos = Photos::new(data, "photos").unwrap();
+    let program = Path::new(env!("CARGO_BIN_EXE_inkberry"));
+    for file in files {
+        let held = hold(data, "photos", file);
+        photos.take(program, held, None).unwrap();
+    }
+    let start = Some(START.parse().unwrap());
+    let (setup, plugins, data) = (setup.clone(), plugins.clone(), data.to_owned());
+    World::with(start, setup, plugins, nothing(), |outside, _| {
+        outside.data = Some(data);
+        change(outside);
+    })
+}
+
+fn of(screen: &str) -> Subject {
+    Subject::Screen(screen.to_owned())
+}
+
+fn text(text: &str) -> Entry {
+    Entry::Text {
+        text: text.to_owned(),
+        seen: None,
+    }
+}
+
+fn next_photo() -> Command {
+    Command::Action("next".to_owned())
+}
+
+#[cfg(feature = "scripts")]
+#[test]
+fn a_press_and_a_phone_meet() {
+    const TIMES: usize = 20;
+    let add = |new| Entry::List {
+        lines: Vec::new(),
+        new,
+        button: None,
+    };
+    let plugins = built_in(&["tasks"]);
+    let setup = setup(list(&plugins, &["tasks"]), &plugins, 4);
+    let mut world = World::new(setup, plugins, nothing());
+    world.until_picture(); // a notice
+    world.refreshes.recv_timeout(LIMIT).unwrap();
+    world.enter(
+        "tasks",
+        add((1..=TIMES).map(|n| format!("Task {n}")).collect()),
+    );
+    world.until_picture();
+    world.refreshes.recv_timeout(LIMIT).unwrap();
+    world.seen.clear();
+
+    for round in 1..=TIMES {
+        let sender = world.sender.clone();
+        let press = move || {
+            for down in [true, false] {
+                let event = Event::Button { place: 1, down };
+                sender.send(Message::Event(event)).unwrap();
+            }
+        };
+        let milk = format!("Milk {round}");
+        let entry = || world.enter("tasks", add(vec![milk.clone()]));
+        match round % 3 {
+            0 => {
+                press();
+                entry();
+            }
+            1 => {
+                entry();
+                press();
+            }
+            _ => {
+                let presses = thread::spawn(press);
+                entry();
+                presses.join().unwrap();
+            }
+        }
+
+        let done = |state: &Map| {
+            let tasks = state["tasks"].as_array().unwrap();
+            tasks.iter().filter(|task| !task["done"].is_null()).count()
+        };
+        let has_milk = |state: &Map| state["tasks"].to_string().contains(&format!("\"{milk}\""));
+        let mut seen: Vec<Seen> = Vec::new();
+        let is_over = |seen: &[Seen]| {
+            let mut states = seen.iter().rev();
+            let state = states.find_map(|seen| match seen {
+                Seen::State { state, .. } => Some(state),
+                _ => None,
+            });
+            let is_whole = state.is_some_and(|state| done(state) == round && has_milk(state));
+            let is_dark = matches!(seen.last(), Some(Seen::Light(false)));
+            let is_answered = seen.iter().any(|seen| matches!(seen, Seen::Entered(_)));
+            is_whole && is_dark && is_answered
+        };
+        while !is_over(&seen) {
+            seen.extend(world.until(|_| true));
+        }
+        let entered = seen
+            .iter()
+            .position(|seen| matches!(seen, Seen::Entered(Ok(true))));
+        let saved = seen
+            .iter()
+            .position(|seen| matches!(seen, Seen::State { state, .. } if has_milk(state)));
+        assert!(saved.is_some() && saved < entered, "{:?}", names(&seen));
+        let answers = seen.iter().filter(|seen| matches!(seen, Seen::Entered(_)));
+        assert_eq!(answers.count(), 1);
+    }
+    assert_eq!(names(&world.stop()), [""; 0]);
+}
+
+#[test]
+fn a_photo_reaches_the_panel() {
+    let data = board("photo");
+    let (setup, plugins) = with_photos(&[]);
+    let mut world = album(&data, &setup, &plugins, &[]);
+    assert_eq!(names(&world.until_picture()), ["notice", "normal"]);
+    assert_eq!(world.photos_of("photos"), [""; 0]);
+
+    let file = photo((640, 480), |x, y| [(x / 3) as u8, (y / 2) as u8, 90]);
+    let uploaded = world.upload("photos", hold(&data, "photos", &file));
+    let name = uploaded.recv_timeout(LIMIT).unwrap().unwrap();
+    assert_eq!(world.photos_of("photos"), [&name[..]]);
+    let seen = world.until_picture();
+    assert_eq!(names(&seen), ["photos", "normal"]);
+    let Seen::Drawn { request, reply, .. } = &seen[0] else {
+        unreachable!()
+    };
+    let facts = json!({
+        "name": name, "number": 1, "count": 1, "width": 640, "height": 480, "fit": "fill",
+        "frame": { "left": 0.0, "top": -60.0, "width": 800.0, "height": 600.0 }
+    });
+    assert_eq!(request.data["photos"], facts);
+    assert_eq!(reply.problems, [""; 0]);
+    let frame = frame(&seen);
+    assert_eq!((frame.width, frame.height), (800, 480));
+    assert!(frame.pixels.iter().all(|ink| *ink < 6));
+
+    world.command(100.0, Command::Home);
+    let home = world.until_drawn();
+    assert_eq!(home.parts[0].data["photos"]["count"], 1);
+
+    let gone = world.upload("nobody", hold(&data, "nobody", &file));
+    let gone = gone.recv_timeout(LIMIT).unwrap();
+    assert_eq!(gone, Err(photos::Refusal::Gone));
+}
+
+#[test]
+fn one_short_process_at_a_time() {
+    let data = board("one-at-a-time");
+    let (program, last, log) = (data.join("program"), data.join("last"), data.join("log"));
+    fs::write(&last, "\n").unwrap();
+    // The program keeps the number of the shell, and it is gone only after the loop has waited for it.
+    let script = format!(
+        "#!/bin/sh\nread last < '{0}'\n\
+        if [ -n \"$last\" ] && kill -0 \"$last\" 2>&-; then echo 'two at once' >> '{1}'; fi\n\
+        echo $$ > '{0}'\necho \"$1\" >> '{1}'\n\
+        if [ \"$1\" = take-photo ]; then sleep 0.3; fi\nexec '{2}' \"$@\"\n",
+        last.display(),
+        log.display(),
+        env!("CARGO_BIN_EXE_inkberry")
+    );
+    fs::write(&program, script).unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let looks = "looks = [\"calendar\", \"board\", \"colour\"]\n";
+    let pages = ["first", "second"].map(|id| plugin(id, looks, id));
+    let (setup, plugins) = with_photos(&pages);
+    let mut world = album_with(&data, &setup, &plugins, &[], |outside| {
+        outside.program = program;
+    });
+    world.until_picture();
+    world.refreshes.recv_timeout(LIMIT).unwrap();
+
+    // All before the first is taken in, for which another one would have to wait.
+    let held = [IN_RED, IN_BLUE, IN_RED].map(|color| hold(&data, "photos", &plain(color)));
+    let uploads = held.map(|held| world.upload("photos", held));
+    let drafts = ["board", "colour"].map(|look| {
+        let mut settings = setup.settings.clone();
+        settings.screens[0].theme = Some(look.to_owned());
+        world.draft("first", Some(settings))
+    });
+    world.command(1.0, Command::Show("second".to_owned()));
+    for upload in uploads {
+        upload.recv_timeout(LIMIT).unwrap().unwrap();
+    }
+    for draft in &drafts {
+        answer(draft).unwrap();
+    }
+    assert_eq!(names(&world.until_dark())[1], "second");
+    let log = fs::read_to_string(log).unwrap();
+    let taken = "take-photo";
+    let expected = ["job", taken, "job", taken, taken, "job", "job"];
+    assert_eq!(log.lines().collect::<Vec<_>>(), expected);
+}
+
+#[test]
+fn an_upload_does_not_wake_the_panel() {
+    let data = board("second");
+    let (setup, plugins) = with_photos(&[]);
+    let mut world = album(&data, &setup, &plugins, &[plain(IN_RED)]);
+    assert_eq!(names(&world.until_picture()), ["photos", "normal"]);
+    let second = world.upload("photos", hold(&data, "photos", &plain(IN_BLUE)));
+    second.recv_timeout(LIMIT).unwrap().unwrap();
+    assert_eq!(world.photos_of("photos").len(), 2);
+    world.settle();
+    assert_eq!(names(&world.stop()), [""; 0]);
+}
+
+#[test]
+fn photos_survive_a_restart() {
+    let data = board("restart");
+    let (setup, plugins) = with_photos(&[plugin("first", "", "first")]);
+    let files = [plain(IN_RED), plain(IN_BLUE)];
+    drop(album(&data, &setup, &plugins, &files).stop());
+    let kept = Photos::new(&data, "photos").unwrap().names().unwrap();
+    assert_eq!(kept.len(), 2);
+
+    let mut world = album(&data, &setup, &plugins, &[]);
+    world.until_picture();
+    assert_eq!(world.photos_of("photos"), kept);
+    world.command(10.0, Command::Show("photos".to_owned()));
+    let seen = world.until_dark();
+    assert_eq!(
+        names(&seen),
+        ["light true", "photos", "fast", "light false"]
+    );
+    assert_eq!(field(frame(&seen)), RED);
+    assert_eq!(names(&world.stop()), [""; 0]);
+}
+
+#[test]
+fn a_photo_that_was_deleted_by_hand() {
+    let data = board("by-hand");
+    let (setup, plugins) = with_photos(&[]);
+    let files = [IN_RED, IN_RED, IN_BLUE, IN_RED].map(plain);
+    let mut world = album(&data, &setup, &plugins, &files);
+    let names_of = |world: &World| world.photos_of("photos");
+    world.until_picture();
+    let all = names_of(&world);
+    let folder = data.join("photos/photos");
+    fs::remove_file(folder.join(&all[1])).unwrap();
+    world.command(10.0, next_photo());
+    let seen = world.until_dark();
+    assert_eq!(
+        names(&seen),
+        ["light true", "photos", "fast", "light false"]
+    );
+    assert_eq!(field(frame(&seen)), BLUE);
+    assert_eq!(names_of(&world), [&all[..1], &all[2..]].concat());
+
+    // One that is there but cannot be read is a failure like others.
+    fs::write(folder.join(&all[3]), "no picture").unwrap();
+    world.command(20.0, next_photo());
+    let seen = names(&world.until(|seen| matches!(seen, Seen::Blink(Blink::Failed))));
+    assert!(seen[1].starts_with("failed: photos: "), "{seen:?}");
+    assert_eq!(
+        world
+            .until_problems(&[Topic::Screen("photos".to_owned())])
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn a_photo_is_removed() {
+    let data = board("removed");
+    let (setup, plugins) = with_photos(&[]);
+    let files = [IN_RED, IN_BLUE].map(plain);
+    let mut world = album(&data, &setup, &plugins, &files);
+    assert_eq!(field(frame(&world.until_picture())), RED);
+    world.refreshes.recv_timeout(LIMIT).unwrap();
+    let all = world.photos_of("photos");
+    assert_eq!(world.remove_photo("photos", &all[0]), Ok(()));
+    assert_eq!(world.photos_of("photos"), all[1..]);
+    assert_eq!(world.due(), all[1]);
+    assert!(!data.join("photos/photos").join(&all[0]).exists());
+    assert_eq!(field(frame(&world.until_picture())), BLUE);
+    assert_eq!(world.remove_photo("photos", &all[0]), Ok(()), "it is gone");
+    assert!(world.remove_photo("photos", "../x.png").is_err());
+    world.settle();
+    assert_eq!(names(&world.stop()), [""; 0]);
+}
+
+#[test]
+fn a_draft_is_no_tile() {
+    let data = board("drafts");
+    let (mut setup, mut plugins) = with_photos(&[plugin("first", "", "first")]);
+    let note = "[[input]]\nkey = \"message\"\ntype = \"text\"\nlabel = \"Message\"\n";
+    let color = "'#f00' if state.message and state.message.text == 'red' else '#00f'";
+    plugins.extend([field_plugin("page", note, color)]);
+    setup.settings.screens.push(screen("page", "page"));
+    let manifest = plugins["page"].manifest.clone();
+    setup.plugins.insert("page".to_owned(), manifest);
+    let (program, counted) = counting("drafts");
+    let files = [IN_RED, IN_BLUE].map(plain);
+    let mut world = album_with(&data, &setup, &plugins, &files, |outside| {
+        outside.program = program;
+    });
+    world.until_picture();
+    let all = world.photos_of("photos");
+
+    assert_eq!(field_of(answer(&world.draft("photos", None))), RED);
+    assert_eq!(field_of(answer(&world.draft("page", None))), BLUE);
+    let before = counted();
+    let of_photo = |name: &str| answer(&world.draft_with(of("photos"), None, Some(name), None));
+    assert_eq!(field_of(of_photo(&all[0])), RED);
+    assert_eq!(counted(), before, "the photo that is due is the tile");
+    let of_text = |text: &str| {
+        let entry = Some(self::text(text));
+        answer(&world.draft_with(of("page"), None, None, entry))
+    };
+    for _ in 0..25 {
+        assert_eq!(field_of(of_photo(&all[1])), BLUE);
+        assert_eq!(field_of(of_text("red")), RED);
+    }
+    assert_eq!(counted(), before + 50);
+    assert_eq!(field_of(answer(&world.draft("photos", None))), RED);
+    assert_eq!(field_of(answer(&world.draft("page", None))), BLUE);
+    assert_eq!(counted(), before + 50, "the tiles are still there");
+
+    let error = of_text(&"a".repeat(161)).unwrap_err();
+    assert!(error.contains("too_long"), "{error}");
+    assert!(of_photo("000009.png").is_err());
+    // A plugin that is about to be added.
+    let mut settings = setup.settings;
+    settings.screens.push(screen("new", "page"));
+    let entry = Some(text("red"));
+    let new = world.draft_with(of("new"), Some(settings), None, entry);
+    assert_eq!(field_of(answer(&new)), RED);
+    world.settle();
+    assert_eq!(names(&world.stop()), [""; 0]);
+}
+
+#[test]
+fn photos_follow_the_setting() {
+    let data = board("colours");
+    let (setup, plugins) = with_photos(&[]);
+    let mut files = vec![photo((400, 240), |x, y| [(x / 2) as u8, 120, y as u8])];
+    for (palette, is_same) in [(Palette::Spectra6, false), (Palette::Mono, true)] {
+        let mut setup = setup.clone();
+        setup.panel.palette = palette;
+        let added = mem::take(&mut files);
+        let mut world = album_with(&data, &setup, &plugins, &added, |outside| {
+            outside.colors = known()[0].colors().to_vec();
+        });
+        world.until_picture();
+        let [smooth, pale] = ["smooth", "pale"].map(|profile| {
+            let mut settings = setup.settings.clone();
+            let own = &mut settings.screens[0].settings;
+            own.insert("profile".to_owned(), json!(profile));
+            answer(&world.draft("photos", Some(settings))).unwrap()
+        });
+        assert!(!smooth.is_empty());
+        assert_eq!(smooth == pale, is_same, "{palette:?}");
+    }
+}
+
+#[test]
+fn a_sample_brings_its_photo() {
+    let (setup, plugins) = with_photos(&[plugin("first", "", "first")]);
+    let data = board("sample");
+    let mut world = album(&data, &setup, &plugins, &[]);
+    world.until_picture();
+    let picture = answer(&world.draft_of(Subject::Sample("photos".to_owned()), None));
+    let Ok(ImageSource::Bitmap(picture)) = ImageSource::from_bytes(&picture.unwrap()) else {
+        panic!("no picture")
+    };
+    let (pixels, _) = picture.data().as_chunks::<4>();
+    let paper = pixels.iter().filter(|pixel| **pixel == [255; 4]).count();
+    assert!(paper < pixels.len() / 2, "{paper}");
+
+    // It stands on the page of the plugin, too, until there is a photo.
+    let with = |profile: &str| {
+        let mut settings = setup.settings.clone();
+        let photos = settings.screens.last_mut().unwrap();
+        photos.settings.insert("profile".to_owned(), json!(profile));
+        answer(&world.draft_of(of("photos"), Some(settings))).unwrap()
+    };
+    let (smooth, pale) = (with("smooth"), with("pale"));
+    assert!(!smooth.is_empty() && smooth != pale);
+}
+
+/// The first settings files had `colors`, with calm, normal or vivid.
+#[test]
+fn an_old_choice_of_colours_leads_to_the_default() {
+    let data = board("old-colours");
+    let (mut setup, plugins) = with_photos(&[]);
+    let new = setup.settings.clone();
+    let photos = &mut setup.settings.screens[0].settings;
+    photos.insert("colors".to_owned(), json!("vivid"));
+    let file = photo((400, 240), |x, y| [(x / 2) as u8, 120, y as u8]);
+    let mut world = album(&data, &setup, &plugins, &[file]);
+    world.until_picture();
+    let old = answer(&world.draft("photos", None)).unwrap();
+    assert!(old == answer(&world.draft("photos", Some(new))).unwrap());
+    world.settle();
+    assert_eq!(names(&world.stop()), [""; 0]);
+}
+
+#[test]
+fn the_choice_for_a_photo_counts() {
+    let data = board("fits");
+    let (setup, plugins) = with_photos(&[]);
+    let square = photo((100, 100), |_, _| IN_RED);
+    let mut world = album(&data, &setup, &plugins, &[square]);
+    assert_eq!(field(frame(&world.until_picture())), WHITE);
+    world.refreshes.recv_timeout(LIMIT).unwrap();
+    let name = &world.photos_of("photos")[0];
+    let fit = |fit| Entry::Fit {
+        photo: name.clone(),
+        fit: Some(fit),
+    };
+    let filled = world.draft_with(of("photos"), None, Some(name), Some(fit(Fit::Fill)));
+    assert_eq!(field_of(answer(&filled)), RED);
+    assert_eq!(field_of(answer(&world.draft("photos", None))), WHITE);
+    world.settle();
+    assert_eq!(names(world.seen.make_contiguous()), [""; 0]);
+
+    let entered = world.enter("photos", fit(Fit::Fill));
+    assert_eq!(entered.recv_timeout(LIMIT).unwrap(), Ok(true));
+    let seen = world.until_picture();
+    let state = format!("photos {}", json!({ "fits": { name: "fill" } }));
+    assert_eq!(
+        names(&seen),
+        [&*state, "entered Ok(true)", "photos", "normal"]
+    );
+    assert_eq!(field(frame(&seen)), RED);
+}
+
+#[test]
+fn the_last_place_of_a_photo_wins() {
+    let data = board("places");
+    let (mut setup, mut plugins) = with_photos(&[]);
+    plugins.extend([field_plugin("page", "", "'#00f'")]);
+    setup.settings.screens.push(screen("page", "page"));
+    let manifest = plugins["page"].manifest.clone();
+    setup.plugins.insert("page".to_owned(), manifest);
+    // Its jobs wait for a file.
+    let (program, counted) = counting("places");
+    let gate = data.join("gate");
+    let script = fs::read_to_string(&program).unwrap();
+    let wait = format!(
+        "while [ ! -e '{}' ]; do sleep 0.02; done\nexec",
+        gate.display()
+    );
+    fs::write(&program, script.replace("exec", &wait)).unwrap();
+    fs::write(&gate, "").unwrap();
+    let files = [IN_RED, IN_BLUE].map(plain);
+    let mut world = album_with(&data, &setup, &plugins, &files, |outside| {
+        outside.program = program;
+    });
+    world.until_picture();
+    let all = world.photos_of("photos");
+    let before = counted();
+    fs::remove_file(&gate).unwrap();
+
+    let (sender, answers) = channel();
+    let ask = |what: &str, photo: Option<&String>, entry| {
+        let (sender, what) = (sender.clone(), what.to_owned());
+        let screen = if photo.is_some() { "photos" } else { "page" };
+        let draft = Draft {
+            settings: None,
+            of: of(screen),
+            photo: photo.cloned(),
+            entry,
+            answer: Box::new(move |result| sender.send((what, result.is_ok())).unwrap()),
+        };
+        world.sender.send(Message::Draft(draft)).unwrap();
+    };
+    let place = |photo: &String, x: f64| {
+        let fit = Some(Fit::Hand {
+            x,
+            y: 0.5,
+            size: 2.0,
+        });
+        let photo = photo.clone();
+        Some(Entry::Fit { photo, fit })
+    };
+    ask("first", Some(&all[0]), place(&all[0], 0.0));
+    for step in 1..=30_u32 {
+        let what = step.to_string();
+        ask(&what, Some(&all[0]), place(&all[0], f64::from(step) / 40.0));
+    }
+    ask("other photo", Some(&all[1]), place(&all[1], 0.5));
+    ask("page", None, None);
+    let next = || answers.recv_timeout(LIMIT).unwrap();
+    for step in 1..30_u32 {
+        assert_eq!(next(), (step.to_string(), false), "at once");
+    }
+    fs::write(&gate, "").unwrap();
+    for what in ["first", "page", "30", "other photo"] {
+        assert_eq!(next(), (what.to_owned(), true));
+    }
+    assert_eq!(counted(), before + 4);
 }

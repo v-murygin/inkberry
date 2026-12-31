@@ -1,0 +1,23 @@
+{
+  "name": "Vandaag",
+  "about": "De datum, het weer tot de avond en wat er daarna komt.",
+  "another": "Werkdag",
+  "label": {
+    "calendar": "Agenda",
+    "evening": "Na 18:00 de volgende dag tonen"
+  },
+  "views": {
+    "today": "Vandaag",
+    "tomorrow": "Morgen"
+  },
+  "credit": "Weerdata van {{name}}",
+  "high": "Max.",
+  "low": "Min.",
+  "rain": "Regen",
+  "snow": "Sneeuw",
+  "sunrise": "Zon op",
+  "sunset": "Zon onder",
+  "busy": "Bezet",
+  "nothing": "Niets gepland",
+  "missing": "Niet actueel: {{names}}"
+}

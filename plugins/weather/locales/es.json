@@ -1,0 +1,20 @@
+{
+  "name": "Clima",
+  "about": "La temperatura de ahora, cuándo lloverá y los próximos días.",
+  "views": {
+    "days": "Días",
+    "hours": "Horas"
+  },
+  "first": {
+    "days": "Los próximos días",
+    "hours": "Hoy, hora por hora"
+  },
+  "credit": "Datos del clima: {{name}}",
+  "feels_like": "Sensación",
+  "wind": "Viento",
+  "humidity": "Humedad",
+  "sunrise": "Amanece",
+  "sunset": "Atardece",
+  "by_day": "Máxima",
+  "by_night": "Mín. noche"
+}

@@ -1,0 +1,97 @@
+{
+  "now": "2026-12-29T07:10:00Z",
+  "time_zone": "Europe/Berlin",
+  "words": {
+    "de": {
+      "Take the bottles back": "Pfand wegbringen",
+      "Buy light bulbs": "Glühbirnen kaufen",
+      "Call the plumber": "Klempner anrufen",
+      "Water the lemon tree": "Zitronenbaum gießen",
+      "Return the books": "Bücher zurückgeben",
+      "Order a cake": "Torte bestellen"
+    },
+    "es": {
+      "Take the bottles back": "Devolver las botellas",
+      "Buy light bulbs": "Comprar bombillas",
+      "Call the plumber": "Llamar al técnico",
+      "Water the lemon tree": "Regar el limonero",
+      "Return the books": "Devolver los libros",
+      "Order a cake": "Encargar un pastel"
+    },
+    "fr": {
+      "Take the bottles back": "Rapporter les bouteilles",
+      "Buy light bulbs": "Acheter des ampoules",
+      "Call the plumber": "Appeler le plombier",
+      "Water the lemon tree": "Arroser le citronnier",
+      "Return the books": "Rendre les livres",
+      "Order a cake": "Commander un gâteau"
+    },
+    "it": {
+      "Take the bottles back": "Riportare le bottiglie",
+      "Buy light bulbs": "Comprare le lampadine",
+      "Call the plumber": "Chiamare l’idraulico",
+      "Water the lemon tree": "Annaffiare il limone",
+      "Return the books": "Restituire i libri",
+      "Order a cake": "Ordinare una torta"
+    },
+    "nl": {
+      "Take the bottles back": "Flessen inleveren",
+      "Buy light bulbs": "Lampen kopen",
+      "Call the plumber": "Loodgieter bellen",
+      "Water the lemon tree": "Citroenboom water geven",
+      "Return the books": "Boeken terugbrengen",
+      "Order a cake": "Taart bestellen"
+    },
+    "pl": {
+      "Take the bottles back": "Oddać butelki",
+      "Buy light bulbs": "Kupić żarówki",
+      "Call the plumber": "Zadzwonić do hydraulika",
+      "Water the lemon tree": "Podlać cytrynę",
+      "Return the books": "Oddać książki",
+      "Order a cake": "Zamówić tort"
+    },
+    "pt-BR": {
+      "Take the bottles back": "Devolver as garrafas",
+      "Buy light bulbs": "Comprar lâmpadas",
+      "Call the plumber": "Ligar para o encanador",
+      "Water the lemon tree": "Regar o limoeiro",
+      "Return the books": "Devolver os livros",
+      "Order a cake": "Encomendar um bolo"
+    },
+    "ru": {
+      "Take the bottles back": "Сдать бутылки",
+      "Buy light bulbs": "Купить лампочки",
+      "Call the plumber": "Позвонить сантехнику",
+      "Water the lemon tree": "Полить лимон",
+      "Return the books": "Вернуть книги",
+      "Order a cake": "Заказать торт"
+    },
+    "tr": {
+      "Take the bottles back": "Şişeleri geri götür",
+      "Buy light bulbs": "Ampul al",
+      "Call the plumber": "Tesisatçıyı ara",
+      "Water the lemon tree": "Limon ağacını sula",
+      "Return the books": "Kitapları geri ver",
+      "Order a cake": "Pasta sipariş et"
+    },
+    "zh-Hans": {
+      "Take the bottles back": "退空瓶",
+      "Buy light bulbs": "买灯泡",
+      "Call the plumber": "给水管工打电话",
+      "Water the lemon tree": "给柠檬树浇水",
+      "Return the books": "还书",
+      "Order a cake": "订蛋糕"
+    }
+  },
+  "data": {},
+  "state": {
+    "tasks": [
+      {"id": 1798480800000, "text": "Take the bottles back", "done": "2026-12-28T16:20:00Z"},
+      {"id": 1798480800001, "text": "Buy light bulbs", "done": null},
+      {"id": 1798480800002, "text": "Call the plumber", "done": null},
+      {"id": 1798480800003, "text": "Water the lemon tree", "done": null},
+      {"id": 1798480800004, "text": "Return the books", "done": null},
+      {"id": 1798480800005, "text": "Order a cake", "done": null}
+    ]
+  }
+}

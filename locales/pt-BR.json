@@ -1,0 +1,55 @@
+{
+  "data_from": "Dados: {{date}} {{time}}",
+  "compass": {
+    "0": "N",
+    "1": "NE",
+    "2": "L",
+    "3": "SE",
+    "4": "S",
+    "5": "SO",
+    "6": "O",
+    "7": "NO"
+  },
+  "sky": {
+    "clear": "Céu limpo",
+    "mostly_clear": "Poucas nuvens",
+    "partly_cloudy": "Parcialmente nublado",
+    "overcast": "Nublado",
+    "fog": "Nevoeiro",
+    "drizzle": "Chuvisco",
+    "freezing_rain": "Chuva congelante",
+    "rain": "Chuva",
+    "showers": "Pancadas de chuva",
+    "snow": "Neve",
+    "thunderstorm": "Tempestade",
+    "unknown": "Desconhecido"
+  },
+  "headline": {
+    "rain": "Chuva",
+    "snow": "Neve",
+    "rain_and_snow": "Chuva e neve",
+    "freezing_rain": "Chuva congelante",
+    "thunderstorm": "Tempestade",
+    "dry": "Hoje sem chuva",
+    "dry_in_frost": "Hoje sem neve",
+    "from_to": "{{what}} das {{from}} às {{to}}",
+    "from": "{{what}} a partir das {{from}}",
+    "until": "{{what}} até as {{to}}",
+    "all_day": "{{what}} o dia todo",
+    "from_to_at_times": "{{what}} intermitente, {{from}}–\u2060{{to}}",
+    "from_at_times": "{{what}} intermitente a partir das {{from}}",
+    "until_at_times": "{{what}} intermitente até as {{to}}",
+    "all_day_at_times": "{{what}} intermitente o dia todo"
+  },
+  "event": {
+    "today": "Hoje",
+    "tomorrow": "Amanhã",
+    "all_day": "o dia todo",
+    "until": "até {{to}}",
+    "until_day": "até {{to}}"
+  },
+  "buttons": {
+    "next": "Próximo",
+    "refresh": "Atualizar"
+  }
+}

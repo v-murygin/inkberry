@@ -2,16 +2,18 @@
 
 use std::path::Path;
 
+use inkberry_core::data::Sample;
+use inkberry_core::i18n::missing_forms;
 use inkberry_core::image::Palette;
 use inkberry_core::job::Part;
 use inkberry_core::manifest::{Action, Manifest, Ready};
 use serde::Serialize;
 
-use crate::job::run_job;
-use crate::languages::{self, LOCALES};
+use crate::job::{run_job, summary};
+use crate::languages::{self, LOCALES, base};
 use crate::plugins::{
-    LONGEST_ABOUT, LONGEST_NAME, Plugin, SIZES, find_text, own, read_sample, sample_request,
-    sample_requests, view_name, written,
+    LONGEST_ABOUT, LONGEST_NAME, Plugin, SIZES, draw_sample, find_text, langs_of, own, read_sample,
+    sample_request, sample_requests, view_name, written,
 };
 use crate::themes;
 
@@ -24,13 +26,23 @@ pub struct Verdict {
     pub problems: Vec<Problem>,
     /// What it lacks on the phone. They do not count for `ok`.
     pub hints: Vec<String>,
+    /// What `summary.txt` makes of each sample.
+    pub home: Vec<Lines>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Problem {
-    /// The first picture that has it.
+    /// The first picture that has it, or the sample and the language of Home.
     pub picture: Option<String>,
     pub text: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Lines {
+    pub sample: String,
+    pub lang: String,
+    /// None: Home shows only the name.
+    pub lines: Vec<String>,
 }
 
 impl Verdict {
@@ -46,6 +58,7 @@ impl Verdict {
             pictures,
             problems,
             hints,
+            home: Vec::new(),
         }
     }
 }
@@ -56,7 +69,10 @@ pub fn check(program: &Path, plugin: &Plugin) -> Verdict {
     for text in missing_texts(plugin) {
         add(&mut problems, None, text);
     }
-    for text in wrong_looks(plugin) {
+    for text in wrong_looks(plugin)
+        .into_iter()
+        .chain(wrong_settings(plugin))
+    {
         add(&mut problems, None, text);
     }
     let mut requests = sample_requests(plugin, &plugin.looks()).unwrap_or_else(|error| {
@@ -65,7 +81,7 @@ pub fn check(program: &Path, plugin: &Plugin) -> Verdict {
     });
     for (name, request) in &mut requests {
         leave_out_others(&mut request.plugin.texts, &request.locale.lang);
-        let found = match run_job(program, request) {
+        let found = match draw_sample(program, plugin, request) {
             Ok((reply, _)) => reply.problems,
             Err(error) => vec![error.to_string()],
         };
@@ -73,16 +89,20 @@ pub fn check(program: &Path, plugin: &Plugin) -> Verdict {
             add(&mut problems, Some(name), text);
         }
     }
-    for text in summary_problems(program, plugin) {
-        add(&mut problems, None, text);
-    }
+    let home = check_summary(program, plugin, &mut problems);
     let id = &plugin.manifest.id;
-    Verdict::new(id, requests.len(), problems, hints(plugin))
+    Verdict {
+        home,
+        ..Verdict::new(id, requests.len(), problems, hints(plugin))
+    }
 }
 
-/// Keeps the texts in a language and in English: a third one would hide that a text is missing.
+/// Keeps the texts in a language and in English, or the first ones if there are neither: another
+/// language would hide that a text is missing. `texts` have the order of `layers`.
 fn leave_out_others(texts: &mut Vec<(String, String)>, lang: &str) {
-    texts.retain(|(name, _)| name == lang || name == "en");
+    let is_kept = |name: &str| name == "en" || base(name) == base(lang);
+    let kept = texts.iter().filter(|(name, _)| is_kept(name)).count();
+    texts.truncate(kept.max(1));
 }
 
 /// Themes that this program does not have, and layouts that nobody can choose.
@@ -100,6 +120,27 @@ fn wrong_looks(plugin: &Plugin) -> Vec<String> {
         Some(format!("themes/{theme}.html: {error}"))
     });
     unknown.chain(layouts).collect()
+}
+
+/// Settings of the samples that do not count, and defaults that look like the name of a text.
+fn wrong_settings(plugin: &Plugin) -> Vec<String> {
+    let defaults = plugin.manifest.settings.iter().filter_map(|setting| {
+        let (key, default) = (&setting.key, setting.default.as_str()?);
+        default.starts_with("t:").then(|| {
+            format!("setting `{key}`: a default is not translated, so the user reads `{default}`")
+        })
+    });
+    let samples = read_samples(plugin).flat_map(|(name, sample)| {
+        let misfits = plugin.manifest.misfits(&sample.settings).into_iter();
+        misfits.map(move |misfit| format!("sample `{name}`: {misfit}"))
+    });
+    defaults.chain(samples).collect()
+}
+
+/// Without those that cannot be read: they are named already.
+fn read_samples(plugin: &Plugin) -> impl Iterator<Item = (&String, Sample)> {
+    let samples = plugin.samples.iter();
+    samples.filter_map(|(name, json)| Some((name, read_sample(name, json).ok()?)))
 }
 
 /// What makes the plugin poorer on the phone, but not wrong.
@@ -142,23 +183,28 @@ fn hints(plugin: &Plugin) -> Vec<String> {
         (longest > most).then_some(hint)
     });
     let lacks = lacks.map(|(_, hint)| hint.to_owned());
-    lacks.chain(long).collect()
+    let forms = plugin.texts.iter().flat_map(|(lang, json)| {
+        let forms = missing_forms(lang, json).unwrap_or_default().into_iter();
+        forms.map(move |(key, forms)| {
+            let forms = forms.join(", ");
+            format!("locales/{lang}.json: `{key}` lacks the plural forms {forms}")
+        })
+    });
+    lacks.chain(long).chain(forms).collect()
 }
 
-/// Draws Home with the plugin's screen, once for each sample and language, and gives what is wrong
-/// with `summary.txt`.
-fn summary_problems(program: &Path, plugin: &Plugin) -> Vec<String> {
+/// Draws Home with the plugin's screen, once for each sample and language, and adds what is wrong
+/// with `summary.txt`. Gives its lines in the languages of the plugin.
+fn check_summary(program: &Path, plugin: &Plugin, problems: &mut Vec<Problem>) -> Vec<Lines> {
     let Some(summary) = &plugin.summary else {
         return Vec::new();
     };
     let home = &own()[0];
     let (name, day) = &home.samples[0];
     let day = read_sample(name, day).expect("the sample of Home is tested");
-    let samples = plugin.samples.iter();
-    // One that cannot be read has been named already.
-    let samples = samples.filter_map(|(name, json)| read_sample(name, json).ok());
-    let mut problems = Vec::new();
-    for sample in samples {
+    let langs = langs_of(plugin);
+    let mut home_lines = Vec::new();
+    for (name, sample) in read_samples(plugin) {
         for (lang, _) in LOCALES {
             let mut request = sample_request(home, &day, "colour", lang, SIZES[0], Palette::Mono);
             let mut texts = languages::layers(&plugin.texts, lang);
@@ -174,19 +220,34 @@ fn summary_problems(program: &Path, plugin: &Plugin) -> Vec<String> {
                 state: sample.state.clone(),
                 data: sample.data.clone(),
                 time_zone: None,
+                imperial: None,
+                place: None,
             }];
-            problems.extend(match run_job(program, &request) {
-                Ok((reply, _)) => reply.problems,
+            let found = match run_job(program, &request) {
+                Ok((reply, _)) => {
+                    if langs.contains(lang) {
+                        home_lines.push(Lines {
+                            sample: name.clone(),
+                            lang: (*lang).to_owned(),
+                            lines: summary::lines(&request),
+                        });
+                    }
+                    reply.problems
+                }
                 Err(error) => vec![error.to_string()],
-            });
+            };
+            for text in found {
+                add(problems, Some(&format!("Home, {name}, {lang}")), text);
+            }
         }
     }
-    problems
+    home_lines
 }
 
 /// Looks for the texts that the manifest names. English is enough: every language falls back to it.
 fn missing_texts(plugin: &Plugin) -> Vec<String> {
     let plugin = &mut plugin.clone();
+    plugin.texts = languages::layers(&plugin.texts, "en");
     leave_out_others(&mut plugin.texts, "en");
     let Manifest {
         name,

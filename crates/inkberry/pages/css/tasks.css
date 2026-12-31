@@ -1,0 +1,27 @@
+/* The page of a plugin with a list. */
+.sheetpaper { margin-top: .9rem; padding: 0; }
+.line { width: 100%; min-width: 0; min-height: 3rem; padding: .4rem .5rem !important; border: 0 !important; background: none !important; }
+.todo li { display: grid; grid-template-columns: 3rem minmax(0, 1fr) 3rem; border-bottom: 1px solid var(--line); background: var(--paper); }
+.todo li:nth-child(1 of :not([hidden])) .line { min-height: 3.75rem; font: 800 1.5rem/1.2 var(--sign); }
+.tick { display: grid; place-items: center; cursor: pointer; }
+.tick input { width: 1.5rem; height: 1.5rem; margin: 0; cursor: pointer; }
+.todo li:has(:checked) .line { color: var(--quiet); text-decoration: line-through; text-decoration-thickness: 2px; }
+.grab { display: contents; }
+.grab::details-content { display: contents; }
+.grab summary { display: grid; place-items: center; min-height: 3rem; list-style: none; cursor: pointer; touch-action: none; -webkit-user-select: none; user-select: none; }
+.grab summary::-webkit-details-marker { display: none; }
+.grab i { width: 1.15rem; height: .95rem; border-block: 3px solid var(--edge); }
+.grab i::before { content: ""; display: block; height: 3px; margin-top: .16rem; background: var(--edge); }
+.grab summary:hover i, .grab[open] summary i { border-color: var(--berry); }
+.tools { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0 1.5rem; padding: 0 .75rem .25rem 3.5rem; }
+.grab:not([open]) .tools { display: none; }
+.tools [disabled] { color: var(--quiet); text-decoration: none; cursor: default; }
+.away { color: var(--bad); }
+.todo .held { position: relative; z-index: 5; box-shadow: 0 14px 22px -8px rgb(var(--shade) / .55); }
+.dragging, .dragging * { cursor: grabbing !important; }
+.nothing { padding: 1rem 1rem .25rem; color: var(--quiet); }
+.new { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; align-items: center; padding: .5rem .5rem .5rem 2.5rem; }
+.new .line { flex: 1 1 7rem; }
+.finished { margin-top: .75rem; } .finished summary { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--berry); text-decoration: underline; text-decoration-thickness: 1px; cursor: pointer; }
+.finished .pick span { text-decoration: line-through; }
+.todo .wrong { grid-column: 1 / -1; margin: 0; padding: 0 1rem .75rem 3.5rem; }

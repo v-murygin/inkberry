@@ -21,13 +21,13 @@
 <div class="hung"><i class="nail"></i><div class="print">{{ image(src, t("picture"), id) }}</div>{% if caller %}{{ caller() }}{% endif %}</div>
 {%- endmacro -%}
 
-{#- panel.css. The panel in its frame, with what the call gives below it. `draws`: for how many seconds
-    it is drawing now. -#}
-{%- macro panel(src, alt, id="", draws=none) -%}
-<div class="panel"><div class="lamp"></div><div class="cast"></div><div class="frame"><div class="glass{% if draws %} drawing{% endif %}"{% if draws %} data-draw="{{ draws }}"{% endif %}>{{ image(src, alt, id) }}<div class="sheen"></div><div class="ink"></div></div></div>{% if caller %}{{ caller() }}{% endif %}</div>
+{#- panel.css. The panel in its frame, with what the call gives below it. `draws`: it is drawing this
+    picture now. -#}
+{%- macro panel(src, alt, id="", draws=false) -%}
+<div class="panel"><div class="lamp"></div><div class="cast"></div><div class="frame"><div class="glass{% if draws %} drawing{% endif %}">{{ image(src, alt, id) }}<div class="sheen"></div></div></div>{% if caller %}{{ caller() }}{% endif %}</div>
 {%- endmacro -%}
 
-{#- panel.css. The buttons of the panel in their places: pairs of name and label. `press`: they are
+{#- keys.css. The buttons of the panel in their places: pairs of name and label. `press`: they are
     those of a form for /input. -#}
 {%- macro keys(buttons, press=false, address="") -%}
 {%- if press -%}
@@ -59,10 +59,29 @@
 <a href="{{ address }}" rel="noopener noreferrer">{{ name }}</a>
 {%- endmacro -%}
 
+{#- A sentence with a link in it, where the text has `{{link}}`. -#}
+{%- macro linked(text, address, words) -%}
+{%- set around = text|split("{{link}}", 1)|list -%}
+{{ around[0] }}<a href="{{ address }}">{{ words }}</a>{{ around[1] }}
+{%- endmacro -%}
+
+{#- A sentence with values in bold: `values` has them by the names that stand in it. -#}
+{%- macro bold(text, values) -%}
+{%- for part in text|split("{{") -%}
+{%- if loop.first %}{{ part }}{% else -%}
+{%- set its = part|split("}}", 1)|list -%}
+<b>{{ values[its[0]] }}</b>{{ its[1] }}
+{%- endif -%}
+{%- endfor -%}
+{%- endmacro -%}
+
+{#- The attribute for the text of a plugin that has another language than the page. -#}
+{%- macro tongue(lang) -%}{% if lang %} lang="{{ lang }}"{% endif %}{%- endmacro -%}
+
 {#- form.css. One choice; `chosen` and what was typed decide whether it is on. The call gives more
     for its words, like a picture. -#}
-{%- macro choice(type, name, value, words, is_on, note="") -%}
-<label><input type="{{ type }}" name="{{ name }}" value="{{ value }}"{% if chosen(name, value, is_on) %} checked{% endif %}><span>{{ words }}{% if note %}<small>{{ note }}</small>{% endif %}{% if caller %}{{ caller() }}{% endif %}</span></label>
+{%- macro choice(type, name, value, words, is_on, note="", lang="") -%}
+<label><input type="{{ type }}" name="{{ name }}" value="{{ value }}"{% if chosen(name, value, is_on) %} checked{% endif %}><span>{% if lang %}<span{{ tongue(lang) }}>{{ words }}</span>{% else %}{{ words }}{% endif %}{% if note %}<small>{{ note }}</small>{% endif %}{% if caller %}{{ caller() }}{% endif %}</span></label>
 {%- endmacro -%}
 
 {#- form.css; hours.js, form.js. Hours and days of a plugin. `now` comes from `Visit::fields`. A page
@@ -95,9 +114,10 @@
 {%- endmacro -%}
 
 {#- form.css; form.js. The end of a form with `data-watch`. Without script it is always there. `src`:
-    the small picture, and a button that shows it without script. -#}
-{%- macro save(word="", src="") -%}
-<div class="save"><div>{% if src %}{{ print(src) }}{% endif %}<p role="status">{{ t("save.open") }}</p>{% if src %}<button class="do plain" formaction="/preview">{{ t("save.preview") }}</button>{% endif %}<button class="do" type="reset">{{ t("save.undo") }}</button><button class="do main">{{ word or t("save.save") }}</button></div></div>
+    the small picture, and a button that shows it without script. `shown`: where a form has it by GET
+    instead. -#}
+{%- macro save(word="", src="", shown="") -%}
+<div class="save"><div>{% if src %}{{ print(src) }}{% endif %}<p role="status">{{ t("save.open") }}</p>{% if src or shown %}<button class="do plain" formaction="{{ shown or '/preview' }}"{% if shown %} formmethod="get"{% endif %}>{{ t("save.preview") }}</button>{% endif %}<button class="do" type="reset">{{ t("save.undo") }}</button><button class="do main">{{ word or t("save.save") }}</button></div></div>
 {%- endmacro -%}
 
 {#- why.css. The mark at the corner of a plugin's picture, in a list or in `hung`. It takes one of
@@ -122,7 +142,7 @@
 {#- broken.css. One problem in words, from `marks` or `Visit::problems`, and what one can do. -#}
 {%- macro trouble(its, heading) -%}
 {%- if heading == "h2" %}<h2>{{ its.title }}</h2>{% else %}<h3>{{ its.title }}</h3>{% endif -%}
-<p>{{ its.what }}{% if its.since %} {{ its.since }}{% endif %}</p><p class="quiet">{{ its.meanwhile }}</p>
+<p>{{ its.what }}{% if its.since %}{{ t("space") }}{{ its.since }}{% endif %}</p><p class="quiet">{{ its.meanwhile }}</p>
 {%- if its.author %}<details class="author"><summary>{{ t("problems.author") }}</summary><pre lang="en">{{ its.author }}</pre></details>{% endif -%}
 {%- if its.act -%}
 {%- if its.act.name -%}
@@ -202,14 +222,14 @@
 <form class="locate" method="post" action="{{ here }}">{{ fields(kept) }}<button class="do" name="locate" value="on">{{ t("find.locate") }}</button><small>{{ t("find.sends") }}</small></form>
 <div class="results" id="found"{% if search.text %} role="status"{% endif %}>
 {%- if search.found -%}
-<form method="post" action="{{ to }}">{{ fields(hidden) }}<h2>{{ t("find.which") }}</h2>{{ places(search.found, field) }}<p class="small quiet gap">{{ t("find.time") }}</p></form>
+<form method="post" action="{{ to }}">{{ fields(hidden) }}<h2>{{ t("find.which") }}</h2>{{ places(search.found, field) }}</form>
 {%- elif search.is_silent -%}
 <h2>{{ t("find.silent") }}</h2><p>{{ t("find.again") }}</p>{% if caller %}{{ caller() }}{% endif %}
 {%- elif search.text -%}
 <h2>{{ t("find.none", name=search.text) }}</h2><p>{{ t("find.spelling") }}</p>{% if caller %}{{ caller() }}{% endif %}
 {%- endif -%}
 </div>
-<p class="small quiet credit">{{ t("find.credit") }} {{ out("https://open-meteo.com/", "Open-Meteo.com") }}, {{ t("find.names") }} {{ out("https://www.geonames.org/", "GeoNames") }}, {{ out("https://creativecommons.org/licenses/by/4.0/", "CC BY 4.0") }}. {{ t("find.by_address") }} {{ out("https://www.geojs.io/", "GeoJS") }}, {{ t("find.geolite") }} {{ out("https://www.maxmind.com", "https://www.maxmind.com") }}.</p>
+<p class="small quiet credit">{{ t("find.credit") }}{{ t("space") }}{{ out("https://open-meteo.com/", "Open-Meteo") }}, {{ out("https://www.geonames.org/", "GeoNames") }}</p>
 {%- endmacro -%}
 
 {%- macro places(found, field) -%}

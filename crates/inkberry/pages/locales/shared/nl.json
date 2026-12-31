@@ -1,0 +1,293 @@
+{
+  "pages": {
+    "label": "Pagina’s",
+    "panel": "Paneel",
+    "plugins": "Plug-ins",
+    "schedule": "Schema",
+    "settings": "Instellingen",
+    "bad_one": "één probleem",
+    "bad_other": "{{count}} problemen",
+    "steps": "Drie stappen van het instellen"
+  },
+  "missing": {
+    "title": "Deze pagina bestaat niet",
+    "text": "Misschien heeft iemand hem verwijderd.",
+    "home": "Naar het paneel"
+  },
+  "broken": "Deze pagina kan niet worden getoond. Het paneel werkt gewoon door. In het logboek van het programma staat waarom.",
+  "saved": {
+    "draws": "Opgeslagen. Het paneel tekent, ongeveer {{seconds}} seconden.",
+    "still": "Opgeslagen. Op het paneel verandert nu niets.",
+    "perhaps": "Opgeslagen. Als de afbeelding op het paneel verandert, duurt dat ongeveer {{seconds}} seconden."
+  },
+  "refused": {
+    "changed": "Iemand anders heeft dit gewijzigd",
+    "which": "Terwijl deze pagina openstond, is dit op een andere telefoon opgeslagen. Welke versie houd je?",
+    "theirs": "Van de andere telefoon",
+    "yours": "Die van jou",
+    "save_mine": "Mijn versie opslaan",
+    "keep": "Deze houden",
+    "gone": "Iemand anders heeft deze plug-in verwijderd",
+    "to_plugins": "Naar de plug-ins",
+    "not_saved": "Niet opgeslagen",
+    "one_entry": "Eén veld moet worden verbeterd.",
+    "card": "De geheugenkaart in de kleine computer is vol of versleten. Het paneel werkt door met de oude instellingen.",
+    "again": "Opnieuw opslaan",
+    "details": "Wat te doen als dat niet helpt",
+    "correct": "Verbeteren",
+    "new": "Pagina opnieuw openen"
+  },
+  "wrong": {
+    "unknown": "Dat kan hier niet. Kies iets anders.",
+    "too_long": "Dit is te lang. Er passen hoogstens {{count}} tekens in.",
+    "too_many": "De lijst is vol. Verwijder eerst een plug-in.",
+    "out_of_range": "Deze plaats staat niet op de kaart.",
+    "minutes": "Vul een aantal minuten in van {{from}} tot en met {{to}}.",
+    "no_day": "Kies minstens één dag.",
+    "no_time": "Deze tijd bestaat niet. Schrijf hem zo: 06:30.",
+    "no_clock": "Het paneel weet nog niet hoe laat het is, en dus ook niet welke dag het vandaag is.",
+    "first": "De eerste knop toont altijd de volgende plug-in."
+  },
+  "yes": "Aan",
+  "no": "Uit",
+  "none": "Geen",
+  "space": " ",
+  "stop": ". ",
+  "colon": ": ",
+  "removed": "Verwijderd",
+  "things": {
+    "language": "Taal",
+    "units": "Eenheden",
+    "zone": "Tijdzone",
+    "place": "Plaats",
+    "look": "Stijl",
+    "panel": "Paneel",
+    "turn": "Hoe het paneel hangt",
+    "fast": "Sneller tekenen na een druk op een knop",
+    "light": "Lampje op het paneel",
+    "buttons": "Knoppen",
+    "button": "Knop {{name}}",
+    "labels": "Namen van de knoppen in de afbeelding",
+    "schedule": "Schema",
+    "order": "Volgorde",
+    "turns": "Afwisselen",
+    "by_hand": "Een zelf gekozen plug-in blijft",
+    "screen": "Plug-in",
+    "new": "Een nieuwe plug-in",
+    "name": "Naam",
+    "when": "Wanneer",
+    "view": "Wat eerst komt",
+    "all": "Alle",
+    "setup": "Instellen"
+  },
+  "units": {
+    "metric": "°C en km/u",
+    "imperial": "°F en mi/h"
+  },
+  "looks": {
+    "colour": "Kleurvlakken",
+    "calendar": "Scheurkalender",
+    "board": "Vertrekbord"
+  },
+  "turns": {
+    "wide": "Liggend",
+    "tall": "Staand",
+    "0": "{{shape}}",
+    "90": "{{shape}}, naar rechts gedraaid",
+    "180": "{{shape}}, ondersteboven",
+    "270": "{{shape}}, naar links gedraaid"
+  },
+  "roles": {
+    "offer": "Wat de plug-in aanbiedt",
+    "action": "Actie {{number}} van de plug-in",
+    "refresh": "Nu vernieuwen",
+    "nothing": "Niets"
+  },
+  "hours": {
+    "always": "Altijd als er niets anders gepland is",
+    "own": "Op eigen tijden",
+    "out": "Niet in het schema",
+    "out_note": "Alleen met een knop op het frame of vanaf de telefoon. De tijden blijven bewaard.",
+    "out_phone": "Alleen vanaf de telefoon. De tijden blijven bewaard.",
+    "rests": "Vandaag niet te zien",
+    "in_turn": "Wisselt af met de andere",
+    "from": "van",
+    "to": "tot",
+    "week": "Dagen van de week",
+    "span": "{{from}}–{{to}}",
+    "both": "{{hours}}, {{days}}",
+    "all_day": "Dag en nacht",
+    "no_day": "op geen enkele dag",
+    "every_day": "elke dag",
+    "weekdays": "op werkdagen",
+    "same": "Begin en einde zijn gelijk: dag en nacht op het paneel.",
+    "next_day": "Over middernacht heen: van de gekozen dag tot {{to}} op de volgende dag.",
+    "taken": "“{{name}}” neemt alle vrije tijd in.",
+    "kept": "De tijden en instellingen blijven bewaard.",
+    "off": "Uit",
+    "until_choice": "Tot je een andere kiest",
+    "minutes_one": "{{count}} minuut",
+    "minutes_other": "{{count}} minuten",
+    "hours_one": "{{count}} uur",
+    "hours_other": "{{count}} uur"
+  },
+  "problems": {
+    "since": "Sinds {{date}}, {{time}}.",
+    "source": "De bron",
+    "title": {
+      "took_too_long": "{{names}}: tekenen duurt te lang",
+      "too_much_memory": "{{names}}: heeft te veel geheugen nodig",
+      "stopped": "{{names}}: een fout in de plug-in",
+      "mistake": "{{names}}: een fout in de plug-in",
+      "setting": "{{names}}: er ontbreekt een instelling",
+      "misfit": "{{names}}: een instelling past niet",
+      "refused": "{{names}}: een fout in de plug-in",
+      "needs_scripts": "{{names}}: werkt hier niet",
+      "gone": "{{names}}: de bron heeft zulke gegevens niet",
+      "forbidden": "{{names}}: de bron weigert de gegevens",
+      "unreadable": "{{names}}: de bron stuurt iets onverwachts",
+      "no_answer": "{{names}}: geen antwoord van de bron",
+      "plain": "{{names}}: werkt nu niet",
+      "calendar": "De agenda “{{name}}” opent niet"
+    },
+    "what": {
+      "took_too_long": "De afbeelding was niet op tijd klaar.",
+      "too_much_memory": "Hij wilde meer geheugen dan een plug-in mag hebben.",
+      "stopped": "De plug-in is gestopt en heeft geen afbeelding getekend.",
+      "mistake": "Er zit een fout in de plug-in. De maker kan die verhelpen.",
+      "setting": "Niet of niet goed ingevuld: “{{setting}}”.",
+      "misfit": "“{{setting}}” heeft een waarde die niet kan.",
+      "refused": "Er zit een fout in de map. De maker van de plug-in kan die verhelpen.",
+      "needs_scripts": "De computer achter het frame is te oud voor deze plug-in.",
+      "gone": "{{host}} meldt dat er op dit adres niets meer is.",
+      "forbidden": "{{host}} geeft het paneel geen toegang.",
+      "unreadable": "{{host}} stuurt iets anders dan de plug-in nodig heeft.",
+      "no_answer": "{{host}} antwoordt niet.",
+      "plain": "De gegevens kunnen nu niet worden geladen."
+    },
+    "meanwhile": {
+      "screen": "Het schema slaat hem over. Elke {{pause}} volgt een nieuwe poging.",
+      "misfit": "Tot dit is verbeterd, gebruikt de plug-in de gebruikelijke waarde.",
+      "old_data": "Het paneel houdt de gegevens van {{date}}, {{time}}. De plug-in blijft het vanzelf proberen.",
+      "no_data": "Tot de gegevens er zijn, tekent de plug-in niets en slaat het schema hem over. Hij blijft het vanzelf proberen.",
+      "no_setting": "Tot die tijd tekent de plug-in niets en slaat het schema hem over.",
+      "calendar": "Het paneel houdt de afspraken die het laatst zijn geladen. Het probeert het binnen {{pause}} opnieuw.",
+      "no_events": "Tot hij opent, ontbreken de afspraken op het paneel. Het paneel probeert het binnen {{pause}} opnieuw.",
+      "refused": "Het paneel slaat hem over. Al het andere werkt.",
+      "needs_scripts": "De andere plug-ins werken. Deze heeft een Raspberry Pi Zero 2 W, 3, 4 of 5 nodig. Het paneel kun je houden."
+    },
+    "panel": {
+      "title": "Het paneel tekent niet",
+      "what": "De kleine computer achter het frame werkt, maar het paneel antwoordt hem niet.",
+      "meanwhile": "De oude afbeelding blijft aan de muur, ook zonder stroom. Trek de stekker eruit. Controleer of het paneel stevig op de computer zit. Steek de stekker er weer in."
+    },
+    "clock": {
+      "title": "Het paneel weet niet hoe laat het is",
+      "what": "Normaal haalt het de tijd van internet, maar dat lukte niet nadat het werd aangezet.",
+      "meanwhile": "Zonder de tijd staat het schema stil en laten de knoppen alleen het lampje knipperen."
+    },
+    "phone_clock": {
+      "title": "De tijd komt van een telefoon",
+      "what": "Als het paneel wordt uitgezet, vergeet het de tijd weer.",
+      "meanwhile": "Voorlopig werkt alles. Zodra er internet is, haalt het paneel de tijd daarvandaan."
+    },
+    "network": {
+      "title": "Geen internet",
+      "what": "Er is wifi, maar het paneel kan niets laden.",
+      "meanwhile": "Plug-ins die internet nodig hebben, tonen wat ze het laatst hebben geladen. De andere werken zonder. Controleer op een telefoon op je wifi of het internet werkt. Zo niet, zet de router dan uit en weer aan."
+    },
+    "saving": {
+      "title": "Instellingen worden niet opgeslagen",
+      "what": "De geheugenkaart in de kleine computer is vol of versleten.",
+      "meanwhile": "Het paneel werkt door met de oude instellingen. Zet het uit en weer aan. Als dat niet helpt, heeft het een nieuwe geheugenkaart nodig."
+    },
+    "settings": {
+      "title": "Niet alle instellingen konden worden gelezen",
+      "what": "Het bestand met de instellingen is beschadigd, of er staat iets onbekends in.",
+      "meanwhile": "Het paneel werkt met wat het kon lezen. Als niemand het bestand heeft gewijzigd, is de geheugenkaart misschien versleten."
+    },
+    "states": {
+      "title": "De plug-ins zijn iets vergeten",
+      "what": "Het bestand waarin ze het bewaren, is beschadigd, waarschijnlijk door een stroomstoring.",
+      "meanwhile": "Het paneel werkt met wat er over is. Als het nog eens gebeurt, is de geheugenkaart misschien versleten."
+    },
+    "author": "Voor de maker van de plug-in",
+    "act": {
+      "show": "Nu proberen",
+      "settings": "Instellingen openen",
+      "calendar": "Agenda repareren",
+      "check": "Opnieuw controleren",
+      "draw": "Proberen te tekenen",
+      "time": "Tijd van deze telefoon nemen"
+    }
+  },
+  "silent": {
+    "title": "Het paneel antwoordt niet",
+    "text": "Zit de stekker erin? Zit deze telefoon op je wifi thuis?",
+    "stay": "Laat deze pagina open: je keuze is nog niet opgeslagen."
+  },
+  "save": {
+    "open": "Nog niet op het paneel",
+    "preview": "Afbeelding tonen",
+    "undo": "Herstellen",
+    "save": "Opslaan"
+  },
+  "cancel": "Annuleren",
+  "picture": "Zo ziet het eruit op het paneel",
+  "quoted": "“{{name}}”",
+  "sentence": "{{words}}.",
+  "keys": {
+    "label": "Knoppen op het frame",
+    "unused": "ongebruikt"
+  },
+  "why": {
+    "label": "Probleem: {{name}}",
+    "close": "Sluiten"
+  },
+  "day": {
+    "today": "Vandaag",
+    "on": {
+      "mon": "Op maandag",
+      "tue": "Op dinsdag",
+      "wed": "Op woensdag",
+      "thu": "Op donderdag",
+      "fri": "Op vrijdag",
+      "sat": "Op zaterdag",
+      "sun": "Op zondag"
+    },
+    "nobody": "{{begin}} verandert het paneel niets uit zichzelf.",
+    "turns": "{{begin}} wisselen de plug-ins elkaar elke {{minutes}} min. af: {{names}}.",
+    "joins": "Die met eigen tijden doen alleen dan mee.",
+    "whole": "{{begin}} de hele dag {{name}}.",
+    "full": "{{begin}} {{parts}}.",
+    "rest": "{{begin}} {{parts}}, de rest van de tijd {{name}}.",
+    "gap": "{{begin}} {{parts}}. De rest van de tijd blijft de laatste afbeelding staan.",
+    "from_to": "{{name}} van {{from}} tot {{to}}",
+    "from": "{{name}} vanaf {{from}}",
+    "until": "{{name}} tot {{to}}",
+    "alone": "{{name}}",
+    "stays": "De laatste afbeelding blijft",
+    "other": "de rest van de tijd",
+    "since": "vanaf {{from}}",
+    "till": "tot {{to}}",
+    "edit": "Tijden en dagen"
+  },
+  "find": {
+    "label": "Stad of dorp",
+    "search": "Zoeken",
+    "which": "Welke is het?",
+    "none": "Geen plaats met de naam “{{name}}”",
+    "spelling": "Controleer de spelling of zoek de dichtstbijzijnde grotere stad.",
+    "silent": "De zoekfunctie antwoordt niet",
+    "again": "Controleer of het internet thuis werkt en probeer het over een minuut opnieuw.",
+    "locate": "Mijn plaats vinden",
+    "sends": "Op basis van je internetadres, via GeoJS",
+    "here": "Zo te zien ben je hier: {{name}}, {{detail}}",
+    "here_alone": "Zo te zien ben je hier: {{name}}",
+    "yes": "Ja, dat klopt",
+    "or": "Of hier:",
+    "other": "Een andere stad of een ander dorp",
+    "lost": "Je plaats is zo niet te vinden. Zoek de stad op naam.",
+    "credit": "Zoeken:"
+  }
+}

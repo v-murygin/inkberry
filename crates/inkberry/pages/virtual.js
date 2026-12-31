@@ -18,8 +18,13 @@ export function showButtons(parent, buttons, send) {
 
 // `before` is the last status, here and below; null after a time without one.
 export function showPicture(picture, status, before) {
-  if (status.version !== before?.version) picture.src = `/picture?${Date.now()}`;
-  picture.classList.toggle("drawing", status.drawing !== null);
+  const draws = status.drawing !== null;
+  // The board has the new picture before the panel shows it.
+  if (!before || !draws && picture.dataset.version !== `${status.version}`) {
+    picture.dataset.version = status.version;
+    picture.src = `/picture?${Date.now()}`;
+  }
+  picture.classList.toggle("drawing", draws);
 }
 
 // The page gives the colours `--light-on` and `--light-off`.

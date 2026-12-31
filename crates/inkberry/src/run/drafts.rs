@@ -2,21 +2,25 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::panic::catch_unwind;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 
-use inkberry_core::app::{Feed, Setup, feeds, lacks_data, same_data};
+use inkberry_core::app::{Feed, Setup, feeds, lacks_data, missing, same_data};
+use inkberry_core::data::Shared;
 use inkberry_core::image::Frame;
+use inkberry_core::input::{Entry, enter};
 use inkberry_core::job::{JobReply, JobRequest, PluginEvent};
 use inkberry_core::schedule::Step;
 use inkberry_core::settings::Settings;
 use jiff::Timestamp;
 
 use super::data::{Data, step};
-use super::{Answer, Delivery, Draft, Loop, Message, NO_CLOCK, Subject, json, reason, supply_one};
+use super::request::Request;
+use super::{Delivery, Draft, Loop, Message, NO_CLOCK, Subject, json, reason, supply_one};
 use crate::display;
-use crate::job::run_job;
+use crate::job::{self, Photo};
 use crate::problems::{Cause, Kind};
+use crate::web::site::Answer;
 
 /// How many can wait. A page with more screens asks again.
 const MOST: usize = 12;
@@ -49,6 +53,16 @@ struct Waiting {
     fetched: Option<Fetched>,
 }
 
+impl Draft {
+    /// The photo whose place it tries. While somebody moves one, many of them come.
+    fn moves(&self) -> Option<(&Subject, &str)> {
+        match &self.entry {
+            Some(Entry::Fit { photo, .. }) => Some((&self.of, photo)),
+            _ => None,
+        }
+    }
+}
+
 /// What was fetched for a draft.
 struct Fetched {
     /// How many `Setup`s there had been.
@@ -60,8 +74,9 @@ struct Fetched {
 
 /// The draft of the job that runs.
 struct Drawing {
-    answer: Answer,
-    print: u64,
+    answer: Answer<Result<Vec<u8>, String>>,
+    /// The `fingerprint` of its picture if that is worth keeping.
+    print: Option<u64>,
 }
 
 pub(super) struct Tile {
@@ -74,12 +89,31 @@ pub(super) struct Tile {
 /// What a draft needs next.
 enum Need {
     Data(Box<Setup>, Vec<Feed>),
-    /// The step is none for a sample, whose time stands still.
-    Job(Box<JobRequest>, Option<Step>),
+    Job(Box<Ready>),
+}
+
+struct Ready {
+    request: Request,
+    /// None for a sample, whose time stands still.
+    step: Option<Step>,
+    /// Whether it is what the screen would show. Another photo or a text that is not sent would
+    /// push out the tiles.
+    is_tile: bool,
 }
 
 impl Loop {
     pub(super) fn draft(&mut self, draft: Draft) {
+        // Only the last place of a photo is of interest.
+        let is_older = |its: &Waiting| {
+            its.draft
+                .moves()
+                .is_some_and(|its| Some(its) == draft.moves())
+        };
+        if let Some(older) = self.drafts.waiting.iter().position(is_older)
+            && let Some(older) = self.drafts.waiting.remove(older)
+        {
+            (older.draft.answer)(Err("another place is asked for".to_owned()));
+        }
         if self.drafts.waiting.len() + self.drafts.fetching.len() >= MOST {
             return (draft.answer)(Err("too many pictures are waiting".to_owned()));
         }
@@ -89,10 +123,14 @@ impl Loop {
         });
     }
 
-    /// Starts the drafts that wait, until one of them has a job.
+    /// Starts the drafts that wait, until one of them has a job. The places of photos come last.
     pub(super) fn next_draft(&mut self) {
+        let next = |waiting: &mut VecDeque<Waiting>| {
+            let other = waiting.iter().position(|its| its.draft.moves().is_none());
+            waiting.remove(other.unwrap_or(0))
+        };
         while !self.is_working
-            && let Some(waiting) = self.drafts.waiting.pop_front()
+            && let Some(waiting) = next(&mut self.drafts.waiting)
         {
             self.look_at(waiting);
         }
@@ -103,12 +141,18 @@ impl Loop {
         match self.need(&waiting) {
             Err(error) => (waiting.draft.answer)(Err(error)),
             Ok(Need::Data(setup, feeds)) => self.fetch_for(waiting.draft, *setup, feeds),
-            Ok(Need::Job(request, step)) => {
-                let print = fingerprint(&request, step);
+            Ok(Need::Job(ready)) => {
+                let print = fingerprint(&ready.request.0, ready.step);
                 match self.drafts.tiles.iter().find(|tile| tile.print == print) {
                     Some(tile) => (waiting.draft.answer)(Ok(tile.png.clone())),
                     None if self.is_working => self.drafts.waiting.push_back(waiting),
-                    None => self.start_draft(waiting.draft, *request, print),
+                    None => {
+                        self.drafts.drawing = Some(Drawing {
+                            answer: waiting.draft.answer,
+                            print: ready.is_tile.then_some(print),
+                        });
+                        self.start_draft(ready.request);
+                    }
                 }
             }
         }
@@ -116,18 +160,52 @@ impl Loop {
 
     fn need(&mut self, waiting: &Waiting) -> Result<Need, String> {
         let now = (self.clock)();
-        let Draft { settings, of, .. } = &waiting.draft;
+        let Draft {
+            settings,
+            of,
+            photo,
+            entry,
+            ..
+        } = &waiting.draft;
         let setup = with(self.app.setup(), settings.as_deref());
+        let of_sample = |request| {
+            Need::Job(Box::new(Ready {
+                request,
+                step: None,
+                is_tile: true,
+            }))
+        };
         let screen = match of {
             Subject::Screen(screen) => screen,
+            Subject::Look(screen) => return self.like_sample(&setup, screen).map(of_sample),
             Subject::Sample(plugin) => {
-                let request = self.of_sample(&setup, plugin)?;
-                return Ok(Need::Job(Box::new(request), None));
+                return self.of_sample(&setup, plugin).map(of_sample);
             }
         };
         let (its, manifest) = setup.screen(screen).ok_or("there is no such screen")?;
+        let has_samples = !self.plugins[&its.plugin].samples.is_empty();
+        if has_samples && missing(&setup.settings, its, manifest).any() {
+            return self.like_sample(&setup, screen).map(of_sample);
+        }
         let job = self.app.draft(setup.clone(), screen, now);
-        let job = job.ok_or(NO_CLOCK)?;
+        let own = job.ok_or(NO_CLOCK)?;
+        let mut job = own.clone();
+        if photo.is_some() {
+            job.photo.clone_from(photo);
+        }
+        if has_samples && job.photo.is_none() && manifest.uses.contains(&Shared::Photos) {
+            return self.like_sample(&setup, screen).map(of_sample);
+        }
+        if let Some(entry) = entry {
+            let entered = enter(
+                &mut job.state,
+                manifest,
+                &job.settings,
+                entry.clone(),
+                job.now,
+            );
+            entered.map_err(|refusal| format!("the entry was refused: {refusal:?}"))?;
+        }
 
         let fetched = waiting.fetched.as_ref();
         let fetched = fetched.filter(|fetched| fetched.setups == self.setups);
@@ -159,8 +237,13 @@ impl Loop {
             return Ok(Need::Data(Box::new(setup), missing));
         }
         let step = step(&setup, its, manifest, job.now);
+        let is_tile = job == own;
         let request = self.screen_request(&setup, &data, job);
-        Ok(Need::Job(Box::new(request), Some(step)))
+        Ok(Need::Job(Box::new(Ready {
+            request: request.map_err(|error| format!("its photo: {error}"))?,
+            step: Some(step),
+            is_tile,
+        })))
     }
 
     fn fetch_for(&mut self, draft: Draft, setup: Setup, feeds: Vec<Feed>) {
@@ -219,16 +302,12 @@ impl Loop {
         });
     }
 
-    fn start_draft(&mut self, draft: Draft, request: JobRequest, print: u64) {
+    fn start_draft(&mut self, (request, photo): Request) {
         self.is_working = true;
-        self.drafts.drawing = Some(Drawing {
-            answer: draft.answer,
-            print,
-        });
         let program = self.program.clone();
         self.start(
             move |sender| {
-                let result = catch_unwind(|| draw(&program, &request));
+                let result = catch_unwind(AssertUnwindSafe(|| draw(&program, &request, photo)));
                 let result = result.unwrap_or_else(|panic| Err(reason(panic)));
                 let _ = sender.send(Message::Drafted(result));
             },
@@ -241,7 +320,9 @@ impl Loop {
         let Some(Drawing { answer, print }) = self.drafts.drawing.take() else {
             return;
         };
-        if let Ok(png) = &result {
+        if let Some(print) = print
+            && let Ok(png) = &result
+        {
             let png = png.clone();
             self.drafts.keep(Tile { print, png });
         }
@@ -261,8 +342,8 @@ fn with(setup: &Setup, settings: Option<&Settings>) -> Setup {
     setup
 }
 
-fn draw(program: &Path, request: &JobRequest) -> Result<Vec<u8>, String> {
-    let (reply, pixels) = run_job(program, request).map_err(|error| error.to_string())?;
+fn draw(program: &Path, request: &JobRequest, photo: Option<Photo>) -> Result<Vec<u8>, String> {
+    let (reply, pixels) = job::run(program, request, photo).map_err(|error| error.to_string())?;
     Ok(png(&reply, pixels, request))
 }
 

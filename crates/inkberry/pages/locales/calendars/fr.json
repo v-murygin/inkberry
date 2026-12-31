@@ -1,0 +1,227 @@
+{
+  "calendars": {
+    "which": "Calendriers à afficher",
+    "name": "Calendriers",
+    "empty": "Aucun pour l’instant.",
+    "none": "Aucun. Le calendrier qu’il affichait a été déconnecté.",
+    "connect": "Connecter un calendrier",
+    "shared": "Tous les plugins avec des événements partagent cette liste : {{names}}.",
+    "later": "Vous pourrez en connecter un autre plus tard, sur la page du plugin.",
+    "change": "Modifier",
+    "repair": "Réparer",
+    "replace": "Remplacer le lien",
+    "disconnect": "Déconnecter le calendrier",
+    "events": "Les prochains événements",
+    "busy": "Occupé",
+    "gone": "Quelqu’un d’autre a déconnecté ou renommé ce calendrier",
+    "anyone": "Toute personne qui a le lien peut l’ouvrir",
+    "advertisement": "Une publicité s’ouvre à la place ? Connectez-vous sur cette page, puis appuyez de nouveau sur ce bouton.",
+    "next": {
+      "at": "Prochain : {{day}} à {{time}}, {{title}}",
+      "on": "Prochain : {{day}}, {{title}}"
+    },
+    "bad": {
+      "now": "Ne s’ouvre pas",
+      "today": "Ne s’ouvre plus depuis {{time}}",
+      "yesterday": "Ne s’ouvre plus depuis hier",
+      "day": "Ne s’ouvre plus depuis le {{date}}"
+    },
+    "wrong": {
+      "no_name": "Donnez un nom au calendrier.",
+      "taken": "Il existe déjà un calendrier de ce nom. Donnez-en un autre à celui-ci.",
+      "too_many": "Il y a déjà dix calendriers. Déconnectez-en d’abord un."
+    },
+    "link": {
+      "lead": "Collez son lien une seule fois, et ses événements apparaissent sur le panneau.",
+      "label": "Collez le lien du calendrier",
+      "here": "Collez le lien ici",
+      "any": "Le lien est conservé comme un mot de passe et n’est plus jamais affiché.",
+      "check": "Vérifier le lien",
+      "again": "Vérifier à nouveau",
+      "opening": "Le panneau ouvre {{host}}. Cela prend jusqu’à 20 secondes.",
+      "where": "Où trouver le lien"
+    },
+    "sources": {
+      "apple": { "name": "Apple", "about": "iPhone, iPad ou icloud.com" },
+      "google": { "name": "Google", "about": "Une étape demande un ordinateur" },
+      "outlook": { "name": "Outlook", "about": "Dans le navigateur, pas dans l’app" },
+      "other": { "name": "Un autre calendrier", "about": "École, club, commune, jours fériés" }
+    },
+    "no": {
+      "where": "Où le trouver",
+      "open": "L’ouvrir",
+      "says": "Sa réponse : {{status}}",
+      "no_address": {
+        "title": "Il n’y a pas d’adresse ici",
+        "text": "Copiez le lien en entier et collez-le ici. Il commence par https ou webcal."
+      },
+      "connected": {
+        "title": "Ce calendrier est déjà connecté",
+        "text": "Il s’appelle {{name}}."
+      },
+      "old": {
+        "title": "Vérifiez le lien à nouveau",
+        "text": "Sa vérification date de plus de 10 minutes, ou il est déjà enregistré. Rien n’a changé cette fois-ci."
+      },
+      "google": {
+        "title": "C’est une page de Google, pas un calendrier",
+        "text": "Google a un autre lien pour le panneau : l’adresse secrète au format iCal. Elle se termine par .ics."
+      },
+      "google_public": {
+        "title": "Ce calendrier n’est pas public",
+        "text": "C’est son adresse publique, et Google n’y affiche rien. Prenez l’adresse secrète au format iCal, qui se trouve en dessous."
+      },
+      "outlook": {
+        "title": "C’est une page d’Outlook, pas un calendrier",
+        "text": "Outlook donne deux liens. Copiez celui qui s’appelle « ICS », pas celui qui s’appelle « HTML »."
+      },
+      "icloud": {
+        "title": "C’est le site d’iCloud, pas un calendrier",
+        "text": "Activez « Calendrier public » pour votre calendrier, puis copiez le lien qui apparaît."
+      },
+      "page": {
+        "title": "C’est une page, pas un calendrier",
+        "text": "Le panneau a ouvert {{host}} et a reçu une page web ordinaire. Cherchez-y « S’abonner », « Exporter » ou « iCal » et copiez ce lien."
+      },
+      "other": {
+        "title": "Ce n’est pas un calendrier",
+        "text": "Le panneau a ouvert {{host}} et a reçu autre chose. Cherchez-y un lien nommé « iCal » ou « ICS »."
+      },
+      "forbidden": {
+        "title": "Ce lien demande une connexion",
+        "text": "{{host}} demande un nom et un mot de passe, et le panneau ne peut pas les saisir. Il lui faut un lien qui s’ouvre sans connexion. On l’obtient en général avec « Partager » ou « Publier »."
+      },
+      "not_found": {
+        "title": "Il n’y a rien à ce lien",
+        "text": "{{host}} répond que ce calendrier n’existe pas. L’accès a peut-être pris fin, ou il manque une partie du lien."
+      },
+      "too_large": {
+        "title": "Ce calendrier est trop volumineux",
+        "text": "{{host}} envoie plus que ce que le panneau peut lire. Créez un calendrier à part pour le panneau, ou n’exportez que l’année à venir."
+      },
+      "http": {
+        "title": "{{host}} ne répond pas",
+        "text": "Le panneau n’a pas reçu de réponse. Le lien commence par http. Collez-le avec https au début : beaucoup de sites l’exigent."
+      },
+      "no_answer": {
+        "title": "{{host}} ne répond pas",
+        "text": "Le panneau n’a pas reçu de réponse. Le lien est peut-être bon : réessayez dans quelques minutes. Si rien ne répond, vérifiez internet à la maison."
+      },
+      "status": {
+        "title": "{{host}} a un problème",
+        "text": "Ce site a répondu par une erreur de son côté. Le lien est peut-être bon : réessayez plus tard."
+      }
+    },
+    "found": {
+      "title": "Le calendrier s’ouvre",
+      "empty": "Le calendrier s’ouvre, mais aucun événement n’est à venir",
+      "link": "Le nouveau lien de {{name}} s’ouvre",
+      "again": "{{name}} s’ouvre de nouveau",
+      "check": "Vérifiez que c’est le bon. Rien n’est encore ajouté.",
+      "ahead": "Il n’a aucun événement dans les {{days}} prochains jours.",
+      "anyway": "Vous pouvez quand même l’ajouter : les nouveaux apparaîtront d’eux-mêmes.",
+      "replaces": "Vérifiez que c’est le bon calendrier. L’ancien lien est remplacé quand vous appuyez sur le bouton.",
+      "name": "Son nom sur le panneau",
+      "any_name": "Vous pouvez le changer.",
+      "where": "Où l’afficher",
+      "add": "Ajouter ce calendrier",
+      "another": "Coller un autre lien",
+      "other": "En coller un autre"
+    },
+    "one": {
+      "title": "Calendrier {{name}}",
+      "today": "Il fonctionne. Source : {{source}}. Dernière vérification à {{time}}.",
+      "day": "Il fonctionne. Source : {{source}}. Dernière vérification le {{date}}, {{time}}.",
+      "new": "Source : {{source}}. Pas vérifié depuis la dernière modification.",
+      "loads": "Les événements ne sont pas encore là. Le panneau les charge pour un plugin qui affiche ce calendrier.",
+      "checked": "Le panneau vient de vérifier. Les événements arrivent dans un instant.",
+      "name": "Nom sur le panneau",
+      "save": "Enregistrer le nom",
+      "new_link": "Collez un nouveau lien",
+      "happened": "Ce qui s’est passé",
+      "unpublished": "Cela arrive quand il n’est plus publié ou qu’un nouveau lien a été créé.",
+      "passes": "Cela passera sans doute tout seul : le lien est peut-être toujours bon.",
+      "check": "Vérifier maintenant",
+      "do": "Que faire",
+      "wait": "Attendez jusqu’à demain. Si cela ne marche toujours pas, collez le lien à nouveau.",
+      "copy": "Ouvrez ce calendrier là où vous le gérez, copiez de nouveau son lien et collez-le ici. Le nom et tout le reste sont conservés."
+    },
+    "still": {
+      "title": "Il ne s’ouvre toujours pas",
+      "link": "Le panneau vient de vérifier. Il lui faut un nouveau lien.",
+      "silent": "Le panneau vient de vérifier. Réessayez dans quelques minutes."
+    },
+    "ask": {
+      "title": "Déconnecter {{name}} ?",
+      "events": "Ses événements disparaissent de ces plugins : {{names}}.",
+      "link": "Le lien est supprimé. Le calendrier lui-même ne change pas."
+    },
+    "google": {
+      "title": "Google Agenda",
+      "lead": "Google n’affiche ce lien que sur un ordinateur, pas dans son application.",
+      "phone": "Vous êtes sur un téléphone ? Deux solutions",
+      "send": "Copiez le lien sur un ordinateur, envoyez-le-vous et collez-le ici.",
+      "computer": "Ou ouvrez {{name}} ou {{address}} sur l’ordinateur.",
+      "code": "Le panneau affiche le code de connexion : maintenez le bouton {{button}} du cadre enfoncé pendant environ une seconde, ou appuyez ici.",
+      "code_plain": "Le panneau affiche le code de connexion quand vous appuyez ici.",
+      "show": "Afficher le code",
+      "go": "Ouvrir les paramètres de Google Agenda",
+      "step1": "Sur un ordinateur, ouvrez calendar.google.com. Cliquez sur la roue dentée en haut à droite, puis sur « Paramètres ». À gauche, sous « Paramètres de mes agendas », choisissez votre agenda.",
+      "step2": "Cliquez sur « Intégrer l’agenda ».",
+      "step3": "Copiez le lien sous « Adresse secrète au format iCal ».",
+      "last": "Toute personne qui a l’adresse secrète peut lire l’agenda : ne la donnez à personne. « Réinitialiser », au même endroit, en crée une nouvelle. Un compte professionnel ou scolaire ne l’a pas toujours : l’administrateur peut la désactiver."
+    },
+    "apple": {
+      "title": "Calendrier Apple",
+      "open": "Apple ne donne un lien que pour un calendrier public : toute personne qui l’a peut lire le calendrier, mais pas le modifier. Si c’est trop ouvert, créez un calendrier à part pour le panneau.",
+      "instead": "Pas d’iPhone ni d’iPad sous la main ? La même chose sur un ordinateur",
+      "step1": "Dans l’app Calendrier, touchez le bouton des calendriers. Touchez ensuite le « i » à côté du calendrier.",
+      "step2": "Activez « Calendrier public ».",
+      "step3": "Touchez « Envoyer le lien », puis « Copier ».",
+      "last": "Il doit s’agir d’un calendrier iCloud. Pour mettre fin à l’accès, désactivez « Calendrier public »."
+    },
+    "icloud": {
+      "title": "Calendrier Apple sur icloud.com",
+      "lead": "Sur un ordinateur ou une tablette : sur un téléphone, icloud.com n’affiche pas de calendrier.",
+      "instead": "Plutôt sur un iPhone ou un iPad",
+      "go": "Ouvrir icloud.com/calendar",
+      "step1": "Ouvrez icloud.com/calendar et connectez-vous. Dans la liste de gauche, placez le pointeur sur votre calendrier et cliquez sur le bouton à côté de son nom.",
+      "step2": "Activez « Calendrier public », puis cliquez sur « Copier »."
+    },
+    "outlook": {
+      "title": "Calendrier Outlook",
+      "lead": "Dans le navigateur : l’application Outlook n’a pas ces paramètres.",
+      "open": "Outlook ne donne un lien que pour un calendrier publié : d’autres peuvent le lire, mais pas le modifier. Pour mettre fin à l’accès, choisissez « Annuler la publication » au même endroit.",
+      "go": "Ouvrir les paramètres d’Outlook",
+      "step1": "Ouvrez outlook.com dans le navigateur et allez au calendrier. Choisissez « Paramètres », puis « Calendrier », puis « Calendriers partagés ».",
+      "step2": "Sous « Publier un calendrier », choisissez votre calendrier et ce qu’il peut montrer. Sélectionnez ensuite « Publier ».",
+      "step3": "Deux liens apparaissent. Copiez celui qui s’appelle « ICS ».",
+      "last": "Pour un compte professionnel ou scolaire, ouvrez son Outlook dans le navigateur et choisissez les mêmes paramètres. Votre organisation a peut-être désactivé cette option."
+    },
+    "other": {
+      "title": "Un autre calendrier",
+      "lead": "Les écoles, les clubs et les communes donnent souvent un lien : pour les vacances, les matchs ou la collecte des déchets.",
+      "step1": "Cherchez « S’abonner », « Partager » ou « Exporter » dans les réglages du calendrier ou sur le site. Le lien peut s’appeler « iCal » ou « ICS ».",
+      "step2": "Copiez le lien en entier. Il commence par https ou webcal et se termine souvent par .ics.",
+      "last": "Si le lien ne convient pas, le panneau dit ce qu’il y a trouvé."
+    },
+    "drawn": {
+      "menu": "Paramètres…",
+      "settings": "Réglages",
+      "options": "Paramètres",
+      "family": "Famille",
+      "work": "Travail",
+      "integrate": "Intégrer l’agenda",
+      "secret": "Adresse secrète au format iCal",
+      "calendars": "Calendriers",
+      "public": "Calendrier public",
+      "share": "Envoyer le lien",
+      "copy": "Copier",
+      "shared": "Calendriers par…",
+      "published": "Publier un calendrier",
+      "details": "Tout afficher",
+      "publish": "Publier",
+      "link": "Lien iCal"
+    }
+  }
+}

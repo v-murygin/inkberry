@@ -8,7 +8,9 @@ use axum::Router;
 use axum::body::Bytes;
 use axum::response::Html;
 use axum::routing::{get, post};
+use inkberry_core::Map;
 use inkberry_core::image::Palette;
+use inkberry_core::input::Entry;
 use inkberry_core::panel::Panel;
 use jiff::civil::DateTime;
 use serde::{Deserialize, Serialize};
@@ -41,11 +43,28 @@ pub struct Switches {
 }
 
 /// What the page sends.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(untagged)]
 pub enum Input {
     Panel(live::Input),
-    Switches { switches: Switches },
+    Switches {
+        switches: Switches,
+    },
+    /// What a phone would send for a screen, by its id.
+    Entry {
+        screen: String,
+        entry: Entry,
+    },
+}
+
+/// The input of a plugin.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Field {
+    /// `text` or `list`.
+    pub kind: &'static str,
+    /// Where the state has it.
+    pub key: String,
+    pub label: String,
 }
 
 /// What the page shows beside the panel.
@@ -57,9 +76,14 @@ pub struct Status {
     pub samples: Vec<String>,
     /// Those of each screen, by its id.
     pub looks: BTreeMap<String, Vec<&'static str>>,
+    /// Of the screens whose plugins have one, by their ids.
+    pub inputs: BTreeMap<String, Field>,
     pub switches: Switches,
+    /// Of the last picture, as the next.
     pub data: Value,
     pub state: Value,
+    /// Those that are kept now, by the screen's id. An entry can have changed one since the picture.
+    pub states: BTreeMap<String, Map>,
     /// The last 100 lines.
     pub log: Vec<String>,
 }

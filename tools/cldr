@@ -1,0 +1,107 @@
+#!/usr/bin/env python3
+"""Writes locales/cldr/: how each language writes dates, numbers and lists, from Unicode's CLDR.
+
+    tools/cldr            all languages that are there, anew
+    tools/cldr sv         one more: Swedish
+
+Do not edit the files by hand: a mistake in them belongs into CLDR.
+"""
+
+import json
+import re
+import sys
+import urllib.request
+from pathlib import Path
+
+VERSION = "49.1.0"
+FOLDER = Path(__file__).resolve().parent.parent / "locales" / "cldr"
+# What CLDR calls some languages. English in the order of day and month in which most write it.
+NAMES = {"en": "en-GB", "pt-BR": "pt", "zh-Hans": "zh"}
+MONTHS = [str(number) for number in range(1, 13)]
+DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+
+
+def read(package, language, name):
+    address = f"https://cdn.jsdelivr.net/npm/cldr-{package}@{VERSION}/main/{language}/{name}.json"
+    with urllib.request.urlopen(address, timeout=60) as answer:
+        return json.load(answer)["main"][language]
+
+
+def upper(word):
+    """All these words stand at the beginning of a line."""
+    return word[:1].upper() + word[1:]
+
+
+def pattern(cldr, **fields):
+    """The pattern with our placeholders. CLDR puts letters that are words between quotes."""
+    parts = re.findall(r"'([^']*)'|(E+|c+|d+|M+|L+|y+)|([^A-Za-z']+)", cldr)
+    text = "".join(word or other or "{{%s}}" % fields[field[0]] for word, field, other in parts)
+    # The month as a number is part of its name here: "12月".
+    return text.replace("{{month}}月", "{{month}}")
+
+
+def language_file(code):
+    cldr = NAMES.get(code, code)
+    dates = read("dates-full", cldr, "ca-gregorian")["dates"]["calendars"]["gregorian"]
+    symbols = read("numbers-full", cldr, "numbers")["numbers"]["symbols-numberSystem-latn"]
+    units = read("units-full", cldr, "units")["units"]["short"]
+    lists = read("misc-full", cldr, "listPatterns")["listPatterns"]["listPattern-type-standard"]
+    names = read("localenames-full", cldr, "languages")["localeDisplayNames"]["languages"]
+    formats = dates["dateTimeFormats"]["availableFormats"]
+    is_counted = "月" in formats["MMMMd"]
+
+    def months(where, width):
+        width = "abbreviated" if is_counted else width
+        return {month: dates["months"][where][width][month] for month in MONTHS}
+
+    def days(where, width):
+        found = dates["days"][where][width]
+        return {str(number): upper(found[day]) for number, day in enumerate(DAYS, 1)}
+
+    def date(skeleton):
+        return pattern(formats[skeleton], E="weekday", c="weekday", d="day", M="month", L="month", y="year")
+
+    def between(text):
+        return re.fullmatch(r"\{0\}(.*)\{1\}", text)[1]
+
+    def speed(key, unit):
+        start = "unitPattern-count-"
+        forms = {name: text for name, text in units[unit].items() if name.startswith(start)}
+        forms = {name.removeprefix(start): text.replace("{0}", "{{value}}") for name, text in forms.items()}
+        if len(set(forms.values())) == 1:
+            return {key: forms["other"]}
+        return {f"{key}_{form}": text for form, text in forms.items()}
+
+    name = {"en": "English", "pt-BR": "Português (Brasil)"}.get(code) or upper(names[code])
+    return {
+        "language": name,
+        "date_full": date("MMMMEd"),
+        "date_long": date("MMMMd"),
+        "date_year": pattern(dates["dateFormats"]["long"], d="day", M="month", y="year"),
+        "day_month": date("MMMd"),
+        "weekday_day_month": date("MMMEd"),
+        "weekday_day": date("Ed"),
+        "month_year": date("yMMMM"),
+        "months": months("format", "wide"),
+        "months_alone": {key: upper(name) for key, name in months("stand-alone", "wide").items()},
+        "months_short": months("format", "abbreviated"),
+        "weekdays": days("stand-alone", "wide"),
+        "weekdays_short": days("stand-alone", "abbreviated"),
+        "weekdays_dated": days("format", "abbreviated"),
+        "decimal": symbols["decimal"],
+        **speed("speed_metric", "speed-kilometer-per-hour"),
+        **speed("speed_imperial", "speed-mile-per-hour"),
+        "list": between(lists["middle"]),
+        "list_end": between(lists["end"]),
+    }
+
+
+def main():
+    codes = sys.argv[1:] or sorted(path.stem for path in FOLDER.glob("*.json"))
+    FOLDER.mkdir(exist_ok=True)
+    for code in codes:
+        text = json.dumps(language_file(code), ensure_ascii=False, indent=2)
+        (FOLDER / f"{code}.json").write_text(text + "\n", encoding="utf-8")
+
+
+main()

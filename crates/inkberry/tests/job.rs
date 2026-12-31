@@ -179,7 +179,10 @@ fn the_line_carries_the_time_of_old_data() {
         ("C", "Переключить на следующую страницу"),
         ("D", "Calendar of the whole family"),
     ]);
-    let marks = [("en", "Data: 29 Dec 08:15"), ("ru", "Данные: 29 дек 08:15")];
+    let marks = [
+        ("en", "Data: 29 Dec 08:15"),
+        ("ru", "Данные: 29 дек. 08:15"),
+    ];
     let looks = THEMES
         .iter()
         .flat_map(|theme| marks.map(|mark| (theme.name, mark)));

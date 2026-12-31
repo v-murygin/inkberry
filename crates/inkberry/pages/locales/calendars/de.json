@@ -1,0 +1,227 @@
+{
+  "calendars": {
+    "which": "Welche Kalender zu sehen sind",
+    "name": "Kalender",
+    "empty": "Noch keine.",
+    "none": "Keine. Der Kalender, den es gezeigt hat, wurde getrennt.",
+    "connect": "Kalender verbinden",
+    "shared": "Alle Plugins mit Terminen nutzen diese Liste gemeinsam: {{names}}.",
+    "later": "Weitere kannst du später auf der Seite des Plugins verbinden.",
+    "change": "Ändern",
+    "repair": "Reparieren",
+    "replace": "Link ersetzen",
+    "disconnect": "Kalender trennen",
+    "events": "Die nächsten Termine",
+    "busy": "Beschäftigt",
+    "gone": "Jemand anderes hat diesen Kalender getrennt oder umbenannt",
+    "anyone": "Wer den Link hat, kann ihn öffnen",
+    "advertisement": "Stattdessen öffnet sich Werbung? Melde dich dort an und drücke diese Taste noch einmal.",
+    "next": {
+      "at": "Als Nächstes: {{day}} um {{time}}, {{title}}",
+      "on": "Als Nächstes: {{day}}, {{title}}"
+    },
+    "bad": {
+      "now": "Lässt sich nicht öffnen",
+      "today": "Lässt sich seit {{time}} nicht öffnen",
+      "yesterday": "Lässt sich seit gestern nicht öffnen",
+      "day": "Lässt sich seit dem {{date}} nicht öffnen"
+    },
+    "wrong": {
+      "no_name": "Gib dem Kalender einen Namen.",
+      "taken": "Einen Kalender mit diesem Namen gibt es schon. Gib diesem einen anderen.",
+      "too_many": "Es sind schon zehn Kalender. Trenne zuerst einen."
+    },
+    "link": {
+      "lead": "Füge seinen Link einmal ein, dann erscheinen seine Termine auf dem Panel.",
+      "label": "Füge den Link des Kalenders ein",
+      "here": "Füge den Link hier ein",
+      "any": "Der Link wird wie ein Passwort aufbewahrt und nie wieder gezeigt.",
+      "check": "Link prüfen",
+      "again": "Noch einmal prüfen",
+      "opening": "Das Panel öffnet {{host}}. Das dauert bis zu 20 Sekunden.",
+      "where": "Wo der Link zu finden ist"
+    },
+    "sources": {
+      "apple": { "name": "Apple", "about": "iPhone, iPad oder icloud.com" },
+      "google": { "name": "Google", "about": "Für einen Schritt brauchst du einen Computer" },
+      "outlook": { "name": "Outlook", "about": "Im Browser, nicht in der App" },
+      "other": { "name": "Ein anderer Kalender", "about": "Schule, Verein, Stadt, Ferien" }
+    },
+    "no": {
+      "where": "Wo er zu finden ist",
+      "open": "Kalender öffnen",
+      "says": "Die Antwort: {{status}}",
+      "no_address": {
+        "title": "Hier ist keine Adresse",
+        "text": "Kopiere den ganzen Link und füge ihn hier ein. Er beginnt mit https oder webcal."
+      },
+      "connected": {
+        "title": "Dieser Kalender ist schon verbunden",
+        "text": "Er heißt {{name}}."
+      },
+      "old": {
+        "title": "Prüfe den Link noch einmal",
+        "text": "Er wurde vor mehr als 10 Minuten geprüft oder ist schon gespeichert. Jetzt hat sich nichts geändert."
+      },
+      "google": {
+        "title": "Das ist eine Seite von Google, kein Kalender",
+        "text": "Für das Panel hat Google einen anderen Link: die Privatadresse im iCal-Format. Sie endet auf .ics."
+      },
+      "google_public": {
+        "title": "Dieser Kalender ist nicht öffentlich",
+        "text": "Das ist seine öffentliche Adresse, und Google zeigt dort nichts. Nimm die Privatadresse im iCal-Format, die darunter steht."
+      },
+      "outlook": {
+        "title": "Das ist eine Seite von Outlook, kein Kalender",
+        "text": "Outlook zeigt zwei Links. Kopiere den mit dem Namen „ICS“, nicht den mit dem Namen „HTML“."
+      },
+      "icloud": {
+        "title": "Das ist die Website von iCloud, kein Kalender",
+        "text": "Schalte für deinen Kalender „Öffentlicher Kalender“ ein und kopiere dann den Link, der erscheint."
+      },
+      "page": {
+        "title": "Das ist eine Seite, kein Kalender",
+        "text": "Das Panel hat {{host}} geöffnet und eine gewöhnliche Webseite bekommen. Suche dort nach „Abonnieren“, „Exportieren“ oder „iCal“ und kopiere diesen Link."
+      },
+      "other": {
+        "title": "Das ist kein Kalender",
+        "text": "Das Panel hat {{host}} geöffnet und etwas anderes bekommen. Suche dort nach einem Link mit dem Namen „iCal“ oder „ICS“."
+      },
+      "forbidden": {
+        "title": "Dieser Link verlangt eine Anmeldung",
+        "text": "{{host}} fragt nach Name und Passwort, und das Panel kann sie nicht eingeben. Es braucht einen Link, der sich ohne Anmeldung öffnet. Meist bekommst du ihn über „Teilen“ oder „Veröffentlichen“."
+      },
+      "not_found": {
+        "title": "Unter diesem Link ist nichts",
+        "text": "{{host}} meldet, dass es diesen Kalender nicht gibt. Vielleicht wurde der Zugang beendet, oder ein Teil des Links fehlt."
+      },
+      "too_large": {
+        "title": "Dieser Kalender ist zu groß",
+        "text": "{{host}} schickt mehr, als das Panel lesen kann. Lege für das Panel einen eigenen Kalender an oder exportiere nur das kommende Jahr."
+      },
+      "http": {
+        "title": "{{host}} antwortet nicht",
+        "text": "Das Panel hat keine Antwort bekommen. Der Link beginnt mit http. Füge ihn mit https am Anfang ein: Viele Websites verlangen das."
+      },
+      "no_answer": {
+        "title": "{{host}} antwortet nicht",
+        "text": "Das Panel hat keine Antwort bekommen. Der Link kann trotzdem richtig sein: Versuche es in ein paar Minuten noch einmal. Wenn gar nichts antwortet, prüfe das Internet zu Hause."
+      },
+      "status": {
+        "title": "{{host}} hat ein Problem",
+        "text": "Die Antwort war ein Fehler auf der anderen Seite. Der Link kann trotzdem richtig sein: Versuche es später noch einmal."
+      }
+    },
+    "found": {
+      "title": "Der Kalender lässt sich öffnen",
+      "empty": "Der Kalender lässt sich öffnen, hat aber keine kommenden Termine",
+      "link": "Der neue Link für {{name}} lässt sich öffnen",
+      "again": "{{name}} lässt sich wieder öffnen",
+      "check": "Prüfe, ob es der richtige ist. Noch ist nichts hinzugefügt.",
+      "ahead": "In den nächsten {{days}} Tagen hat er keine Termine.",
+      "anyway": "Du kannst ihn trotzdem hinzufügen: Neue erscheinen von selbst.",
+      "replaces": "Prüfe, ob es der richtige Kalender ist. Der alte Link wird ersetzt, wenn du die Taste drückst.",
+      "name": "Sein Name auf dem Panel",
+      "any_name": "Du kannst ihn ändern.",
+      "where": "Wo er zu sehen sein soll",
+      "add": "Diesen Kalender hinzufügen",
+      "another": "Anderen Link einfügen",
+      "other": "Anderen einfügen"
+    },
+    "one": {
+      "title": "Kalender {{name}}",
+      "today": "Funktioniert. Quelle: {{source}}. Zuletzt geprüft um {{time}}.",
+      "day": "Funktioniert. Quelle: {{source}}. Zuletzt geprüft am {{date}}, {{time}}.",
+      "new": "Quelle: {{source}}. Seit der letzten Änderung nicht geprüft.",
+      "loads": "Die Termine sind noch nicht da. Das Panel lädt sie für ein Plugin, das diesen Kalender zeigt.",
+      "checked": "Das Panel hat gerade geprüft. Die Termine kommen gleich.",
+      "name": "Name auf dem Panel",
+      "save": "Namen speichern",
+      "new_link": "Neuen Link einfügen",
+      "happened": "Was passiert ist",
+      "unpublished": "Das passiert, wenn er nicht mehr veröffentlicht ist oder ein neuer Link erstellt wurde.",
+      "passes": "Das gibt sich wahrscheinlich von selbst: Der Link kann noch richtig sein.",
+      "check": "Jetzt prüfen",
+      "do": "Was tun?",
+      "wait": "Warte bis morgen. Wenn es bis dahin nicht geht, füge den Link noch einmal ein.",
+      "copy": "Öffne diesen Kalender dort, wo du ihn führst, kopiere seinen Link noch einmal und füge ihn hier ein. Der Name und alles andere bleiben."
+    },
+    "still": {
+      "title": "Er lässt sich immer noch nicht öffnen",
+      "link": "Das Panel hat gerade geprüft. Es braucht einen neuen Link.",
+      "silent": "Das Panel hat gerade geprüft. Versuche es in ein paar Minuten noch einmal."
+    },
+    "ask": {
+      "title": "{{name}} trennen?",
+      "events": "Seine Termine verschwinden aus diesen Plugins: {{names}}.",
+      "link": "Der Link wird gelöscht. Der Kalender selbst ändert sich nicht."
+    },
+    "google": {
+      "title": "Google Kalender",
+      "lead": "Google zeigt diesen Link nur am Computer, nicht in der App.",
+      "phone": "Am Handy? Zwei Wege",
+      "send": "Kopiere den Link an einem Computer, schick ihn dir selbst und füge ihn hier ein.",
+      "computer": "Oder öffne {{name}} oder {{address}} auf dem Computer.",
+      "code": "Das Panel zeigt den Anmeldecode: Halte Taste {{button}} am Rahmen etwa eine Sekunde gedrückt oder drücke hier.",
+      "code_plain": "Das Panel zeigt den Anmeldecode, wenn du hier drückst.",
+      "show": "Code zeigen",
+      "go": "Einstellungen von Google Kalender öffnen",
+      "step1": "Öffne auf einem Computer calendar.google.com. Klicke oben rechts auf das Zahnrad, dann auf „Einstellungen“. Wähle links unter „Einstellungen für meine Kalender“ deinen Kalender aus.",
+      "step2": "Klicke auf „Kalender integrieren“.",
+      "step3": "Kopiere den Link unter „Privatadresse im iCal-Format“.",
+      "last": "Wer die Privatadresse hat, kann den Kalender lesen, gib sie also niemandem. „Zurücksetzen“ an derselben Stelle erstellt eine neue. Bei einem Konto von Arbeit oder Schule fehlt sie vielleicht: Der Administrator kann sie abschalten."
+    },
+    "apple": {
+      "title": "Apple Kalender",
+      "open": "Apple gibt nur für öffentliche Kalender einen Link: Wer ihn hat, kann den Kalender lesen, aber nicht ändern. Ist dir das zu offen, lege für das Panel einen eigenen Kalender an.",
+      "instead": "Kein iPhone oder iPad zur Hand? Dasselbe am Computer",
+      "step1": "Tippe in der App „Kalender“ auf die Taste „Kalender“. Tippe dann auf das „i“ neben dem Kalender.",
+      "step2": "Schalte „Öffentlicher Kalender“ ein.",
+      "step3": "Tippe auf „Link teilen“, dann auf „Kopieren“.",
+      "last": "Es muss ein Kalender in iCloud sein. Um den Zugang zu beenden, schalte „Öffentlicher Kalender“ wieder aus."
+    },
+    "icloud": {
+      "title": "Apple Kalender auf icloud.com",
+      "lead": "Am Computer oder Tablet: Auf dem Handy zeigt icloud.com keinen Kalender.",
+      "instead": "Lieber auf einem iPhone oder iPad",
+      "go": "icloud.com/calendar öffnen",
+      "step1": "Öffne icloud.com/calendar und melde dich an. Zeige in der Liste links auf deinen Kalender und klicke auf die Taste neben seinem Namen.",
+      "step2": "Schalte „Öffentlicher Kalender“ ein und klicke dann auf „Kopieren“."
+    },
+    "outlook": {
+      "title": "Outlook-Kalender",
+      "lead": "Im Browser: In der Outlook-App fehlen diese Einstellungen.",
+      "open": "Outlook gibt nur für veröffentlichte Kalender einen Link: Andere können ihn lesen, aber nicht ändern. Um den Zugang zu beenden, wähle an derselben Stelle „Veröffentlichung aufheben“.",
+      "go": "Einstellungen von Outlook öffnen",
+      "step1": "Öffne outlook.com im Browser und geh zum Kalender. Wähle „Einstellungen“, dann „Kalender“, dann „Freigegebene Kalender“.",
+      "step2": "Wähle unter „Kalender veröffentlichen“ deinen Kalender und wie viel davon zu sehen sein darf. Wähle dann „Veröffentlichen“.",
+      "step3": "Zwei Links erscheinen. Kopiere den mit dem Namen „ICS“.",
+      "last": "Bei einem Konto von Arbeit oder Schule öffne dessen Outlook im Browser und wähle dieselben Einstellungen. Vielleicht hat deine Organisation das abgeschaltet."
+    },
+    "other": {
+      "title": "Ein anderer Kalender",
+      "lead": "Schulen, Vereine und Städte bieten oft einen Link an: für Ferien, Spiele oder die Müllabfuhr.",
+      "step1": "Suche in den Einstellungen des Kalenders oder auf der Website nach „Abonnieren“, „Teilen“ oder „Exportieren“. Der Link heißt vielleicht „iCal“ oder „ICS“.",
+      "step2": "Kopiere den ganzen Link. Er beginnt mit https oder webcal und endet oft auf .ics.",
+      "last": "Wenn der Link nicht passt, sagt das Panel, was es dort gefunden hat."
+    },
+    "drawn": {
+      "menu": "Einstellungen…",
+      "settings": "Einstellungen",
+      "options": "Einstellungen",
+      "family": "Familie",
+      "work": "Arbeit",
+      "integrate": "Kalender integrieren",
+      "secret": "Privatadresse im iCal-Format",
+      "calendars": "Kalender",
+      "public": "Öffentlicher Kalender",
+      "share": "Link teilen",
+      "copy": "Kopieren",
+      "shared": "Freigegebene Kalender",
+      "published": "Kalender veröffentlichen",
+      "details": "Alle Details",
+      "publish": "Veröffentlichen",
+      "link": "iCal-Link"
+    }
+  }
+}

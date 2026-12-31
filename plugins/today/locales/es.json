@@ -1,0 +1,23 @@
+{
+  "name": "Hoy",
+  "about": "La fecha, el clima hasta la noche y lo que viene después.",
+  "another": "Día de trabajo",
+  "label": {
+    "calendar": "Calendario",
+    "evening": "Mostrar el día siguiente después de las 18:00"
+  },
+  "views": {
+    "today": "Hoy",
+    "tomorrow": "Mañana"
+  },
+  "credit": "Datos del clima: {{name}}",
+  "high": "Máx.",
+  "low": "Mín.",
+  "rain": "Lluvia",
+  "snow": "Nieve",
+  "sunrise": "Amanece",
+  "sunset": "Atardece",
+  "busy": "Ocupado",
+  "nothing": "Nada previsto",
+  "missing": "Sin datos recientes: {{names}}"
+}

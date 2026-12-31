@@ -2,15 +2,17 @@
 
 A light dashboard for e-ink panels on a Raspberry Pi. One program on the board fetches the data, draws the picture, drives the panel and serves the pages on which you set it up from a phone.
 
-![Ten pictures for a panel in five columns, lying above and upright below: the day in the morning, the day in the evening, the weather in Berlin, a list of events and a month](docs/plugins.png)
+![Ten pictures for a panel, each lying and below it upright: the day in the morning, the day in the evening, the weather in Berlin, a list of events, a month, two notes, a list of tasks and two photos](docs/plugins.png)
 
-The program has drawn these pictures itself, from its samples. `tools/pictures update` makes the file anew. On a real panel the colours are softer.
+The program has drawn these pictures itself, from its samples. `tools/pictures update` makes the file anew. The photos have the colours of the inks as others have measured them; the rest has pure colours, which are softer on a real panel.
 
 **Status:** early development, not released yet. You can already [try it in a browser](#try-it-without-a-board) or [on a board](docs/install.md#before-the-first-release).
 
 ## What it does
 
-- **Today, Weather and Calendar:** the rest of the day, the next hours and days, a list or a month of events. Calendars come from the iCal links of Google, Apple, Outlook and others. A panel may hang lying or upright, and there are three looks.
+- **Today, Weather and Calendar:** the rest of the day, the next hours and days, a list or a month of events. Calendars come from the iCal links of Google, Apple, Outlook and others.
+- **Photos, Tasks and Note:** photos from the phone, which you can move and scale in a frame with the shape of the panel; a list to tick off, on the phone or with a button; and a message that is on the panel at once.
+- **Three looks and eleven languages**, on a panel that hangs lying or upright.
 - **Set up from a phone:** open the code on the panel, then choose plugins, their order and their hours. No account and no app.
 - **Buttons:** the first one goes on to the next plugin, the others do what the plugin offers, such as "Tomorrow". The light answers at once. Without buttons, the phone has them all.
 - **Light enough for a small board:** a Raspberry Pi Zero 2 W prepares a picture in about 0.2 seconds. The panel itself then needs 10 to 19 seconds to show it.
@@ -63,7 +65,7 @@ Use only plugins that you trust: they are not confined yet.
 
 ## Languages
 
-English and Russian, on the panel and on the phone. [Adding one](CONTRIBUTING.md#add-a-language) means translating text files, one line of code and a few tests.
+English, German, Spanish, French, Italian, Dutch, Polish, Portuguese (Brazil), Russian, Turkish and Chinese (simplified), on the panel and on the phone. All but English and Russian are new and have not been read by somebody who speaks them every day, so corrections are very welcome. [docs/translating.md](docs/translating.md) says how to improve a text or add a language; you need no Rust.
 
 ## Privacy
 
@@ -81,11 +83,14 @@ What you enter stays on the board: there is no account, no server of ours and no
 
 - The font [Inter](https://rsms.me/inter/) 4.001 is part of the program, under the SIL Open Font License 1.1: see [fonts/OFL.txt](fonts/OFL.txt).
 - The fonts [Rubik](https://github.com/googlefonts/rubik) 2.300, [Bitter](https://github.com/solmatas/BitterPro) 3.021 and [Sofia Sans Extra Condensed](https://github.com/lettersoup/Sofia-Sans) 4.101, one for each theme, under the same licence: see [OFL-Rubik.txt](fonts/OFL-Rubik.txt), [OFL-Bitter.txt](fonts/OFL-Bitter.txt) and [OFL-SofiaSansExtraCondensed.txt](fonts/OFL-SofiaSansExtraCondensed.txt).
+- The font [Noto Sans SC](https://github.com/notofonts/noto-cjk) 2.004, cut down to simplified Chinese, under the same licence: see [OFL-NotoSansSC.txt](fonts/OFL-NotoSansSC.txt).
 - The fonts [Onest](https://github.com/googlefonts/onest) and [Sofia Sans](https://github.com/lettersoup/Sofia-Sans) for the phone pages, cut down to Latin and Cyrillic, under the same licence: see [onest-license.txt](crates/inkberry/pages/fonts/onest-license.txt) and [sofia-license.txt](crates/inkberry/pages/fonts/sofia-license.txt).
 - Weather data by [Open-Meteo.com](https://open-meteo.com/), also in the recorded sample. Its search for places, and the recorded answer in the tests, use names of [GeoNames](https://www.geonames.org/). Both are under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - Only when someone presses "Find my place", the board asks [GeoJS](https://www.geojs.io/) where its address in the internet is. This product includes GeoLite Data created by MaxMind, available from https://www.maxmind.com.
-- The commands and measured colours in [panels/inky-impression-7.3-e673.toml](panels/inky-impression-7.3-e673.toml), the order of the commands and the traces of this panel in [tests/traces/](tests/traces/) come from Pimoroni's [inky](https://github.com/pimoroni/inky) 2.8.0, MIT licence, copyright (c) 2018 Pimoroni Ltd.
-- The same for the two Waveshare panels, without colours, comes from the Python drivers in Waveshare's [e-Paper](https://github.com/waveshareteam/e-Paper), by the Waveshare team, with the text of the MIT licence in the files: see [waveshare.txt](packaging/licences/waveshare.txt).
+- The commands in [panels/inky-impression-7.3-e673.toml](panels/inky-impression-7.3-e673.toml), their order, the traces of this panel in [tests/traces/](tests/traces/) and the colours for the photo profile "Light, pale" come from Pimoroni's [inky](https://github.com/pimoroni/inky) 2.8.0, MIT licence, copyright (c) 2018 Pimoroni Ltd.
+- The measured colours of the Spectra 6 panels are the mean of measurements by others, all under the MIT licence: two from OpenDisplay's [epaper-dithering](https://github.com/OpenDisplay/epaper-dithering), copyright (c) 2026 OpenDisplay.org, and one from [esp32-photoframe](https://github.com/aitjcize/esp32-photoframe), copyright (c) 2025 Wei-Ning Huang (AZ). See [epaper-dithering.txt](packaging/licences/epaper-dithering.txt) and [esp32-photoframe.txt](packaging/licences/esp32-photoframe.txt).
+- The commands for the two Waveshare panels, their order and their traces come from the Python drivers in Waveshare's [e-Paper](https://github.com/waveshareteam/e-Paper), by the Waveshare team, with the text of the MIT licence in the files: see [waveshare.txt](packaging/licences/waveshare.txt).
 - The names that Windows gives to time zones, and the day on which a week begins in each region, come from [Unicode CLDR](https://cldr.unicode.org/) 48, under the Unicode licence: see [unicode.txt](packaging/licences/unicode.txt).
 - The [IANA time zone database](https://www.iana.org/time-zones), in the public domain, is part of the program through the crate `jiff-tzdb`.
+- The two sample photos of the plugin Photos, both in the public domain and made smaller: [Grand Prismatic Spring](https://www.flickr.com/photos/yellowstonenps/55461797223/) by the National Park Service, Jacob W. Frank, and a part of [Hot Air Balloon Jubilee Festival, Decatur, Alabama](https://www.loc.gov/item/2010640756/) from Carol M. Highsmith's America, Library of Congress. See [sources.txt](plugins/photos/samples/sources.txt).
 - The Rust crates in `Cargo.lock`. `tools/release` writes the list of those in the program, with their licences, into `THIRD-PARTY.txt` of each release.

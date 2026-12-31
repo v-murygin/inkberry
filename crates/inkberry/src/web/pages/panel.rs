@@ -2,8 +2,9 @@
 
 use inkberry_core::app::{Blink, Notice, Page};
 use inkberry_core::i18n::Texts;
-use inkberry_core::schedule::{Stretch, hidden_by, stretches, until};
+use inkberry_core::schedule::{Stretch, stretches, until};
 use inkberry_core::settings::Screen;
+use jiff::Timestamp;
 use jiff::civil::DateTime;
 use minijinja::{Value, context};
 use serde_json::json;
@@ -43,9 +44,8 @@ pub(super) fn page(visit: &Visit) -> Option<String> {
         None => now(visit, on),
     };
     let src = match on {
-        // The picture itself is still the one before.
-        Some(Page::Screen(id)) if draws.is_some() => tile(id),
-        Some(Page::Home) if draws.is_some() => "/img/code.svg".to_owned(),
+        // The panel has not begun with it.
+        Some(Page::Home) if is_asked => "/img/code.svg".to_owned(),
         _ => format!("/picture?{}", visit.status.version),
     };
     let alt = match on {
@@ -111,11 +111,14 @@ fn minute(time: DateTime) -> u32 {
     time.hour() as u32 * 60 + time.minute() as u32
 }
 
+/// Whether the loop would show it when its time comes.
+fn can_show(visit: &Visit, id: &str) -> bool {
+    !visit.state.is_stopped(id) && visit.has_content(id)
+}
+
 /// Those that have a moment by the schedule: one, all that take turns, or none.
 fn due(visit: &Visit, time: DateTime) -> Vec<String> {
-    let parts = stretches(&visit.state.setup, time.date(), |id| {
-        !visit.state.is_stopped(id)
-    });
+    let parts = stretches(&visit.state.setup, time.date(), |id| can_show(visit, id));
     let is_then = |part: &Stretch| (part.from..part.to).contains(&minute(time));
     let part = parts.into_iter().find(is_then);
     part.map(|part| part.screens).unwrap_or_default()
@@ -137,19 +140,23 @@ fn now(visit: &Visit, page: Option<&Page>) -> (String, String, bool) {
     match page {
         Some(Page::Screen(id)) => {
             let title = visit.text_with("now.on", json!({ "name": quoted(visit, id) }));
-            let hand = visit.state.by_hand;
-            let lead = match hand {
-                Some(end) => by_hand(visit, id, end),
-                None => by_schedule(visit, id),
+            let state = &visit.state;
+            let message = state.taken_over.as_ref().filter(|(its, _)| its == id);
+            let lead = match (message, state.by_hand) {
+                (Some((_, until)), _) => by_message(visit, id, *until),
+                (None, Some(end)) => by_hand(visit, id, end),
+                (None, None) => by_schedule(visit, id),
             };
-            (title, lead, hand.is_some())
+            (title, lead, message.is_some() || state.by_hand.is_some())
         }
         Some(Page::Home) => home(visit),
-        Some(Page::Notice(notice)) => (
-            notice_title(visit, *notice),
-            visit.text("now.goes_on"),
-            false,
-        ),
+        Some(Page::Notice(notice)) => {
+            let to_do = match notice {
+                Notice::Unset(missing) => format!("now.{}", missing.key()),
+                _ => "now.goes_on".to_owned(),
+            };
+            (notice_title(visit, *notice), visit.text(&to_do), false)
+        }
         None => (visit.text("now.first"), visit.text("now.goes_on"), false),
     }
 }
@@ -164,7 +171,7 @@ fn by_schedule(visit: &Visit, id: &str) -> String {
         let minutes = setup.settings.change_every_minutes;
         return visit.text_with("live.turns", json!({ "minutes": minutes }));
     }
-    let next = until(setup, now, |id| !visit.state.is_stopped(id));
+    let next = until(setup, now, |id| can_show(visit, id));
     let (key, time, name) = match &next {
         Some((_, next)) if *next == [id] => return visit.text("now.all_day"),
         Some((time, next)) => match &next[..] {
@@ -206,6 +213,16 @@ fn by_hand(visit: &Visit, id: &str, end: Option<std::time::Duration>) -> String 
     visit.text_with(&format!("now.{key}"), vars)
 }
 
+/// Until when a message has the panel, and what takes it away before.
+fn by_message(visit: &Visit, id: &str, until: Timestamp) -> String {
+    let state = &visit.state;
+    let screen = state.setup.screen(id).map(|(screen, _)| screen);
+    let plugin = screen.and_then(|its| state.plugins.get(&its.plugin));
+    let vars = json!({ "time": clock(state.setup.zone().to_datetime(until)) });
+    let text = plugin.map(|plugin| visit.stays(plugin, "now.message", vars));
+    text.unwrap_or_default()
+}
+
 fn home(visit: &Visit) -> (String, String, bool) {
     let Some(code) = visit.code else {
         return (visit.text("now.home"), visit.text("now.home_how"), true);
@@ -220,21 +237,15 @@ fn home(visit: &Visit) -> (String, String, bool) {
         None => visit.text("now.no_network"),
     };
     let until = code.until.and_then(|until| at(visit, until));
-    let until = until
-        .map(|until| visit.text_with("now.code_until", json!({ "time": clock(until) })))
-        .unwrap_or_default();
-    let how = format!("{how} {until}").trim_end().to_owned();
+    let how = until.map_or(how.clone(), |until| {
+        let until = visit.text_with("now.code_until", json!({ "time": clock(until) }));
+        visit.sentences(&how, &until)
+    });
     (visit.text("now.code"), how, true)
 }
 
 /// The words that the panel itself shows.
-fn notice_title(visit: &Visit, notice: Notice) -> String {
-    let key = match notice {
-        Notice::Start => "start",
-        Notice::NoClock => "no_clock",
-        Notice::NoData => "no_data",
-        Notice::Broken => "broken",
-    };
+pub(super) fn notice_title(visit: &Visit, notice: Notice) -> String {
     let topics = visit.state.problems.iter().map(|its| &its.topic);
     let mut broken = topics.filter_map(|topic| match topic {
         Topic::Screen(id) => Some(visit.title(id)),
@@ -245,18 +256,21 @@ fn notice_title(visit: &Visit, notice: Notice) -> String {
     let texts = texts.and_then(|its| Texts::new(&layers(&its.texts, &visit.lang)).ok());
     let title = texts
         .zip(vars.as_object())
-        .and_then(|(texts, vars)| texts.get(&format!("{key}.title"), vars));
+        .and_then(|(texts, vars)| texts.get(&format!("{}.title", notice.key()), vars));
     title.unwrap_or_default()
 }
 
-/// What became of a press without effect: `?pressed=B&blinks=3` names the button, and how many
-/// blinks there had been before.
+/// What became of a press that waits or has no effect: `?pressed=B&blinks=3` names the button, and
+/// how many blinks there had been before.
 fn said(visit: &Visit) -> String {
     let status = &visit.status;
+    if status.drawing.is_some() && visit.state.waits {
+        return visit.text("now.waits");
+    }
     let button = visit.query.get("pressed");
-    let button = button.filter(|name| status.buttons.iter().any(|(its, _)| its == name));
+    let button = button.and_then(|name| status.buttons.iter().find(|(its, _)| its == name));
     let before = visit.query.get("blinks").and_then(|its| its.parse().ok());
-    let Some((button, before)) = button.zip(before) else {
+    let Some(((button, label), before)) = button.zip(before) else {
         return String::new();
     };
     if status.blinks <= before {
@@ -267,6 +281,7 @@ fn said(visit: &Visit) -> String {
     let key = match status.blink {
         Some(Blink::Failed) => "failed",
         _ if status.drawing.is_some() => "busy",
+        _ if !label.is_empty() => "empty",
         _ if name.is_some() => "nothing",
         _ => "nothing_here",
     };
@@ -278,19 +293,23 @@ fn place(visit: &Visit, screen: &Screen) -> Value {
     let setup = &visit.state.setup;
     let is_on = visit.status.screen.as_ref() == Some(&screen.id);
     let is_stopped = visit.state.is_stopped(&screen.id);
+    let waiting = visit.waiting(screen);
+    let waits = waiting.is_some();
     let rests = screen.rests_on.is_some() && screen.rests_on == visit.today();
-    let is_out = screen.out || hidden_by(setup, &screen.id).is_some();
-    let note = match is_stopped {
-        true => visit.text("shelf.stopped"),
-        false if rests || is_out => visit.when(screen),
-        false => String::new(),
+    let is_out = screen.out || visit.hidden_by(setup, &screen.id).is_some();
+    let draws = visit.state.draws(&screen.id).then(|| tile(&screen.id));
+    let (src, note) = match waiting {
+        Some(sample) => sample,
+        None if is_stopped => (draws, visit.text("shelf.stopped")),
+        None if rests || is_out => (draws, visit.when(screen)),
+        None => (draws, String::new()),
     };
     context! {
         id => &screen.id,
         name => visit.title(&screen.id),
-        src => visit.state.draws(&screen.id).then(|| tile(&screen.id)),
+        src,
         is_on,
-        is_stopped,
+        is_stopped => is_stopped || waits,
         note,
     }
 }

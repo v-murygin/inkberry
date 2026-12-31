@@ -1,0 +1,24 @@
+{
+  "name": "Fotos",
+  "about": "Tus fotos en los colores del panel. Cambian solas o con un botón.",
+  "label": {
+    "every": "Cada cuánto cambian",
+    "profile": "Cómo se ven las fotos"
+  },
+  "every": {
+    "never": "solo con el botón",
+    "1h": "cada hora",
+    "3h": "cada 3 horas",
+    "1d": "una vez al día"
+  },
+  "profile": {
+    "smooth": "Vivas, suaves",
+    "grainy": "Vivas, con grano",
+    "pale": "Claras, pálidas",
+    "natural": "Oscuras, naturales"
+  },
+  "next": "Foto siguiente",
+  "previous": "Foto anterior",
+  "one": "foto",
+  "more": "fotos"
+}

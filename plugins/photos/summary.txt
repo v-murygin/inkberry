@@ -1,0 +1,4 @@
+{%- if data.photos -%}
+{{ data.photos.count }}
+{{ t("one" if data.photos.count == 1 else "more") }}
+{%- endif %}

@@ -4,6 +4,10 @@ use jiff::civil::{Date, date};
 
 const EN: &str = include_str!("../../../locales/en.json");
 const RU: &str = include_str!("../../../locales/ru.json");
+const FR: &str = include_str!("../../../locales/fr.json");
+const EN_CLDR: &str = include_str!("../../../locales/cldr/en.json");
+const RU_CLDR: &str = include_str!("../../../locales/cldr/ru.json");
+const FR_CLDR: &str = include_str!("../../../locales/cldr/fr.json");
 /// A Tuesday.
 const TODAY: Date = date(2026, 12, 29);
 
@@ -13,10 +17,15 @@ fn formats(lang: &str) -> Formats {
         region: None,
         time_zone: "Europe/Berlin".to_owned(),
         imperial: false,
+        place: None,
     };
-    let layers = [("ru", RU), ("en", EN)].map(|(lang, json)| (lang.to_owned(), json.to_owned()));
-    let first = usize::from(lang == "en");
-    Formats::new(&layers[first..], &locale).unwrap()
+    let layers = match lang {
+        "en" => [EN, EN_CLDR],
+        "fr" => [FR, FR_CLDR],
+        _ => [RU, RU_CLDR],
+    };
+    let layers = layers.map(|json| (lang.to_owned(), json.to_owned()));
+    Formats::new(&layers, &locale).unwrap()
 }
 
 /// Days of December 2026, of which the 32nd is 1 January.
@@ -53,8 +62,8 @@ fn events_have_a_day() {
         (days(29, 29), "Today", "Сегодня"),
         (days(27, 33), "Today", "Сегодня"), // it has begun
         (days(30, 30), "Tomorrow", "Завтра"),
-        (days(31, 33), "Thu 31 Dec", "Чт 31 дек"),
-        (days(32 + 14, 32 + 14), "Fri 15 Jan", "Пт 15 янв"),
+        (days(31, 33), "Thu 31 Dec", "Чт, 31 дек."),
+        (days(32 + 14, 32 + 14), "Fri 15 Jan", "Пт, 15 янв."),
     ] {
         for (lang, expected) in [("en", en), ("ru", ru)] {
             let day = formats(lang).event_day(&event, TODAY);
@@ -86,19 +95,19 @@ fn events_have_a_time() {
         (
             times(29, "10:00", 30, "10:00"),
             "10:00–30 Dec",
-            "10:00–30 дек",
+            "10:00–30 дек.",
         ),
         (
             times(30, "10:00", 33, "09:00"),
             "10:00–2 Jan",
-            "10:00–2 янв",
+            "10:00–2 янв.",
         ),
         // It began on an earlier day.
         (times(28, "22:00", 29, "14:00"), "until 14:00", "до 14:00"),
-        (times(28, "22:00", 33, "14:00"), "until 2 Jan", "до 2 янв"),
+        (times(28, "22:00", 33, "14:00"), "until 2 Jan", "до 2 янв."),
         (days(29, 29), "all day", "весь день"),
-        (days(31, 33), "until 2 Jan", "до 2 янв"),
-        (days(27, 33), "until 2 Jan", "до 2 янв"),
+        (days(31, 33), "until 2 Jan", "до 2 янв."),
+        (days(27, 33), "until 2 Jan", "до 2 янв."),
         (days(27, 29), "all day", "весь день"),
     ] {
         for (lang, expected) in [("en", en), ("ru", ru)] {
@@ -106,6 +115,14 @@ fn events_have_a_time() {
             assert_eq!(time.replace('\u{a0}', " "), expected, "{event:?}");
         }
     }
+    // Some languages say it in another way before a day than before a time.
+    let time = |event: &CalendarEvent| {
+        formats("fr")
+            .event_time(event, TODAY)
+            .replace('\u{a0}', " ")
+    };
+    assert_eq!(time(&times(28, "22:00", 29, "14:00")), "jusqu’à 14:00");
+    assert_eq!(time(&days(27, 33)), "jusqu’au 2 janv.");
     let mut endless = times(30, "09:00", 30, "10:00");
     endless.end = None;
     assert_eq!(formats("en").event_time(&endless, TODAY), "09:00");

@@ -26,7 +26,7 @@ function draw() {
   const now = $(`[data-day=${day}]`, wall); now.innerHTML = daySheets(work, day, on); $$("span[class]", now).forEach(spot);
   $$("[data-day]").forEach(e => e.classList.toggle("here", e.dataset.day === day));
   $(".sum .here").textContent = dayWords(work, day, day === today && work.list.some(i => i.rest) ? texts.day.today : texts.day.on[day]);
-  const i = find(on), has = i && isIn(on), show = has && !always(i) && !work.turns && !(i.rest && day === today);
+  const i = find(on), has = i && isIn(on), show = has && !i.empty && !always(i) && !work.turns && !(i.rest && day === today);
   picked.innerHTML = pickedHTML(work, i); picked.hidden = !has;
   $$(".grip").forEach(g => {
     // At night each edge is on a sheet of its own.
@@ -91,9 +91,8 @@ form.onsubmit = e => {
   draw(); const i = work.list.find(i => i.wrong); if (!i) return;
   e.preventDefault(); toWrong(take(i.id)); form.tell(say("schedule.check", { name: q(i.name) }));
 };
-/* The hour of the panel, not of the phone. */
-const ahead = data.now - now(), tick = () => {
-  const n = (now() + ahead + DAY) % DAY; light(now());
+const tick = () => {
+  const n = now(); light(n);
   put($(".now"), { a: n / DAY }); $(".now time").textContent = hm(n);
   $$(".hours span", edit).forEach((s, k) => { s.hidden = Math.abs(k * 180 - n) < (wide.matches ? 95e3 / wall.clientWidth : 45); }); // too narrow for both
 };

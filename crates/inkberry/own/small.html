@@ -29,10 +29,10 @@ body { box-sizing: border-box; display: flex; width: 100vw; height: 100vh; backg
   {%- if tiles|length > count %}
   <div class="row">{{ t("more", count=tiles|length - count) }}</div>
   {%- endif %}
-  {%- for says in says %}
-  <div class="title">{{ says.title }}</div>
-  <div class="text">{{ says.text }}</div>
-  {%- endfor %}
+  {%- if heading %}
+  <div class="title">{{ heading }}</div>
+  <div class="text">{{ text }}</div>
+  {%- endif %}
   {%- if door.address %}
   <div class="code">{{ door.code }}</div>
   {%- elif tiles %}

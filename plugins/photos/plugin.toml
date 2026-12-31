@@ -1,0 +1,37 @@
+id = "photos"
+api = 0
+name = "t:name"
+about = "t:about"
+looks = [] # the photo alone, in every theme
+update = "1d"
+uses = ["photos"]
+labels = false
+photos = { every = "every", profile = "profile" }
+
+[[settings]]
+key = "every"
+label = "t:label.every"
+type = "choice"
+options = ["never", "1h", "3h", "1d"]
+default = "1d"
+
+[[settings]]
+key = "profile"
+label = "t:label.profile"
+type = "choice"
+options = ["smooth", "grainy", "pale", "natural"]
+default = "smooth"
+pictures = true
+needs = "color"
+
+[[action]]
+id = "next"
+label = "t:next"
+does = "next-page"
+repeat = true
+
+[[action]]
+id = "previous"
+label = "t:previous"
+does = "previous-page"
+repeat = true

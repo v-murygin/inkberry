@@ -23,7 +23,7 @@ body { --paper: #fff; --ink: #000; flex-direction: row; }
 .door { flex: none; box-sizing: border-box; display: flex; flex-direction: column; width: 20rem; padding: 2.1rem 0 1.6rem; white-space: nowrap; }
 .door > div { padding: 0 1.2rem 0 2rem; }
 .weekday { font-size: 2.9rem; font-weight: 700; text-fit: shrink; }
-.date { margin-top: .7rem; font-size: 2.4rem; }
+.date { margin-top: .7rem; font-size: 2.4rem; text-fit: shrink; }
 .qr { flex: none; margin: 1.4rem 0 auto .4rem; }
 .label { margin-top: 1rem; font-size: 1.7rem; }
 .address { margin-top: .6rem; font-size: 1.7rem; font-weight: 600; text-fit: shrink; }
@@ -83,7 +83,7 @@ body { --paper: #fff; --ink: #000; flex-direction: row; }
 <body>
 <section class="door">
   <div class="weekday">{{ now|date("weekday_long") }}</div>
-  <div class="date">{{ now|date("day") }} {{ now|date("month") }}</div>
+  <div class="date">{{ now|date("long") }}</div>
   {%- if door.address %}
   {{ qr(door, (rem * 0.4)|int) }}
   <div class="label">{{ t("open") }}</div>

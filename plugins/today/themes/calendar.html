@@ -18,7 +18,7 @@
 
 {#- First the appointments of the day, then what else is on that day, and after those of today what comes later. -#}
 {%- set calendars = data.calendars|only(settings.calendar) -%}
-{%- set names, missing, events = calendars.names, calendars.missing|join(", "), calendars.events -%}
+{%- set names, missing, events = calendars.names, calendars.missing|listed, calendars.events -%}
 {%- set of_day = events|selectattr("first", "le", date)|selectattr("last", "ge", date)|list -%}
 {%- set timed = of_day|selectattr("first", "eq", date)|selectattr("start")|list -%}
 {%- set others = of_day|reject("in", timed)|list -%}
@@ -37,9 +37,10 @@
 {% include "parts.css" %}
 body { flex-direction: row; --side: 0; }
 .leaf { flex: none; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; width: 23rem; border-right: .3rem solid var(--ink); text-align: center; }
-.strip { align-self: stretch; height: 6.2rem; display: flex; align-items: center; justify-content: center; background: var(--field); color: var(--on-field); font-size: 3.2rem; font-weight: 700; white-space: nowrap; }
+.strip { align-self: stretch; height: 6.2rem; padding: 0 .8rem; display: flex; align-items: center; justify-content: center; background: var(--field); color: var(--on-field); font-size: 3.2rem; font-weight: 700; white-space: nowrap; }
+.strip div { min-width: 0; text-fit: shrink; }
 .date { margin-top: 3rem; font-size: 18rem; font-weight: 800; line-height: .76; letter-spacing: -.02em; }
-.names { margin-top: 2.4rem; font-size: 3.2rem; font-weight: 700; line-height: 1.25; white-space: nowrap; }
+.names { box-sizing: border-box; width: 100%; padding: 0 .8rem; margin-top: 2.4rem; font-size: 3.2rem; font-weight: 700; line-height: 1.25; white-space: nowrap; }
 .notes { box-sizing: border-box; width: 100%; margin-top: auto; padding: 0 1rem .8rem; font-size: 1.6rem; line-height: 1.25; }
 .missing { overflow: hidden; text-overflow: ellipsis; line-clamp: 4; margin-bottom: 1rem; font-size: 1.8rem; overflow-wrap: anywhere; }
 
@@ -56,7 +57,8 @@ body { flex-direction: row; --side: 0; }
 .facts b { margin-top: .3rem; font-size: 2.6rem; }
 .tomorrow .icon { width: 11rem; height: 11rem; }
 .tomorrow .headline { font-size: 4.6rem; white-space: nowrap; text-fit: shrink; }
-.tomorrow .facts { justify-content: space-between; column-gap: 0; font-size: 2rem; }
+.tomorrow .facts { justify-content: space-between; column-gap: .8rem; font-size: 2rem; }
+.tomorrow .facts div { min-width: 0; text-fit: shrink; }
 .tomorrow .facts b { font-size: 2.8rem; }
 .hours { display: grid; grid-template-columns: repeat(5, 1fr); font-size: 2.4rem; }
 .hour b { display: flex; align-items: center; column-gap: .4rem; font-size: 2.8rem; }
@@ -69,6 +71,7 @@ body { flex-direction: row; --side: 0; }
 .begins { border-top: .2rem solid var(--ink); }
 .when { flex: none; width: 14rem; white-space: nowrap; }
 .when b { display: block; }
+.when b, .when div, .names div { text-fit: shrink; }
 .what { flex: 1; min-width: 0; }
 .title, .location { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .title { font-size: 2.6rem; font-weight: 700; }
@@ -124,7 +127,7 @@ body { flex-direction: row; --side: 0; }
 </head>
 <body>
 <section class="leaf{% if not has_weather and not names %} alone{% endif %}">
-  <div class="strip">{{ date|date("weekday_long") if is_today else t("views.tomorrow") }}</div>
+  <div class="strip"><div>{{ date|date("weekday_long") if is_today else t("views.tomorrow") }}</div></div>
   <div class="date">{{ date|date("day") }}</div>
   <div class="names">{% if not is_today %}<div>{{ date|date("weekday_long") }}</div>{% endif %}<div>{{ date|date("month") }}</div></div>
   <div class="notes">

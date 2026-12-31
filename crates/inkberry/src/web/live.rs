@@ -1,5 +1,6 @@
 //! The panel as a page sees it: its picture, its light and its buttons.
 
+use std::mem;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
@@ -21,7 +22,7 @@ use serde::{Deserialize, Serialize};
 
 use super::pages::form::Form;
 use crate::display::{Display, png};
-use crate::plugins::{Plugin, action_label};
+use crate::plugins::{PHOTOS, Plugin, action_label};
 use crate::problems::Topic;
 use crate::run::Report;
 
@@ -34,14 +35,16 @@ const LARGEST_INPUT: usize = 64 * 1024;
 const LOOK: Duration = Duration::from_millis(50);
 /// The place of white in every palette.
 const WHITE: u8 = 1;
-/// The inks of a panel, in the order of `Palette::Spectra6`.
-const SOFT: [[u8; 3]; 6] = [
-    [0x1e, 0x1f, 0x21],
+/// What the inks look like, in the order of the palettes. Those in colour are the ones that the
+/// descriptions of the panels have measured for photos, beside this white.
+const SOFT_MONO: [[u8; 3]; 2] = [[0x1e, 0x1f, 0x21], [0xe8, 0xe9, 0xe6]];
+const SOFT_SPECTRA6: [[u8; 3]; 6] = [
+    [0x2e, 0x21, 0x35],
     [0xe8, 0xe9, 0xe6],
-    [0xde, 0xc7, 0x48],
-    [0xb0, 0x44, 0x46],
-    [0x40, 0x3e, 0x7a],
-    [0x3e, 0x70, 0x54],
+    [0xf8, 0xe5, 0x01],
+    [0xa3, 0x22, 0x18],
+    [0x28, 0x5f, 0xb9],
+    [0x3e, 0x76, 0x54],
 ];
 
 /// Shared by the loop, which tells it everything with `note`, the display and the server.
@@ -52,6 +55,8 @@ pub struct Live {
     pub status: Status,
     /// A PNG file.
     pub picture: Vec<u8>,
+    /// Whether the page is one with a photo.
+    is_photo: bool,
 }
 
 /// What a page shows beside the picture.
@@ -101,7 +106,7 @@ impl From<Input> for Event {
 /// The colours of a picture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Inks {
-    /// For the dev page.
+    /// For the dev page. Photos have those of the panel's inks, or nobody could judge them.
     Pure,
     /// Those of the panel's inks, for the phone.
     Soft,
@@ -125,6 +130,7 @@ impl Live {
                 buttons: buttons(&panel, &[]),
             },
             picture: blank(&panel),
+            is_photo: false,
             panel,
         }
     }
@@ -138,10 +144,13 @@ impl Live {
         self.panel = panel;
     }
 
-    /// The panel shows another picture, a PNG file.
-    pub fn show(&mut self, picture: Vec<u8>) {
-        self.picture = picture;
+    /// The panel shows another picture or begins to draw it, a PNG file. Gives the last one.
+    pub fn show(&mut self, mut picture: Vec<u8>) -> Vec<u8> {
         self.status.version += 1;
+        if self.is_photo {
+            soften(&mut picture, self.panel.palette);
+        }
+        mem::replace(&mut self.picture, picture)
     }
 
     fn time(&self, fast: bool) -> Duration {
@@ -157,6 +166,7 @@ impl Live {
             .collect();
         self.status.screen = page.screen().map(str::to_owned);
         self.page = Some(page.clone());
+        self.is_photo = request.data.contains_key(PHOTOS);
     }
 }
 
@@ -215,7 +225,7 @@ pub fn note(live: &Mutex<Live>, report: &Report) {
     }
 }
 
-/// Has the pages show what the display shows.
+/// Has the pages show what the display shows, from the moment when it begins with it.
 pub struct Mirror {
     pub display: Box<dyn Display>,
     pub live: Arc<Mutex<Live>>,
@@ -223,9 +233,13 @@ pub struct Mirror {
 
 impl Display for Mirror {
     fn show(&mut self, frame: &Frame, turn: Turn, fast: bool) -> Result<(), String> {
-        self.display.show(frame, turn, fast)?;
-        lock(&self.live).show(png(frame));
-        Ok(())
+        // Nobody has to wait for the seconds that the panel takes. `Status::drawing` tells of them.
+        let last = lock(&self.live).show(png(frame));
+        let shown = self.display.show(frame, turn, fast);
+        if shown.is_err() {
+            lock(&self.live).show(last);
+        }
+        shown
     }
 }
 
@@ -336,9 +350,12 @@ pub(super) fn routes_with(
 ) -> Router {
     let status = async move || ([(CONTENT_TYPE, "application/json")], status());
     let picture = async move || {
-        let mut picture = lock(&live).picture.clone();
+        let (mut picture, palette) = {
+            let live = lock(&live);
+            (live.picture.clone(), live.panel.palette)
+        };
         if inks == Inks::Soft {
-            soften(&mut picture);
+            soften(&mut picture, palette);
         }
         let headers = [(CONTENT_TYPE, "image/png"), (CACHE_CONTROL, "no-store")];
         (headers, picture)
@@ -356,26 +373,28 @@ pub(super) fn to_json(status: &impl Serialize) -> Vec<u8> {
 
 /// Gives a PNG file of `display::png` the colours of the panel's inks. Its pixels are places in a
 /// list of colours, which is the only thing that changes.
-pub fn soften(png: &mut [u8]) {
+pub fn soften(png: &mut [u8], palette: Palette) {
+    let soft: &[[u8; 3]] = match palette {
+        Palette::Mono => &SOFT_MONO,
+        Palette::Spectra6 => &SOFT_SPECTRA6,
+    };
     let mut chunk = 8; // the first one, after the signature
     while let Some(&[a, b, c, d, ref kind @ ..]) = png.get(chunk..chunk + 8) {
         let is_list = kind == b"PLTE";
         let end = chunk + 8 + u32::from_be_bytes([a, b, c, d]) as usize;
         if is_list {
             let (colors, _) = png[chunk + 8..end].as_chunks_mut::<3>();
-            colors.iter_mut().for_each(soften_color);
+            for color in colors {
+                let mut pure = palette.colors().iter();
+                if let Some(ink) = pure.position(|pure| pure == color) {
+                    *color = soft[ink];
+                }
+            }
             let sum = checksum(&png[chunk + 4..end]).to_be_bytes();
             png[end..end + 4].copy_from_slice(&sum);
             return;
         }
         chunk = end + 4;
-    }
-}
-
-fn soften_color(color: &mut [u8; 3]) {
-    let mut pure = Palette::Spectra6.colors().iter();
-    if let Some(place) = pure.position(|pure| pure == color) {
-        *color = SOFT[place];
     }
 }
 

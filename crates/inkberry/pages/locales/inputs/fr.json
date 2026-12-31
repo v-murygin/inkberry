@@ -1,0 +1,77 @@
+{
+  "inputs": {
+    "text": {
+      "example": "Il y a de la soupe au frigo. Je rentre à huit heures !",
+      "how": "Plus il est court, plus les lettres sont grandes. Le panneau ne dessine pas les émojis.",
+      "over": "Pendant une heure. Ensuite, le programme reprend.",
+      "over_button": "Pendant une heure, ou jusqu’à ce que quelqu’un appuie sur le bouton {{button}} du cadre. Ensuite, le programme reprend.",
+      "erase": "Effacer le petit mot",
+      "sent_today": "Envoyé aujourd’hui à {{time}}.",
+      "sent_on": "Envoyé le {{date}} à {{time}}.",
+      "none": "Il n’y a pas de petit mot, donc le plugin ne s’affiche pas. L’image est un exemple.",
+      "write": "Écrire un petit mot",
+      "send": "Envoyer",
+      "said": "Envoyé. Le panneau dessine, environ {{seconds}} secondes.",
+      "is_sent": "Le petit mot est envoyé",
+      "is_saved": "Le petit mot est enregistré",
+      "draws": "Le panneau le dessine, environ {{seconds}} secondes.",
+      "stays": "Il reste une heure. Ensuite, le programme reprend.",
+      "stays_button": "Il reste une heure, ou jusqu’à ce que quelqu’un appuie sur le bouton {{button}} du cadre. Ensuite, le programme reprend.",
+      "open": "Ouvrir le panneau",
+      "instead": "affichez-le à la place de {{name}}",
+      "never": "Au bout d’une heure, le petit mot quitte le panneau et ne revient pas de lui-même : {{name}} occupe tout le temps libre. Donnez-lui ses propres horaires, ou {{link}}.",
+      "lost": "Le texte du petit mot est effacé."
+    },
+    "list": {
+      "example": {
+        "1": "Acheter des ampoules",
+        "2": "Appeler le plombier",
+        "3": "Arroser le citronnier",
+        "4": "Rendre les livres",
+        "5": "Commander un gâteau"
+      },
+      "none": "La liste est vide, donc le plugin ne s’affiche pas. L’image est un exemple.",
+      "empty": "La liste est vide. Écrivez la première tâche.",
+      "task": "Tâche",
+      "new": "Nouvelle tâche",
+      "milk": "Du lait, par exemple",
+      "add": "Ajouter",
+      "ticks": "Fait : {{name}}",
+      "move": "Déplacer ou supprimer : {{name}}",
+      "up": "Monter",
+      "down": "Descendre",
+      "delete": "Supprimer",
+      "seen": {
+        "wide": "Le panneau écrit la première tâche en grand et en affiche quatre autres avec elle.",
+        "tall": "Le panneau écrit la première tâche en grand et en affiche huit autres avec elle."
+      },
+      "at_once": "Une tâche cochée est enregistrée aussitôt.",
+      "finished": "Faites : {{count}}",
+      "back": "Décochez une tâche pour la remettre dans la liste.",
+      "said": {
+        "moved": "{{name}} : maintenant en position {{place}}.",
+        "deleted": "Supprimé : {{name}}.",
+        "done": "Fait et déjà enregistré : {{name}}. Décochez pour garder la tâche dans la liste.",
+        "undone": "De nouveau dans la liste, déjà enregistré : {{name}}."
+      },
+      "does": {
+        "done": "{{button}} coche la première tâche",
+        "later": "{{button}} la met à la fin de la liste",
+        "any": "{{button}} : {{label}}"
+      },
+      "lost": "La liste est effacée : {{what}}.",
+      "open_one": "{{count}} tâche à faire",
+      "open_many": "{{count}} de tâches à faire",
+      "open_other": "{{count}} tâches à faire",
+      "done_one": "{{count}} tâche faite",
+      "done_many": "{{count}} de tâches faites",
+      "done_other": "{{count}} tâches faites"
+    },
+    "wrong": {
+      "no_letters": "Écrivez au moins un mot. Le panneau ne dessine pas les émojis.",
+      "full": "La liste a {{count}} tâches, et c’est le maximum. Cochez-en ou supprimez-en d’abord une.",
+      "no_task": "Cette tâche n’est plus dans la liste.",
+      "no_clock": "Le panneau ne connaît pas encore l’heure et ne peut donc pas prendre ceci en compte. Réessayez dans une minute."
+    }
+  }
+}

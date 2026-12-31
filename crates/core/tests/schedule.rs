@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use inkberry_core::app::Setup;
+use inkberry_core::data::Place;
 use inkberry_core::image::Palette;
 use inkberry_core::manifest::Manifest;
 use inkberry_core::panel::Panel;
@@ -306,7 +307,8 @@ fn until_when() {
 
 #[test]
 fn what_hides_a_screen() {
-    let hiding = |setup: &Setup, id: &str| hidden_by(setup, id).map(|screen| screen.id.clone());
+    let hiding =
+        |setup: &Setup, id: &str| hidden_by(setup, id, |_| true).map(|screen| screen.id.clone());
     let b = || Some("b".to_owned());
     let evening = EVENING.1;
     for (when_c, change_every, expected) in [("", 0, b()), (evening, 0, b()), ("", 5, None)] {
@@ -333,4 +335,35 @@ fn what_hides_a_screen() {
     let mut without_b = list(0, &[("b", ""), ("c", "")]);
     without_b.plugins.remove("b");
     assert_eq!(hiding(&without_b, "c"), None);
+}
+
+#[test]
+fn one_that_waits_never_comes() {
+    let mut setup = list(0, &[EVENING, WORKDAYS, ("b", ""), TODAY]);
+    for (id, uses) in [
+        ("calendar", "calendars"),
+        ("weather", "weather"),
+        ("b", "weather"),
+    ] {
+        let uses = format!(
+            "id = \"{id}\"\napi = 0\nname = \"{id}\"\nupdate = \"1h\"\nuses = [\"{uses}\"]\n"
+        );
+        let manifest = Manifest::parse(&uses).unwrap();
+        setup.plugins.insert(id.to_owned(), manifest);
+    }
+    assert_eq!(parts(&setup, 29, ""), ["00:00 today"]);
+    assert_eq!(hidden_by(&setup, "today", |_| true), None);
+    assert_eq!(until(&setup, at(29, 8, 0), |_| true), None);
+    // It keeps its own place below another one.
+    setup.settings.screens.swap(2, 3);
+    assert_eq!(hidden_by(&setup, "b", |_| true).unwrap().id, "today");
+
+    setup.settings.place = Some(Place {
+        name: "Berlin".to_owned(),
+        latitude: 52.52,
+        longitude: 13.41,
+        time_zone: "Europe/Berlin".to_owned(),
+    });
+    let day = ["00:00 today", "06:30 weather", "09:00 today"];
+    assert_eq!(parts(&setup, 29, ""), day);
 }

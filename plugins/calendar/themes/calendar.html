@@ -9,7 +9,7 @@
 {%- set height = panel.height / (panel.width / 48 if is_portrait else [panel.width / 80, panel.height / 45]|min) -%}
 
 {%- macro notes(list) -%}
-{%- if missing and not unread %}<div class="missing">{{ t("missing", names=missing|join(", ")) }}</div>{% endif %}
+{%- if missing and not unread %}<div class="missing">{{ t("missing", names=missing|listed) }}</div>{% endif %}
 {%- if list.pages > 1 %}<div class="page">{{ list.page }}/{{ list.pages }}</div>{% endif %}
 {%- endmacro -%}
 
@@ -26,8 +26,9 @@
 .agenda { flex-direction: row; }
 .leaf { flex: none; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; width: 21.6rem; border-right: .3rem solid var(--ink); text-align: center; }
 .weekday { align-self: stretch; box-sizing: border-box; height: 6.2rem; padding: 0 .8rem; display: flex; align-items: center; justify-content: center; background: var(--field); color: var(--on-field); font-size: 2.9rem; font-weight: 700; white-space: nowrap; }
+.weekday div { min-width: 0; text-fit: shrink; }
 .date { margin-top: 3rem; font-size: 17rem; font-weight: 800; line-height: .76; letter-spacing: -.02em; }
-.month { margin-top: 2.4rem; font-size: 3.4rem; font-weight: 700; }
+.month { box-sizing: border-box; width: 100%; padding: 0 .8rem; margin-top: 2.4rem; font-size: 3.4rem; font-weight: 700; }
 .notes { box-sizing: border-box; width: 100%; margin-top: auto; padding: 0 1.2rem 1.6rem; display: flex; flex-direction: column; align-items: center; row-gap: 1rem; }
 .notes .missing { width: 100%; line-clamp: 4; overflow-wrap: anywhere; }
 .list { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 0 2.2rem; }
@@ -37,6 +38,7 @@
 .when { flex: none; width: 11.8rem; font-weight: 700; }
 .today .when { color: var(--mark); }
 .time { flex: none; width: 7.8rem; }
+.when, .time, .month { word-break: keep-all; text-fit: shrink; }
 .what { flex: 1; min-width: 0; }
 .what .title { font-size: 2.6rem; font-weight: 700; }
 .location { margin-top: .2rem; font-size: 2rem; }
@@ -61,7 +63,7 @@
 .thin .number { font-weight: 400; }
 .number em { font-size: 1.7rem; font-weight: 600; }
 .day .title { padding: 0 .6rem; font-size: 1.6rem; line-height: 1.8rem; }
-.wraps .title { line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+.wraps .title { line-clamp: 2; white-space: normal; }
 /* Of several days in a row these make a band. */
 .day .long { background: {{ "#00f" if panel.color else "#000" }}; color: #fff; font-weight: 600; }
 .on .long { background: var(--ink); color: var(--paper); }
@@ -113,7 +115,7 @@
 {%- set list = paged(events, rows) %}
 <body class="agenda">
 <section class="leaf">
-  <div class="weekday">{{ now|date("weekday_long") }}</div>
+  <div class="weekday"><div>{{ now|date("weekday_long") }}</div></div>
   <div class="date">{{ now|date("day") }}</div>
   <div class="month">{{ now|date("month") }}</div>
   <div class="notes">{{ notes(list) }}</div>
@@ -128,7 +130,7 @@
     <div class="what"><div class="title">{{ event.title or t("busy") }}</div>{% if event.location %}<div class="location">{{ event.location }}</div>{% endif %}</div>
   </div>
   {%- else %}
-  <div class="nothing{% if unread %} unread{% endif %}">{{ t("missing", names=missing|join(", ")) if unread else t("nothing") }}</div>
+  <div class="nothing{% if unread %} unread{% endif %}">{{ t("missing", names=missing|listed) if unread else t("nothing") }}</div>
   {%- endfor %}
   {#- The last page has lines as high as the others. #}
   {%- if list.pages > 1 %}{% for _ in range(rows - list.rows|length) %}<div class="event"></div>{% endfor %}{% endif %}

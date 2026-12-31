@@ -34,6 +34,8 @@ body { padding: 1.6rem 2.4rem; line-height: .66; }
 .words { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; }
 .headline { margin: .2rem 0 0; font-size: 6.6rem; line-height: .66; white-space: nowrap; text-fit: shrink; }
 .facts { flex-wrap: nowrap; align-items: center; margin: 0; }
+.facts div { min-width: 0; }
+.facts div, .facts b { text-fit: shrink; }
 .long + .words .facts { column-gap: 2rem; }
 .facts .icon { width: 7.6rem; height: 7.6rem; }
 .facts b { margin-top: 1.3rem; font-size: 4.8rem; }
@@ -46,6 +48,7 @@ body { padding: 1.6rem 2.4rem; line-height: .66; }
 .days { flex: none; display: grid; grid-template-columns: repeat(4, 1fr); column-gap: .6rem; margin-top: 2rem; }
 .day { display: flex; align-items: center; column-gap: .6rem; font-size: 3.6rem; white-space: nowrap; }
 .day b { font-size: 4.2rem; }
+.day b:lang(zh) { font-size: 3.2rem; }
 .day .icon { width: 5.2rem; height: 5.2rem; }
 .range { display: flex; flex-direction: column; row-gap: 1rem; }
 
@@ -77,11 +80,11 @@ body { padding: 1.6rem 2.4rem; line-height: .66; }
   .number.long, .is-hours .number.long { font-size: 17rem; }
   .words { display: contents; }
   .headline { order: 1; width: 100%; margin: 0; }
-  .facts { flex: 1; flex-direction: column; align-items: stretch; row-gap: 1.2rem; }
+  .facts { flex: 1; min-width: 0; flex-direction: column; align-items: stretch; row-gap: 1.2rem; }
   .facts .icon, .is-hours .facts .icon { align-self: flex-end; width: 7.6rem; height: 7.6rem; margin: -.6rem 0 -.2rem; }
   .is-hours .minor { display: none; }
-  .facts div { display: flex; justify-content: space-between; align-items: center; }
-  .facts b, .is-hours .facts b { margin: 0; font-size: 3.6rem; }
+  .facts div { display: flex; justify-content: space-between; align-items: center; column-gap: 1rem; }
+  .facts b, .is-hours .facts b { min-width: 0; margin: 0; font-size: 3.6rem; }
   .tiles { grid-template: repeat(2, 1fr) / repeat(4, 1fr); }
   .tile { row-gap: 1.1rem; }
   .days { grid-template-columns: 100%; }

@@ -15,6 +15,7 @@ use inkberry::fetch::{
 use inkberry::problems::{Cause, Kind};
 use inkberry_core::Map;
 use inkberry_core::manifest::{Format, Manifest};
+use inkberry_core::settings::Settings;
 use serde_json::json;
 use server::{read_head, redirect, reply, serve, untouched, url_of};
 
@@ -148,7 +149,7 @@ fn manifest() -> Manifest {
 
 fn source(name: &str, settings: serde_json::Value) -> Result<FetchRequest, Cause> {
     let settings: Map = serde_json::from_value(settings).unwrap();
-    for_source(&manifest(), name, &settings)
+    for_source(&manifest(), name, &settings, &Settings::default().locale())
 }
 
 #[test]
@@ -183,6 +184,46 @@ fn settings_fill_an_address() {
     assert_eq!(cities.sites, sites[..1]);
 
     assert!(source("nothing", json!({})).is_err());
+}
+
+/// What it can take from the settings of the panel, beside its own.
+#[test]
+fn an_address_has_the_language_and_the_units() {
+    let manifest = |query: &str| {
+        let toml = format!(
+            r#"
+            id = "test"
+            api = 0
+            name = "Test"
+            update = "1h"
+            [[sources]]
+            name = "news"
+            url = "https://api.example.com/?{query}"
+            format = "json"
+            every = "6h"
+            "#
+        );
+        Manifest::parse(&toml)
+    };
+    let news = manifest("hl={{panel.language}}&units={{ panel.units }}").unwrap();
+    let mut settings = Settings::default();
+    let mut url = |lang: Option<&str>, imperial| {
+        settings.lang = lang.map(str::to_owned);
+        settings.imperial = imperial;
+        let request = for_source(&news, "news", &Map::new(), &settings.locale());
+        request.unwrap().url
+    };
+    assert_eq!(
+        url(None, false),
+        "https://api.example.com/?hl=en&units=metric"
+    );
+    let brazil = url(Some("pt-BR"), true);
+    assert_eq!(brazil, "https://api.example.com/?hl=pt-BR&units=imperial");
+
+    // Nobody learns where the panel is because a plugin is in the list.
+    for key in ["panel.place", "panel.time_zone"] {
+        assert!(manifest(&format!("q={{{{{key}}}}}")).is_err(), "{key}");
+    }
 }
 
 #[test]

@@ -1,0 +1,38 @@
+{
+  "name": "Aviso",
+  "open": "Ou abra",
+  "code": "Código",
+  "offline": "Ele não está conectado à rede de casa: verifique o roteador.",
+  "setup": {
+    "title": "Configure o painel",
+    "text": "Aponte a câmera de um celular para o código."
+  },
+  "start": {
+    "title": "Ainda não há nada para mostrar",
+    "text": "Abra o painel em um celular e escolha o que ele mostra."
+  },
+  "no_clock": {
+    "title": "O painel não sabe que horas são",
+    "text": "Abra-o em um celular, e ele pega a hora de lá."
+  },
+  "no_data": {
+    "title": "Os dados ainda não chegaram",
+    "text": "Verifique se a internet de casa funciona; o painel continua sozinho."
+  },
+  "no_place": {
+    "title": "O painel ainda não tem um local",
+    "text": "Abra-o em um celular e escolha onde ele está pendurado."
+  },
+  "no_calendar": {
+    "title": "Nenhum calendário conectado ainda",
+    "text": "Abra o painel em um celular e conecte um."
+  },
+  "no_place_or_calendar": {
+    "title": "Falta um calendário ou um local",
+    "text": "Abra o painel em um celular: conecte um calendário ou escolha um local."
+  },
+  "broken": {
+    "title": "Não é possível desenhar “{{screen}}”",
+    "text": "Abra o painel em um celular para ver por quê."
+  }
+}

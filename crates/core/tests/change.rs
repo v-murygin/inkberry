@@ -89,6 +89,7 @@ fn edit_of(id: &str, settings: serde_json::Value) -> Change {
         when: None,
         theme: None,
         place: None,
+        imperial: None,
         settings: map(settings),
     }
 }
@@ -103,6 +104,7 @@ fn add(plugin: &str) -> Change {
         when: None,
         theme: None,
         place: None,
+        imperial: None,
         settings: Map::new(),
     }
 }
@@ -145,6 +147,7 @@ fn new_with(
         when: None,
         theme: theme.map(str::to_owned),
         place: place.map(Some),
+        imperial: None,
         settings: Map::new(),
     }
 }
@@ -504,6 +507,7 @@ fn what_a_form_does_not_show_stays() {
         theme: Some("loud".to_owned()),
         view: Some("hours".to_owned()),
         place: Some(berlin()),
+        imperial: Some(true),
         rests_on: "2026-12-29".parse().ok(),
         out: true,
         ..screen("a")
@@ -539,6 +543,43 @@ fn a_place_like_the_panels_is_none_of_its_own() {
 }
 
 #[test]
+fn units_of_ones_own() {
+    let own = |units| {
+        let mut change = text("a", "old");
+        if let Change::Screen { imperial, .. } = &mut change {
+            *imperial = Some(units);
+        }
+        change
+    };
+    let units = |setup: &Setup| setup.settings.screens[0].imperial;
+    let start = setup();
+    assert_eq!(units(&start), None);
+    // Those that somebody has chosen stay when those at home become the same, and other ones again.
+    let mut metric = after(&start, own(Some(false)));
+    for imperial in [false, true] {
+        metric.settings.imperial = imperial;
+        assert_eq!(units(&after(&metric, text("a", "new"))), Some(false));
+    }
+    assert_eq!(units(&after(&metric, own(None))), None);
+
+    let mut start = start;
+    for plugin in start.plugins.values_mut() {
+        plugin.uses.clear();
+    }
+    let edit = |change: Change| Edit {
+        seen: change.seen(&start.settings),
+        change,
+    };
+    let refused = edit(own(Some(true))).apply(&start, &LANGS, &THEMES);
+    let wrong = Refusal::Wrong {
+        field: "units".to_owned(),
+        reason: "unknown",
+    };
+    assert_eq!(refused, Err(wrong));
+    assert!(edit(own(None)).apply(&start, &LANGS, &THEMES).is_ok());
+}
+
+#[test]
 fn a_change_does_what_it_says() {
     let start = setup();
     let hours = mondays();
@@ -551,6 +592,7 @@ fn a_change_does_what_it_says() {
         when: Some(when),
         theme: Some("loud".to_owned()),
         place: Some(place),
+        imperial: None,
         settings: Map::new(),
     };
     let all = after(&start, named("Mine", Some(hours.clone()), Some(berlin())));

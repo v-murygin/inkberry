@@ -10,11 +10,12 @@ use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, HOST, ORIGIN};
 use axum::http::{Request, StatusCode};
 use axum::response::Response;
 use inkberry::display::{Display, png};
-use inkberry::web::dev::{Input, Page, Status, Switches, router};
+use inkberry::web::dev::{Field, Input, Page, Status, Switches, router};
 use inkberry::web::live::{self, Live, VirtualPanel};
 use inkberry::web::{Limits, guarded, serve};
 use inkberry_core::app::{Blink, Command};
 use inkberry_core::image::{Frame, Palette};
+use inkberry_core::input::Entry;
 use inkberry_core::settings::Turn;
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -60,9 +61,18 @@ fn page() -> Page {
         error: None,
         samples: vec!["berlin".to_owned(), "cold".to_owned()],
         looks: BTreeMap::from([("weather".to_owned(), vec!["calendar", "colour"])]),
+        inputs: BTreeMap::from([(
+            "weather".to_owned(),
+            Field {
+                kind: "text",
+                key: "message".to_owned(),
+                label: "Message".to_owned(),
+            },
+        )]),
         switches: switches(),
         data: json!({ "place": { "name": "<b>Berlin</b>" } }),
         state: json!({}),
+        states: BTreeMap::new(),
         log: vec!["weather: drawn".to_owned()],
     };
     Page {
@@ -164,6 +174,16 @@ async fn inputs_are_passed_on() {
             } }),
             Input::Switches { switches },
         ),
+        (
+            json!({ "screen": "a", "entry": { "text": { "text": "Hello", "seen": null } } }),
+            Input::Entry {
+                screen: "a".to_owned(),
+                entry: Entry::Text {
+                    text: "Hello".to_owned(),
+                    seen: None,
+                },
+            },
+        ),
     ];
     for (sent, expected) in cases {
         let answer = post(&router, sent.to_string()).await;
@@ -190,6 +210,7 @@ async fn bad_inputs_are_refused() {
     for sent in [
         "next".to_owned(),
         json!({ "command": "explode" }).to_string(),
+        json!({ "screen": "a", "entry": "explode" }).to_string(),
         with("buttons", json!(6)),
         with("width", json!(0)),
         with("height", json!(0)),

@@ -22,7 +22,6 @@ pub fn run(_source: &str, _request: &JobRequest) -> Result<ScriptResult, JobErro
 
 #[cfg(feature = "scripts")]
 mod engine {
-    use inkberry_core::i18n::Locale;
     use jiff::Timestamp;
     use rquickjs::convert::Coerced;
     use rquickjs::{
@@ -47,7 +46,6 @@ mod engine {
         settings: &'a Map,
         state: &'a Map,
         now: Timestamp,
-        locale: &'a Locale,
         panel: Value,
         view: &'a Option<String>,
     }
@@ -98,7 +96,6 @@ mod engine {
             settings: &request.settings,
             state: &request.state,
             now: request.now,
-            locale: &request.locale,
             panel: panel(request),
             view: &request.view,
         };

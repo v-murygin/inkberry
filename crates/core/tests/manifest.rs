@@ -1,6 +1,9 @@
 use inkberry_core::Map;
 use inkberry_core::data::Shared;
-use inkberry_core::manifest::{Ability, Credit, Format, Manifest, Ready, SettingKind};
+use inkberry_core::image::Profile;
+use inkberry_core::manifest::{
+    Ability, Credit, Format, Input, InputKind, Manifest, PhotoKeys, Ready, SettingKind,
+};
 use inkberry_core::settings::Screen;
 use jiff::civil::time;
 use serde_json::{Value, json};
@@ -56,6 +59,84 @@ const CALENDAR: &str = r#"[[settings]]
 key = "calendar"
 type = "calendar"
 default = []"#;
+
+const TEXT: &str = r#"[[input]]
+key = "message"
+type = "text"
+label = "t:message""#;
+
+const USES: &str = r#"uses = ["photos"]"#;
+
+/// Those of the built-in plugins with inputs and photos, as far as they are special.
+const NOTE: &str = r#"id = "note"
+api = 0
+name = "t:name"
+update = "1d"
+
+[[input]]
+key = "message"
+type = "text"
+label = "t:message"
+takes_over = "at_once"
+
+[[settings]]
+key = "at_once"
+type = "bool"
+default = true
+
+[[action]]
+id = "got-it"
+label = "t:got_it"
+does = "clear"
+repeat = false
+"#;
+
+const TASKS: &str = r#"id = "tasks"
+api = 0
+name = "t:name"
+script = "main.js"
+update = "1d"
+
+[[input]]
+key = "tasks"
+type = "list"
+label = "t:tasks"
+
+[[action]]
+id = "done"
+label = "t:done"
+repeat = false
+"#;
+
+const PHOTOS: &str = r#"id = "photos"
+api = 0
+name = "t:name"
+looks = []
+update = "1d"
+uses = ["photos"]
+labels = false
+photos = { every = "every", profile = "profile" }
+
+[[settings]]
+key = "every"
+type = "choice"
+options = ["never", "1h", "3h", "1d"]
+default = "1d"
+
+[[settings]]
+key = "profile"
+type = "choice"
+options = ["smooth", "grainy", "pale", "natural"]
+pictures = true
+default = "smooth"
+needs = "color"
+
+[[action]]
+id = "next"
+label = "t:next"
+does = "next-page"
+repeat = true
+"#;
 
 const ACTION: &str = r#"[[action]]
 id = "done"
@@ -136,6 +217,63 @@ fn the_manifest_of_the_spec() {
     assert_eq!(action.id, "done");
     assert_eq!(action.label, "t:done");
     assert!(!action.repeat);
+}
+
+#[test]
+fn inputs_are_read() {
+    let note = Manifest::parse(NOTE).unwrap();
+    let message = Input {
+        key: "message".to_owned(),
+        kind: InputKind::Text,
+        label: "t:message".to_owned(),
+        takes_over: Some("at_once".to_owned()),
+    };
+    assert_eq!(note.inputs, [message]);
+    assert_eq!(note.actions[0].does, Some(Ready::Clear));
+    assert!(note.labels);
+    assert_eq!(note.photos, None);
+
+    let tasks = Manifest::parse(TASKS).unwrap();
+    let list = Input {
+        key: "tasks".to_owned(),
+        kind: InputKind::List,
+        label: "t:tasks".to_owned(),
+        takes_over: None,
+    };
+    assert_eq!(tasks.inputs, [list]);
+
+    let photos = Manifest::parse(PHOTOS).unwrap();
+    assert_eq!(photos.inputs, []);
+    assert_eq!(photos.looks, Some(Vec::new()));
+    assert!(!photos.labels);
+    let keys = PhotoKeys {
+        every: Some("every".to_owned()),
+        profile: Some("profile".to_owned()),
+    };
+    assert_eq!(photos.photos, Some(keys));
+}
+
+#[test]
+fn photos_have_a_profile() {
+    let photos = Manifest::parse(PHOTOS).unwrap();
+    let keys = photos.photos.as_ref().unwrap();
+    // The first settings files had `colors`: calm, normal or vivid.
+    for (chosen, profile) in [
+        (json!({ "profile": "smooth" }), Profile::Smooth),
+        (json!({ "profile": "grainy" }), Profile::Grainy),
+        (json!({ "profile": "pale" }), Profile::Pale),
+        (json!({ "profile": "natural" }), Profile::Natural),
+        (json!({ "profile": "loud" }), Profile::Smooth),
+        (json!({ "colors": "vivid" }), Profile::Smooth),
+    ] {
+        let settings = photos.settings_with(chosen.as_object().unwrap());
+        assert_eq!(keys.profile(&settings), profile, "{chosen}");
+    }
+    let none = PhotoKeys {
+        every: None,
+        profile: None,
+    };
+    assert_eq!(none.profile(&Map::new()), Profile::Smooth);
 }
 
 #[test]
@@ -259,6 +397,35 @@ fn calendars_are_a_list() {
             assert_eq!(manifest.settings_with(&chosen)["calendar"], names);
         }
     }
+}
+
+#[test]
+fn a_date_is_a_day_or_nothing() {
+    let setting = |default: &str| {
+        let lines = "[[settings]]\nkey = \"day\"\ntype = \"date\"\ndefault = ";
+        Manifest::parse(&with_more(&format!("{lines}\"{default}\"")))
+    };
+    let manifest = setting("2027-06-19").unwrap();
+    assert_eq!(manifest.settings[0].kind, SettingKind::Date);
+    let misfit = "the setting `day` is not a date like `2027-06-19`";
+    for (value, fits) in [
+        (json!("2028-02-29"), true),
+        (json!(""), true),
+        (json!("2027-02-29"), false),
+        (json!("2027-6-19"), false),
+        (json!("2027-06-19T10:00:00"), false),
+        (json!("soon"), false),
+        (json!(5), false),
+    ] {
+        let chosen = Map::from_iter([("day".to_owned(), value.clone())]);
+        let misfits: &[&str] = if fits { &[] } else { &[misfit] };
+        assert_eq!(manifest.misfits(&chosen), misfits, "{chosen:?}");
+        let kept = if fits { value } else { json!("2027-06-19") };
+        assert_eq!(manifest.settings_with(&chosen)["day"], kept);
+    }
+    assert!(setting("").is_ok());
+    let wrong = "setting `day`: the default does not fit its type";
+    assert_eq!(setting("soon").unwrap_err(), wrong);
 }
 
 #[test]
@@ -481,6 +648,22 @@ fn parts_that_do_not_fit_together_are_refused() {
             "{views}\nlater = {{ view = \"{view}\", from = \"18:00\" }}"
         ))
     };
+    let takes_over = |kind: &str, setting: &str| {
+        let input = TEXT.replace("\"text\"", &format!("\"{kind}\""));
+        with_more(&format!("{input}\ntakes_over = \"large\"\n{setting}"))
+    };
+    let clear = |input: &str, repeat: bool| {
+        let action = ACTION.replace("repeat = false", &format!("repeat = {repeat}"));
+        with_more(&format!("{input}\n{action}\ndoes = \"clear\""))
+    };
+    let photos = |key: &str, options: &str| {
+        let choice = CHOICE.replace("[\"red\", \"blue\"]", options);
+        let first = options.split('"').nth(1).unwrap();
+        let choice = choice.replace("\"red\"", &format!("\"{first}\""));
+        with_more(&format!(
+            "{USES}\nphotos = {{ {key} = \"color\" }}\n{choice}"
+        ))
+    };
     let address = |address: &str| {
         let source = SOURCE.replace("https://example.com", address);
         with_more(&format!("{SETTING}\n{source}"))
@@ -540,6 +723,60 @@ fn parts_that_do_not_fit_together_are_refused() {
         (
             address("https://example.com/{{large"),
             "source `rates`: its address has `{{` without `}}`",
+        ),
+        (
+            with_more(&format!("{TEXT}\n{TEXT}")),
+            "input `message`: there can be only one",
+        ),
+        (
+            with_more(&TEXT.replace("message", "fits")),
+            "input `fits`: the choices for photos have this name",
+        ),
+        (
+            takes_over("list", SETTING),
+            "input `message`: only a text takes over",
+        ),
+        (
+            takes_over("text", ""),
+            "input `message`: there is no box `large`",
+        ),
+        (
+            takes_over(
+                "text",
+                &CHOICE.replace("\"color\"\nlabel", "\"large\"\nlabel"),
+            ),
+            "input `message`: there is no box `large`",
+        ),
+        (
+            clear("", false),
+            "action `done` needs an input of the type text",
+        ),
+        (
+            clear(&TEXT.replace("\"text\"", "\"list\""), false),
+            "action `done` needs an input of the type text",
+        ),
+        (clear(TEXT, true), "action `done` clears and cannot repeat"),
+        (
+            with_more("photos = {}"),
+            "photos: `uses` does not name them",
+        ),
+        (
+            photos("every", "[\"1h\", \"2h\"]"),
+            "photos: `color` is no choice out of `never`, `1h`, `3h`, `1d`",
+        ),
+        (
+            photos("profile", "[\"pale\", \"loud\"]"),
+            "photos: `color` is no choice out of `smooth`, `grainy`, `pale`, `natural`",
+        ),
+        (
+            with_more(&format!(
+                "{USES}\nphotos = {{ profile = \"large\" }}\n{SETTING}"
+            )),
+            "photos: `large` is no choice out of `smooth`, `grainy`, `pale`, `natural`",
+        ),
+        (
+            with_more(&format!("{USES}\nphotos = {{ every = \"often\" }}")),
+            "photos: `often` is no choice out of `never`, `1h`, `3h`, `1d`",
         ),
     ] {
         assert_eq!(error(&text), message);

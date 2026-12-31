@@ -10,9 +10,10 @@ use std::time::Duration;
 use axum::http::StatusCode;
 use axum::http::header::LOCATION;
 use inkberry::fetch::places::Found;
+use inkberry::languages::LOCALES;
 use inkberry::plugins::open_beside;
 use inkberry::themes;
-use inkberry_core::app::{Notice, Page, Setup};
+use inkberry_core::app::{Missing, Notice, Page, Setup};
 use inkberry_core::change::Change;
 use inkberry_core::data::Place;
 use inkberry_core::settings::Screen;
@@ -45,7 +46,7 @@ fn world(setup: Setup, plugins: &[&str]) -> World {
     world
 }
 
-const PLUGINS: &[&str] = &["today", "weather", "calendar", "card"];
+const PLUGINS: &[&str] = &["today", "weather", "calendar", "tasks", "card"];
 
 fn berlin() -> Found {
     Found {
@@ -67,6 +68,17 @@ fn text(world: &World, address: &str) -> String {
     text.replace("&#x27;", "'")
 }
 
+/// The value of an attribute.
+fn value(tag: &str, name: &str) -> Option<String> {
+    let (_, rest) = tag.split_once(&format!(" {name}=\""))?;
+    // Only a place has marks in it, and then it ends with a bracket.
+    let end = match rest.starts_with('[') {
+        true => rest.find("]\"").unwrap() + 1,
+        false => rest.find('"').unwrap(),
+    };
+    Some(rest[..end].to_owned())
+}
+
 /// Sends the first form that has the button, with everything that it hides, and saves the change as the keeper does.
 /// Gives the change and the next address.
 fn press(world: &World, page: &str, button: &str) -> (Change, String) {
@@ -76,15 +88,6 @@ fn press(world: &World, page: &str, button: &str) -> (Change, String) {
     let form = page[..place].rfind("<form").unwrap();
     let form = &page[form..place];
     let button = &form[form.rfind("<button").unwrap()..];
-    let value = |tag: &str, name: &str| {
-        let (_, rest) = tag.split_once(&format!(" {name}=\""))?;
-        // Only a place has marks in it, and then it ends with a bracket.
-        let end = match rest.starts_with('[') {
-            true => rest.find("]\"").unwrap() + 1,
-            false => rest.find('"').unwrap(),
-        };
-        Some(rest[..end].to_owned())
-    };
     assert_eq!(value(form, "action").unwrap(), "/change");
     let hidden = form
         .split('<')
@@ -104,7 +107,7 @@ fn press(world: &World, page: &str, button: &str) -> (Change, String) {
     let mut state = world.state.lock().unwrap();
     let settings = edit
         .clone()
-        .apply(&state.setup, &["en", "ru"], &themes::names());
+        .apply(&state.setup, &common::langs(), &themes::names());
     state.setup.settings = settings.unwrap();
     (edit.change.clone(), answer.header(LOCATION).to_owned())
 }
@@ -121,6 +124,50 @@ fn ids(world: &World) -> Vec<String> {
     screens.map(|screen| screen.id.clone()).collect()
 }
 
+/// The languages that a page of the setup offers, each as code and name.
+fn tongues(page: &str) -> Vec<String> {
+    let (_, list) = page.split_once("class=\"tongues\"").unwrap();
+    let (list, _) = list.split_once("</ul>").unwrap();
+    let buttons = list.split("<button ").skip(1).map(|button| {
+        let (tag, rest) = button.split_once('>').unwrap();
+        let lang = value(tag, "lang").unwrap();
+        assert_eq!(value(tag, "value").as_ref(), Some(&lang), "{tag}");
+        format!("{lang} {}", rest.split_once('<').unwrap().0)
+    });
+    buttons.collect()
+}
+
+/// Nobody has chosen yet: everything is in English, whatever the browser speaks.
+#[test]
+fn before_a_choice_there_is_only_english() {
+    let mut world = world(setup(), PLUGINS);
+    for (accepts, first) in [
+        ("ru,en;q=0.5", "ru"),
+        ("en-US,ru;q=0.5", "en"),
+        ("xx", "en"),
+        ("", "en"),
+    ] {
+        world.accepts = accepts.to_owned();
+        let page = text(&world, "/setup");
+        assert!(tongues(&page)[0].starts_with(first), "{accepts}");
+        let (before, list) = page.split_once("<ul class=\"tongues\">").unwrap();
+        let (_, after) = list.split_once("</ul>").unwrap();
+        for (address, page) in [
+            ("/setup", format!("{before}{after}")),
+            ("/", world.ask("GET", "/", "", "").text()),
+            (
+                "/c/48392071",
+                world.ask("GET", "/c/48392071", "", "").text(),
+            ),
+            ("/?lang=ru", world.ask("GET", "/?lang=ru", "", "").text()),
+        ] {
+            assert!(page.contains("<html lang=\"en\">"), "{address}");
+            let is_foreign = |letter| ('\u{400}'..'\u{500}').contains(&letter);
+            assert!(!page.contains(is_foreign), "{address}: {page}");
+        }
+    }
+}
+
 #[test]
 fn setup_leads_through() {
     let mut world = world(setup(), PLUGINS);
@@ -131,20 +178,14 @@ fn setup_leads_through() {
         (StatusCode::SEE_OTHER, "/setup")
     );
     let page = text(&world, "/setup");
-    assert!(page.contains("<html lang=\"ru\">"), "that of the browser");
-    assert!(page.contains("<h1>Выберите язык</h1>") && page.contains("Choose a language"));
-    assert_eq!(step(&page), "Язык");
-    assert!(!page.contains("aria-label=\"Страницы\""));
-    // Each button has the picture of the panel in its own language.
-    assert!(page.contains("lang=en\"") && page.contains("lang=ru\""));
-    world.calls();
-    world.get("/samples/today?lang=en");
-    world.get("/samples/today?lang=no");
-    let langs = world.calls().into_iter().map(|call| match call {
-        Call::Draw { settings, .. } => settings.and_then(|settings| settings.lang),
-        call => panic!("{call:?}"),
-    });
-    assert_eq!(langs.collect::<Vec<_>>(), [Some("en".to_owned()), None]);
+    assert!(page.contains("<html lang=\"en\">"), "until the choice");
+    assert!(page.contains("<h1>Choose a language</h1>"), "{page}");
+    assert_eq!(step(&page), "Language");
+    assert!(!page.contains("aria-label=\"Pages\""));
+    // Each by its own name, and that of the browser first.
+    let tongues = tongues(&page);
+    assert_eq!(tongues.len(), LOCALES.len());
+    assert_eq!(tongues[..2], ["ru Русский", "en English"]);
     let (change, next) = press(&world, &page, "English");
     let expected = Change::Language {
         lang: "en".to_owned(),
@@ -169,6 +210,7 @@ fn setup_leads_through() {
         "{page}"
     );
     assert_eq!(step(&page), "Place");
+    assert!(!page.contains("name=\"minute\""), "it has no time zone yet");
     assert!(
         page.contains("<a href=\"/setup/language\">Language</a>"),
         "back"
@@ -193,27 +235,40 @@ fn setup_leads_through() {
     assert_eq!((change, &*next), (expected, "/setup"));
 
     let page = text(&world, "/setup");
+    assert!(page.contains("name=\"minute\""), "of the place");
     assert!(page.contains("<h1>“Today” comes first</h1>"), "{page}");
     assert_eq!(step(&page), "First plugin");
     assert!(page.contains("src=\"/preview?change=start\""));
-    let names: Vec<_> = page.split("class=\"tag\">").skip(1).collect();
-    assert_eq!(names.len(), 2);
-    assert!(names[0].starts_with("Weather<") && names[1].starts_with("Calendar<"));
+    let cards: Vec<_> = page.split("class=\"tag\">").skip(1).collect();
+    let names: Vec<_> = cards.iter().map(|rest| rest.split('<').next()).collect();
+    assert_eq!(names, ["Weather", "Calendar", "Tasks"].map(Some));
     assert!(page.contains("src=\"/preview?change=start&amp;show=weather\""));
-    assert!(!page.contains("show=calendar"), "it waits for a calendar");
-    assert!(page.contains("Button A on the frame goes through them."));
+    assert!(page.contains("src=\"/preview?change=start&amp;show=calendar\""));
+    assert!(cards[1].contains("No calendar connected"), "it is a sample");
+    assert!(!cards[0].contains("No calendar connected"));
+    assert!(cards[2].contains("Nothing in it yet"));
+    assert!(page.contains("src=\"/samples/tasks\""));
+    assert!(page.contains("Button A on the frame shows them one after the other."));
     let (change, next) = press(&world, &page, "Show it on the panel");
     assert_eq!((change, &*next), (Change::Start, "/setup/done"));
-    assert_eq!(ids(&world), ["today", "weather", "calendar"]);
+    assert_eq!(ids(&world), ["today", "weather", "calendar", "tasks"]);
 
     let page = text(&world, "/setup/done");
     assert!(page.contains("<h1>The panel is drawing its first picture</h1>"));
-    assert!(page.contains("about 19 seconds") && page.contains("data-draw=\"19\""));
+    assert!(page.contains("about 19 seconds") && page.contains("class=\"glass drawing\""));
     let again = "<meta http-equiv=\"refresh\" content=\"19;url=/setup/done\"></noscript>";
     assert!(page.contains(again), "{page}");
     assert!(page.contains("class=\"nav\"") && page.contains("aria-current=\"page\">Panel"));
     assert!(page.contains("method=\"post\" action=\"/code\""));
-    world.live.lock().unwrap().page = Some(Page::Screen("today".to_owned()));
+    // The picture is made, but it takes the panel some seconds to draw it.
+    {
+        let mut live = world.live.lock().unwrap();
+        live.page = Some(Page::Screen("today".to_owned()));
+        live.status.drawing = Some(19);
+    }
+    let page = text(&world, "/setup/done");
+    assert!(page.contains(again) && !page.contains("is on the panel</h1>"));
+    world.live.lock().unwrap().status.drawing = None;
     let page = text(&world, "/setup/done");
     assert!(page.contains("<h1>“Today” is on the panel</h1>") && !page.contains("http-equiv"));
     for address in ["/setup", "/"] {
@@ -265,7 +320,7 @@ fn setup_goes_on_without_a_place() {
             false => "The search does not answer",
         };
         assert!(page.contains(says), "{page}");
-        assert!(page.contains("You can go on without a place."));
+        assert!(page.contains("Without a place there is no weather."));
         // Script writes the zone of the phone over it.
         assert!(page.contains("name=\"time_zone\" value=\"UTC\""));
         let (_, note) = page.split_once("<noscript><p").unwrap();
@@ -276,10 +331,34 @@ fn setup_goes_on_without_a_place() {
         assert_eq!(world.get("/").header(LOCATION), "/setup");
         let page = text(&world, "/setup");
         assert!(page.contains("<h1>“Calendar” comes first</h1>"), "{page}");
-        assert!(page.contains("These need a place first: “Today”, “Weather”."));
-        assert!(!page.contains("class=\"tag\""), "nothing else is ready");
+        assert!(page.contains("The picture is a sample."));
+        assert!(page.contains("Connect a calendar or choose a place"));
+        assert!(page.contains("src=\"/preview?change=start\""));
+        for (id, note) in [
+            ("today", "No calendar and no place"),
+            ("weather", "No place chosen"),
+        ] {
+            let (_, its) = page
+                .split_once(&format!("change=start&amp;show={id}\""))
+                .unwrap();
+            assert!(its.split_once("</li>").unwrap().0.contains(note), "{id}");
+        }
         press(&world, &page, "Show it on the panel");
-        assert_eq!(ids(&world), ["calendar", "today", "weather"]);
+        assert_eq!(ids(&world), ["calendar", "tasks", "today", "weather"]);
+
+        // Then nothing is being drawn for which one could wait.
+        let missing = Missing {
+            place: true,
+            calendars: true,
+        };
+        world.live.lock().unwrap().page = Some(Page::Notice(Notice::Unset(missing)));
+        let page = text(&world, "/setup/done");
+        assert!(
+            page.contains("<h1>A calendar or a place is missing</h1>"),
+            "{page}"
+        );
+        assert!(page.contains("href=\"/settings/place\""));
+        assert!(!page.contains("http-equiv") && !page.contains("glass drawing"));
     }
 }
 
@@ -298,6 +377,7 @@ fn an_empty_list_leads_to_setup() {
     assert!(page.contains("class=\"nav\"") && page.contains("href=\"/plugins\""));
     for (id, name) in [
         ("calendar", "Calendar"),
+        ("tasks", "Tasks"),
         ("today", "Today"),
         ("weather", "Weather"),
     ] {

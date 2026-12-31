@@ -3,9 +3,14 @@
 #[path = "common/site.rs"]
 mod common;
 
+use std::path::Path;
+use std::sync::Arc;
+
+use inkberry::plugins::open_beside;
 use inkberry::web::pages::Visit;
 use inkberry_core::settings::{Hours, Screen, Weekday};
 use jiff::civil::{Date, date, time};
+use serde_json::json;
 
 use common::{World, setup};
 
@@ -31,6 +36,10 @@ fn hours(days: &[Weekday], from: i8, to: i8) -> Option<Hours> {
 fn visit(screens: &[Screen]) -> Visit {
     let mut visit = World::new(setup()).visit("schedule");
     visit.state.setup.settings.screens = screens.to_vec();
+    let note = open_beside(Path::new(""), "note").unwrap();
+    let plugins = &mut visit.state.setup.plugins;
+    plugins.insert("note".to_owned(), note.manifest.clone());
+    Arc::make_mut(&mut visit.state.plugins).insert("note".to_owned(), note);
     visit
 }
 
@@ -128,13 +137,24 @@ fn when_a_plugin_comes() {
     ];
     assert_eq!(when(&screens, 0), words);
     assert_eq!(when(&[same], 0), ["All day and night, every day"]);
+    let mut waits = visit(&[Screen {
+        plugin: "weather".to_owned(),
+        rests_on: Some(TODAY),
+        ..screens[0].clone()
+    }]);
+    waits.state.setup.settings.place = None;
+    let its = &waits.state.setup.settings.screens[0];
+    assert_eq!(waits.when(its), "No place chosen");
+    waits.lang = "ru".to_owned();
+    assert_eq!(waits.when(its), "Место не выбрано");
+
     screens[1].out = true;
     screens[2].rests_on = Some(TODAY);
     let words = [
         "06:00–09:30, on weekdays",
         "Not in the schedule",
         "Not shown today",
-        "In turn with the others",
+        "Takes turns with the others",
         "06:00–09:30, every day",
     ];
     assert_eq!(when(&screens, 30), words);
@@ -165,11 +185,53 @@ fn a_strip_of_a_day() {
     assert_eq!(strip.matches(">C</text>").count(), 1);
 }
 
+#[test]
+fn one_that_waits_is_not_in_the_day() {
+    let mut waits = screen("a", None);
+    waits.plugin = "weather".to_owned();
+    let mut visit = visit(&[waits, screen("b", None)]);
+    visit.state.setup.settings.place = None;
+    assert_eq!(visit.day(TODAY, "day.today"), "Today “B” all day.");
+    let strip = visit.strip(TODAY, 720).to_string();
+    assert!(strip.contains(">B</text>") && !strip.contains(">A</text>"));
+    assert!(
+        !visit
+            .sheets(TODAY, None)
+            .to_string()
+            .contains("data-id=\"a\"")
+    );
+}
+
+#[test]
+fn a_blank_one_leaves_its_time_to_the_next() {
+    let mut note = screen("a", None);
+    note.plugin = "note".to_owned();
+    let mut visit = visit(&[note, screen("b", None)]);
+    let when = |visit: &Visit| {
+        let screens = visit.state.setup.settings.screens.iter();
+        screens.map(|its| visit.when(its)).collect::<Vec<_>>()
+    };
+    assert_eq!(visit.day(TODAY, "day.today"), "Today “B” all day.");
+    assert_eq!(
+        when(&visit),
+        ["Nothing in it yet", "Whenever nothing else is scheduled"]
+    );
+
+    let message = json!({ "message": { "text": "Soup", "sent": "2026-12-29T06:00:00Z" } });
+    let message = message.as_object().unwrap().clone();
+    visit.state.states.insert("a".to_owned(), message);
+    assert_eq!(visit.day(TODAY, "day.today"), "Today “A” all day.");
+    assert_eq!(
+        when(&visit),
+        ["Whenever nothing else is scheduled", "Not in the schedule"]
+    );
+}
+
 #[cfg(feature = "scripts")]
 mod with_scripts {
     use std::fs;
-    use std::path::Path;
 
+    use inkberry::languages::LOCALES;
     use jiff::ToSpan;
     use rquickjs::{CatchResultExt, Context, Runtime};
     use serde::Deserialize;
@@ -263,6 +325,7 @@ mod with_scripts {
             screen.plugin = match self.below(10) {
                 0 => "gone",
                 1..5 => "weather",
+                5 => "note", // a blank one
                 _ => "card",
             }
             .to_owned();
@@ -297,14 +360,17 @@ mod with_scripts {
         let runtime = Runtime::new().unwrap();
         let mut random = Random(20_261_229);
         let mut visit = visit(&[]);
+        let place = visit.state.setup.settings.place.clone();
         for round in 0..300 {
             let count = random.below(7);
             let screens = (0..count).map(|place| random.screen(place)).collect();
             let settings = &mut visit.state.setup.settings;
             settings.screens = screens;
+            // Without a place those with weather wait.
+            settings.place = place.clone().filter(|_| !random.one_in(3));
             settings.change_every_minutes = [0, 0, 30][random.below(3) as usize];
-            for lang in ["en", "ru"] {
-                visit.lang = lang.to_owned();
+            for (lang, _) in LOCALES {
+                visit.lang = (*lang).to_owned();
                 let on = visit.state.setup.settings.screens.first();
                 let on = on.map(|its| its.id.clone());
                 let data = visit.data(&[], serde_json::json!({ "on": on })).to_string();

@@ -1,0 +1,20 @@
+{
+  "name": "Hava durumu",
+  "about": "Şu anki sıcaklık, yağmurun saati ve önümüzdeki günler.",
+  "views": {
+    "days": "Günler",
+    "hours": "Saatler"
+  },
+  "first": {
+    "days": "Önümüzdeki günler",
+    "hours": "Saat saat bugün"
+  },
+  "credit": "Hava durumu: {{name}}",
+  "feels_like": "Hissedilen",
+  "wind": "Rüzgâr",
+  "humidity": "Nem",
+  "sunrise": "Doğuş",
+  "sunset": "Batış",
+  "by_day": "En yüksek",
+  "by_night": "Gece en düşük"
+}

@@ -1,0 +1,23 @@
+{
+  "name": "Heute",
+  "about": "Das Datum, das Wetter bis zum Abend und was als Nächstes kommt.",
+  "another": "Arbeitstag",
+  "label": {
+    "calendar": "Kalender",
+    "evening": "Nach 18:00 den nächsten Tag zeigen"
+  },
+  "views": {
+    "today": "Heute",
+    "tomorrow": "Morgen"
+  },
+  "credit": "Wetterdaten von {{name}}",
+  "high": "Max.",
+  "low": "Min.",
+  "rain": "Regen",
+  "snow": "Schnee",
+  "sunrise": "Aufgang",
+  "sunset": "Untergang",
+  "busy": "Beschäftigt",
+  "nothing": "Nichts geplant",
+  "missing": "Nicht aktuell: {{names}}"
+}

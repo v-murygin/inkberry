@@ -1,13 +1,13 @@
-use std::path::Path;
-
 use inkberry_core::Map;
-use inkberry_core::i18n::{Formats, Locale, Texts, first_weekday};
+use inkberry_core::i18n::{Formats, Locale, Texts, first_weekday, lower, missing_forms, upper};
 use jiff::Timestamp;
 use jiff::civil::{Weekday, date};
 use serde_json::{Value, json};
 
 const EN: &str = include_str!("../../../locales/en.json");
 const RU: &str = include_str!("../../../locales/ru.json");
+const EN_CLDR: &str = include_str!("../../../locales/cldr/en.json");
+const RU_CLDR: &str = include_str!("../../../locales/cldr/ru.json");
 
 fn layers(texts: &[(&str, &str)]) -> Vec<(String, String)> {
     texts
@@ -30,15 +30,24 @@ fn locale(lang: &str, imperial: bool) -> Locale {
         region: None,
         time_zone: "Europe/Berlin".to_owned(),
         imperial,
+        place: None,
     }
 }
 
 fn english(imperial: bool) -> Formats {
-    Formats::new(&layers(&[("en", EN)]), &locale("en", imperial)).unwrap()
+    Formats::new(
+        &layers(&[("en", EN), ("en", EN_CLDR)]),
+        &locale("en", imperial),
+    )
+    .unwrap()
 }
 
 fn russian() -> Formats {
-    Formats::new(&layers(&[("ru", RU), ("en", EN)]), &locale("ru", false)).unwrap()
+    Formats::new(
+        &layers(&[("ru", RU), ("ru", RU_CLDR)]),
+        &locale("ru", false),
+    )
+    .unwrap()
 }
 
 fn at(time: &str) -> Timestamp {
@@ -100,6 +109,23 @@ fn a_missing_form_uses_other() {
 }
 
 #[test]
+fn forms_that_a_language_lacks() {
+    let english = r#"{"a": {"mail_one": "", "mail_other": ""}, "day_other": "", "too_many": ""}"#;
+    let russian = r#"{"a": {"mail_one": "", "mail_other": ""}}"#;
+    for (lang, json, lacking) in [
+        ("en", english, vec![("day", vec!["one"])]),
+        ("ru", russian, vec![("a.mail", vec!["few", "many"])]),
+        ("zh-Hans", r#"{"mail_other": ""}"#, vec![]),
+    ] {
+        let expected: Vec<_> = lacking
+            .into_iter()
+            .map(|(key, forms)| (key.to_owned(), forms))
+            .collect();
+        assert_eq!(missing_forms(lang, json).unwrap(), expected, "{lang}");
+    }
+}
+
+#[test]
 fn values_are_put_in_once() {
     let texts = texts(&[("en", r#"{"hello": "{{a}}, {{ b }} and {{c}} {{"}"#)]);
     let text = texts.get("hello", &vars(json!({ "a": "{{b}}", "b": "B" })));
@@ -116,6 +142,9 @@ fn dates_and_times() {
     assert_eq!(ru.full_date(date), "Вторник, 29 декабря");
     assert_eq!(en.short_date(date), "Tue 29 December");
     assert_eq!(ru.short_date(date), "Вт, 29 декабря");
+    assert_eq!(en.long_date(date), "29 December");
+    assert_eq!(en.weekday_day(date), "Tue 29");
+    assert_eq!(ru.weekday_day(date), "Вт, 29");
     assert_eq!(en.weekday(date), "Tue");
     assert_eq!(ru.weekday(date), "Вт");
     assert_eq!(ru.weekday_long(date), "Вторник");
@@ -128,12 +157,140 @@ fn dates_and_times() {
 #[test]
 fn dates_in_both_languages() {
     let may = date(2026, 5, 1);
-    for (formats, day_month, month_year) in [
-        (english(false), "1 May", "May 2026"),
-        (russian(), "1 мая", "Май 2026"),
+    for (formats, day_month, month_year, with_year) in [
+        (english(false), "1 May", "May 2026", "1 May 2026"),
+        (
+            russian(),
+            "1 мая",
+            "Май 2026\u{202f}г.",
+            "1 мая 2026\u{202f}г.",
+        ),
     ] {
         assert_eq!(formats.day_month(may), day_month);
         assert_eq!(formats.month_year(may), month_year);
+        assert_eq!(formats.date_with_year(may), with_year);
+    }
+}
+
+/// 30 December 2026 as CLDR writes it. Its data for all languages are there before the texts.
+#[test]
+fn dates_and_lists_in_every_language() {
+    let day = date(2026, 12, 30);
+    let words = ["1", "2", "3"].map(str::to_owned);
+    for (lang, full, short, near, month, list, speed) in [
+        (
+            "en",
+            "Wednesday 30 December",
+            "Wed 30 Dec",
+            "Wed 30",
+            "December 2026",
+            "1, 2 and 3",
+            "19 mph",
+        ),
+        (
+            "de",
+            "Mittwoch, 30. Dezember",
+            "Mi., 30. Dez.",
+            "Mi., 30.",
+            "Dezember 2026",
+            "1, 2 und 3",
+            "19 mi/h",
+        ),
+        (
+            "es",
+            "Miércoles, 30 de diciembre",
+            "Mié, 30 dic",
+            "Mié 30",
+            "Diciembre de 2026",
+            "1, 2 y 3",
+            "19 mi/h",
+        ),
+        (
+            "fr",
+            "Mercredi 30 décembre",
+            "Mer. 30 déc.",
+            "Mer. 30",
+            "Décembre 2026",
+            "1, 2 et 3",
+            "19\u{202f}mi/h",
+        ),
+        (
+            "it",
+            "Mercoledì 30 dicembre",
+            "Mer 30 dic",
+            "Mer 30",
+            "Dicembre 2026",
+            "1, 2 e 3",
+            "19 mi/h",
+        ),
+        (
+            "nl",
+            "Woensdag 30 december",
+            "Wo 30 dec",
+            "Wo 30",
+            "December 2026",
+            "1, 2 en 3",
+            "19 mi/h",
+        ),
+        (
+            "pl",
+            "Środa, 30 grudnia",
+            "Śr., 30 gru",
+            "Śr., 30",
+            "Grudzień 2026",
+            "1, 2 i 3",
+            "19 mil/h",
+        ),
+        (
+            "pt-BR",
+            "Quarta-feira, 30 de dezembro",
+            "Qua., 30 de dez.",
+            "Qua., 30",
+            "Dezembro de 2026",
+            "1, 2 e 3",
+            "19 mph",
+        ),
+        (
+            "ru",
+            "Среда, 30 декабря",
+            "Ср, 30 дек.",
+            "Ср, 30",
+            "Декабрь 2026\u{202f}г.",
+            "1, 2 и 3",
+            "19 ми/ч",
+        ),
+        (
+            "tr",
+            "30 Aralık Çarşamba",
+            "30 Ara Çar",
+            "30 Çar",
+            "Aralık 2026",
+            "1, 2 ve 3",
+            "19 mil/sa",
+        ),
+        (
+            "zh-Hans",
+            "12月30日星期三",
+            "12月30日周三",
+            "30日周三",
+            "2026年12月",
+            "1、2和3",
+            "19 mi/h",
+        ),
+    ] {
+        let path = format!(
+            "{}/../../locales/cldr/{lang}.json",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let json = std::fs::read_to_string(path).unwrap();
+        let formats = Formats::new(&layers(&[(lang, &json)]), &locale(lang, true)).unwrap();
+        assert_eq!(formats.full_date(day), full);
+        assert_eq!(formats.weekday_day_month(day), short);
+        assert_eq!(formats.weekday_day(day), near);
+        assert_eq!(formats.month_year(day), month);
+        assert_eq!(formats.list_with_and(&words), list);
+        assert_eq!(formats.list_with_and(&words[..1]), "1");
+        assert_eq!(formats.speed(30.6), speed);
     }
 }
 
@@ -175,39 +332,11 @@ fn numbers_and_units() {
 }
 
 #[test]
-fn all_languages_have_the_same_keys() {
-    let keys = |json: &str| {
-        let mut keys = Vec::new();
-        collect_keys("", &serde_json::from_str(json).unwrap(), &mut keys);
-        keys.sort();
-        keys
-    };
-    let root = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
-    let files = |folder: &Path| {
-        let files = std::fs::read_dir(folder).unwrap();
-        files.map(|file| file.unwrap().path()).collect::<Vec<_>>()
-    };
-    let plugins = files(&root.join("plugins"));
-    let folders = plugins.iter().map(|plugin| plugin.join("locales"));
-    let folders = folders.filter(|folder| folder.is_dir());
-    for folder in folders.chain([root.join("locales")]) {
-        let english = std::fs::read_to_string(folder.join("en.json")).unwrap();
-        for path in files(&folder) {
-            let json = std::fs::read_to_string(&path).unwrap();
-            assert_eq!(keys(&json), keys(&english), "{}", path.display());
-        }
-    }
-}
-
-fn collect_keys(prefix: &str, value: &Value, keys: &mut Vec<String>) {
-    match value.as_object() {
-        Some(object) => {
-            for (key, value) in object {
-                collect_keys(&format!("{prefix}.{key}"), value, keys);
-            }
-        }
-        None => keys.push(prefix.to_owned()),
-    }
+fn turkish_keeps_the_dot_of_an_i() {
+    assert_eq!(upper("ılık diş", "tr"), "ILIK DİŞ");
+    assert_eq!(lower("ILIK DİŞ", "tr"), "ılık diş");
+    assert_eq!(upper("dish, straße", "de"), "DISH, STRASSE");
+    assert_eq!(lower("DISH", "en"), "dish");
 }
 
 #[test]

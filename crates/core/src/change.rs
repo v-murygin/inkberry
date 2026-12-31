@@ -83,6 +83,8 @@ pub enum Change {
         theme: Option<String>,
         /// Some(None): that of the panel.
         place: Option<Option<Place>>,
+        /// Some(None): as at home.
+        imperial: Option<Option<bool>>,
         /// Those that the form shows.
         settings: Map,
     },
@@ -129,6 +131,10 @@ pub enum Refusal {
         reason: &'static str,
     },
     NotSaved(String),
+    /// The board does not know the time yet.
+    NoClock,
+    /// The screen or the photo is no longer there.
+    Gone,
 }
 
 fn wrong(field: impl Into<String>, reason: &'static str) -> Refusal {
@@ -255,6 +261,7 @@ impl Change {
                 when,
                 theme,
                 place,
+                imperial,
                 settings: values,
             } => {
                 let screen = match id {
@@ -289,6 +296,11 @@ impl Change {
                         check_place(place, None)?;
                     }
                     screen.place = place.filter(|place| settings.place.as_ref() != Some(place));
+                }
+                if let Some(imperial) = imperial {
+                    let has_use = manifest.uses.contains(&Shared::Weather);
+                    check(has_use || imperial.is_none(), "units", "unknown")?;
+                    screen.imperial = imperial;
                 }
                 if let Some(view) = view {
                     check(manifest.views.contains(&view), "view", "unknown")?;

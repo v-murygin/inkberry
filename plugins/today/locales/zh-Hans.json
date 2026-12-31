@@ -1,0 +1,23 @@
+{
+  "name": "今日",
+  "about": "日期、到晚上为止的天气，以及接下来的安排。",
+  "another": "工作日",
+  "label": {
+    "calendar": "日历",
+    "evening": "18:00以后显示明天"
+  },
+  "views": {
+    "today": "今天",
+    "tomorrow": "明天"
+  },
+  "credit": "天气数据：{{name}}",
+  "high": "最高",
+  "low": "最低",
+  "rain": "雨",
+  "snow": "雪",
+  "sunrise": "日出",
+  "sunset": "日落",
+  "busy": "忙碌",
+  "nothing": "没有安排",
+  "missing": "没有最新数据：{{names}}"
+}

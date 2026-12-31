@@ -6,7 +6,7 @@ use crate::settings::Turn;
 
 mod photo;
 
-pub use photo::{Look, dither_photo};
+pub use photo::{Look, Profile, dither_photo};
 
 /// The colours of a panel. A picture for it holds their indexes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

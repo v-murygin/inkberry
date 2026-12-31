@@ -17,6 +17,32 @@ fn version_is_printed() {
 }
 
 #[test]
+fn every_command_explains_itself() {
+    let help = |args: &[&str]| {
+        let mut inkberry = Command::new(env!("CARGO_BIN_EXE_inkberry"));
+        let output = inkberry.args(args).output().unwrap();
+        assert_eq!(output.status.code(), Some(0), "{args:?}");
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let all = help(&["--help"]);
+    assert_eq!(all, help(&["-h"]));
+    for command in ["render", "new", "check", "dev", "run", "panel"] {
+        let text = help(&[command, "--help"]);
+        assert!(
+            text.starts_with(&format!("usage: inkberry {command} ")),
+            "{text}"
+        );
+        assert!(text.lines().count() > 2, "{text}");
+        assert!(
+            all.contains(&format!("\n       inkberry {command} ")),
+            "{all}"
+        );
+    }
+    assert!(help(&["dev", "weather", "--help"]).contains("8080"));
+    assert_eq!(help(&["panel", "test", "--help"]), help(&["panel", "-h"]));
+}
+
+#[test]
 fn an_unknown_command_shows_the_usage() {
     let not_utf8 = OsStr::from_bytes(b"\xff");
     let incomplete = ["render", "check", "new", "dev", "run", "panel"].map(OsStr::new);
@@ -66,12 +92,14 @@ waveshare-7.5-v2: Waveshare 7.5\" V2, black and white (untested)
 
 #[test]
 fn a_virtual_panel_needs_a_second_port() {
-    let mut inkberry = Command::new(env!("CARGO_BIN_EXE_inkberry"));
-    let inkberry = inkberry.args(["run", "no such folder", "--virtual", "--port", "65535"]);
-    let output = inkberry.output().unwrap();
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert_eq!(stderr, "there is no port above this one\n");
-    assert_eq!(output.status.code(), Some(1));
+    for options in [&["--virtual"][..], &["--virtual", "--slow"]] {
+        let mut inkberry = Command::new(env!("CARGO_BIN_EXE_inkberry"));
+        let inkberry = inkberry.args(["run", "no such folder", "--port", "65535"]);
+        let output = inkberry.args(options).output().unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(stderr, "there is no port above this one\n", "{options:?}");
+        assert_eq!(output.status.code(), Some(1));
+    }
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -89,7 +117,11 @@ fn a_panel_needs_a_board() {
         let mut inkberry = Command::new(env!("CARGO_BIN_EXE_inkberry"));
         let output = inkberry.args(command).output().unwrap();
         let stderr = String::from_utf8_lossy(&output.stderr);
-        assert_eq!(stderr, "needs a Raspberry Pi\n");
+        let instead = match command[0] {
+            "run" => "; --virtual shows a panel in the browser instead",
+            _ => "",
+        };
+        assert_eq!(stderr, format!("needs a Raspberry Pi{instead}\n"));
         assert_eq!(output.status.code(), Some(1));
     }
 }

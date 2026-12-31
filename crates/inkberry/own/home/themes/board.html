@@ -10,14 +10,14 @@
 <style>
 {% include "parts.css" %}
 .header { height: 6.6rem; border: none; }
-.header b { font-size: 5rem; }
+.header b { font-size: 5rem; text-fit: shrink; }
 .page { flex: 1; min-height: 0; display: flex; column-gap: 2.4rem; padding: 0 2.4rem 1.2rem; }
 .screens { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.screen { flex: 1 1 0; min-height: 0; max-height: 9rem; display: flex; align-items: center; column-gap: 1.6rem; border-top: .2rem solid var(--ink); font-size: 3.8rem; white-space: nowrap; }
+.screen { flex: 1 1 0; min-height: 0; max-height: 9rem; display: flex; align-items: center; column-gap: 1.4rem; border-top: .2rem solid var(--ink); font-size: 3.8rem; white-space: nowrap; }
 .key { flex: none; box-sizing: border-box; width: 5rem; height: 3.6rem; display: flex; align-items: center; justify-content: center; background: var(--mark); color: var(--on-mark); font-size: 3.4rem; font-weight: 800; }
 .key.long { background: none; color: var(--mark); border: .3rem solid var(--mark); font-size: 2.6rem; }
 .name { flex: 0 1 auto; min-width: 15rem; max-width: 22rem; overflow: hidden; text-overflow: ellipsis; font-size: 4.2rem; line-height: 1; }
-.says { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 1.1; color: var(--mark); }
+.says { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 1.1; color: var(--mark); text-fit: shrink 80%; }
 .many .name { font-size: 3.7rem; }
 .many .key { height: 3.2rem; font-size: 3rem; }
 .many .long { font-size: 2.4rem; }

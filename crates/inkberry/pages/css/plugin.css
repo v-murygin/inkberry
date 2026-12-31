@@ -39,3 +39,4 @@
   .live > div:has(.print) { display: grid; grid-template-columns: 6rem 1fr 1fr; gap: .35rem .75rem; }
   .live .print { grid-row: 1 / 3; width: 6rem; } .live .print ~ p { grid-column: 2 / 4; } .said .print ~ p { grid-row: 1 / 3; }
 }
+@media (max-width: 23em) { .live > div:has(.print) { grid-template-columns: 4.25rem 1fr 1fr; } .live .print { width: 4.25rem; } .live .do { padding-inline: .5rem; } }

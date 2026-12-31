@@ -1,0 +1,38 @@
+{
+  "name": "Bildirim",
+  "open": "Veya açın",
+  "code": "Kod",
+  "offline": "Ev ağına bağlı değil: modemi kontrol edin.",
+  "setup": {
+    "title": "Paneli kurun",
+    "text": "Telefonunuzun kamerasını koda tutun."
+  },
+  "start": {
+    "title": "Henüz gösterecek bir şey yok",
+    "text": "Paneli telefonda açın ve ne göstereceğini seçin."
+  },
+  "no_clock": {
+    "title": "Panel saati bilmiyor",
+    "text": "Telefonda açın, saati oradan alır."
+  },
+  "no_data": {
+    "title": "Henüz veri gelmedi",
+    "text": "Evde internetin çalıştığını kontrol edin. Panel gerisini kendisi halleder."
+  },
+  "no_place": {
+    "title": "Panelin henüz konumu yok",
+    "text": "Telefonda açın ve nerede asılı olduğunu seçin."
+  },
+  "no_calendar": {
+    "title": "Henüz bağlı bir takvim yok",
+    "text": "Paneli telefonda açın ve bir takvim bağlayın."
+  },
+  "no_place_or_calendar": {
+    "title": "Takvim veya konum eksik",
+    "text": "Paneli telefonda açın: takvim bağlayın veya konum seçin."
+  },
+  "broken": {
+    "title": "“{{screen}}” çizilemiyor",
+    "text": "Nedenini görmek için paneli telefonda açın."
+  }
+}

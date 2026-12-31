@@ -14,7 +14,7 @@
 {%- endif -%}
 {#- What counts at once. Script asks first. -#}
 {%- macro once(name, its, class) -%}
-<button class="{{ class }}" form="now" name="{{ name }}" value="{{ its.id }}">{{ t("schedule." ~ name) }}{% if class == "link" %}<span class="unseen">: {{ its.name }}</span>{% endif %}</button>
+<button class="{{ class }}" form="now" name="{{ name }}" value="{{ its.id }}">{{ t("schedule." ~ name) }}{% if class == "link" %}<span class="unseen">{{ t("colon") }}{{ its.name }}</span>{% endif %}</button>
 {%- endmacro -%}
 {%- macro arrow(name, its, path, is_end) -%}
 <button class="sq" name="{{ name }}" value="{{ its.id }}" aria-label="{{ t('schedule.' ~ name, name=its.name) }}"{% if is_end %} disabled{% endif %}><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ path }}"/></svg></button>
@@ -22,7 +22,7 @@
 {#- A plugin: its place in the order and, opened, its hours. All that it may have to say stands there, hidden. -#}
 {%- macro row(its, is_first, is_last) -%}
 {%- set name = t("quoted", name=its.name) -%}
-<li id="w-{{ its.id }}" data-id="{{ its.id }}"><details name="hours"{% if its.is_open %} open{% endif %}><summary>{{ p.print(its.src) }}<span><b>{{ its.name }}</b><small class="is">{{ its.says }}</small></span></summary>
+<li id="w-{{ its.id }}" data-id="{{ its.id }}"><details name="hours"{% if its.is_open %} open{% endif %}><summary>{{ p.print(its.src) if its.src else p.bare(its.name) }}<span><b>{{ its.name }}</b><small class="is">{{ its.says }}</small>{% if its.is_sample %}<small>{{ t("plugins.sample") }}</small>{% endif %}</span></summary>
 <fieldset class="own" id="h-{{ its.id }}"><legend class="unseen">{{ t("schedule.of", name=name) }}</legend><div data-hours{% if not its.has_fields %} hidden{% endif %}>{{ p.hours(its.fields, "." ~ its.id, false) }}</div><p><a class="tap" href="{{ its.page }}">{{ t("schedule.others", name=name) }}</a></p>
 <div class="leave"><div data-today{% if not its.comes_today %} hidden{% endif %}>{{ once("rest", its, "do off") }}</div>{{ once("out", its, "do off") }}</div></fieldset></details>{{ p.mark(marks.screens[its.id]) }}
 <span class="updown">{{ arrow("up", its, "M10 16V4M5 9l5-5 5 5", is_first) }}{{ arrow("down", its, "M10 4v12M5 11l5 5 5-5", is_last) }}</span><div class="lot small"><div data-lot="rest"{% if its.lot != "rest" %} hidden{% endif %}><p>{{ t("schedule.rests") }}</p>{{ once("wake", its, "link") }}</div><div data-lot="back"{% if its.lot != "back" %} hidden{% endif %}>{% call p.never() %}{{ once("back", its, "link") }}{% endcall %}</div><div data-lot="taken"{% if its.lot != "taken" %} hidden{% endif %}>{% call p.never(its.by) %}{% for name in ["give", "instead"] %}<button class="link" name="{{ name }}" value="{{ its.id }}">{{ t("schedule." ~ name) }}</button>{% endfor %}{% endcall %}</div><p class="bad" role="status"></p></div></li>

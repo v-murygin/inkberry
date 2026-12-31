@@ -6,19 +6,23 @@ const main = $("main"), glass = $(".glass"), pic = $("#pic"), day = $("#day"), r
 const PARTS = ["under", "said", "side", "daywords", "strip", "stays", "shelf", "whys"];
 /* `fresh` has the words of now while the page shows another hour, `query` names the last press until the panel shows something else. */
 let { status } = data, fresh = $("#now").cloneNode(true), src = pic.getAttribute("src"), { alt } = pic;
-let look = null, intro = 0, idle, soon, turn = 0, query = "", pressed, heldAt = -1e4, seen = now();
+let look = null, intro = 0, idle, soon, turn = 0, query = "", pressed, heldAt = -1e4, seen = now(), hangs = src;
 const facts = s => JSON.stringify([s.version, s.screen, s.drawing, s.blinks, s.buttons, s.screens]);
 const print = id => $$("#shelf [name=show]").find(b => b.value === id)?.querySelector("img");
 
 /* ---- now ---- */
-function draws(seconds) {
-  if (seconds) put(glass, { draw: seconds + "s" });
-  glass.classList.toggle("drawing", !!seconds);
+const still = () => glass.classList.remove("drawing");
+pic.addEventListener("animationend", still);
+/* A new picture blinks for a moment. The panel itself can take longer, and the words say so. */
+function hang() {
+  if (look != null || flying.has("up")) return;
+  if (pic.getAttribute("src") !== src) pic.src = src;
+  pic.alt = alt;
+  if (hangs !== src) { hangs = src; still(); void pic.offsetWidth; glass.classList.add("drawing"); }
 }
-function hang() { if (look != null || flying.has("up")) return; if (pic.getAttribute("src") !== src) pic.src = src; pic.alt = alt; }
 function toNow() {
   cancelAnimationFrame(intro); intro = 0; look = null; clearTimeout(idle);
-  morph($("#now"), fresh); $$(".again").forEach(b => { b.hidden = true; }); hang(); draws(status.drawing); sunAt(now());
+  morph($("#now"), fresh); $$(".again").forEach(b => { b.hidden = true; }); hang(); sunAt(now());
 }
 async function renew() {
   const mine = ++turn, answer = await fetch("/" + query).catch(() => null);
@@ -27,17 +31,16 @@ async function renew() {
   const page = new DOMParser().parseFromString(await answer.text(), "text/html"), next = JSON.parse($("#data", page)?.textContent || "{}");
   if (mine !== turn) return;
   if (!next.status || next.today !== data.today) return location.reload();
-  const said = $("#said"), told = said.textContent, turned = ["screen", "drawing", "version"].some(k => status[k] !== next.status[k]);
+  const said = $("#said"), told = said.textContent, turned = ["screen", "drawing", "version"].some(k => status[k] !== next.status[k]), blinked = status.blinks !== next.status.blinks;
   const last = status.screen, is_new = next.status.screen !== last, moves = is_new && look == null, wall = spot(pic), up = moves && print(next.status.screen), from = up && spot(up);
-  Object.assign(data, next); ({ status } = next); fresh = $("#now", page);
-  // While the panel turns to another view the last picture stays: nobody has the new one yet.
-  if (is_new || !status.drawing) { src = $("#pic", page).getAttribute("src"); ({ alt } = $("#pic", page)); }
+  Object.assign(data, next); ({ status } = next); fresh = $("#now", page); room.tell(page);
+  src = $("#pic", page).getAttribute("src"); ({ alt } = $("#pic", page));
   delete main.dataset.state; if (range) range.disabled = false;
   for (const id of PARTS) { const old = $("#" + id), newer = $("#" + id, page); if (old && newer) morph(old, newer); }
   morph($(".nav"), $(".nav", page));
   // What was said of a press is over when the panel goes on.
   if (turned && (told || !said.textContent)) query = said.textContent = "";
-  if (query && said.textContent) pressed.classList.add("twice");
+  if (blinked && query && said.textContent) pressed.classList.add("twice");
   if (moves) {
     const back = print(last), place = back?.closest("li");
     if (up) { pic.style.opacity = .25; fly("up", up.src, from, wall, () => { pic.style.opacity = ""; hang(); }); }
@@ -47,8 +50,8 @@ async function renew() {
 }
 function offline() {
   if (main.dataset.state) return;
-  if (look != null) toNow();
-  main.dataset.state = "offline"; draws(0);
+  if (look != null || intro) toNow();
+  main.dataset.state = "offline"; still();
   for (const part of $("#offline").content.children) morph($("#" + part.id), part);
   $("#side p").textContent = $("#side p").textContent.replace("{time}", hm(seen));
   $$(".home button:not(.again), #day input").forEach(b => { b.disabled = true; });
@@ -66,13 +69,15 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) rene
 /** Says at once that the panel is going to draw. If nothing comes of it, the page finds out. */
 function order(input, is_new, name) {
   send(input).catch(() => {}); // `follow` finds out that nobody answers
-  if (is_new && !status.drawing) {
-    $("#now").firstElementChild.textContent = name ? say("live.draws", { name: q(name) }) : texts.live.draws_some;
-    $("#till").textContent = say("live.takes", { seconds: data.press }); $("#back").hidden = true;
+  if (is_new) {
+    if (!status.drawing) {
+      $("#now").firstElementChild.textContent = name ? say("live.draws", { name: q(name) }) : texts.live.draws_some;
+      $("#till").textContent = say("live.takes", { seconds: data.press }); $("#till").classList.add("quiet"); $("#back").hidden = true;
+    }
     const r = glass.getBoundingClientRect();
     if (r.top < 0 || r.bottom > innerHeight) glass.scrollIntoView({ block: "center", behavior: calm.matches ? "auto" : "smooth" });
   }
-  clearTimeout(soon); soon = setTimeout(renew, is_new ? 8000 : 1000);
+  clearTimeout(soon); soon = setTimeout(renew, is_new && !status.drawing ? 8000 : 1000);
 }
 function press(b, input) {
   heldAt = performance.now(); pressed = b;
@@ -120,7 +125,7 @@ range?.addEventListener("input", () => {
   if (Math.abs(m - now()) < 3) return toNow();
   // Nobody should take another hour for now: after a while the page returns by itself.
   clearTimeout(idle); idle = setTimeout(goHome, 20000);
-  look = m; light(m); draws(0); query = $("#said").textContent = "";
+  look = m; light(m); still(); query = $("#said").textContent = "";
   const its = lookAt(m), box = $("#now"), says = its.name ? " " + q(its.name) : "";
   box.setAttribute("aria-live", "off"); box.firstElementChild.textContent = its.title; $("#till").textContent = its.line; $("#back").hidden = true;
   $$(".again").forEach(b => { b.hidden = false; });
@@ -132,7 +137,6 @@ addEventListener("resize", () => { if (day) handAt(look ?? now(), $("output", ha
 
 /* ---- the beginning ---- */
 handAt(now());
-if (glass.dataset.draw) draws(glass.dataset.draw);
 // The code that was just asked for: the panel begins in a moment.
 if (location.search) { history.replaceState(null, "", "/"); soon = setTimeout(renew, 8000); }
 // Who comes from elsewhere sees the light go up.

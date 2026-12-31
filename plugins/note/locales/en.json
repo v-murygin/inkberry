@@ -1,0 +1,9 @@
+{
+  "name": "Note",
+  "about": "A few words for those at home. It appears as soon as you send it.",
+  "message": "What to write",
+  "label": {
+    "at_once": "Show it as soon as it is sent"
+  },
+  "got_it": "Got it"
+}

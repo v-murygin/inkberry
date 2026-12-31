@@ -10,7 +10,7 @@
       "about": "About"
     },
     "list": {
-      "lead": "What the whole home shares. What belongs to one plugin stands on its page in",
+      "lead": "For the whole home. The settings of one plugin are in {{link}}.",
       "plugins": "“Plugins”",
       "itself": "the panel itself",
       "several": "{{count}}: {{names}}",
@@ -25,23 +25,21 @@
     "problems": {
       "one": "One. Everything else works.",
       "more": "{{count}} in all. Everything else works.",
-      "fine": "Everything works",
-      "all": "The panel draws, the plugins answer, the calendars open, the internet is there.",
-      "where": "If something happens to a plugin, an exclamation mark appears on its picture and beside “Plugins”. If it is the panel itself, beside “Settings”."
+      "fine": "Everything works"
     },
     "phones": {
-      "lead": "Whoever is signed in can change everything here. The sign-in code is only on the panel.",
+      "lead": "Whoever is signed in can change everything here.",
       "here": "Signed in",
       "own": "This one.",
       "since": {
         "today": "Signed in today",
         "yesterday": "Signed in yesterday",
-        "on": "Signed in on {{day}} {{month}}"
+        "on": "Signed in on {{date}}"
       },
       "seen": {
         "today": "Last here today",
         "yesterday": "Last here yesterday",
-        "on": "Last here on {{day}} {{month}}"
+        "on": "Last here on {{date}}"
       },
       "kinds": {
         "android": "Android phone",
@@ -59,16 +57,14 @@
       "others_text": "If a phone is lost or someone changes the settings without you, this is the quickest way. The others sign in again with a code.",
       "others_word": "Remove the others",
       "another": "Let another phone in",
-      "drawing": "A drawing: on the panel, at the left, a square code and below it the place of 8 digits",
+      "drawing": "A drawing: on the left of the panel a square code, and below it the place of the 8 digits",
       "show": "Show the code on the panel",
       "camera": "On the new phone, point the camera at the square.",
-      "open": "On a computer, open",
-      "or": "or",
-      "digits": "and type the eight digits.",
+      "open": "On a computer, open {{name}} or {{address}} and type the eight digits.",
       "unknown": "On a computer, open the address that the panel shows, and type the eight digits.",
       "hold": "Without a phone: hold button {{name}} on the frame for about a second.",
       "press": "Without a phone: press button {{name}} on the frame until the code comes.",
-      "plain": "At home these pages travel to the phone without encryption. Give the Wi-Fi password only to people you trust."
+      "plain": "These pages are not encrypted: give the Wi-Fi password only to people you trust."
     },
     "buttons": {
       "lead": {
@@ -81,12 +77,12 @@
         "many": "You choose what all buttons but the first one do."
       },
       "without": "No buttons",
+      "of_plugin": "{{plugin}}: {{action}}",
       "picture": "The picture that is on the panel now",
-      "first": "Button {{name}} always goes to the next plugin",
-      "hold_act": "Hold it for about a second, and it does what the plugin mainly offers.",
+      "first": "Button {{name}} always shows the next plugin",
+      "hold_act": "Hold it for about a second, and it does the main action of the plugin.",
       "last": "All plugins and the sign-in code come last: go on to the end.",
       "hold_home": "Hold it for about a second, and the panel shows all plugins and the sign-in code.",
-      "fixed": "You cannot change it, so there is a way out of every plugin.",
       "show": "Show a plugin",
       "other": "Other",
       "refresh": "Draw it again",
@@ -94,19 +90,19 @@
       "unused": "None of your plugins uses it yet.",
       "again": "Press it again, and the schedule goes on.",
       "labels": "Name the buttons in the picture",
-      "labels_note": "The line at the bottom says what a button does at the moment. Photos never have it.",
+      "labels_note": "A line at the bottom, never on photos.",
       "twice": "If a button has nothing to do, the light on the frame blinks twice.",
       "instead": "Instead of buttons",
       "phone": "The page “Panel” has “Next plugin” and “All plugins and the code” below the picture.",
-      "any": "Any phone that is signed in can press them.",
       "open": "Open “Panel”"
     },
     "place": {
       "title": "Find a place",
+      "none": "None",
       "now": "Now: {{name}}.",
-      "lead": "The town tells the panel the weather and the time.",
+      "lead": "For the weather and the time.",
       "own": "With a place of its own, which stays as it is: {{names}}.",
-      "saved": "The place is saved. The weather and the time on the panel are now those of this town.",
+      "saved": "The place is saved.",
       "back": "To the settings",
       "another": "Find another place"
     },
@@ -118,21 +114,21 @@
       "picture": "This is how the panel will hang",
       "hangs": "How it hangs",
       "keys": {
-        "0": "buttons below",
-        "90": "buttons at the left",
-        "180": "buttons above",
-        "270": "buttons at the right"
+        "0": "Buttons below",
+        "90": "Buttons on the left",
+        "180": "Buttons above",
+        "270": "Buttons on the right"
       },
       "bare": {
-        "0": "level",
-        "90": "turned right",
-        "180": "upside down",
-        "270": "turned left"
+        "0": "Not turned",
+        "90": "Turned right",
+        "180": "Upside down",
+        "270": "Turned left"
       },
-      "turn": "Turn the frame on the wall yourself, and say here how it hangs now. The picture will stand upright.",
+      "turn": "Turn the frame on the wall yourself, then say here how it hangs.",
       "press": "After a press",
       "fast": "Draw faster",
-      "fast_note": "About {{fast}} seconds instead of {{normal}}. The maker calls this way experimental and does not know its effect over years. By the schedule it draws as usual.",
+      "fast_note": "About {{fast}} seconds instead of {{normal}}. The manufacturer calls this method experimental and does not know its effect over the years.",
       "light": "Switch the light on",
       "light_note": "It shows at once that the button was pressed.",
       "name": "Model",
@@ -151,7 +147,7 @@
       "others": "Parts by others",
       "list": "List and licences",
       "free": "public domain",
-      "crates": "The Rust libraries stand in THIRD-PARTY.txt of each release."
+      "crates": "The Rust libraries are listed in THIRD-PARTY.txt of each release."
     }
   }
 }

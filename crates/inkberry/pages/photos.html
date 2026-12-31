@@ -1,0 +1,22 @@
+{#- The photos of a plugin, from `Visit::wall` as `photos`: a wall above the form of `plugin.html`, or a
+    set in the form of one that is being added. photos.js fills what is empty here. `form` is that of
+    `plugin.html`, and what hangs there stands beside the button for new photos. -#}
+{%- macro upload(word) -%}
+<div class="upload"><p class="scripted"><label class="do main" for="file">{{ word }}</label><input class="file" id="file" type="file" multiple accept="image/jpeg,image/png" aria-describedby="file-note"></p><p class="small quiet scripted" id="file-note">{{ t("photos.how") }}</p><noscript><p class="small quiet">{{ t("photos.no_script") }}</p></noscript></div>
+{%- endmacro -%}
+
+{%- if id -%}
+<div class="duo hangs"><div>
+{%- call hanging() %}{% if photos.due %}<a class="do" id="move" href="{{ photos.due }}">{{ t("photos.move") }}</a>{% endif %}{% endcall -%}
+</div>
+<section id="photos"><h2>{{ t("photos.title") }}</h2><p class="under">{{ t("photos.tap" if photos.rows else "photos.none") }}</p>
+{%- if photos.is_full %}<p class="gap">{{ t("photos.full", count=photos.most) }}</p>{% else %}<div class="gap">{{ upload(t("photos.add")) }}</div>{% endif -%}
+<div role="status" data-progress></div></section></div>
+<ul class="wallof"{% if not photos.rows %} hidden{% endif %}>
+{%- for its in photos.rows -%}
+<li><a class="print" href="{{ its.address }}"><img src="{{ its.src }}" width="800" height="480" loading="lazy" alt="{{ its.alt }}"></a></li>
+{%- endfor -%}
+</ul>
+{%- else -%}
+<div class="set"><h2>{{ t("photos.title") }}</h2><p class="gap" role="status" data-count>{{ t("photos.sample") }}</p><ul class="wallof small" hidden></ul>{{ upload(t("photos.choose")) }}<div role="status" data-progress></div></div>
+{%- endif -%}

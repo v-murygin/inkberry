@@ -1,0 +1,155 @@
+{
+  "settings": {
+    "names": {
+      "problems": "Problemas",
+      "phones": "Celulares e computadores",
+      "buttons": "Botões da moldura",
+      "place": "Local",
+      "language": "Idioma e unidades",
+      "panel": "O próprio painel",
+      "about": "Sobre"
+    },
+    "list": {
+      "lead": "Para a casa toda. Os ajustes de cada plugin estão em {{link}}.",
+      "plugins": "“Plugins”",
+      "itself": "o próprio painel",
+      "several": "{{count}}: {{names}}",
+      "more": "{{count}}: {{names}} e outros",
+      "in_one": "{{count}} com acesso",
+      "in_many": "{{count}} com acesso",
+      "in_other": "{{count}} com acesso",
+      "change": "Mudar",
+      "open": "Abrir",
+      "let": "Dar acesso, remover",
+      "solve": "O que fazer"
+    },
+    "problems": {
+      "one": "Um. Todo o resto funciona.",
+      "more": "{{count}} no total. Todo o resto funciona.",
+      "fine": "Tudo funciona"
+    },
+    "phones": {
+      "lead": "Quem tem acesso pode mudar tudo aqui.",
+      "here": "Com acesso",
+      "own": "Este.",
+      "since": {
+        "today": "Com acesso desde hoje",
+        "yesterday": "Com acesso desde ontem",
+        "on": "Com acesso desde {{date}}"
+      },
+      "seen": {
+        "today": "Última visita: hoje",
+        "yesterday": "Última visita: ontem",
+        "on": "Última visita: {{date}}"
+      },
+      "kinds": {
+        "android": "Celular Android",
+        "computer": "Computador, {{name}}",
+        "browser": "Navegador desconhecido"
+      },
+      "leave": "Sair",
+      "leave_title": "Sair aqui?",
+      "leave_text": "Você vai direto para a página de login. Para voltar, você precisa de um novo código do painel.",
+      "remove": "Remover",
+      "remove_title": "Remover {{name}}?",
+      "remove_text": "Ele não poderá mais mudar nada. Para voltar, precisa de um novo código do painel.",
+      "others": "Remover todos menos este",
+      "others_title": "Remover todos menos este?",
+      "others_text": "Se um celular se perder ou alguém mudar os ajustes sem você, este é o jeito mais rápido. Os outros entram de novo com um código.",
+      "others_word": "Remover os outros",
+      "another": "Dar acesso a outro celular",
+      "drawing": "Um desenho: à esquerda do painel, um código quadrado e, abaixo dele, o lugar dos 8 dígitos",
+      "show": "Mostrar o código no painel",
+      "camera": "No novo celular, aponte a câmera para o quadrado.",
+      "open": "Em um computador, abra {{name}} ou {{address}} e digite os oito dígitos.",
+      "unknown": "Em um computador, abra o endereço que o painel mostra e digite os oito dígitos.",
+      "hold": "Sem um celular: segure o botão {{name}} da moldura por cerca de um segundo.",
+      "press": "Sem um celular: pressione o botão {{name}} da moldura até o código aparecer.",
+      "plain": "Estas páginas não são criptografadas: dê a senha do Wi-Fi só a pessoas em quem você confia."
+    },
+    "buttons": {
+      "lead": {
+        "0": "Este painel não tem botões. O celular faz tudo o que os botões fazem.",
+        "1": "Este painel tem um botão.",
+        "2": "Este painel tem dois botões. Você escolhe o que o segundo faz.",
+        "3": "Este painel tem três botões. Você escolhe o que dois deles fazem.",
+        "4": "Este painel tem quatro botões. Você escolhe o que três deles fazem.",
+        "5": "Este painel tem cinco botões. Você escolhe o que quatro deles fazem.",
+        "many": "Você escolhe o que fazem todos os botões menos o primeiro."
+      },
+      "without": "Sem botões",
+      "of_plugin": "{{plugin}}: {{action}}",
+      "picture": "A imagem que está no painel agora",
+      "first": "O botão {{name}} sempre mostra o próximo plugin",
+      "hold_act": "Segure-o por cerca de um segundo, e ele faz a ação principal do plugin.",
+      "last": "Todos os plugins e o código para entrar vêm por último: siga até o fim.",
+      "hold_home": "Segure-o por cerca de um segundo, e o painel mostra todos os plugins e o código para entrar.",
+      "show": "Mostrar um plugin",
+      "other": "Outros",
+      "refresh": "Desenhar de novo",
+      "nothing": "Não fazer nada",
+      "unused": "Nenhum dos seus plugins o usa ainda.",
+      "again": "Pressione de novo, e a programação continua.",
+      "labels": "Nomear os botões na imagem",
+      "labels_note": "Uma linha embaixo, nunca nas fotos.",
+      "twice": "Se um botão não tem nada para fazer, a luz da moldura pisca duas vezes.",
+      "instead": "Em vez de botões",
+      "phone": "A página “Painel” tem “Próximo plugin” e “Todos os plugins e o código” abaixo da imagem.",
+      "open": "Abrir “Painel”"
+    },
+    "place": {
+      "title": "Encontrar um local",
+      "none": "Nenhum",
+      "now": "Agora: {{name}}.",
+      "lead": "Para o clima e a hora.",
+      "own": "Com um local próprio, que não muda: {{names}}.",
+      "saved": "O local foi salvo.",
+      "back": "Ir para os ajustes",
+      "another": "Encontrar outro local"
+    },
+    "language": {
+      "lead": "Para o painel e para estas páginas.",
+      "units": "Temperatura e vento"
+    },
+    "panel": {
+      "picture": "É assim que o painel vai ficar pendurado",
+      "hangs": "Como ele está pendurado",
+      "keys": {
+        "0": "Botões embaixo",
+        "90": "Botões à esquerda",
+        "180": "Botões em cima",
+        "270": "Botões à direita"
+      },
+      "bare": {
+        "0": "Sem virar",
+        "90": "Virado para a direita",
+        "180": "De cabeça para baixo",
+        "270": "Virado para a esquerda"
+      },
+      "turn": "Vire a moldura na parede e depois diga aqui como ela está pendurada.",
+      "press": "Ao pressionar um botão",
+      "fast": "Desenhar mais rápido",
+      "fast_note": "Cerca de {{fast}} segundos em vez de {{normal}}. O fabricante chama este método de experimental e não conhece o efeito dele ao longo dos anos.",
+      "light": "Acender a luz",
+      "light_note": "Ela mostra na hora que o botão foi pressionado.",
+      "name": "Modelo",
+      "size": "Tamanho",
+      "pixels": "{{width}} × {{height}} pixels",
+      "draws": "Desenha uma imagem em",
+      "seconds_one": "cerca de {{count}} segundo",
+      "seconds_many": "cerca de {{count}} de segundos",
+      "seconds_other": "cerca de {{count}} segundos"
+    },
+    "about": {
+      "version": "Versão",
+      "latest": "A versão mais recente",
+      "newer": "Há uma nova versão, {{version}}",
+      "licence": "Licença",
+      "project": "Projeto",
+      "others": "Partes de outros autores",
+      "list": "Lista e licenças",
+      "free": "domínio público",
+      "crates": "As bibliotecas Rust estão listadas em THIRD-PARTY.txt de cada versão."
+    }
+  }
+}

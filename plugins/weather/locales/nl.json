@@ -1,0 +1,20 @@
+{
+  "name": "Weer",
+  "about": "De temperatuur nu, wanneer er regen komt en de komende dagen.",
+  "views": {
+    "days": "Dagen",
+    "hours": "Uren"
+  },
+  "first": {
+    "days": "De komende dagen",
+    "hours": "Vandaag van uur tot uur"
+  },
+  "credit": "Weerdata van {{name}}",
+  "feels_like": "Voelt als",
+  "wind": "Wind",
+  "humidity": "Vochtigheid",
+  "sunrise": "Zon op",
+  "sunset": "Zon onder",
+  "by_day": "Maximaal",
+  "by_night": "Vannacht"
+}

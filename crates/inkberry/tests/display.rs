@@ -1,9 +1,9 @@
 //! How a plan is carried out on a panel that may be broken. The clock is the sum of the pauses.
 
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use inkberry::display::{Display, Times, Wall, Wires, carry_out};
+use inkberry::display::{Absent, Display, Times, Wall, Wires, carry_out, hurried};
 use inkberry_core::image::{Frame, Palette};
 use inkberry_core::panel::{Op, Plan, known};
 use inkberry_core::settings::Turn;
@@ -362,4 +362,26 @@ fn a_wall_shows_what_its_viewer_sees() {
     show(4, 2).unwrap_err();
     // Its rows are the columns of the page, the right one first.
     assert_eq!(*pictures.lock().unwrap(), [[0x13, 0x13, 0x02, 0x02]]);
+}
+
+#[test]
+fn a_panel_that_is_not_there_can_hurry() {
+    let seconds = Duration::from_secs_f64;
+    for real in known() {
+        let panel = hurried(real.clone()).panel(Turn::None);
+        assert_eq!(panel.normal, seconds(3.0), "{}", real.id);
+        let fast = real.refresh.fast.as_ref().map(|_| seconds(1.5));
+        assert_eq!(panel.fast, fast, "{}", real.id);
+    }
+
+    let panel = hurried(known().swap_remove(0)).panel(Turn::None);
+    let frame = Frame {
+        width: 1,
+        height: 1,
+        palette: Palette::Spectra6,
+        pixels: vec![0],
+    };
+    let start = Instant::now();
+    Absent { panel }.show(&frame, Turn::None, true).unwrap();
+    assert!((1500..2500).contains(&start.elapsed().as_millis()));
 }

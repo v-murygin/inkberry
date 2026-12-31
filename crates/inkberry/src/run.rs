@@ -2,6 +2,7 @@
 
 mod data;
 mod drafts;
+mod photos;
 mod request;
 
 use std::any::Any;
@@ -17,8 +18,10 @@ use std::time::{Duration, Instant};
 
 use inkberry_core::Map;
 use inkberry_core::app::{App, Blink, Drawn, Effect, Event, Feed, Job, Now, Page, Setup, feeds};
+use inkberry_core::change::Refusal;
 use inkberry_core::data::Calendars;
 use inkberry_core::image::Frame;
+use inkberry_core::input::Entry;
 use inkberry_core::job::{JobError, JobReply, JobRequest};
 use inkberry_core::manifest::Format;
 use inkberry_core::schedule::Step;
@@ -29,13 +32,16 @@ use serde_json::Value;
 
 use crate::display::Display;
 use crate::fetch::{Fetch, for_source, ical, open_meteo};
-use crate::job::run_job;
+use crate::job::{self, Photo};
+use crate::photos::{Held, Refusal as PhotoRefusal};
 use crate::plugins::{self, Plugin};
 use crate::problems::{Cause, Kind, Topic, misfit};
 use crate::web::auth::Auth;
 use crate::web::live::lock;
+use crate::web::site::Answer;
 use data::{Data, step};
 use drafts::{Drafts, Tile, fingerprint, png};
+use photos::{Album, Upload};
 pub(crate) use request::screen_title;
 
 /// Everything that reaches the loop comes through its one queue.
@@ -72,6 +78,27 @@ pub enum Message {
         /// How many `Setup`s there had been when it began.
         setup: u64,
         delivery: Delivery,
+    },
+    /// What somebody has typed or chosen for a screen.
+    Entry {
+        screen: String,
+        entry: Entry,
+        /// Takes whether the panel draws, once the entry is saved.
+        answer: Answer<Result<bool, Refusal>>,
+    },
+    /// A photo for a screen.
+    Upload {
+        screen: String,
+        held: Held,
+        /// Takes its name.
+        answer: Answer<Result<String, PhotoRefusal>>,
+    },
+    /// From the thread that takes in an upload.
+    Taken(Result<String, PhotoRefusal>),
+    RemovePhoto {
+        screen: String,
+        name: String,
+        answer: Answer<Result<(), String>>,
     },
     Draft(Draft),
     /// From the thread that fetches for a draft.
@@ -119,22 +146,26 @@ pub fn draws(then: impl FnOnce(Option<bool>) + Send + 'static) -> Word {
     })
 }
 
-/// Takes a PNG file, or no bytes if there is nothing to show. It must not wait.
-type Answer = Box<dyn FnOnce(Result<Vec<u8>, String>) + Send>;
-
 /// A picture that does not go to the panel.
 pub struct Draft {
     /// None: as they are.
     pub settings: Option<Box<Settings>>,
     pub of: Subject,
-    pub answer: Answer,
+    /// The name of another photo than the one that is due.
+    pub photo: Option<String>,
+    /// What somebody has typed and not sent yet.
+    pub entry: Option<Entry>,
+    /// Takes a PNG file, or no bytes if there is nothing to show.
+    pub answer: Answer<Result<Vec<u8>, String>>,
 }
 
 /// What a draft shows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Subject {
-    /// By its id.
+    /// By its id. As long as its user has not given what it needs, it has the data of a sample.
     Screen(String),
+    /// The same with the data of a sample in any case.
+    Look(String),
     /// The first sample of a plugin, by its id. The list need not have it.
     Sample(String),
 }
@@ -206,11 +237,23 @@ pub enum Report<'a> {
         calendars: Calendars,
         opened: &'a BTreeMap<String, Timestamp>,
     },
-    /// What `App::by_hand` says now, and each button with its label, if it is something new.
+    /// What `App::by_hand`, `App::taken_over` and `App::waits` say now, and each button with its
+    /// label, if it is something new.
     List {
         by_hand: Option<Option<Duration>>,
+        taken_over: Option<(String, Timestamp)>,
+        waits: bool,
         buttons: Vec<(String, String)>,
     },
+    /// What has come of an entry, for whoever waits for it. After the `State` that belongs to it.
+    Entered {
+        answer: Answer<Result<bool, Refusal>>,
+        result: Result<bool, Refusal>,
+    },
+    /// The names of the photos on every screen that uses some, in the order of adding.
+    Photos(&'a BTreeMap<String, Vec<String>>),
+    /// What `App::photo` says now of every screen, if it is something new.
+    Due(&'a BTreeMap<String, String>),
 }
 
 /// What comes of a fetch. One calendar can fail beside the events of the others.
@@ -253,6 +296,10 @@ pub struct Outside {
     pub name: String,
     /// Where a phone reaches the pages now, with the port.
     pub address: Box<dyn FnMut() -> Option<String> + Send>,
+    /// The folder with the photos of the screens. None: a screen has the pictures of its plugin.
+    pub data: Option<PathBuf>,
+    /// What the colours of the panel look like in photos, in the order of its palette.
+    pub colors: Vec<[u8; 3]>,
     /// Also look for what goes wrong in silence, like ignored CSS.
     pub check: bool,
 }
@@ -281,6 +328,10 @@ pub fn run(
             list: Default::default(),
             is_working: false,
             next: None,
+            album: Album::new(outside.data),
+            colors: outside.colors,
+            entries: BTreeMap::new(),
+            last_entry: 0,
             drafts: Drafts::default(),
             frame: None,
             shown: None,
@@ -298,6 +349,10 @@ pub fn run(
             check: outside.check,
             sender,
         };
+        // A screen whose photos `App` does not know yet would count as empty.
+        let effects = main.renew_photos();
+        main.carry_out(effects);
+        main.take(Message::Event(Event::Tick));
         loop {
             let now = (main.clock)();
             match messages.recv_timeout(main.app.wait(now)) {
@@ -308,6 +363,13 @@ pub fn run(
         }
     });
 }
+
+type List = (
+    Option<Option<Duration>>,
+    Option<(String, Timestamp)>,
+    bool,
+    Vec<(String, String)>,
+);
 
 struct Loop {
     app: App,
@@ -323,11 +385,18 @@ struct Loop {
     /// Those that are not over.
     troubles: BTreeMap<Topic, Kind>,
     /// The content of the last `Report::List`.
-    list: (Option<Option<Duration>>, Vec<(String, String)>),
-    /// Whether a job runs, for the panel or for a draft. There is never a second one.
+    list: List,
+    /// Whether a short process runs, for the panel, an upload or a draft. There is never a second
+    /// one.
     is_working: bool,
-    /// A job for the panel that waits for the end of a draft.
+    /// A job for the panel that waits for the end of an upload or a draft.
     next: Option<PanelJob>,
+    album: Album,
+    /// What the colours of the panel look like in photos.
+    colors: Vec<[u8; 3]>,
+    /// Who waits for what comes of an entry, by its number.
+    entries: BTreeMap<u64, Answer<Result<bool, Refusal>>>,
+    last_entry: u64,
     drafts: Drafts,
     /// The picture of the last job, until it is shown.
     frame: Option<Frame>,
@@ -360,6 +429,7 @@ struct PanelJob {
     /// None for Home and notices.
     step: Option<Step>,
     request: Arc<JobRequest>,
+    photo: Option<Photo>,
 }
 
 impl Loop {
@@ -386,7 +456,8 @@ impl Loop {
                 self.missing.clear(); // everything that is missing is fetched again
                 (self.report)(Report::Missing(&self.missing));
                 self.asker = answer;
-                let effects = self.decide(Event::Setup { setup, states });
+                let mut effects = self.decide(Event::Setup { setup, states });
+                effects.extend(self.renew_photos());
                 let had_calendars = self.data.calendars.is_some();
                 self.data.retain(|feed| self.app.has_data(feed)); // before a job gets them
                 if had_calendars && self.data.calendars.is_none() {
@@ -420,6 +491,39 @@ impl Loop {
             } if setup == self.setups => self.fetched(feed, delivery),
             // `App` has asked again since then.
             Message::Fetched { .. } => {}
+            Message::Entry {
+                screen,
+                entry,
+                answer,
+            } => {
+                self.last_entry += 1;
+                let number = self.last_entry;
+                self.entries.insert(number, answer);
+                self.tell(Event::Entry {
+                    number,
+                    screen,
+                    entry,
+                });
+            }
+            Message::Upload {
+                screen,
+                held,
+                answer,
+            } => self.upload(Upload {
+                screen,
+                held,
+                answer,
+            }),
+            Message::Taken(result) => {
+                self.is_working = false;
+                self.taken(result);
+                self.go_on();
+            }
+            Message::RemovePhoto {
+                screen,
+                name,
+                answer,
+            } => self.remove_photo(&screen, &name, answer),
             Message::Draft(draft) => self.draft(draft),
             Message::Supplied {
                 draft,
@@ -436,13 +540,14 @@ impl Loop {
         }
     }
 
-    /// Starts the next job if none runs, the panel's first.
+    /// Starts the next short process if none runs: the panel's first, then uploads, then drafts.
     fn go_on(&mut self) {
         if !self.is_working
             && let Some(job) = self.next.take()
         {
             self.start_job(job);
         }
+        self.next_upload();
         self.next_draft();
     }
 
@@ -455,15 +560,24 @@ impl Loop {
         let now = (self.clock)();
         let effects = self.app.handle(now, event);
         self.report_list();
+        self.report_due();
         effects
     }
 
     fn report_list(&mut self) {
-        let list = (self.app.by_hand(), self.buttons());
+        let taken_over = self.app.taken_over();
+        let taken_over = taken_over.map(|(screen, until)| (screen.to_owned(), until));
+        let waits = self.app.waits();
+        let list = (self.app.by_hand(), taken_over, waits, self.buttons());
         if self.list != list {
             self.list = list.clone();
-            let (by_hand, buttons) = list;
-            (self.report)(Report::List { by_hand, buttons });
+            let (by_hand, taken_over, waits, buttons) = list;
+            (self.report)(Report::List {
+                by_hand,
+                taken_over,
+                waits,
+                buttons,
+            });
         }
     }
 
@@ -505,6 +619,11 @@ impl Loop {
                 Effect::Light(on) => (self.report)(Report::Light(on)),
                 Effect::Blink(blink) => (self.report)(Report::Blink(blink)),
                 Effect::Fetch(feed) => self.start_fetch(feed),
+                Effect::Entered { number, result } => {
+                    if let Some(answer) = self.entries.remove(&number) {
+                        (self.report)(Report::Entered { answer, result });
+                    }
+                }
                 Effect::Save { screen, state } => (self.report)(Report::State {
                     screen: &screen,
                     state: &state,
@@ -533,10 +652,16 @@ impl Loop {
         let setup = self.app.setup();
         let screen = page.screen().and_then(|id| setup.screen(id));
         let step = screen.map(|(screen, manifest)| step(setup, screen, manifest, job.now));
+        let name = job.photo.clone().unwrap_or_default();
+        let (request, photo) = match self.request(job) {
+            Ok(request) => request,
+            Err(error) => return self.photo_failed(&page, &name, &error),
+        };
         let job = PanelJob {
             page,
             step,
-            request: Arc::new(self.request(job)),
+            request: Arc::new(request),
+            photo,
         };
         if let Some(answer) = self.asker.take() {
             let print = fingerprint(&job.request, step);
@@ -556,6 +681,7 @@ impl Loop {
             page,
             step,
             request,
+            photo,
         } = job;
         let program = self.program.clone();
         let drawn = {
@@ -573,7 +699,7 @@ impl Loop {
         self.start(
             move |sender| {
                 let start = Instant::now();
-                let result = catch_unwind(|| run_job(&program, &request));
+                let result = catch_unwind(AssertUnwindSafe(|| job::run(&program, &request, photo)));
                 let result = result.unwrap_or(Err(JobError::Crashed));
                 let picture = result.clone().ok().zip(step);
                 let _ = sender.send(drawn(result, start.elapsed()));
@@ -593,28 +719,18 @@ impl Loop {
         result: Result<(JobReply, Vec<u8>), JobError>,
         took: Duration,
     ) {
+        let (reply, pixels) = match result {
+            Ok(picture) => picture,
+            Err(error) => return self.failed(page, error),
+        };
         let name = page
             .screen()
             .map_or(page.name().to_owned(), |id| self.name(id));
         if let Some(screen) = page.screen() {
             // With a wrong value it is drawn, but not as the person wants it.
             let misfit = misfit(self.app.setup(), screen).map(|(_, cause)| cause);
-            let cause = result
-                .as_ref()
-                .err()
-                .map_or(misfit, |error| Some(error.into()));
-            self.trouble(Topic::Screen(screen.to_owned()), cause);
+            self.trouble(Topic::Screen(screen.to_owned()), misfit);
         }
-        let (reply, pixels) = match result {
-            Ok(picture) => picture,
-            Err(error) => {
-                (self.report)(Report::Failed {
-                    page,
-                    error: &error,
-                });
-                return self.tell(Event::Job(Err(error)));
-            }
-        };
         for problem in &reply.problems {
             (self.report)(Report::Problem(format!("{name}: {problem}")));
         }
@@ -656,6 +772,19 @@ impl Loop {
             });
         }
         self.carry_out(effects);
+    }
+
+    /// A job for the panel has failed.
+    fn failed(&mut self, page: &Page, error: JobError) {
+        if let Some(screen) = page.screen() {
+            let topic = Topic::Screen(screen.to_owned());
+            self.trouble(topic, Some((&error).into()));
+        }
+        (self.report)(Report::Failed {
+            page,
+            error: &error,
+        });
+        self.tell(Event::Job(Err(error)));
     }
 
     fn shown(&mut self, fast: bool, result: Result<Duration, String>) {
@@ -947,7 +1076,8 @@ fn ask(
         Feed::Source { screen, name } => {
             let gone = || Cause::new(Kind::Plain, "its screen is not in the list");
             let (screen, manifest) = setup.screen(screen).ok_or_else(gone)?;
-            let request = for_source(manifest, name, &screen.settings)?;
+            let locale = setup.settings.locale_of(screen, manifest);
+            let request = for_source(manifest, name, &screen.settings, &locale)?;
             let reply = fetch.fetch(&request)?;
             match request.format {
                 Format::Json => serde_json::from_slice(&reply)
@@ -1024,6 +1154,10 @@ mod tests {
             list: Default::default(),
             is_working: false,
             next: None,
+            album: Album::new(None),
+            colors: Vec::new(),
+            entries: BTreeMap::new(),
+            last_entry: 0,
             drafts: Drafts::default(),
             frame: None,
             shown: None,
@@ -1329,6 +1463,8 @@ mod tests {
         main.take(Message::Draft(Draft {
             settings: Some(Box::new(settings)),
             of: Subject::Screen("weather".to_owned()),
+            photo: None,
+            entry: None,
             answer: Box::new(move |result| answer.send(result).unwrap()),
         }));
         answers
@@ -1400,7 +1536,7 @@ mod tests {
         fetch_all(&mut main);
         let setup = main.app.setup().clone();
         let job = main.app.draft(setup.clone(), "weather", (main.clock)());
-        let request = main.request(job.unwrap());
+        let (request, _) = main.request(job.unwrap()).unwrap();
         let reply = JobReply {
             width: 1,
             height: 1,
@@ -1419,6 +1555,8 @@ mod tests {
         main.take(Message::Draft(Draft {
             settings: None,
             of: Subject::Screen("weather".to_owned()),
+            photo: None,
+            entry: None,
             answer: Box::new(move |result| answer.send(result).unwrap()),
         }));
         let png = answers.try_recv().unwrap().unwrap();

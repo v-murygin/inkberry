@@ -1,0 +1,24 @@
+{
+  "name": "Fotos",
+  "about": "Deine Fotos in den Farben des Panels. Sie wechseln von selbst oder mit einer Taste.",
+  "label": {
+    "every": "Wie oft sie wechseln",
+    "profile": "Wie Fotos aussehen"
+  },
+  "every": {
+    "never": "nur mit der Taste",
+    "1h": "jede Stunde",
+    "3h": "alle 3 Stunden",
+    "1d": "einmal am Tag"
+  },
+  "profile": {
+    "smooth": "Leuchtend, glatt",
+    "grainy": "Leuchtend, körnig",
+    "pale": "Hell, blass",
+    "natural": "Dunkel, natürlich"
+  },
+  "next": "Nächstes Foto",
+  "previous": "Voriges Foto",
+  "one": "Foto",
+  "more": "Fotos"
+}

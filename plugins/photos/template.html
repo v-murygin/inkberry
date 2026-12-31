@@ -1,0 +1,23 @@
+{%- set photo = data.photos -%}
+{%- if photo -%}
+{%- set frame = photo.frame -%}
+<!doctype html>
+<html>
+<head>
+<style>
+body {
+  background: #fff;
+}
+
+img {
+  position: absolute;
+  left: {{ frame.left }}px;
+  top: {{ frame.top }}px;
+  width: {{ frame.width }}px;
+  height: {{ frame.height }}px;
+}
+</style>
+</head>
+<body><img src="photo"></body>
+</html>
+{%- endif %}

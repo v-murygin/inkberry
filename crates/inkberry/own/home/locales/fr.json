@@ -1,0 +1,7 @@
+{
+  "name": "Accueil",
+  "open": "Ou ouvrez",
+  "code": "Code",
+  "more": "Encore {{count}}",
+  "offline": "Pas de réseau. Vérifiez le routeur."
+}

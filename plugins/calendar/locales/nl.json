@@ -1,0 +1,18 @@
+{
+  "name": "Agenda",
+  "about": "Afspraken uit Google, Apple, Outlook of elke andere link.",
+  "another": "Werkagenda",
+  "label": {
+    "calendar": "Agenda",
+    "show": "Lijst of maand"
+  },
+  "show": {
+    "list": "Een lijst met afspraken",
+    "month": "De hele maand"
+  },
+  "later": "Later",
+  "earlier": "Eerder",
+  "busy": "Bezet",
+  "nothing": "Niets gepland",
+  "missing": "Niet actueel: {{names}}"
+}

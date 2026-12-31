@@ -8,15 +8,15 @@
 {{ p.head(t("settings.names.phones"), t("settings.phones.lead")) }}
 <div class="duo halves"><div><h2>{{ t("settings.phones.here") }}</h2><ul class="rowed gap">
 {%- for its in phones -%}
-<li><b>{{ its.name }}</b>{% if its.is_own or its.day %}<p class="small quiet">{% if its.is_own %}{{ t("settings.phones.own") }} {% endif %}{{ its.day }}</p>{% endif -%}
-<button class="link" type="button" popovertarget="ask-{{ its.id }}"{% if not its.is_own %} aria-label="{{ t('settings.phones.remove') }}: {{ its.name }}"{% endif %}>{{ t("settings.phones.leave") if its.is_own else t("settings.phones.remove") }}</button></li>
+<li><b>{{ its.name }}</b>{% if its.is_own or its.day %}<p class="small quiet">{% if its.is_own %}{{ t("settings.phones.own") }}{{ t("space") }}{% endif %}{{ its.day }}</p>{% endif -%}
+<button class="link" type="button" popovertarget="ask-{{ its.id }}"{% if not its.is_own %} aria-label="{{ t('settings.phones.remove') }}{{ t('colon') }}{{ its.name }}"{% endif %}>{{ t("settings.phones.leave") if its.is_own else t("settings.phones.remove") }}</button></li>
 {%- endfor -%}
 </ul>
 {%- if phones|length > 1 %}<p class="gap2">{{ p.asks("ask-others", t("settings.phones.others")) }}</p>{% endif -%}
 </div>
 <div class="rest part"><h2>{{ t("settings.phones.another") }}</h2>{{ p.print("/img/code.svg", t("settings.phones.drawing")) }}
 <div><form method="post" action="/code"><button class="do main">{{ t("settings.phones.show") }}</button></form></div>
-<p>{{ t("settings.phones.camera") }} {% if address %}{{ t("settings.phones.open") }} <b>{{ name }}</b> {{ t("settings.phones.or") }} <b>{{ address }}</b> {{ t("settings.phones.digits") }}{% else %}{{ t("settings.phones.unknown") }}{% endif %}</p>
+<p>{{ t("settings.phones.camera") }}{{ t("space") }}{% if address %}{{ p.bold(t("settings.phones.open"), {"name": name, "address": address}) }}{% else %}{{ t("settings.phones.unknown") }}{% endif %}</p>
 {%- if buttons %}<p>{{ t("settings.phones.hold" if buttons|length > 1 else "settings.phones.press", name=buttons[0]) }}</p>{% endif -%}
 <p class="small quiet">{{ t("settings.phones.plain") }}</p></div></div>
 {%- endblock -%}

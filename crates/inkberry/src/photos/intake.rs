@@ -4,7 +4,7 @@ use std::io::{self, BufWriter, Read, Write};
 use std::process::ExitCode;
 
 use inkberry_core::job::JobError;
-use png::{BitDepth, ColorType, Compression, Encoder};
+use png::{BitDepth, ColorType, Compression, Encoder, EncodingError};
 use takumi::prelude::ImageSource;
 
 use super::Refusal;
@@ -25,6 +25,7 @@ const TOO_MANY_PIXELS: u8 = 11;
 const DAMAGED: u8 = 12;
 /// The reason is on stderr.
 const FAILED: u8 = 13;
+const CARD_FULL: u8 = 14;
 
 /// The hidden command `inkberry take-photo`: reads an upload from stdin and writes a PNG to stdout.
 pub fn child() -> ExitCode {
@@ -36,7 +37,8 @@ pub fn child() -> ExitCode {
         Refusal::NotAPicture => NOT_A_PICTURE,
         Refusal::TooManyPixels => TOO_MANY_PIXELS,
         Refusal::Damaged => DAMAGED,
-        Refusal::TooManyBytes | Refusal::Failed(_) => {
+        Refusal::CardFull => CARD_FULL,
+        _ => {
             eprintln!("{refusal}");
             FAILED
         }
@@ -49,6 +51,7 @@ pub(super) fn refusal(code: Option<i32>, stderr: &[u8]) -> Option<Refusal> {
         NOT_A_PICTURE => Refusal::NotAPicture,
         TOO_MANY_PIXELS => Refusal::TooManyPixels,
         DAMAGED => Refusal::Damaged,
+        CARD_FULL => Refusal::CardFull,
         FAILED => {
             let reason = String::from_utf8_lossy(stderr);
             Refusal::Failed(JobError::Failed(reason.trim().to_owned()))
@@ -74,17 +77,15 @@ fn convert(mut upload: impl Read, photo: impl Write) -> Result<(), Refusal> {
     encoder.set_depth(BitDepth::Eight);
     encoder.set_compression(Compression::Fast);
     write(encoder, picture.data(), picture.width() as usize).map_err(|error| {
-        let error: io::Error = error.into();
-        super::failed(error)
+        super::failed(match error {
+            EncodingError::IoError(error) => error, // `into` would lose its kind
+            error => error.into(),
+        })
     })
 }
 
 /// Row by row, because a copy without alpha would need much memory. `data` is premultiplied.
-fn write(
-    encoder: Encoder<impl Write>,
-    data: &[u8],
-    width: usize,
-) -> Result<(), png::EncodingError> {
+fn write(encoder: Encoder<impl Write>, data: &[u8], width: usize) -> Result<(), EncodingError> {
     let mut writer = encoder.write_header()?;
     let mut stream = writer.stream_writer()?;
     let mut row = Vec::with_capacity(3 * width);
@@ -101,7 +102,7 @@ fn write(
 }
 
 /// The size that the file claims, before anything is decoded.
-fn size(file: &[u8]) -> Result<(u32, u32), Refusal> {
+pub(super) fn size(file: &[u8]) -> Result<(u32, u32), Refusal> {
     let size = if file.starts_with(PNG) {
         png_size(file)
     } else if file.starts_with(JPEG) {
@@ -149,5 +150,31 @@ fn jpeg_size(file: &[u8]) -> Option<(u32, u32)> {
             }
         }
         rest = &after[length..];
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_full_card_is_told_apart() {
+        struct Full;
+        impl Write for Full {
+            fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+                Err(io::ErrorKind::StorageFull.into())
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        let mut upload = Vec::new();
+        let mut encoder = Encoder::new(&mut upload, 1, 1);
+        encoder.set_color(ColorType::Rgb);
+        let mut writer = encoder.write_header().unwrap();
+        writer.write_image_data(&[0; 3]).unwrap();
+        writer.finish().unwrap();
+        assert!(convert(&upload[..], Vec::new()).is_ok());
+        assert_eq!(convert(&upload[..], Full), Err(Refusal::CardFull));
     }
 }

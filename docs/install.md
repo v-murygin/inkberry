@@ -166,7 +166,7 @@ Copy the program to the board. It does not need root, only a user in the groups 
 
 A panel that is not found by itself needs its name at the end of both commands: `--panel waveshare-7.5-v2`. `inkberry panel list` prints all names. For this one, `panel test --partial` also tries the partial refresh.
 
-With an empty folder the panel shows an address and a code: [docs/phone.md](phone.md) says how to go on. The pages are at port 8080, or at that of `--port`. `inkberry run data --virtual` does the same on any computer, with the panel on a page of its own.
+With an empty folder the panel shows an address and a code: [docs/phone.md](phone.md) says how to go on. The pages are at port 8080, or at that of `--port`. `inkberry run data --virtual` does the same on any computer, with the panel on a page of its own; add `--slow` and it takes as long as a real one.
 
 The folder holds `settings.toml`, which looks like [this list](../crates/inkberry/starter/list.toml), and your own plugins in `plugins/`, each in a folder with the name of its id. The list uses `card`, which is such a plugin: `inkberry new data/plugins/card` makes it. In each of `[[screens]]`, `theme` says how it looks: `calendar`, which it is without that line, `colour` or `board`, if its plugin is made for that. Two settings that the list does not have:
 

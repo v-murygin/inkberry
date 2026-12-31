@@ -12,6 +12,7 @@ pub mod job;
 pub mod keeper;
 pub mod languages;
 pub mod light;
+pub mod memory;
 pub mod new;
 pub mod photos;
 pub mod plugins;

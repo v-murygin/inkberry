@@ -102,7 +102,7 @@ fn site() -> (Router, Arc<AtomicUsize>) {
         .route("/change", post(change.clone()))
         .route("/plugins/again", post(change.clone()))
         .route("/problems/again", post(change));
-    (for_phones(router, "pi"), count)
+    (for_phones(router, "pi", false), count)
 }
 
 #[test]
@@ -170,6 +170,26 @@ async fn our_own_forms_are_let_in() {
         assert_eq!(answer.status(), StatusCode::OK, "{host}");
     }
     assert_eq!(count.load(Ordering::SeqCst), 3);
+}
+
+#[tokio::test]
+async fn localhost_is_for_a_program_without_a_board() {
+    for (host, here, status) in [
+        ("localhost:8090", true, StatusCode::OK),
+        ("LOCALHOST", true, StatusCode::OK),
+        ("localhost:8090", false, StatusCode::FORBIDDEN),
+        ("localhost.evil.example", true, StatusCode::FORBIDDEN),
+        ("evil.localhost:8090", true, StatusCode::FORBIDDEN),
+        ("evil.example", true, StatusCode::FORBIDDEN),
+    ] {
+        let router = Router::new().route("/change", post(async || ()));
+        let request = Request::post("/change")
+            .header(HOST, host)
+            .header(ORIGIN, format!("http://{host}"));
+        let request = request.body(Body::empty()).unwrap();
+        let answer = for_phones(router, "pi", here).oneshot(request).await;
+        assert_eq!(answer.unwrap().status(), status, "{host}, {here}");
+    }
 }
 
 #[tokio::test]

@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""Cuts the fonts that are too large as they come: Chinese for the panel, headings for the pages.
+
+    python3 -m venv /tmp/fonts && /tmp/fonts/bin/pip install fonttools brotli
+    /tmp/fonts/bin/python tools/fonts          cuts them anew
+    /tmp/fonts/bin/python tools/fonts check    names what the fonts lack for the texts we have
+
+It takes them from Google Fonts at a fixed commit. The other fonts in fonts/ are whole, and
+onest.woff2 was cut to more letters than these languages have.
+"""
+
+import io
+import sys
+import urllib.request
+import zipfile
+from pathlib import Path
+
+from fontTools.subset import Options, Subsetter
+from fontTools.ttLib import TTFont
+from fontTools.varLib.instancer import instantiateVariableFont
+
+ROOT = Path(__file__).resolve().parent.parent
+GOOGLE = "https://raw.githubusercontent.com/google/fonts"
+NOTO = f"{GOOGLE}/a85815a42757630ce188fdad368c2dfc444d4773/ofl/notosanssc"
+SOFIA = f"{GOOGLE}/c0a5e6457bcd424ff81c7b28f3817796f54a439b/ofl/sofiasanscondensed"
+UNIHAN = "https://www.unicode.org/Public/17.0.0/ucd/Unihan.zip"
+
+# Latin with all its accents, Cyrillic and the signs of texts.
+LETTERS = [
+    *range(0x20, 0x7F), *range(0xA0, 0x180), *range(0x218, 0x21C), *range(0x400, 0x460),
+    0x490, 0x491, 0x1E9E, *range(0x2010, 0x2023), 0x2026, 0x2030, 0x2032, 0x2033, 0x2039, 0x203A,
+    0x20AC, 0x2116, 0x2122, *range(0x2190, 0x2194), 0x2212,
+]
+
+
+def load(address):
+    with urllib.request.urlopen(address, timeout=300) as answer:
+        return io.BytesIO(answer.read())
+
+
+def chinese():
+    """The 8,105 signs of the Table of General Standard Chinese Characters, the rest of GB 2312,
+    and full-width punctuation. Letters, quotation marks and dashes come from the other fonts."""
+    with zipfile.ZipFile(load(UNIHAN)) as archive:
+        lines = archive.read("Unihan_OtherMappings.txt").decode().splitlines()
+    rows = [line.split("\t") for line in lines if line.startswith("U+")]
+    signs = {int(row[0][2:], 16) for row in rows if row[1] in ("kTGH", "kGB0")}
+    return signs | {*range(0x3001, 0x3012), 0x3014, 0x3015, *range(0xFF01, 0xFF5F), 0xFFE5}
+
+
+def cut(font, signs, features, weights):
+    options = Options()
+    options.hinting = False
+    options.notdef_outline = True
+    options.layout_features = features
+    options.name_IDs = [0, 1, 2, 3, 4, 5, 6, 13, 14]
+    # For lines from top to bottom.
+    options.drop_tables += ["BASE", "VORG", "vhea", "vmtx"]
+    if not features:
+        options.drop_tables += ["GPOS", "GSUB"]
+    subsetter = Subsetter(options)
+    subsetter.populate(unicodes=signs)
+    subsetter.subset(font)
+    return instantiateVariableFont(font, {"wght": weights})
+
+
+def check():
+    """Chinese on the pages has the font of the phone."""
+    files = [*ROOT.glob("**/locales/**/*.json")]
+    signs = {sign for file in files if "target" not in file.parts for sign in file.read_text()}
+    signs = {sign for sign in signs if ord(sign) < 0x2E80 and sign.isprintable()}
+    failed = False
+    for font in [*ROOT.glob("fonts/*.ttf"), *ROOT.glob("crates/inkberry/pages/fonts/*.woff2")]:
+        lacks = sorted(signs - {chr(sign) for sign in TTFont(font).getBestCmap()})
+        if lacks and font.name != "NotoSansSC.ttf":
+            print(f"{font.name} lacks {' '.join(lacks)}")
+            failed = True
+    sys.exit(failed)
+
+
+def main():
+    noto = cut(TTFont(load(f"{NOTO}/NotoSansSC%5Bwght%5D.ttf")), chinese(), [], (400, 900))
+    noto.save(ROOT / "fonts/NotoSansSC.ttf")
+    (ROOT / "fonts/OFL-NotoSansSC.txt").write_bytes(load(f"{NOTO}/OFL.txt").read())
+
+    sofia = TTFont(load(f"{SOFIA}/SofiaSansCondensed%5Bwght%5D.ttf"))
+    sofia = cut(sofia, LETTERS, ["ccmp", "kern", "liga", "locl", "mark", "tnum"], (500, 800))
+    sofia.flavor = "woff2"
+    sofia.save(ROOT / "crates/inkberry/pages/fonts/sofia.woff2")
+
+
+if __name__ == "__main__":
+    check() if sys.argv[1:] == ["check"] else main()

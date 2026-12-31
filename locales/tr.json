@@ -1,0 +1,55 @@
+{
+  "data_from": "Veriler: {{date}} {{time}}",
+  "compass": {
+    "0": "K",
+    "1": "KD",
+    "2": "D",
+    "3": "GD",
+    "4": "G",
+    "5": "GB",
+    "6": "B",
+    "7": "KB"
+  },
+  "sky": {
+    "clear": "Açık",
+    "mostly_clear": "Çoğunlukla açık",
+    "partly_cloudy": "Parçalı bulutlu",
+    "overcast": "Kapalı",
+    "fog": "Sis",
+    "drizzle": "Çisenti",
+    "freezing_rain": "Dondurucu yağmur",
+    "rain": "Yağmur",
+    "showers": "Sağanak",
+    "snow": "Kar",
+    "thunderstorm": "Gök gürültülü fırtına",
+    "unknown": "Bilinmiyor"
+  },
+  "headline": {
+    "rain": "Yağmur",
+    "snow": "Kar",
+    "rain_and_snow": "Yağmur ve kar",
+    "freezing_rain": "Dondurucu yağmur",
+    "thunderstorm": "Gök gürültülü fırtına",
+    "dry": "Bugün yağmur yok",
+    "dry_in_frost": "Bugün kar yok",
+    "from_to": "{{what}}, {{from}}–\u2060{{to}}",
+    "from": "{{what}}, {{from}} sonrası",
+    "until": "{{what}}, bitiş {{to}}",
+    "all_day": "{{what}}, tüm gün",
+    "from_to_at_times": "{{what}}, ara ara {{from}}–\u2060{{to}}",
+    "from_at_times": "{{what}}, {{from}} sonrası ara ara",
+    "until_at_times": "{{what}}, {{to}} öncesi ara ara",
+    "all_day_at_times": "{{what}}, tüm gün ara ara"
+  },
+  "event": {
+    "today": "Bugün",
+    "tomorrow": "Yarın",
+    "all_day": "tüm gün",
+    "until": "bitiş {{to}}",
+    "until_day": "bitiş {{to}}"
+  },
+  "buttons": {
+    "next": "Sonraki",
+    "refresh": "Yenile"
+  }
+}

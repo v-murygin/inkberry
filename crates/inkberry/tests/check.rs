@@ -28,9 +28,12 @@ fn verdict(plugin: &str) -> (Option<i32>, Value) {
     (output.status.code(), verdict)
 }
 
+/// In the languages that we offer and the plugin has. In the others it looks like in English.
 fn pictures(plugin: &Plugin) -> usize {
     let views = plugin.manifest.views.len().max(1);
-    plugin.samples.len() * plugin.looks().len() * SIZES.len() * 2 * LOCALES.len() * views
+    let is_offered = |lang: &str| LOCALES.iter().any(|(its, _)| *its == lang);
+    let langs = plugin.texts.iter().filter(|(lang, _)| is_offered(lang));
+    plugin.samples.len() * plugin.looks().len() * SIZES.len() * 2 * langs.count() * views
 }
 
 /// A new plugin `mine` in an empty folder for one test.
@@ -56,10 +59,13 @@ fn our_plugins_pass() {
     let others = [CARD, PARTS].map(|path| (path.to_owned(), read(Path::new(path)).unwrap()));
     for (name, plugin) in built_in.chain(others) {
         let (id, count) = (&plugin.manifest.id, pictures(&plugin));
+        let (code, mut verdict) = verdict(&name);
+        let home = verdict.as_object_mut().unwrap().remove("home").unwrap();
         let good = json!({
             "plugin": id, "ok": true, "pictures": count, "problems": [], "hints": []
         });
-        assert_eq!(verdict(&name), (Some(0), good));
+        assert_eq!((code, verdict), (Some(0), good));
+        assert_eq!(home == json!([]), plugin.summary.is_none(), "{id}");
     }
 }
 
@@ -67,7 +73,7 @@ fn our_plugins_pass() {
 fn check_finds_what_goes_wrong() {
     type Damage = fn(&Path);
     let first = Some("mine-example-calendar-800x480-color-en.png");
-    let cases: [(&str, Damage, Option<&str>, &str); 11] = [
+    let cases: [(&str, Damage, Option<&str>, &str); 13] = [
         (
             "css",
             |mine| {
@@ -144,6 +150,21 @@ fn check_finds_what_goes_wrong() {
             None,
             "sample `broken`: ",
         ),
+        (
+            "setting",
+            |mine| replace(&mine.join("samples/example.json"), "\"text\":", "\"txet\":"),
+            None,
+            "sample `example`: there is no setting `txet`",
+        ),
+        (
+            "default",
+            |mine| {
+                let file = mine.join("plugin.toml");
+                replace(&file, "default = \"Hello\"", "default = \"t:name\"");
+            },
+            None,
+            "setting `text`: a default is not translated, so the user reads `t:name`",
+        ),
     ];
     for (test, damage, picture, text) in cases {
         let mine = mine(test);
@@ -215,7 +236,7 @@ fn check_speaks_json() {
     );
     let expected = json!({
         "plugin": name, "ok": false, "pictures": 0,
-        "problems": [{ "picture": null, "text": problem }], "hints": []
+        "problems": [{ "picture": null, "text": problem }], "hints": [], "home": []
     });
     assert_eq!(verdict, expected);
 }
@@ -242,11 +263,11 @@ fn check_gives_hints() {
     let (code, found) = verdict(name);
     assert_eq!((code, &found["ok"]), (Some(0), &json!(true)), "{found}");
     assert_eq!(found["hints"], json!(hints));
-    assert_eq!(found["pictures"], SIZES.len() * 2 * LOCALES.len());
+    assert_eq!(found["pictures"], SIZES.len() * 2);
     let output = check(&[name]);
     let lines = String::from_utf8(output.stdout).unwrap();
     let expected = hints.map(|hint| format!("hint: {hint}\n")).concat();
-    assert_eq!(lines, expected + "mine: 12 pictures, no problems\n");
+    assert_eq!(lines, expected + "mine: 6 pictures, no problems\n");
 
     let about = "a".repeat(161);
     replace(
@@ -269,6 +290,43 @@ fn check_gives_hints() {
 }
 
 #[test]
+fn missing_plural_forms_are_hints() {
+    let mine = mine("plurals");
+    let folder = mine.join("locales");
+    let english = fs::read_to_string(folder.join("en.json")).unwrap();
+    let forms = "{\n  \"weeks_one\": \"a week\", \"weeks_other\": \"weeks\",";
+    fs::write(folder.join("ru.json"), english.replacen('{', forms, 1)).unwrap();
+    let (code, found) = verdict(mine.to_str().unwrap());
+    let hint = "locales/ru.json: `weeks` lacks the plural forms few, many";
+    assert_eq!((code, &found["hints"]), (Some(0), &json!([hint])));
+}
+
+#[test]
+fn check_shows_the_lines_for_home() {
+    let mine = mine("home");
+    let summary = "{% if settings.text %}{{ settings.text }}\n\n{{ now|date('long') }}{% endif %}";
+    fs::write(mine.join("summary.txt"), summary).unwrap();
+    let empty = r#"{ "now": "2026-12-30T09:15:00Z", "time_zone": "Europe/Berlin", "data": {},
+        "settings": { "text": "" } }"#;
+    fs::write(mine.join("samples/empty.json"), empty).unwrap();
+    replace(&mine.join("template.html"), "{{ text }}", "Text");
+    let sample = fs::read_to_string(mine.join("samples/example.json")).unwrap();
+    let sample: Value = serde_json::from_str(&sample).unwrap();
+    let text = sample["settings"]["text"].as_str().unwrap();
+    let (_, found) = verdict(mine.to_str().unwrap());
+    let date = found["home"][1]["lines"][1].as_str().unwrap();
+    let home = json!([
+        { "sample": "empty", "lang": "en", "lines": [] },
+        { "sample": "example", "lang": "en", "lines": [text, date] },
+    ]);
+    assert_eq!(found["home"], home);
+    let output = check(&[mine.to_str().unwrap()]);
+    let lines = String::from_utf8(output.stdout).unwrap();
+    let expected = format!("Home, empty, en: only the name\nHome, example, en: {text} / {date}\n");
+    assert!(lines.starts_with(&expected), "{lines}");
+}
+
+#[test]
 fn a_plugin_is_drawn_in_its_looks() {
     let all = r#"looks = ["calendar", "colour", "board"]"#;
     for (looks, count) in [(all, 3), (r#"looks = ["board"]"#, 1), ("", 1)] {
@@ -276,7 +334,7 @@ fn a_plugin_is_drawn_in_its_looks() {
         replace(&mine.join("plugin.toml"), all, looks);
         let (code, verdict) = verdict(mine.to_str().unwrap());
         assert_eq!(code, Some(0), "{verdict}");
-        assert_eq!(verdict["pictures"], count * SIZES.len() * 2 * LOCALES.len());
+        assert_eq!(verdict["pictures"], count * SIZES.len() * 2);
     }
 }
 
@@ -306,7 +364,7 @@ fn check_prints_a_line_for_each_problem_and_a_summary() {
         "missing text: nmae\n\
          mine-example-calendar-800x480-color-en.png: missing text: lost\n\
          mine: {} pictures, 2 problems\n",
-        THEMES.len() * SIZES.len() * 2 * LOCALES.len()
+        THEMES.len() * SIZES.len() * 2
     );
     assert_eq!(String::from_utf8_lossy(&output.stdout), expected);
     assert_eq!(output.status.code(), Some(1));

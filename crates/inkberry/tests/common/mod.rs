@@ -13,6 +13,7 @@ pub fn request(template: &str) -> JobRequest {
             script: None,
             texts: Vec::new(),
         },
+        title: "Test".to_owned(),
         event: PluginEvent::Draw,
         now: "2026-12-29T05:15:00Z".parse().unwrap(),
         locale: Locale {
@@ -20,6 +21,7 @@ pub fn request(template: &str) -> JobRequest {
             region: None,
             time_zone: "Europe/Berlin".to_owned(),
             imperial: false,
+            place: None,
         },
         surface: Surface {
             width: 200,

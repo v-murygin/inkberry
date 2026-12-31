@@ -1,0 +1,10 @@
+{
+  "name": "Tasks",
+  "about": "Things to do. Write them on the phone, tick them off with a button on the frame.",
+  "another": "Shopping",
+  "tasks": "Things to do",
+  "done": "Done",
+  "put_off": "Put off",
+  "left": "{{count}} left",
+  "all_done": "All done"
+}

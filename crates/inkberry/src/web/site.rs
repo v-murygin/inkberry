@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::IpAddr;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -16,15 +17,16 @@ use axum::middleware::{Next, from_fn, from_fn_with_state};
 use axum::response::{AppendHeaders, Html, IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use axum::{Extension, Router};
-use inkberry_core::app::{Event, Feed, Now, Setup, feeds, lacks_data};
-use inkberry_core::change::{Edit, Refusal};
-use inkberry_core::data::{Calendars, Shared};
-use inkberry_core::manifest::Manifest;
-use inkberry_core::settings::{self, Screen, Settings};
+use inkberry_core::Map;
+use inkberry_core::app::{Event, Feed, Now, Setup, feeds, lacks_data, missing};
+use inkberry_core::change::{Change, Edit, Refusal};
+use inkberry_core::data::Calendars;
+use inkberry_core::input::{self, Entry, Note};
+use inkberry_core::settings::{self, Settings};
 use jiff::Timestamp;
 use jiff::civil::Date;
 use serde_json::json;
-use tokio::sync::oneshot;
+use tokio::sync::{Semaphore, oneshot};
 use tokio::time::timeout;
 
 use super::auth::{Auth, Phone};
@@ -32,9 +34,10 @@ use super::live::{self, Inks, Input, Live, lock, soften};
 use super::pages::calendars::Trials;
 use super::pages::form::{self, Form};
 use super::pages::{self, Visit};
-use super::{Connection, whole};
+use super::{Connection, uploads, whole};
 use crate::fetch::ical::{Fault, Trial};
 use crate::fetch::places::Found;
+use crate::photos::{self, Held};
 use crate::plugins::{Plugin, Refused};
 use crate::problems::{Kind, Problem, Topic};
 use crate::release::Version;
@@ -50,18 +53,20 @@ macro_rules! files {
 /// The files of all pages, which show nothing private.
 const FILES: &[(&str, &[u8])] = files![
     "css/site.css" "css/form.css" "css/parts.css" "css/shelf.css" "css/ask.css" "css/why.css"
-    "css/still.css" "css/places.css" "css/refused.css" "css/panel.css" "css/home.css" "css/in.css"
-    "css/plugin.css" "css/calendar.css" "css/broken.css" "css/schedule.css" "css/settings.css" "css/glance.css"
+    "css/still.css" "css/places.css" "css/refused.css" "css/panel.css" "css/keys.css"
+    "css/home.css" "css/in.css" "css/plugin.css" "css/calendar.css" "css/broken.css"
+    "css/schedule.css" "css/settings.css" "css/glance.css"
+    "css/note.css" "css/tasks.css" "css/photos.css" "css/place.css"
     "js/room.js" "js/site.js" "js/day.js" "js/form.js" "js/hours.js" "js/sheets.js" "js/panel.js"
     "js/panel-parts.js" "js/fly.js" "js/in.js" "js/plugin.js" "js/schedule.js" "js/buttons.js" "js/link.js"
+    "js/language.js" "js/tasks.js" "js/photos.js" "js/place.js" "photo.js"
     "live.js" "fonts/onest.woff2" "fonts/sofia.woff2" "img/plaster.webp" "img/sun.svg"
-    "img/gold.svg" "img/moon.svg" "img/icon.svg" "img/code.svg" "img/units-c-en.png"
-    "img/units-c-ru.png" "img/units-f-en.png" "img/units-f-ru.png"
+    "img/gold.svg" "img/moon.svg" "img/icon.svg" "img/code.svg"
 ];
 /// Short, because a new version of the program brings new files.
 const KEEP: HeaderValue = HeaderValue::from_static("max-age=600");
 const PROBLEMS: &str = "/settings/problems";
-const JSON: &str = "application/json";
+pub(super) const JSON: &str = "application/json";
 /// Between two looks at what has a problem.
 const CHECK_EVERY: Duration = Duration::from_secs(60);
 /// The page that names the version, and how long it waits for the newest one.
@@ -86,6 +91,8 @@ pub struct State {
     pub clock: bool,
     /// As `App::by_hand` says it.
     pub by_hand: Option<Option<Duration>>,
+    /// As `App::waits` says it.
+    pub waits: bool,
     /// The copied plugins that cannot be used.
     pub refused: Vec<Refused>,
     /// What the maker calls the panel.
@@ -94,35 +101,45 @@ pub struct State {
     pub calendars: Arc<Calendars>,
     /// When each of them last opened, by its name.
     pub opened: BTreeMap<String, Timestamp>,
+    /// Those of the screens, by their ids, with what people have typed.
+    pub states: BTreeMap<String, Map>,
+    /// The names of the photos on every screen that uses some, in the order of adding.
+    pub photos: BTreeMap<String, Vec<String>>,
+    /// The name of the photo that is due on each of them, as `App::photo` says it.
+    pub due: BTreeMap<String, String>,
+    /// The screen whose message has the panel, and until when.
+    pub taken_over: Option<(String, Timestamp)>,
+    /// The folder with the photos, for `Photos::new`.
+    pub data: PathBuf,
 }
 
 impl State {
     /// Whether a plugin has a picture now. If not, the loop need not be asked for one.
     pub fn draws(&self, id: &str) -> bool {
         let its = self.setup.screen(id);
-        let draws = its.is_some_and(|(screen, manifest)| !self.lacks_calendars(screen, manifest));
+        let draws = its.is_some_and(|(screen, manifest)| {
+            let missing = missing(&self.setup.settings, screen, manifest);
+            !missing.any()
+        });
         draws && !self.is_stopped(id)
-    }
-
-    /// Whether a plugin shows nothing but events, and no calendar is connected.
-    pub fn lacks_calendars(&self, screen: &Screen, manifest: &Manifest) -> bool {
-        let settings = &self.setup.settings;
-        manifest.uses.contains(&Shared::Calendars)
-            && settings.calendars.is_empty()
-            && feeds(settings, screen, manifest).is_empty()
     }
 
     /// Whether the schedule passes over a plugin because it cannot be drawn.
     pub fn is_stopped(&self, id: &str) -> bool {
-        let Some((screen, manifest)) = self.setup.screen(id) else {
+        self.stops_in(&self.setup, id)
+    }
+
+    /// The same with settings that are not saved.
+    fn stops_in(&self, setup: &Setup, id: &str) -> bool {
+        let Some((screen, manifest)) = setup.screen(id) else {
             return true;
         };
         let has = |is: &dyn Fn(&Problem) -> bool| self.problems.iter().any(is);
-        let feeds = feeds(&self.setup.settings, screen, manifest).into_iter();
+        let feeds = feeds(&setup.settings, screen, manifest).into_iter();
         let feeds: Vec<_> = feeds.map(|(feed, _)| feed).collect();
         has(&|its| its.topic == Topic::Screen(id.to_owned()) && its.cause.kind != Kind::Setting)
             || lacks_data(&feeds, |feed| match feed {
-                Feed::Calendars => self.setup.settings.calendars.iter().all(|calendar| {
+                Feed::Calendars => setup.settings.calendars.iter().all(|calendar| {
                     let topic = Topic::Calendar(calendar.name.clone());
                     !self.opened.contains_key(&calendar.name) && has(&|its| its.topic == topic)
                 }),
@@ -147,12 +164,24 @@ type Link<A> = Box<dyn Fn(A) + Send + Sync>;
 /// What a search for places finds.
 pub type Search = Result<Vec<Found>, String>;
 
+/// Each begins with the id of a screen.
+pub type Entering = (String, Entry, Answer<Result<bool, Refusal>>);
+pub type Uploading = (String, Held, Answer<Result<String, photos::Refusal>>);
+pub type Removing = (String, String, Answer<Result<(), String>>);
+
 /// What the pages ask for. Each returns at once: the server has only one thread.
 pub struct Links {
     pub now: Box<dyn Fn() -> Now + Send + Sync>,
     pub send: Link<Event>,
     /// Answers after `State` has the change.
     pub change: Link<(Edit, Answer<Result<Saved, Refusal>>)>,
+    /// What somebody has typed or chosen for a screen. Answers whether the panel draws, after it is
+    /// saved.
+    pub enter: Link<Entering>,
+    /// A photo for a screen. Answers with its name, after `State` has it.
+    pub upload: Link<Uploading>,
+    /// A photo of a screen, by its name. Answers when it has gone from the card and from `State`.
+    pub remove_photo: Link<Removing>,
     pub draw: Link<Draft>,
     /// Looks for places with this name, in this language.
     pub find: Link<(String, String, Answer<Search>)>,
@@ -178,6 +207,8 @@ pub(super) struct Site {
     live: Arc<Mutex<Live>>,
     pub auth: Arc<Mutex<Auth>>,
     pub links: Links,
+    /// For photos on their way.
+    pub places: Arc<Semaphore>,
     /// When somebody last had the problems checked, on the clock of `Now::steady`.
     checked: Mutex<Option<Duration>>,
     pub trials: Mutex<Trials>,
@@ -195,6 +226,7 @@ pub fn router(
         live: live.clone(),
         auth,
         links,
+        places: Arc::new(Semaphore::new(uploads::PLACES)),
         checked: Mutex::new(None),
         trials: Mutex::default(),
     });
@@ -204,6 +236,7 @@ pub fn router(
         .route("/", get(page))
         .route("/{*path}", get(page).post(posted))
         .route("/change", post(change))
+        .route("/enter", post(enter))
         .route("/preview", get(preview).post(preview))
         .route("/tiles/{id}", get(tile))
         .route("/samples/{plugin}", get(sample))
@@ -212,9 +245,11 @@ pub fn router(
         .route("/phones/remove", post(remove_phone))
         .route("/phones/remove-others", post(remove_other_phones))
         .merge(pages::routes())
+        .merge(uploads::routes())
         .with_state(site.clone())
         .merge(live::routes(live, Inks::Soft, send))
         .layer(from_fn(whole))
+        .merge(uploads::long_routes().with_state(site.clone()))
         .layer(from_fn_with_state(site.clone(), signed_in));
     let files = FILES
         .iter()
@@ -310,22 +345,17 @@ async fn change(
 ) -> Response {
     // A script that stays on its page.
     let is_script = headers.get(ACCEPT).is_some_and(|kind| kind == JSON);
-    let form = Form::parse(&body);
-    let today = site.today();
-    let edit = form::read(&form, &lock(&site.state), today);
-    let refusal = match edit {
-        Err(refusal) => refusal,
-        Ok(edit) => {
-            let change = edit.change.clone();
-            match site.save(edit).await {
-                Ok(saved) if is_script => {
-                    let draws = json!({ "draws": saved.draws });
-                    return ([(CONTENT_TYPE, JSON)], draws.to_string()).into_response();
-                }
-                Ok(saved) => return Redirect::to(&form.next(&change, &saved)).into_response(),
-                Err(refusal) => refusal,
+    let mut form = Form::parse(&body);
+    let refusal = match site.carry_out(&mut form).await {
+        Ok((_, saved)) if is_script => {
+            let mut done = json!({ "draws": saved.draws });
+            if let Some(screen) = saved.screen {
+                done["screen"] = screen.into();
             }
+            return ([(CONTENT_TYPE, JSON)], done.to_string()).into_response();
         }
+        Ok((change, saved)) => return Redirect::to(&form.next(&change, &saved)).into_response(),
+        Err(refusal) => refusal,
     };
     let status = status(&refusal);
     let mut visit = site.visit(Some(phone), &headers, &uri, String::new());
@@ -336,9 +366,38 @@ async fn change(
     (status, Html(pages::again(&visit))).into_response()
 }
 
+/// One box of a list, for a script: `screen`, `line` and, if it is ticked, `done`.
+async fn enter(
+    Of(site): Of<Arc<Site>>,
+    Extension(phone): Extension<Phone>,
+    headers: HeaderMap,
+    uri: Uri,
+    body: Bytes,
+) -> Response {
+    let form = Form::parse(&body);
+    let entered = match form.tick() {
+        Ok((screen, tick)) => site.enter(screen, tick).await,
+        Err(refusal) => Err(refusal),
+    };
+    match entered {
+        Ok(draws) => {
+            let draws = json!({ "draws": draws });
+            ([(CONTENT_TYPE, JSON)], draws.to_string()).into_response()
+        }
+        Err(refusal) => {
+            let status = status(&refusal);
+            let mut visit = site.visit(Some(phone), &headers, &uri, String::new());
+            visit.refuse(form, refusal);
+            (status, pages::sentence(&visit)).into_response()
+        }
+    }
+}
+
 pub(super) fn status(refusal: &Refusal) -> StatusCode {
     match refusal {
         Refusal::Changed => StatusCode::CONFLICT,
+        Refusal::NoClock => StatusCode::SERVICE_UNAVAILABLE,
+        Refusal::Gone => StatusCode::NOT_FOUND,
         Refusal::Wrong { .. } => StatusCode::UNPROCESSABLE_ENTITY,
         Refusal::NotSaved(_) => StatusCode::INTERNAL_SERVER_ERROR,
     }
@@ -356,16 +415,32 @@ async fn preview(
     };
     let on_panel = lock(&site.live).status.screen.clone();
     let today = site.today();
-    let proposed = form::propose(&form, &lock(&site.state), today, on_panel);
-    let (settings, screen) = proposed.map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?;
-    let screen = screen.ok_or(StatusCode::NOT_FOUND)?;
-    let of = Subject::Screen(screen);
+    let wrong = |_| StatusCode::UNPROCESSABLE_ENTITY;
+    let (settings, of, entry) = {
+        let state = lock(&site.state);
+        let proposed = form::propose(&form, &state, today, on_panel);
+        let (settings, screen) = proposed.map_err(wrong)?;
+        let entry = form::typed(&form, &state).map_err(wrong)?;
+        let screen = screen.ok_or(StatusCode::NOT_FOUND)?;
+        let setup = Setup {
+            settings: settings.clone(),
+            ..state.setup.clone()
+        };
+        // What cannot be drawn now still has a look.
+        let of = match state.stops_in(&setup, &screen) {
+            true => Subject::Look(screen),
+            false => Subject::Screen(screen),
+        };
+        (settings, of, entry.map(|(_, entry)| entry))
+    };
     if body.is_empty() {
-        return site.image(of, Some(settings)).await;
+        return site.image(of, Some(settings), entry).await;
     }
     site.picture(|answer| Draft {
         settings: Some(Box::new(settings)),
         of,
+        photo: None,
+        entry,
         answer,
     })
     .await
@@ -381,11 +456,11 @@ async fn tile(Of(site): Of<Arc<Site>>, Path(screen): Path<String>) -> Result<Res
             return Ok(blank(&state));
         }
     }
-    site.image(Subject::Screen(screen), None).await
+    site.image(Subject::Screen(screen), None, None).await
 }
 
-/// A plugin by its first sample, whether or not it is in the list. With `?lang=` in another language
-/// than that of the panel.
+/// A plugin by its first sample, whether or not it is in the list. `?lang=de&units=imperial` shows it
+/// with another language and other units than the panel has.
 async fn sample(
     Of(site): Of<Arc<Site>>,
     Path(plugin): Path<String>,
@@ -401,12 +476,15 @@ async fn sample(
         lang.map(|lang| {
             let mut settings = Box::new(state.setup.settings.clone());
             settings.lang = Some(lang.to_owned());
+            settings.imperial = query.get("units") == Some("imperial");
             settings
         })
     };
     site.picture(|answer| Draft {
         settings,
         of: Subject::Sample(plugin),
+        photo: None,
+        entry: None,
         answer,
     })
     .await
@@ -486,6 +564,81 @@ impl Site {
         answered.await.unwrap_or(Err(nobody))
     }
 
+    /// Changes what a form says, and sends what was typed into its plugin. A mistake in one of the
+    /// two saves nothing. If only sending fails, the form has become one of the screen that is there
+    /// now.
+    async fn carry_out(&self, form: &mut Form) -> Result<(Change, Saved), Refusal> {
+        let today = self.today();
+        let edit = form::read(form, &lock(&self.state), today)?;
+        let change = edit.change.clone();
+        let Some((entry, is_same)) = self.tried(form, &edit)? else {
+            return Ok((change, self.save(edit).await?));
+        };
+        let mut saved = match is_same {
+            true => Saved {
+                screen: None,
+                draws: Some(false),
+            },
+            false => self.save(edit).await?,
+        };
+        let id = form.get("id").map(str::to_owned);
+        let id = id.or(saved.screen.clone()).ok_or(Refusal::Gone)?;
+        match self.enter(id.clone(), entry).await {
+            Ok(draws) if draws => saved.draws = Some(true),
+            Ok(_) => {}
+            Err(refusal) => {
+                form.set("id", [id]);
+                return Err(refusal);
+            }
+        }
+        Ok((change, saved))
+    }
+
+    /// What was typed into the plugin of this form, if nothing is wrong with it and its settings, and
+    /// whether the settings stay as they are. If only they have changed, the message is not sent once
+    /// more, unless it is to take over from now on.
+    fn tried(&self, form: &Form, edit: &Edit) -> Result<Option<(Entry, bool)>, Refusal> {
+        let now = (self.links.now)().wall;
+        let state = lock(&self.state);
+        let Some((manifest, entry)) = form::typed(form, &state)? else {
+            return Ok(None);
+        };
+        let its = form.get("id").and_then(|id| state.states.get(id));
+        let mut its = its.cloned().unwrap_or_default();
+        let made = form::made(edit.clone(), &state);
+        let settings = |all: &Settings| {
+            let id = form.get("id");
+            let screen = all.screens.iter().find(|its| Some(&*its.id) == id);
+            let chosen = screen.map(|screen| screen.settings.clone());
+            manifest.settings_with(&chosen.unwrap_or_default())
+        };
+        let old = settings(&state.setup.settings);
+        if let Ok(made) = &made
+            && *made != state.setup.settings
+            && let Some(input) = manifest.inputs.first()
+            && Note::of(&its, &input.key).is_some_and(|note| is_untouched(&entry, &note))
+        {
+            let new = settings(made);
+            let begins = |key: &String| old[key] == false && new[key] == true;
+            if !input.takes_over.as_ref().is_some_and(begins) {
+                return Ok(None);
+            }
+        }
+        let now = now.ok_or(Refusal::NoClock)?;
+        input::enter(&mut its, manifest, &old, entry.clone(), now)?;
+        Ok(Some((entry, made? == state.setup.settings)))
+    }
+
+    /// Sends what somebody has typed or chosen for a screen. Gives whether the panel draws, after it
+    /// is saved.
+    pub async fn enter(&self, screen: String, entry: Entry) -> Result<bool, Refusal> {
+        let (answer, answered) = oneshot::channel();
+        let answer = Box::new(|result| drop(answer.send(result))); // the phone may have gone
+        (self.links.enter)((screen, entry, answer));
+        let nobody = Refusal::NotSaved("nobody has answered".to_owned());
+        answered.await.unwrap_or(Err(nobody))
+    }
+
     /// Looks for places first, if the page wants some.
     async fn show(&self, mut visit: Visit) -> Response {
         let nobody = || Err("nobody has looked".to_owned());
@@ -546,13 +699,9 @@ impl Site {
         };
         let accepted = headers.get(ACCEPT_LANGUAGE);
         let accepted = accepted.and_then(|langs| langs.to_str().ok());
-        let query = Form::parse(uri.query().unwrap_or_default().as_bytes());
-        // A stranger can change no settings, only the page that is open.
-        let chosen = query.get("lang").filter(|_| phone.is_none());
-        let chosen = chosen.filter(|lang| pages::is_language(lang));
-        let usual = || pages::language(&state.setup.settings, accepted.unwrap_or_default());
         Visit {
-            lang: chosen.map_or_else(usual, str::to_owned),
+            lang: state.setup.settings.language().to_owned(),
+            wanted: accepted.and_then(pages::wanted),
             state,
             page,
             status,
@@ -562,7 +711,7 @@ impl Site {
             now: (self.links.now)(),
             path,
             address: uri.path().to_owned(),
-            query,
+            query: Form::parse(uri.query().unwrap_or_default().as_bytes()),
             found: None,
             located: None,
             refused: None,
@@ -578,7 +727,7 @@ impl Site {
         visit
     }
 
-    async fn picture(
+    pub async fn picture(
         &self,
         draft: impl FnOnce(Answer<Result<Vec<u8>, String>>) -> Draft,
     ) -> Result<Response, StatusCode> {
@@ -591,16 +740,23 @@ impl Site {
         if picture.is_empty() {
             return Ok(StatusCode::NO_CONTENT.into_response());
         }
-        soften(&mut picture);
+        soften(&mut picture, lock(&self.state).setup.panel.palette);
         Ok(([(CONTENT_TYPE, "image/png")], picture).into_response())
     }
 
     /// For an image of a page, which would look broken without content.
-    async fn image(&self, of: Subject, settings: Option<Settings>) -> Result<Response, StatusCode> {
+    async fn image(
+        &self,
+        of: Subject,
+        settings: Option<Settings>,
+        entry: Option<Entry>,
+    ) -> Result<Response, StatusCode> {
         let settings = settings.map(Box::new);
         let answer = |answer| Draft {
             settings,
             of,
+            photo: None,
+            entry,
             answer,
         };
         let picture = self.picture(answer).await?;
@@ -617,10 +773,18 @@ impl Site {
     }
 }
 
+/// Whether a form has the message that is there as it is.
+fn is_untouched(entry: &Entry, note: &Note) -> bool {
+    let Entry::Text { text, seen } = entry else {
+        return false;
+    };
+    *seen == Some(note.sent) && text.lines().eq(note.text.lines())
+}
+
 /// A sheet with nothing on it.
 fn blank(state: &State) -> Response {
     let mut blank = live::blank(&state.setup.panel);
-    soften(&mut blank);
+    soften(&mut blank, state.setup.panel.palette);
     ([(CONTENT_TYPE, "image/png")], blank).into_response()
 }
 

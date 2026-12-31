@@ -203,7 +203,7 @@ fn settings_are_about_the_device() {
             ">Agenda<",
         ),
         ("place", "Berlin", "<time>08:15</time>"),
-        ("language", "English, °C and km/h", "/img/units-c-en.png"),
+        ("language", "English, °C and km/h", "/samples/weather"),
         ("panel", "Buttons below", "data-turn=\"0\""),
         ("problems", "None", "Everything works"),
         (
@@ -231,11 +231,7 @@ fn settings_are_about_the_device() {
     for (name, says, shows) in [
         ("place", "Hamburg", "<time>02:15</time>"),
         ("place", "Hamburg", "view night"),
-        (
-            "language",
-            "Русский, °F и мили в час",
-            "/img/units-f-ru.png",
-        ),
+        ("language", "Русский, °F и мили в час", "/samples/weather"),
         ("panel", "Кнопки слева", "data-turn=\"90\""),
     ] {
         let (picture, text) = row(&list, name);
@@ -243,18 +239,18 @@ fn settings_are_about_the_device() {
         assert!(picture.contains(shows), "{name}: {picture}");
     }
 
-    // The page can have the language of the browser, the panel has its own.
+    // What the browser speaks changes nothing.
     world.state.lock().unwrap().setup.settings.lang = None;
     world.accepts = "ru".to_owned();
-    let (picture, text) = row(&page(&world, ""), "language");
-    assert!(text.contains("English") && picture.contains("units-f-en.png"));
+    let (_, text) = row(&page(&world, ""), "language");
+    assert!(text.contains("English, °F"), "{text}");
 
     // Nobody has chosen a place, and the clock is not set.
     world.state.lock().unwrap().setup.settings.place = None;
     world.now.lock().unwrap().wall = None;
     let (picture, text) = row(&page(&world, ""), "place");
     assert!(
-        text.contains("Нет") && !picture.contains("<time>"),
+        text.contains("None") && !picture.contains("<time>"),
         "{text}"
     );
 }
@@ -331,7 +327,7 @@ fn only_what_the_panel_can() {
         let all = all.to_lowercase();
         assert_eq!(all.contains("hold"), count > 0, "{count}: {all}");
         if count == 0 {
-            assert!(!all.contains("buttons below"), "{all}");
+            assert!(!all.contains("Buttons below"), "{all}");
         }
     }
     // With one button Home is the last stop, and holding it does something else.
@@ -530,10 +526,10 @@ fn turned_pictures() {
             assert_eq!(serde_json::json!(rotation), degrees);
         }
         for (degrees, keys) in [
-            (0, "buttons below"),
-            (180, "buttons above"),
-            (90, "buttons at the left"),
-            (270, "buttons at the right"),
+            (0, "Buttons below"),
+            (180, "Buttons above"),
+            (90, "Buttons on the left"),
+            (270, "Buttons on the right"),
         ] {
             let way = part(&page, &format!("id=\"turn-{degrees}\""), "</label>");
             assert!(words(way).contains(keys), "{way}");
@@ -599,7 +595,7 @@ fn strange() -> World {
 #[test]
 fn every_problem_has_its_sentence() {
     let world = strange();
-    for lang in ["en", "ru"] {
+    for lang in common::langs() {
         world.state.lock().unwrap().setup.settings.lang = Some(lang.to_owned());
         for problem in all_problems() {
             world.state.lock().unwrap().problems = vec![problem.clone()];
@@ -620,10 +616,12 @@ fn every_problem_has_its_sentence() {
             assert_eq!(page.matches("<section class=\"trouble\">").count(), 1);
             assert_eq!(main(&page).matches("class=\"bang\"").count(), 1);
             let is_panel = OF_PANEL.contains(&problem.topic);
-            let [plugins, panel] = match lang {
-                "en" => ["<h2>Plugins</h2>", "<h2>Panel</h2>"],
-                _ => ["<h2>Плагины</h2>", "<h2>Панель</h2>"],
-            };
+            let headings = ["pages.plugins", "pages.panel"].map(|key| {
+                let mark = format!("<h2>{{{{ t('{key}') }}}}</h2>");
+                let filled = world.visit("").fill(&mark, minijinja::context! {});
+                filled.unwrap()
+            });
+            let [plugins, panel] = headings.each_ref().map(String::as_str);
             assert_eq!(
                 (page.contains(panel), page.contains(plugins)),
                 (is_panel, !is_panel)
@@ -664,6 +662,19 @@ fn every_problem_has_its_sentence() {
         assert_eq!(page.contains("src=\"/tiles/"), has_picture, "{problem:?}");
         assert_eq!(page.contains("class=\"print bare\""), !has_picture);
     }
+
+    // One that waits for a place has its sample, also in the small picture of the row.
+    world.state.lock().unwrap().problems = vec![problem(screen("weather"), Kind::Setting)];
+    let place = world.state.lock().unwrap().setup.settings.place.take();
+    for name in ["problems", ""] {
+        let page = page(&world, name);
+        let picture = match name {
+            "" => row(&page, "problems").0,
+            _ => part(&page, "class=\"askew\"", "</div>").to_owned(),
+        };
+        assert!(picture.contains("src=\"/preview?"), "{picture}");
+    }
+    world.state.lock().unwrap().setup.settings.place = place;
 
     // What only lies in the catalogue disturbs nobody.
     let unused = problem(Topic::Plugin("unused".to_owned()), Kind::Refused);
@@ -885,6 +896,17 @@ fn the_place_of_the_panel() {
     }
 }
 
+/// Chinese has no space between sentences.
+#[test]
+fn sentences_follow_each_other() {
+    let world = with(|setup| setup.settings.place = Some(hamburg()));
+    for (lang, both) in [("de", "Hamburg. Für"), ("zh-Hans", "Hamburg。用于")] {
+        world.state.lock().unwrap().setup.settings.lang = Some(lang.to_owned());
+        let page = words(&page(&world, "place"));
+        assert!(page.contains(both), "{lang}: {page}");
+    }
+}
+
 #[test]
 fn about_says_if_there_is_more() {
     let world = world();
@@ -935,11 +957,6 @@ fn about_names_what_is_used() {
     let mut count = 0;
     for (name, licence, address) in others {
         let name = name.split(',').next().unwrap();
-        // Data are named at the plugins that show them.
-        if name == "Open-Meteo" {
-            assert!(!text.contains(name));
-            continue;
-        }
         // Neither the version of a font nor that of a tool stands here.
         let is_number = |end: &str| end.starts_with(|first: char| first.is_ascii_digit());
         let name = match name.rsplit_once(' ') {
@@ -954,7 +971,19 @@ fn about_names_what_is_used() {
         assert!(about.contains(address), "{address}");
         count += 1;
     }
-    assert!(count >= 10, "{count}");
+    assert!(count >= 11, "{count}");
+    // Whom the search for a place asks, in the words of their licences.
+    for link in [
+        "https://www.geonames.org/",
+        "https://creativecommons.org/licenses/by/4.0/",
+        "https://www.geojs.io/",
+        "https://www.maxmind.com",
+    ] {
+        assert!(about.contains(&format!("href=\"{link}\"")), "{link}");
+    }
+    let geolite = "This product includes GeoLite Data created by MaxMind, available from \
+                   https://www.maxmind.com";
+    assert!(text.contains(geolite), "{text}");
     for theme in inkberry::themes::THEMES {
         assert!(text.contains(theme.font), "{}", theme.font);
     }
@@ -964,7 +993,7 @@ fn about_names_what_is_used() {
 fn every_page_leads_back() {
     let world = world();
     for name in ROWS.iter().chain(&[""]) {
-        for lang in ["en", "ru"] {
+        for lang in common::langs() {
             world.state.lock().unwrap().setup.settings.lang = Some(lang.to_owned());
             let page = page(&world, name);
             assert!(

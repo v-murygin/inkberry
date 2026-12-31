@@ -1,50 +1,73 @@
 //! Adds files, data and texts to what `App` asks for.
 
+use std::io;
+use std::time::Duration;
+
 use inkberry_core::Map;
-use inkberry_core::app::{Job, Meaning, Page, Setup, Tile};
+use inkberry_core::app::{Job, Meaning, Now, Page, Setup, Tile};
+use inkberry_core::data::Sample;
 use inkberry_core::i18n::Locale;
 use inkberry_core::job::{JobRequest, Output, Part, Surface};
+use inkberry_core::manifest::SettingKind;
 use inkberry_core::settings::{Screen, look};
 
 use super::data::Data;
-use super::{Door, Loop};
+use super::{Door, Loop, json};
+use crate::job::Photo;
 use crate::languages::layers;
 use crate::plugins::{
-    LONGEST_NAME, Plugin, action_label, cut, home_data, notice_data, own_text, read_sample,
-    sample_request, tidy,
+    LONGEST_NAME, PHOTOS, Plugin, action_label, cut, home_data, notice_data, own_text, photo_look,
+    read_sample, sample_data, sample_photo, sample_request, sample_state, tidy,
 };
 use crate::problems::{Kind, Topic};
 use crate::themes;
 use crate::web::live::lock;
 
+/// What a job gets.
+pub(super) type Request = (JobRequest, Option<Photo>);
+
 impl Loop {
-    /// For the panel.
-    pub(super) fn request(&mut self, job: Job) -> JobRequest {
+    /// For the panel. It fails only if the photo cannot be opened.
+    pub(super) fn request(&mut self, job: Job) -> io::Result<Request> {
         match job.page.screen() {
             Some(_) => self.screen_request(self.app.setup(), &self.data, job),
-            None => self.own_request(job),
+            None => Ok((self.own_request(job), None)),
         }
     }
 
     /// Of a screen in the list of `setup`.
-    pub(super) fn screen_request(&self, setup: &Setup, data: &Data, job: Job) -> JobRequest {
+    pub(super) fn screen_request(
+        &self,
+        setup: &Setup,
+        data: &Data,
+        job: Job,
+    ) -> io::Result<Request> {
         let screen = setup.screen(job.page.name());
         let (screen, manifest) = screen.expect("jobs are for the list");
         let theme = look(screen, manifest, &themes::names());
         let of_screen = data.of(setup, screen, manifest, job.now);
         let data_from = data.old_since(&setup.settings, screen, manifest, job.now);
+        let photo = job.photo.as_ref();
+        let photo = photo.map(|name| self.photo(setup, screen, name, &job.state));
+        let photo = photo.transpose()?;
         let request = self.fill(setup, &self.plugins[&screen.plugin], theme, job);
-        JobRequest {
+        let mut request = JobRequest {
             data: of_screen,
             data_from,
             locale: setup.settings.locale_of(screen, manifest),
             ..request
-        }
+        };
+        let photo = photo.map(|(facts, file)| {
+            request.data.insert(PHOTOS.to_owned(), json(&facts));
+            let look = photo_look(manifest, &request, &self.colors);
+            Photo { file, look }
+        });
+        Ok((request, photo))
     }
 
     /// Of the first sample of a plugin, which need not be in the list. Its place and time are its
     /// own.
-    pub(super) fn of_sample(&self, setup: &Setup, plugin: &str) -> Result<JobRequest, String> {
+    pub(super) fn of_sample(&self, setup: &Setup, plugin: &str) -> Result<Request, String> {
         let plugin = self.plugins.get(plugin).ok_or("there is no such plugin")?;
         let (name, json) = plugin.samples.first().ok_or("the plugin has no samples")?;
         let sample = read_sample(name, json)?;
@@ -60,15 +83,77 @@ impl Loop {
             size,
             panel.palette,
         );
-        Ok(JobRequest {
+        let photo = sample_photo(plugin, &request, &self.colors);
+        let request = JobRequest {
             locale: Locale {
                 time_zone: sample.time_zone,
+                place: request.locale.place,
                 ..settings.locale()
             },
             line: Vec::new(), // no button does anything here
             check: self.check,
             ..request
-        })
+        };
+        Ok((request, photo))
+    }
+
+    /// Of a screen in the list of `setup`, with the data, place and time of a sample: of that whose
+    /// settings are most like its own.
+    pub(super) fn like_sample(&self, setup: &Setup, screen: &str) -> Result<Request, String> {
+        let (its, manifest) = setup.screen(screen).ok_or("there is no such screen")?;
+        let own = manifest.settings_with(&its.settings);
+        let mut best: Option<(usize, Sample)> = None;
+        for (name, json) in &self.plugins[&its.plugin].samples {
+            let sample = read_sample(name, json)?;
+            let settings = manifest.settings_with(&sample.settings);
+            let same = own.iter().filter(|(key, value)| settings[*key] == **value);
+            let same = same.count();
+            if best.as_ref().is_none_or(|(most, _)| same > *most) {
+                best = Some((same, sample));
+            }
+        }
+        let (_, sample) = best.ok_or("the plugin has no samples")?;
+        let plugin = &self.plugins[&its.plugin];
+
+        let mut setup = setup.clone();
+        let screens = &mut setup.settings.screens;
+        let its = screens.iter_mut().find(|its| its.id == screen);
+        let its = its.expect("it was found above");
+        its.place = None;
+        // Its events are in its own calendars.
+        let settings = manifest.settings.iter();
+        for setting in settings.filter(|its| its.kind == SettingKind::Calendar) {
+            let value = sample.settings.get(&setting.key).cloned();
+            its.settings.remove(&setting.key);
+            its.settings
+                .extend(value.map(|value| (setting.key.clone(), value)));
+        }
+        setup.settings.place = None;
+        setup.settings.time_zone = Some(sample.time_zone.clone());
+        let now = Now {
+            steady: Duration::ZERO,
+            wall: Some(sample.now),
+        };
+        let job = self.app.draft(setup.clone(), screen, now);
+        let job = job.expect("the screen is in the list, and there is a time");
+        let job = Job {
+            state: sample_state(&sample, setup.settings.language()),
+            photo: None,
+            ..job
+        };
+        let request = self.screen_request(&setup, &Data::default(), job);
+        let (request, _) = request.map_err(|error| error.to_string())?;
+        let request = JobRequest {
+            data: sample_data(
+                plugin,
+                &sample,
+                setup.settings.language(),
+                (setup.panel.width, setup.panel.height),
+            ),
+            ..request
+        };
+        let photo = sample_photo(plugin, &request, &self.colors);
+        Ok((request, photo))
     }
 
     /// Of Home or a notice.
@@ -79,8 +164,8 @@ impl Loop {
         let plugin = plugin.expect("a job is for a screen, Home or a notice");
         let data = match job.page {
             Page::Notice(notice) => {
-                let lang = setup.settings.lang.as_deref();
-                notice_data(notice, &door, self.broken().as_deref(), lang)
+                let is_new = setup.settings.lang.is_none();
+                notice_data(notice, &door, self.broken().as_deref(), is_new)
             }
             _ => home_data(&door, setup.panel.buttons.first().map(String::as_str)),
         };
@@ -103,8 +188,13 @@ impl Loop {
             let text = self.label(setup, &label.meaning, plugin, job.view.as_deref());
             (label.button.clone(), text)
         });
+        let screen = job.page.screen().and_then(|id| setup.screen(id));
         JobRequest {
             plugin: plugin.text(settings.language(), theme),
+            title: match screen {
+                Some((screen, _)) => screen_title(setup, screen, plugin),
+                None => plugin.name(settings.language()),
+            },
             theme: theme.to_owned(),
             locale: settings.locale(),
             surface: Surface {
@@ -145,6 +235,13 @@ impl Loop {
         let plugin = &self.plugins[&screen.plugin];
         let zone = setup.settings.locale_of(screen, manifest).time_zone;
         let own_zone = (zone != setup.settings.locale().time_zone).then_some(zone);
+        let state = self.app.state(&screen.id)?;
+        let mut data = self.data.of(setup, screen, manifest, job.now);
+        if let Some(name) = self.app.photo(&screen.id)
+            && let Ok((facts, _)) = self.photo(setup, screen, name, state)
+        {
+            data.insert(PHOTOS.to_owned(), json(&facts));
+        }
         Some(Part {
             title: screen_title(setup, screen, plugin),
             button: tile.button.clone(),
@@ -152,9 +249,11 @@ impl Loop {
             summary: plugin.summary.clone(),
             texts: layers(&plugin.texts, setup.settings.language()),
             settings: manifest.settings_with(&screen.settings),
-            state: self.app.state(&screen.id)?.clone(),
-            data: self.data.of(setup, screen, manifest, job.now),
+            state: state.clone(),
+            data,
             time_zone: own_zone,
+            imperial: screen.imperial,
+            place: screen.place.clone(),
         })
     }
 

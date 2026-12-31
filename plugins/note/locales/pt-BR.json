@@ -1,0 +1,9 @@
+{
+  "name": "Recado",
+  "about": "Algumas palavras para quem está em casa. Aparece assim que você envia.",
+  "message": "O que escrever",
+  "label": {
+    "at_once": "Mostrar assim que for enviado"
+  },
+  "got_it": "Entendi"
+}

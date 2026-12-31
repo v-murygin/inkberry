@@ -1,0 +1,9 @@
+{
+  "name": "Notatka",
+  "about": "Kilka słów dla domowników. Pojawia się od razu po wysłaniu.",
+  "message": "Co napisać",
+  "label": {
+    "at_once": "Pokaż od razu po wysłaniu"
+  },
+  "got_it": "Rozumiem"
+}

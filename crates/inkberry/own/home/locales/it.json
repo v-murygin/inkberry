@@ -1,0 +1,7 @@
+{
+  "name": "Home",
+  "open": "Oppure apri",
+  "code": "Codice",
+  "more": "Altri {{count}}",
+  "offline": "Nessuna rete. Controlla il router."
+}

@@ -5,10 +5,14 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
-use inkberry::job::run_job;
-use inkberry::plugins::{SIZES, built_in, own, read as read_plugin, sample_requests};
-use inkberry_core::image::Palette;
+use inkberry::display::png;
+use inkberry::plugins::{
+    SIZES, built_in, draw_sample, open, own, read as read_plugin, sample_requests,
+};
+use inkberry::web::live::soften;
+use inkberry_core::image::{Look, Palette, Profile, dither_photo};
 use inkberry_core::job::{JobRequest, Output};
+use inkberry_core::panel::known;
 use takumi::prelude::{Bitmap, ImageSource, OutputFormat};
 
 const REFERENCES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/pictures");
@@ -34,32 +38,87 @@ fn different(a: &Bitmap, b: &Bitmap) -> Option<usize> {
 }
 
 /// The pictures to compare, each with the name of its file. The largest size is only rendered. Each language has one
-/// palette: a mistake that needs a certain pair of them is rare, and `check` draws all.
+/// palette: a mistake that needs a certain pair of them is rare, and `check` draws all. English and Russian have
+/// every sample, the other languages two pictures with most of their words. `letters` shows the letters of all.
+/// Photos have no words, and before their colours are reduced both palettes have the same.
 fn requests() -> Vec<(String, JobRequest)> {
     let mut plugins = [built_in(), own()].concat();
     plugins.push(read_plugin(Path::new(PARTS)).unwrap());
     let requests = plugins
         .iter()
         .flat_map(|p| sample_requests(p, &p.looks()).unwrap());
-    let is_compared = |request: &JobRequest| {
+    let is_compared = |name: &str, request: &JobRequest| {
         let (surface, lang) = (request.surface, request.locale.lang.as_str());
         let palette = match lang {
             "en" => Palette::Spectra6,
             _ => Palette::Mono,
         };
-        (surface.width, surface.height) != SIZES[2] && surface.palette == palette
+        let is_enough = || {
+            name.starts_with("home-day-board-800x480-")
+                || name.starts_with("today-morning-calendar-480x800-")
+                    && name.ends_with("-today.png")
+        };
+        (surface.width, surface.height) != SIZES[2]
+            && surface.palette == palette
+            && !(name.starts_with("photos-") && palette == Palette::Mono)
+            && (matches!(lang, "en" | "ru") || is_enough())
     };
-    let mut requests: Vec<_> = requests.filter(|(_, r)| is_compared(r)).collect();
+    let mut requests: Vec<_> = requests.filter(|(name, r)| is_compared(name, r)).collect();
+    requests.extend(letters());
     for (_, request) in &mut requests {
         request.output = Output::Rgba;
     }
     requests
 }
 
+/// The special letters and signs of every language with its longest day, in each theme.
+fn letters() -> Vec<(String, JobRequest)> {
+    let lines = [
+        ("en", "Wednesday 30 December, “it’s”"),
+        ("de", "Mittwoch, 30. Dezember, „Äpfel, Öl, Übergrößen“"),
+        ("es", "Miércoles, 30 de diciembre, ¿qué? ¡Señor! «pingüino»"),
+        (
+            "fr",
+            "Mercredi 30 décembre, « où ? » Çà, œuf, île, forêt, Noël",
+        ),
+        ("it", "Mercoledì 30 dicembre, «perché, più, è, città, però»"),
+        ("nl", "Woensdag 30 december, ‘één’, ideeën, coördinatie"),
+        ("pl", "Poniedziałek, 30 grudnia, „żółć, gęślą, jaźń, ŁÓDŹ”"),
+        (
+            "pt-BR",
+            "Segunda-feira, 30 de março, “não, avó, três, à, ações”",
+        ),
+        ("ru", "Понедельник, 30 декабря, «ёж, съезд, Щёлково»"),
+        ("tr", "30 Ağustos Çarşamba, “ılık, İstanbul, ŞIK, göğüs”"),
+        ("zh-Hans", "2026年12月30日星期三，“天气：小雨”。《你好！》"),
+    ];
+    let line = |(lang, text)| format!("<p lang=\"{lang}\">{text}</p>");
+    let template = format!(
+        "<!doctype html><html><head><style>{{% include \"parts.css\" %}}\
+         p {{ margin: .4rem 2rem 0; font-size: 2.6rem; }}</style></head><body>{}</body></html>",
+        lines.map(line).concat()
+    );
+    let parts = read_plugin(Path::new(PARTS)).unwrap();
+    let all = sample_requests(&parts, &parts.looks()).unwrap();
+    let mut made = BTreeSet::new();
+    let of_theme = |(_, mut request): (String, JobRequest)| {
+        let size = (request.surface.width, request.surface.height);
+        if size != SIZES[0] || !made.insert(request.theme.clone()) {
+            return None;
+        }
+        request.surface.palette = Palette::Mono;
+        request.plugin.template.clone_from(&template);
+        Some((format!("letters-{}.png", request.theme), request))
+    };
+    all.into_iter().filter_map(of_theme).collect()
+}
+
 /// None if there is nothing to show.
 fn draw(request: &JobRequest) -> Result<Option<Bitmap>, String> {
     let program = Path::new(env!("CARGO_BIN_EXE_inkberry"));
-    let (reply, rgba) = run_job(program, request).map_err(|error| error.to_string())?;
+    let photos = open("photos").unwrap(); // the only plugin whose samples bring a picture
+    let drawn = draw_sample(program, &photos, request);
+    let (reply, rgba) = drawn.map_err(|error| error.to_string())?;
     if rgba.is_empty() {
         return Ok(None);
     }
@@ -104,8 +163,20 @@ fn others(made: &BTreeSet<&str>) -> Vec<String> {
     names.filter(|name| !made.contains(name.as_str())).collect()
 }
 
-/// Every sample of the built-in plugins in its first view, out of the references: lying, and below
-/// it upright, at half size. The looks take turns.
+/// A photo as the panel shows it.
+fn reduced(photo: &Bitmap) -> Bitmap {
+    let (palette, width) = (Palette::Spectra6, photo.width());
+    let look = Look::new(palette, known()[0].colors(), Profile::default());
+    let mut png = png(&dither_photo(photo.as_raw(), width, palette, &look));
+    soften(&mut png, palette);
+    let Ok(ImageSource::Bitmap(picture)) = ImageSource::from_bytes(&png) else {
+        panic!("no picture")
+    };
+    Bitmap::from_raw(width, photo.height(), picture.data().to_vec()).unwrap()
+}
+
+/// The samples of the built-in plugins, except the empty list, each in its first view: lying, and
+/// below it upright, at half size. The looks take turns.
 fn front_page() -> Bitmap {
     const COLUMNS: usize = 5;
     const GAP: usize = 24;
@@ -115,7 +186,8 @@ fn front_page() -> Bitmap {
     let requests = requests();
     let mut columns = Vec::new();
     for plugin in built_in() {
-        for (sample, _) in &plugin.samples {
+        let samples = plugin.samples.iter();
+        for (sample, _) in samples.filter(|(sample, _)| sample != "empty") {
             let looks = plugin.looks();
             let look = looks[columns.len() % looks.len()];
             let start = format!("{}-{sample}-{look}", plugin.manifest.id);
@@ -125,7 +197,11 @@ fn front_page() -> Bitmap {
                     .iter()
                     .find(|(f, _)| f.starts_with(&start))
                     .unwrap();
-                read(&Path::new(REFERENCES).join(file)).unwrap()
+                let picture = read(&Path::new(REFERENCES).join(file)).unwrap();
+                match plugin.manifest.id.as_str() {
+                    "photos" => reduced(&picture),
+                    _ => picture,
+                }
             }));
         }
     }

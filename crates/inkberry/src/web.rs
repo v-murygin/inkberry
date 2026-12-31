@@ -7,6 +7,7 @@ pub mod dev;
 pub mod live;
 pub mod pages;
 pub mod site;
+mod uploads;
 
 use std::net::IpAddr;
 
@@ -51,10 +52,13 @@ pub fn for_this_computer(router: Router, port: u16) -> Router {
 }
 
 /// What the home network gets: guarded, and with pages that run nothing foreign and leave no copy
-/// in the browser. A route that may be kept says so itself with `Cache-Control`.
-pub fn for_phones(router: Router, name: &str) -> Router {
+/// in the browser. A route that may be kept says so itself with `Cache-Control`. `here`: the program
+/// runs on the computer of its user, whose browser may call it `localhost`.
+pub fn for_phones(router: Router, name: &str, here: bool) -> Router {
     let name = name.to_owned();
-    let router = guarded(router, move |host| is_own(host, &name));
+    let router = guarded(router, move |host| {
+        is_own(host, &name) || (here && without_port(host).eq_ignore_ascii_case("localhost"))
+    });
     router.layer(middleware::map_response(async |mut answer: Response| {
         let headers = answer.headers_mut();
         headers.insert(CONTENT_SECURITY_POLICY, POLICY);
@@ -111,10 +115,7 @@ fn right_address(connection: Option<&ConnectInfo<Connection>>) -> Response {
 /// Whether a host, with or without a port, is this board: an address, or its name with an ending
 /// from `HOME_ENDINGS`. When a name is taken, `.local` gets a number: `pi-2.local`.
 pub fn is_own(host: &str, name: &str) -> bool {
-    let host = match host.rsplit_once(':') {
-        Some((host, port)) if port.parse::<u16>().is_ok() => host,
-        _ => host,
-    };
+    let host = without_port(host);
     if let Some(address) = host.strip_prefix('[') {
         let address = address.strip_suffix(']').map(str::parse);
         return matches!(address, Some(Ok(IpAddr::V6(_))));
@@ -130,4 +131,11 @@ pub fn is_own(host: &str, name: &str) -> bool {
         .strip_prefix('-')
         .and_then(|rest| rest.strip_suffix(".local"));
     HOME_ENDINGS.contains(&ending) || number.is_some_and(|number| number.parse::<u16>().is_ok())
+}
+
+fn without_port(host: &str) -> &str {
+    match host.rsplit_once(':') {
+        Some((host, port)) if port.parse::<u16>().is_ok() => host,
+        _ => host,
+    }
 }

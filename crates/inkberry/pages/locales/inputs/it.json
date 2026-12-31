@@ -1,0 +1,77 @@
+{
+  "inputs": {
+    "text": {
+      "example": "La zuppa è in frigo. Torno alle otto!",
+      "how": "Più è breve, più grandi sono le lettere. Il pannello non disegna le emoji.",
+      "over": "Per un’ora. Poi il programma riprende.",
+      "over_button": "Per un’ora, o finché qualcuno non preme {{button}} sulla cornice. Poi il programma riprende.",
+      "erase": "Cancella il biglietto",
+      "sent_today": "Inviato oggi alle {{time}}.",
+      "sent_on": "Inviato il giorno {{date}} alle {{time}}.",
+      "none": "Non c’è nessun biglietto, quindi il plugin non appare. L’immagine è un esempio.",
+      "write": "Scrivi un biglietto",
+      "send": "Invia",
+      "said": "Inviato. Il pannello sta disegnando, circa {{seconds}} secondi.",
+      "is_sent": "Il biglietto è inviato",
+      "is_saved": "Il biglietto è salvato",
+      "draws": "Il pannello lo sta disegnando, circa {{seconds}} secondi.",
+      "stays": "Resta per un’ora. Poi il programma riprende.",
+      "stays_button": "Resta per un’ora, o finché qualcuno non preme {{button}} sulla cornice. Poi il programma riprende.",
+      "open": "Apri il pannello",
+      "instead": "mostralo al posto di {{name}}",
+      "never": "Dopo un’ora il biglietto lascia il pannello e non torna da solo: {{name}} occupa tutto il tempo libero. Dai al biglietto orari propri, oppure {{link}}.",
+      "lost": "Il testo del biglietto viene cancellato."
+    },
+    "list": {
+      "example": {
+        "1": "Comprare le lampadine",
+        "2": "Chiamare l’idraulico",
+        "3": "Annaffiare il limone",
+        "4": "Restituire i libri",
+        "5": "Ordinare una torta"
+      },
+      "none": "L’elenco è vuoto, quindi il plugin non appare. L’immagine è un esempio.",
+      "empty": "L’elenco è vuoto. Scrivi la prima attività.",
+      "task": "Attività",
+      "new": "Nuova attività",
+      "milk": "Latte, per esempio",
+      "add": "Aggiungi",
+      "ticks": "Fatto: {{name}}",
+      "move": "Sposta o elimina: {{name}}",
+      "up": "Su",
+      "down": "Giù",
+      "delete": "Elimina",
+      "seen": {
+        "wide": "Il pannello scrive in grande la prima attività e ne mostra altre quattro.",
+        "tall": "Il pannello scrive in grande la prima attività e ne mostra altre otto."
+      },
+      "at_once": "Quando spunti un’attività, la modifica viene salvata subito.",
+      "finished": "Fatte: {{count}}",
+      "back": "Togli la spunta a un’attività per rimetterla nell’elenco.",
+      "said": {
+        "moved": "{{name}}: ora in posizione {{place}}.",
+        "deleted": "Eliminata: {{name}}.",
+        "done": "Fatta e già salvata: {{name}}. Togli la spunta per tenerla nell’elenco.",
+        "undone": "Di nuovo nell’elenco, già salvata: {{name}}."
+      },
+      "does": {
+        "done": "{{button}} spunta la prima attività",
+        "later": "{{button}} la sposta in fondo all’elenco",
+        "any": "{{button}}: {{label}}"
+      },
+      "lost": "L’elenco viene cancellato: {{what}}.",
+      "open_one": "{{count}} attività da fare",
+      "open_many": "{{count}} di attività da fare",
+      "open_other": "{{count}} attività da fare",
+      "done_one": "{{count}} attività fatta",
+      "done_many": "{{count}} di attività fatte",
+      "done_other": "{{count}} attività fatte"
+    },
+    "wrong": {
+      "no_letters": "Scrivi almeno una parola. Il pannello non disegna le emoji.",
+      "full": "L’elenco ha {{count}} attività, ed è il massimo. Prima spuntane o eliminane una.",
+      "no_task": "Questa attività non è più nell’elenco.",
+      "no_clock": "Il pannello non conosce ancora l’ora, quindi non può accettare questa modifica. Riprova tra un minuto."
+    }
+  }
+}

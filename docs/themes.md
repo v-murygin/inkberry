@@ -74,15 +74,19 @@ Name a colour by what it means, so that it changes with the theme and becomes bl
 
 Set variables on `html` or `body`, not on `:root`: every drawing in the page takes that for itself.
 
+## Units
+
+`degrees` takes °C and `speed` km/h. Both write what the user has chosen, at home or for this plugin alone: the page of every plugin with `uses = ["weather"]` offers that choice by itself.
+
 ## The date in parts
 
-`now|date("full")` is "Tuesday 29 December" and `now|date("short")` is "Tue 29 December", which leaves more room for the title of a header in portrait. For a page that sets it in several sizes, `date` also gives `"weekday"` ("Tue"), `"weekday_long"` ("Tuesday"), `"day"` ("29") and `"month"` as it stands after the day ("December", "декабря").
+`now|date("full")` is "Tuesday 29 December" and `now|date("short")` is "Tue 29 December", which leaves more room for the title of a header in portrait. For a page that sets it in several sizes, `date` also gives `"weekday"` ("Tue"), `"weekday_long"` ("Tuesday"), `"day"` ("29") and `"month"` as it stands after the day ("December", "декабря"). Where the parts stand on one line, take a style that has them all: other languages have another order, "12月29日".
 
-`"day_month"` is "29 Dec", `"month_year"` is "December 2026" for a heading, and `"iso"` is `2026-12-29`, the form of all dates in the data. A time gives its date at the user's place in every style.
+`"long"` is "29 December", `"day_month"` is "29 Dec", `"month_year"` is "December 2026" for a heading, `"long_year"` is "29 December 2026", and `"iso"` is `2026-12-29`, the form of all dates in the data. A time gives its date at the user's place in every style.
 
 ## Days and months
 
-`day(n)` is the date `n` days from today, at the user's place and in the form `2026-12-29`; `day(0)` is today. Dates in this form can be compared: `event.first <= day(1)`.
+`day(n)` is the date `n` days from today, at the user's place and in the form `2026-12-29`; `day(0)` is today. Dates in this form can be compared: `event.first <= day(1)`. The other way round, `date|days_until` is the number of days from today to a date: 0 is today, and `none` stands for a missing or empty date.
 
 `month(n)` is the month `n` months from this one: `first` is its first day, and `weeks` are lists of seven dates. A week begins on the day that is usual in the user's region, and the first and the last one also have days of the months beside.
 

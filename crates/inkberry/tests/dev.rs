@@ -552,6 +552,95 @@ fn a_sample_brings_its_calendars() {
 }
 
 #[test]
+fn a_sample_brings_its_photo() {
+    let is_paper = |dev: &Dev| {
+        let picture = dev.picture();
+        let (pixels, _) = picture.as_raw().as_chunks::<4>();
+        pixels.iter().all(|pixel| *pixel == [255; 4])
+    };
+    let dev = Dev::start(Path::new("photos"));
+    let status = dev.until(START, |status| version_of(status) > 0);
+    let photo = &status["data"]["photos"];
+    assert_eq!(
+        (&photo["name"], &photo["count"]),
+        (&json!("upright.png"), &json!(1))
+    );
+    assert!(!is_paper(&dev));
+    dev.send(json!({ "command": { "action": "next" } }));
+    let status = dev.until(SOON, |status| status["blinks"] == 1);
+    assert_eq!(status["blink"], "refused");
+
+    dev.switch(json!({ "sample": "wide" }));
+    dev.until(SOON, |status| {
+        status["data"]["photos"]["name"] == "wide.png"
+    });
+    dev.switch(json!({ "sample": null }));
+    let status = dev.until(SOON, |status| shows(status, "start"));
+    assert_eq!(status["error"], json!(null));
+}
+
+#[test]
+fn inputs_can_be_tried() {
+    let folder = folder("inputs");
+    let (note, tasks) = (plugin(&folder, "mine"), plugin(&folder, "other"));
+    for (plugin, kind) in [(&note, "text"), (&tasks, "list")] {
+        let input = format!("\n[[input]]\nkey = \"typed\"\ntype = \"{kind}\"\nlabel = \"Type\"\n");
+        append(&plugin.join("plugin.toml"), &input);
+        let template =
+            r#"<body style="height: 100vh; background: {{ "red" if state.typed else "blue" }}">"#;
+        fs::write(plugin.join("template.html"), template).unwrap();
+    }
+    let list = write_list(
+        &folder,
+        &[("a", "mine", "yellow"), ("b", "other", "yellow")],
+    );
+    let files = || {
+        let mut folders = vec![folder.clone()];
+        let mut files = Vec::new();
+        while let Some(folder) = folders.pop() {
+            for entry in fs::read_dir(folder).unwrap() {
+                let path = entry.unwrap().path();
+                match path.is_dir() {
+                    true => folders.push(path),
+                    false => files.push(path),
+                }
+            }
+        }
+        files.sort();
+        files
+    };
+    let before = files();
+    let mut version = 0;
+    let dev = Dev::start(&list);
+    dev.expect(START, &mut version, BLUE);
+    let field = |kind| json!({ "kind": kind, "key": "typed", "label": "Type" });
+    let inputs = json!({ "a": field("text"), "b": field("list") });
+    assert_eq!(dev.status()["inputs"], inputs);
+
+    let send = |screen: &str, entry: Value| dev.send(json!({ "screen": screen, "entry": entry }));
+    let text = |text: &str| json!({ "text": { "text": text, "seen": null } });
+    send("a", text("Hello"));
+    dev.expect(SOON, &mut version, RED);
+    let status = dev.status();
+    assert_eq!(status["state"]["typed"]["text"], "Hello");
+    assert_eq!(status["states"]["a"], status["state"]);
+    send("a", text(&"a".repeat(161))); // from a page that has not seen the first
+    dev.until(SOON, |status| status["log"].to_string().contains("Changed"));
+
+    send(
+        "b",
+        json!({ "list": { "lines": [], "new": ["Milk", "Bread"] } }),
+    );
+    let status = dev.until(SOON, |status| status["states"]["b"] != json!(null));
+    assert_eq!(status["states"]["b"]["typed"][1]["text"], "Bread");
+    dev.send(json!({ "command": { "show": "b" } }));
+    dev.until(SOON, |status| {
+        status["screen"] == "b" && status["state"] == status["states"]["b"]
+    });
+    assert_eq!(files(), before);
+}
+
+#[test]
 fn the_page_and_the_terminal_show_no_link() {
     let folder = folder("links");
     let list = folder.join("list.toml");
@@ -623,13 +712,8 @@ fn an_empty_page_is_no_mistake() {
     assert_eq!(render.status.code(), Some(0));
     assert_eq!(fs::read_dir(out).unwrap().count(), 0);
     let stdout = String::from_utf8(render.stdout).unwrap();
-    assert!(
-        stdout
-            .lines()
-            .all(|line| line.ends_with(": nothing to show")),
-        "{stdout}"
-    );
-    assert_eq!(stdout.lines().count(), 36);
+    let expected = "18 with nothing to show, like mine-example-calendar-800x480-color-en.png\n";
+    assert_eq!(stdout, expected);
     let check = inkberry(&["check", mine]);
     assert_eq!(check.status.code(), Some(0));
 

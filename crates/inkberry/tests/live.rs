@@ -10,11 +10,11 @@ use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode};
 use axum::response::Response;
-use inkberry::display::png;
+use inkberry::display::{Display, png};
 use inkberry::plugins;
 use inkberry::problems::{Cause, Kind, Topic};
 use inkberry::run::Report;
-use inkberry::web::live::{Inks, Input, Live, note, routes, soften};
+use inkberry::web::live::{Inks, Input, Live, Mirror, note, routes, soften};
 use inkberry_core::Map;
 use inkberry_core::app::{Blink, Command, Page};
 use inkberry_core::image::{Frame, Palette};
@@ -39,10 +39,15 @@ fn live() -> Arc<Mutex<Live>> {
 
 /// Tells that a page of the plugin Weather has been drawn.
 fn draw(live: &Mutex<Live>, page: &Page, line: &[(&str, &str)]) {
+    draw_with(live, page, line, Map::new());
+}
+
+fn draw_with(live: &Mutex<Live>, page: &Page, line: &[(&str, &str)], data: Map) {
     let plugin = plugins::open("weather").unwrap();
     let request = JobRequest {
         view: Some("days".to_owned()),
         line: pairs(line),
+        data,
         ..common::request("")
     };
     let reply = JobReply {
@@ -68,8 +73,13 @@ fn draw(live: &Mutex<Live>, page: &Page, line: &[(&str, &str)]) {
 /// Tells what the buttons do now.
 fn list(live: &Mutex<Live>, buttons: &[(&str, &str)]) {
     let buttons = pairs(buttons);
-    let by_hand = None;
-    note(live, &Report::List { by_hand, buttons });
+    let list = Report::List {
+        by_hand: None,
+        taken_over: None,
+        waits: false,
+        buttons,
+    };
+    note(live, &list);
 }
 
 #[test]
@@ -134,6 +144,49 @@ fn a_refresh_says_how_long_it_takes() {
     assert_eq!(drawing(trouble(Topic::Panel, Some("no answer"))), None);
 }
 
+/// A page has the new picture while the panel still draws it, and the old one if that fails.
+#[test]
+fn the_picture_is_there_before_the_panel_has_drawn_it() {
+    type Seen = Vec<(u64, Vec<u8>)>;
+    struct Slow {
+        live: Arc<Mutex<Live>>,
+        seen: Arc<Mutex<Seen>>,
+        result: Result<(), String>,
+    }
+    impl Display for Slow {
+        fn show(&mut self, _: &Frame, _: Turn, _: bool) -> Result<(), String> {
+            let live = self.live.lock().unwrap();
+            let its = (live.status.version, live.picture.clone());
+            self.seen.lock().unwrap().push(its);
+            self.result.clone()
+        }
+    }
+    let frame = stripes(Palette::Spectra6);
+    for result in [Ok(()), Err("no answer".to_owned())] {
+        let live = live();
+        let old = live.lock().unwrap().picture.clone();
+        let seen = Arc::default();
+        let display = Slow {
+            live: live.clone(),
+            seen: Arc::clone(&seen),
+            result: result.clone(),
+        };
+        let mut mirror = Mirror {
+            display: Box::new(display),
+            live: live.clone(),
+        };
+        assert_eq!(mirror.show(&frame, Turn::None, false), result);
+        assert_eq!(*seen.lock().unwrap(), [(1, png(&frame))]);
+        let live = live.lock().unwrap();
+        let (version, picture) = match result {
+            Ok(()) => (1, png(&frame)),
+            Err(_) => (2, old),
+        };
+        assert_eq!(live.status.version, version);
+        assert!(live.picture == picture);
+    }
+}
+
 fn live_seconds(fast: bool) -> u32 {
     let panel = known()[0].panel(Turn::None);
     let time = if fast {
@@ -196,19 +249,21 @@ fn parts(mut png: &[u8]) -> Vec<(String, Vec<u8>)> {
 
 #[test]
 fn soft_inks_change_the_palette_only() {
-    let soft = [
-        [0x1e, 0x1f, 0x21],
-        [0xe8, 0xe9, 0xe6],
-        [0xde, 0xc7, 0x48],
-        [0xb0, 0x44, 0x46],
-        [0x40, 0x3e, 0x7a],
-        [0x3e, 0x70, 0x54],
+    let white = [0xe8, 0xe9, 0xe6];
+    let six = [
+        [0x2e, 0x21, 0x35],
+        white,
+        [0xf8, 0xe5, 0x01],
+        [0xa3, 0x22, 0x18],
+        [0x28, 0x5f, 0xb9],
+        [0x3e, 0x76, 0x54],
     ];
-    for palette in [Palette::Spectra6, Palette::Mono] {
+    let two = [[0x1e, 0x1f, 0x21], white];
+    for (palette, soft) in [(Palette::Spectra6, &six[..]), (Palette::Mono, &two)] {
         let frame = stripes(palette);
         let pure = png(&frame);
         let mut softened = pure.clone();
-        soften(&mut softened);
+        soften(&mut softened, palette);
 
         let expected: Vec<_> = frame.pixels.iter().map(|&i| soft[usize::from(i)]).collect();
         assert!(colors(&softened) == expected, "{palette:?}");
@@ -220,12 +275,30 @@ fn soft_inks_change_the_palette_only() {
     }
 }
 
+/// The dev page has pure colours otherwise.
+#[test]
+fn a_photo_has_the_inks_of_the_panel() {
+    let live = live();
+    let page = Page::Screen("weather".to_owned());
+    let pure = png(&stripes(Palette::Spectra6));
+    let mut soft = pure.clone();
+    soften(&mut soft, Palette::Spectra6);
+    let shown = |data: Value| {
+        draw_with(&live, &page, &[], data.as_object().unwrap().clone());
+        let mut live = live.lock().unwrap();
+        live.show(pure.clone());
+        live.picture.clone()
+    };
+    assert!(shown(json!({ "photos": { "name": "a.png" } })) == soft);
+    assert!(shown(json!({})) == pure);
+}
+
 #[test]
 fn what_is_no_picture_stays() {
     let picture = png(&stripes(Palette::Mono));
     for bytes in [&picture[..20], b"", b"nothing of the kind"] {
         let mut same = bytes.to_vec();
-        soften(&mut same);
+        soften(&mut same, Palette::Mono);
         assert_eq!(same, bytes);
     }
 }
