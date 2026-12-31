@@ -1,6 +1,5 @@
 {
   "name": "Immagine dallo spazio",
   "about": "L’immagine astronomica del giorno della NASA, con il titolo.",
-  "key": "Chiave di api.nasa.gov",
   "refresh": "Aggiorna"
 }

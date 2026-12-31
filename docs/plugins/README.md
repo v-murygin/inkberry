@@ -13,7 +13,7 @@ A plugin is a folder. It says what data it needs and how its page looks; Inkberr
   | [countdown](../../examples/countdown/) | no data |
   | [launches](../../examples/launches/) | a source with an address, and two views |
   | [feed](../../examples/feed/) | a script that reads the feed that the user names |
-  | [space](../../examples/space/) | a script with a key, and a picture from the network |
+  | [space](../../examples/space/) | a script, and a picture from the network |
   | [home-assistant](../../examples/home-assistant/) | a script that asks a device at home |
   | [departures](../../examples/departures/) | a script in Python with two requests in a row |
 

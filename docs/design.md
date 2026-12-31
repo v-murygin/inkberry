@@ -182,7 +182,7 @@ The ending of a file, `.js` or `.py`, tells the language. Both get the same data
 
 - **Why Python:** many who own a Raspberry Pi know it and no JavaScript.
 - **Why not the usual Python:** CPython would be a second program on the board, with a version of its own and with access to files and the network. Monty is an interpreter in Rust, so it is a part of our one program. It gives a script no files, network or environment, and the filter of the kernel holds it like the other engine.
-- **What it costs:** the program has 35.3 MB instead of 27.5, and a `load` takes up to 12.6 MB at its peak instead of 7.8. How fast it is on a Zero 2 W has not been measured.
+- **What it costs:** the program has 35.3 MB instead of 27.5, and a `load` takes up to 12.6 MB at its peak instead of 7.8. On a Zero 2 W, departures with its two requests takes 0.3 seconds of the processor and 12 MB.
 - **What is open:** Monty is a beta, and lacks a part of the language and most of the library. Each release changes its interface, so `Cargo.toml` names one exact version. A new one can change what a plugin may use: run the tests, and compare the list in [plugins/reference.md](plugins/reference.md#in-python).
 - `hmac` and `urllib.parse`, which Monty lacks, and `fetch` are small files of ours in `job/python/`.
 

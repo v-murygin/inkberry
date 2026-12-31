@@ -1,6 +1,5 @@
 {
   "name": "Uzaydan resim",
   "about": "NASA’dan günün gökbilim resmi, başlığıyla birlikte.",
-  "key": "api.nasa.gov anahtarı",
   "refresh": "Yenile"
 }

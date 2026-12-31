@@ -362,7 +362,7 @@ The page is like the first one, with `data.sensor` in its first line and this in
 
 ### Longer ones
 
-- [space](../../examples/space/): the astronomy picture of the day, with a key and a picture
+- [space](../../examples/space/): the astronomy picture of the day, with a picture from the network
 - [feed](../../examples/feed/): news from any RSS or Atom feed, read without a parser for XML
 - [home-assistant](../../examples/home-assistant/): several devices at once, with values that can be missing
 
