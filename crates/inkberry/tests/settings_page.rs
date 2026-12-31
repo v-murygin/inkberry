@@ -516,7 +516,9 @@ fn space_for_a_mat() {
     };
     let world = world();
     let none = "margin.top=0 margin.right=0 margin.bottom=0 margin.left=0";
-    assert_eq!(fields(&page(&world, "panel")), none);
+    let html = page(&world, "panel");
+    assert_eq!(fields(&html), none);
+    assert!(!html.contains("clock\""), "form.js would make 03:00 of 3");
     assert!(!mat(&world));
 
     // What the file has above the limit is shown as far as it counts, so it can be saved.
