@@ -1,6 +1,9 @@
+use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 use std::process::{Command, Output};
+
+use inkberry_core::panel::known;
 
 fn inkberry(arg: impl AsRef<OsStr>) -> Output {
     Command::new(env!("CARGO_BIN_EXE_inkberry"))
@@ -83,12 +86,26 @@ fn options_that_do_not_fit_show_the_usage() {
 fn the_known_panels_are_listed() {
     let mut inkberry = Command::new(env!("CARGO_BIN_EXE_inkberry"));
     let output = inkberry.args(["panel", "list"]).output().unwrap();
-    let expected = "\
-inky-impression-7.3-e673: Inky Impression 7.3\", Spectra 6
-waveshare-7.3-e: Waveshare 7.3\" E, Spectra 6 (untested)
-waveshare-7.5-v2: Waveshare 7.5\" V2, black and white (untested)
-";
-    assert_eq!(String::from_utf8_lossy(&output.stdout), expected);
+    let lines = String::from_utf8(output.stdout).unwrap();
+    let lines: Vec<_> = lines.lines().collect();
+    assert_eq!(lines.len(), known().len());
+    assert_eq!(
+        lines[0],
+        "inky-impression-7.3-e673: Inky Impression 7.3\", Spectra 6"
+    );
+    let other = "waveshare-7.5-v2: Waveshare 7.5\" V2, black and white (untested)";
+    assert!(lines.contains(&other));
+    let names = lines
+        .iter()
+        .map(|line| line.split_once(": ").expect("a name").1);
+    // The installer asks for the size, and then for one of the names with it.
+    for name in names.clone() {
+        let (before, _) = name.split_once('"').expect("inches");
+        let (_, size) = before.rsplit_once(' ').unwrap();
+        assert!(size.parse::<f64>().is_ok(), "{name}");
+        assert!(!size.ends_with(".0"), "{name}");
+    }
+    assert_eq!(names.collect::<BTreeSet<_>>().len(), lines.len());
     assert_eq!(output.status.code(), Some(0));
 }
 

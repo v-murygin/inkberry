@@ -1,4 +1,4 @@
-//! A panel for Spectra 6 that is not there. Its clock is the sum of the pauses.
+//! A panel that is not there. Its clock is the sum of the pauses.
 
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
@@ -16,7 +16,7 @@ pub enum Seen {
     Log(String),
 }
 
-/// How long the panel is busy after the command 12.
+/// How long the panel is busy after the command 12, or 20 of the other family.
 #[derive(Clone, Copy)]
 pub enum Refresh {
     Short,
@@ -47,8 +47,8 @@ pub fn wires(refresh: Refresh, seen: Sender<Seen>) -> Wires {
             reset.lock().unwrap().busy_until = Duration::ZERO;
             Ok(())
         }),
-        send: Box::new(move |command, data| {
-            if command == 0x12 {
+        send: Box::new(move |_, command, data| {
+            if matches!(command, 0x12 | 0x20) {
                 let mut panel = send.lock().unwrap();
                 panel.busy_until = panel.now.saturating_add(busy);
             }

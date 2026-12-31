@@ -1,0 +1,50 @@
+# Recorded by record.py from Waveshare's epd8in14E.py: Init(), display and sleep.
+# example/RaspberryPi/python/lib/epd8in14E.py
+# in github.com/waveshareteam/8.14inch_e-Paper_E, revision 54edebdb509ccee6f7a1d12a851085a387b64a3c
+# (Apache License 2.0)
+pins RST 17 DC 25 CS 8 CS2 7 BUSY 24 PWR 18
+spi unknown
+power on
+pause 20
+reset 30 30
+ready high
+pause 20
+both aa 49 55 20 08 09 18
+both 01 3f
+both 00 5f 69
+ready high
+pause 20
+pause 10
+both 05 40 1f 1f 2c
+both 08 6f 1f 1f 22
+both 06 6f 1f 16 16
+both 03 00 54 00 44
+both 60 02 00
+both 30 08
+both 61 02 00 02 40
+ready high
+pause 20
+pause 10
+both 50 3f
+both e3 2f
+both 84 01
+both e0 01
+10 <147456 bytes, crc32 713800a6>
+second 10 <147456 bytes, crc32 1bac18e2>
+both 04
+ready high
+pause 20
+pause 10
+both 06 6f 1f 16 25
+pause 50
+both 12 00
+ready high
+pause 20
+pause 10
+both 02 00
+ready high
+pause 20
+pause 10
+both 07 a5
+pause 2000
+power off

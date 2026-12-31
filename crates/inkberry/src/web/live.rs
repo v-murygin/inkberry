@@ -35,16 +35,17 @@ const LARGEST_INPUT: usize = 64 * 1024;
 const LOOK: Duration = Duration::from_millis(50);
 /// The place of white in every palette.
 const WHITE: u8 = 1;
-/// What the inks look like, in the order of the palettes. Those in colour are the ones that the
+/// What the inks look like, in the order of the palette with all of them. Those in colour are the ones that the
 /// descriptions of the panels have measured for photos, beside this white.
 const SOFT_MONO: [[u8; 3]; 2] = [[0x1e, 0x1f, 0x21], [0xe8, 0xe9, 0xe6]];
-const SOFT_SPECTRA6: [[u8; 3]; 6] = [
+const SOFT_COLORS: [[u8; 3]; 7] = [
     [0x2e, 0x21, 0x35],
     [0xe8, 0xe9, 0xe6],
     [0xf8, 0xe5, 0x01],
     [0xa3, 0x22, 0x18],
     [0x28, 0x5f, 0xb9],
     [0x3e, 0x76, 0x54],
+    [0xce, 0x6b, 0x0f], // nobody has measured orange: between yellow and red
 ];
 
 /// Shared by the loop, which tells it everything with `note`, the display and the server.
@@ -374,9 +375,9 @@ pub(super) fn to_json(status: &impl Serialize) -> Vec<u8> {
 /// Gives a PNG file of `display::png` the colours of the panel's inks. Its pixels are places in a
 /// list of colours, which is the only thing that changes.
 pub fn soften(png: &mut [u8], palette: Palette) {
-    let soft: &[[u8; 3]] = match palette {
-        Palette::Mono => &SOFT_MONO,
-        Palette::Spectra6 => &SOFT_SPECTRA6,
+    let (pure, soft): (_, &[[u8; 3]]) = match palette {
+        Palette::Mono => (palette.colors(), &SOFT_MONO),
+        _ => (Palette::Acep7.colors(), &SOFT_COLORS),
     };
     let mut chunk = 8; // the first one, after the signature
     while let Some(&[a, b, c, d, ref kind @ ..]) = png.get(chunk..chunk + 8) {
@@ -389,8 +390,7 @@ pub fn soften(png: &mut [u8], palette: Palette) {
         if is_list {
             let (colors, _) = png[chunk + 8..end].as_chunks_mut::<3>();
             for color in colors {
-                let mut pure = palette.colors().iter();
-                if let Some(ink) = pure.position(|pure| pure == color) {
+                if let Some(ink) = pure.iter().position(|pure| pure == color) {
                     *color = soft[ink];
                 }
             }

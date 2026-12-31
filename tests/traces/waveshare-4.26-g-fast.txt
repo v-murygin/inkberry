@@ -1,0 +1,44 @@
+# Recorded by record.py from Waveshare's epd4in26g.py: init_fast(), display and sleep.
+# example/RaspberryPi_JetsonNano/python/lib/waveshare_epd/epd4in26g.py
+# in github.com/waveshareteam/4.26inch_e-Paper_G, revision 0f0bc77494d768b1ee3a7aaa16cc4068681b0c56
+# (text of the MIT licence in the file)
+pins RST 17 DC 25 CS 8 BUSY 24 PWR 18
+spi 4000000
+power on
+pause 200
+reset 2 200
+ready high
+pause 200
+pause 30
+00 2b 29
+06 0f 8b 93 a4
+61 03 20 02 a8
+ready high
+pause 200
+50 37
+30 08
+62 76 76 76 5a 9d 8a 76 62
+65 00 00 00 00
+e3 22
+e0 10
+e7 a4
+e9 01
+ef 01
+f6 20
+ef 00
+e0 12
+e6 5c
+a5 00
+ready high
+pause 200
+04
+ready high
+pause 200
+10 <96000 bytes, crc32 0a32de49>
+12 00
+ready high
+pause 200
+02 00
+07 a5
+pause 2000
+power off

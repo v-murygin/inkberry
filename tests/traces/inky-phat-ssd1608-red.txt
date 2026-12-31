@@ -1,0 +1,22 @@
+# Recorded by record.py from Pimoroni's inky 2.8.0, inky/inky_ssd1608.py (MIT)
+pins RST 27 DC 22 CS 8 BUSY 17
+spi 488000
+reset 500 500
+12
+pause 1000
+ready low
+01 f9 00 00
+3a 1b
+3b 0b
+11 03
+44 00 10
+45 00 00 f9 00
+2c 70
+32 02 02 01 11 12 12 22 22 66 69 69 59 58 99 99 88 00 00 00 00 f8 b4 13 51 35 51 51 19 01 00
+3c 01
+4e 00
+4f 00 00
+24 <4250 bytes, crc32 70677615>
+26 <4250 bytes, crc32 62d680d2>
+ready low
+20

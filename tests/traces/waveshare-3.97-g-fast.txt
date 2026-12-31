@@ -1,0 +1,40 @@
+# Recorded by record.py from Waveshare's epd3in97g.py: init_Fast(), display and sleep.
+# E-paper_Separate_Program/3in97_e-Paper_G/RaspberryPi_JetsonNano/python/lib/waveshare_epd/epd3in97g.py
+# in github.com/waveshareteam/e-Paper, revision d28b3c4cfc78eef1c6cd6e6e3013654e449d2864
+# (text of the MIT licence in the file)
+pins RST 17 DC 25 CS 8 BUSY 24 PWR 18
+spi 4000000
+power on
+pause 200
+reset 2 300
+ready high
+00 2b 29
+06 0f 8b 93 c1
+50 37
+30 08
+61 03 20 02 a8
+62 76 76 76 5a 9d 8a 76 62
+65 00 00 00 00
+e0 10
+e7 a4
+e9 01
+ef 01
+f6 20
+ef 00
+e0 12
+e6 5c
+a5 00
+pause 100
+ready high
+04
+pause 100
+ready high
+10 <96000 bytes, crc32 0a32de49>
+12 00
+pause 100
+ready high
+02 00
+pause 100
+07 a5
+pause 2000
+power off

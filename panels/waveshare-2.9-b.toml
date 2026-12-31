@@ -1,0 +1,39 @@
+# Pins, commands and values: Waveshare's epd2in9bc.py and epdconfig.py in
+# github.com/waveshareteam/e-Paper, RaspberryPi_JetsonNano/python/lib/waveshare_epd, revision
+# d28b3c4cfc78eef1c6cd6e6e3013654e449d2864 (text of the MIT licence in the file).
+id = "waveshare-2.9-b"
+name = 'Waveshare 2.9" B V1, black, white and red'
+family = "uc"
+tested = false
+width = 296
+height = 128
+turn = 90
+palette = "Bwr"
+# Waveshare's manuals: at least 180 s.
+min_interval_s = 180
+
+[pins]
+cs = 8
+dc = 25
+reset = 17
+busy = 24
+power = 18
+spi_hz = 4_000_000
+
+[refresh]
+closing = [[0x02], "ready", [0x07, 0xA5]]
+
+[refresh.normal]
+seconds = 14.0
+start = [{ pause_ms = 200 }, { reset_ms = [5, 200] }, [0x06, 0x17, 0x17, 0x17]]
+powered = [
+  [0x04],
+  "ready",
+  [0x00, 0x8F],
+  [0x50, 0x77],
+  [0x61, 0x80, 0x01, 0x28],
+  { picture = 0x10, bits = 1, values = [0, 1, 1] },
+  { picture = 0x13, bits = 1, values = [1, 1, 0] },
+  [0x12],
+  "refreshed",
+]

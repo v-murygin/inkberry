@@ -1,0 +1,72 @@
+# Pins, commands and values: Waveshare's epd1in22.py and epdconfig.py in
+# github.com/waveshareteam/1.22inch_e-Paper,
+# example/RaspberryPi_JetsonNano/python/lib/waveshare_epd, revision
+# 70485c78dfae86cc578258532738778a18043ea0 (text of the MIT licence in the file).
+id = "waveshare-1.22"
+name = 'Waveshare 1.22", black and white'
+family = "ssd"
+tested = false
+width = 192
+height = 176
+palette = "Mono"
+# Waveshare's manuals: at least 180 s.
+min_interval_s = 180
+
+[pins]
+cs = 8
+dc = 25
+reset = 17
+busy = 24
+power = 18
+spi_hz = 4_000_000
+
+[refresh]
+closing = ["ready", [0x10, 0x01]]
+
+[refresh.normal]
+seconds = 2.4
+start = [
+  { reset_ms = [10, 20] },
+  "ready",
+  [0x12],
+  "ready",
+  [0x01, 0xAF, 0x00, 0x00],
+  [0x11, 0x03],
+  [0x44, 0x00, 0x17],
+  [0x45, 0x00, 0x00, 0xAF, 0x00],
+  [0x4E, 0x00],
+  [0x4F, 0x00, 0x00],
+  [0x3C, 0x05],
+  [0x21, 0x00, 0x80],
+  [0x18, 0x80],
+  "ready",
+  { picture = 0x24, bits = 1, values = [0, 1] },
+  [0x22, 0xF7],
+]
+powered = [[0x20], "refreshed"]
+
+[refresh.fast]
+# The maker does not say. No longer than a normal one.
+seconds = 2.4
+start = [
+  { reset_ms = [10, 20] },
+  [0x12],
+  "ready",
+  [0x18, 0x80],
+  [0x11, 0x03],
+  [0x44, 0x00, 0x17],
+  [0x45, 0x00, 0x00, 0xAF, 0x00],
+  [0x4E, 0x00],
+  [0x4F, 0x00, 0x00],
+  [0x22, 0xB1],
+  [0x20],
+  "ready",
+  [0x1A, 0x64, 0x00],
+  [0x22, 0x91],
+  [0x20],
+  "ready",
+  { picture = 0x24, bits = 1, values = [0, 1] },
+  [0x1A, 0x6A],
+  [0x22, 0xD7],
+]
+powered = [[0x20], "refreshed"]

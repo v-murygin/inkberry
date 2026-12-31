@@ -1,0 +1,40 @@
+# Recorded by record.py from Waveshare's epd7in5_V2_old.py: init(), display and sleep.
+# RaspberryPi_JetsonNano/python/lib/waveshare_epd/epd7in5_V2_old.py
+# in github.com/waveshareteam/e-Paper, revision d28b3c4cfc78eef1c6cd6e6e3013654e449d2864
+# (text of the MIT licence in the file)
+pins RST 17 DC 25 CS 8 BUSY 24 PWR 18
+spi 4000000
+power on
+pause 20
+reset 2 20
+01 17 17 3f 3f 11
+82 24
+06 27 27 2f 17
+30 06
+04
+pause 100
+ready high
+pause 20
+00 3f
+61 03 20 01 e0
+15 00
+50 10 07
+60 22
+65 00 00 00 00
+20 00 0f 0f 00 00 01 00 0f 01 0f 01 02 00 0f 0f 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+21 10 0f 0f 00 00 01 84 0f 01 0f 01 02 20 0f 0f 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+22 10 0f 0f 00 00 01 84 0f 01 0f 01 02 20 0f 0f 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+23 80 0f 0f 00 00 01 84 0f 01 0f 01 02 40 0f 0f 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+24 80 0f 0f 00 00 01 84 0f 01 0f 01 02 40 0f 0f 00 00 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+10 <48000 bytes, crc32 cebd0e21>
+13 <48000 bytes, crc32 20012120>
+12
+pause 100
+ready high
+pause 20
+02
+ready high
+pause 20
+07 a5
+pause 2000
+power off

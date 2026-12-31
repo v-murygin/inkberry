@@ -530,7 +530,7 @@ mod tests {
         let document = Document::parse(LIST, &themes::names()).unwrap();
         store.save_settings(&document).unwrap();
         let (plugins, _) = plugins::all(&folder.join("plugins"), "en");
-        let description = known().swap_remove(0);
+        let description = known()[0].clone();
         let setup = Setup {
             settings: document.settings.clone(),
             plugins: manifests(&plugins),

@@ -1,0 +1,40 @@
+# Recorded by record.py from Waveshare's epd3in7.py: init(0), display_4Gray and sleep.
+# RaspberryPi_JetsonNano/python/lib/waveshare_epd/epd3in7.py
+# in github.com/waveshareteam/e-Paper, revision d28b3c4cfc78eef1c6cd6e6e3013654e449d2864
+# (text of the MIT licence in the file)
+pins RST 17 DC 25 CS 8 BUSY 24 PWR 18
+spi 4000000
+power on
+pause 200
+reset 5 200
+12
+pause 300
+46 f7
+ready low
+47 f7
+ready low
+01 df 01 00
+03 00
+04 41 a8 32
+11 03
+3c 03
+0c ae c7 c3 c0 c0
+18 80
+2c 44
+37 00 00 00 00 00 00 00 00 00 00
+44 00 00 17 01
+45 00 00 df 01
+22 cf
+4e 00 00
+4f 00 00
+24 <16800 bytes, crc32 77f8597f>
+4e 00 00
+4f 00 00
+26 <16800 bytes, crc32 77f8597f>
+32 2a 06 15 00 00 00 00 00 00 00 28 06 14 00 00 00 00 00 00 00 20 06 10 00 00 00 00 00 00 00 14 06 28 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 02 02 0a 00 00 00 08 08 02 00 02 02 0a 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 22 22 22 22 22
+22 c7
+20
+ready low
+10 03
+pause 2000
+power off

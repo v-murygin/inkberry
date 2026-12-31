@@ -77,15 +77,24 @@ impl Profile {
 }
 
 /// The inks as the driver of Pimoroni takes them if nobody says otherwise: halfway between its
-/// SATURATED_PALETTE and the pure colours (inky 2.8.0, inky/inky_e673.py, MIT).
-const HALF_PURE: [[u8; 3]; 6] = [
+/// SATURATED_PALETTE and the pure colours, in the order of the largest palette (inky 2.8.0, MIT:
+/// inky/inky_e673.py, and inky/inky_uc8159.py for orange).
+const HALF_PURE: [[u8; 3]; 7] = [
     [0, 0, 0],
     [208, 209, 210],
     [231, 222, 35],
     [205, 36, 37],
     [30, 29, 174],
     [29, 173, 35],
+    [216, 123, 36],
 ];
+
+fn half_pure(color: [u8; 3]) -> [u8; 3] {
+    let mut all = Palette::Acep7.colors().iter();
+    HALF_PURE[all
+        .position(|&pure| pure == color)
+        .expect("a colour of a palette")]
+}
 
 /// The light of white. Black is 0.
 const WHITE: i32 = 4096;
@@ -114,9 +123,14 @@ pub fn dither_photo(rgba: &[u8], width: u32, palette: Palette, look: &Look) -> F
                 saturation: 0,
                 ..Profile::Natural.way()
             };
-            reduce::<2>(source, row, &look.colors, &way)
+            reduce::<2>(source, row, palette, &look.colors, &way)
         }
-        Palette::Spectra6 => reduce::<6>(source, row, &look.colors, &look.profile.way()),
+        Palette::Bwr | Palette::Bwy => {
+            reduce::<3>(source, row, palette, &look.colors, &look.profile.way())
+        }
+        Palette::Bwry => reduce::<4>(source, row, palette, &look.colors, &look.profile.way()),
+        Palette::Spectra6 => reduce::<6>(source, row, palette, &look.colors, &look.profile.way()),
+        Palette::Acep7 => reduce::<7>(source, row, palette, &look.colors, &look.profile.way()),
     };
     Frame {
         width,
@@ -129,13 +143,14 @@ pub fn dither_photo(rgba: &[u8], width: u32, palette: Palette, look: &Look) -> F
 fn reduce<const N: usize>(
     source: &[[u8; 4]],
     row: usize,
+    palette: Palette,
     colors: &[[u8; 3]],
     way: &Way,
 ) -> Vec<u8> {
     let whole = |value: f64| (value * f64::from(WHITE)).round() as i32;
     let (colors, light, beyond): ([[i32; 3]; N], [i32; 256], i32) = if way.is_simple {
         let value = |value: u8| whole(f64::from(value) / 255.0);
-        let colors = std::array::from_fn(|ink| HALF_PURE[ink].map(value));
+        let colors = std::array::from_fn(|ink| half_pure(palette.colors()[ink]).map(value));
         (colors, std::array::from_fn(|v| value(v as u8)), 0)
     } else {
         let colors: [[u8; 3]; N] = colors.try_into().expect("a colour for each");

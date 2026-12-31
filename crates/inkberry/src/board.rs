@@ -537,12 +537,10 @@ impl Ways {
     }
 }
 
-/// The names of the colours, in the order of every palette.
-const COLORS: [&str; 6] = ["black", "white", "yellow", "red", "blue", "green"];
-
 /// Asks for the test card, in the panel's own position.
 pub fn card(description: &Description, mode: &str) -> JobRequest {
-    let colors = COLORS.iter().zip(description.palette.colors());
+    let palette = description.palette;
+    let colors = palette.names().iter().zip(palette.colors());
     let colors: Vec<_> = colors
         .map(|(name, [r, g, b])| json!({ "name": name, "css": format!("rgb({r}, {g}, {b})") }))
         .collect();
@@ -828,19 +826,15 @@ pub fn choose(name: Option<&str>, eeprom: Result<[u8; 29], String>) -> Result<De
         return match eeprom {
             Ok(eeprom) => recognise(&eeprom),
             Err(error) => Err(format!(
-                "{error}. A panel without an EEPROM needs its name, --panel {}",
-                ids(|panel| panel.eeprom.is_empty())
+                "{error}. A panel without an EEPROM needs its name, --panel NAME; {LIST}"
             )),
         };
     };
-    let named = known().into_iter().find(|panel| panel.id == name);
-    let named = named.ok_or_else(|| {
-        let ids = ids(|_| true);
-        format!("no panel is called `{name}`: the name is {ids}")
-    })?;
+    let named = known().iter().find(|panel| panel.id == name);
+    let named = named.ok_or_else(|| format!("no panel is called `{name}`; {LIST}"))?;
     let written = eeprom.ok().filter(|eeprom| eeprom_number(eeprom).is_some());
     let Some(eeprom) = written else {
-        return Ok(named);
+        return Ok(named.clone());
     };
     // With the pins of another panel, two outputs could meet on one wire.
     let found = recognise(&eeprom)?;
@@ -850,24 +844,20 @@ pub fn choose(name: Option<&str>, eeprom: Result<[u8; 29], String>) -> Result<De
             found.name
         ));
     }
-    Ok(named)
+    Ok(found)
 }
 
-/// The names of these panels in a sentence.
-fn ids(wanted: fn(&Description) -> bool) -> String {
-    let panels = known().into_iter().filter(wanted);
-    panels
-        .map(|panel| panel.id)
-        .collect::<Vec<_>>()
-        .join(" or ")
-}
+/// Where the names of the panels are.
+const LIST: &str = "`inkberry panel list` shows the names";
 
 /// The panel with this EEPROM. Nothing may be sent to an unknown one.
 pub fn recognise(eeprom: &[u8; 29]) -> Result<Description, String> {
     let number = eeprom_number(eeprom).ok_or("the EEPROM of the panel is empty")?;
-    let mut panels = known().into_iter();
+    let mut panels = known().iter();
     let found = panels.find(|panel| panel.eeprom.contains(&number));
-    found.ok_or_else(|| format!("a panel with the number {number} is not known yet"))
+    found
+        .cloned()
+        .ok_or_else(|| format!("a panel with the number {number} is not known yet"))
 }
 
 /// The kernel's driver for SPI has the pins of its chip selects under a name like `spi0 CS0`.

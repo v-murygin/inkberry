@@ -72,17 +72,17 @@ The first run of the container fetches and builds everything and takes a while.
 
 ## Add a panel
 
-Each panel is one file in `panels/`: size, colours, pins, buttons, times and the commands of its controller. If the controller is of a family that Inkberry knows, no other code is needed.
+Each panel is one file in `panels/`: size, colours, pins, buttons, times and the steps of a refresh. If its controller switches the high voltage like one of these two families, no other code is needed.
 
-| Family | Panels so far |
-|---|---|
-| `spectra6` | Inky Impression 7.3" and Waveshare 7.3" E: six colours, one chip select |
-| `uc81xx` | Waveshare 7.5" V2: black and white |
+| Family | How it refreshes | BUSY |
+|---|---|---|
+| `uc` | `04` switches the high voltage on, `12` refreshes, `02` switches it off, or `17 A5` does all three: UC81xx, JD796xx, SSD2677, SSD2683, Spectra 6 | low while it is busy |
+| `ssd` | `22` says what `20` does: SSD16xx, such as SSD1677 and SSD1683 | high while it is busy |
 
 1. **Find the maker's own driver and its licence.** The values must come from a source under a free licence such as MIT, never from a GPL project. Write file, version and licence at the top of your file, as the others do.
-2. **Copy the most similar file** in `panels/` and change it. The name of the file is the `id`. `Description` in `crates/core/src/panel.rs` explains every key. Leave `tested = false`. An Inky board also has a number in its EEPROM, which `inkberry panel test` prints as unknown.
-3. **Add the file at the end** of the list `FILES` in `crates/core/src/panel.rs`. The first one has to stay first, because tests use it.
-4. **Record what the maker's driver sends**, without hardware, and compare. `tests/traces/record.py` and `tests/traces/record_waveshare.py` do this for the known panels, and `crates/core/tests/waveshare.rs` shows the test. `crates/inkberry/tests/panels.rs` counts all ways of refreshing a panel: raise its number.
+2. **Copy the most similar file** in `panels/` and change it. The name of the file is the `id`. The name for people has the size in inches, `7.3"`, by which the installer looks for it. `Description` in `crates/core/src/panel.rs` explains every key, and `Step` in `crates/core/src/panel/steps.rs` every step. Leave `tested = false`. An Inky board also has a number in its EEPROM, which `inkberry panel test` prints as unknown.
+3. **Add the file** to the list in `crates/core/src/panel/files.rs`. The first one has to stay first, because tests use it.
+4. **Record what the maker's driver sends**, without hardware. Add the driver to `tests/traces/panels.py`, and `tests/traces/record.py` writes the trace; its first lines say how. `crates/core/tests/traces.rs` compares every file with its trace. If yours has to differ, say why in the file and add it to `DEPARTURES`.
 5. Run `./verify`. It also plays through a panel that hangs, and checks that the high voltage is switched off in every case.
 6. **Try it on the panel**, if you have one. Stop every other program that uses it, then:
 
@@ -92,8 +92,9 @@ Each panel is one file in `panels/`: size, colours, pins, buttons, times and the
    ```
 
    This draws a card with all colours and prints the times. Do not cut the power while the panel flashes. If the card is right and the colours have the right names, set `tested = true` and add the output to the pull request. Without a panel, leave it untested and say so: someone else can confirm it.
+7. **Add it to [docs/hardware](docs/hardware/README.md)**: where to buy it, its sizes and what fits it. A test expects its name there.
 
-A controller of another family needs a planner like `crates/core/src/panel/spectra6.rs`, a new size may need new layouts, and another number of colours a new palette in `crates/core/src/image.rs`. Open an issue before you start with one of these.
+A controller of another family needs new rules in `crates/core/src/panel/steps.rs`, a new size may need new layouts, and other colours a new palette in `crates/core/src/image.rs`. Open an issue before you start with one of these.
 
 ## Add a plugin to the list
 

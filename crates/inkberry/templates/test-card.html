@@ -1,5 +1,8 @@
-{%- set sizes = [14, 16, 18, 20, 24] -%}
+{%- set large = panel.width >= 800 and panel.height >= 448 -%}
+{%- set small = not large and (panel.width < 360 or panel.height < 240) -%}
+{%- set sizes = [14, 16, 18, 20, 24] if large else [14, 16, 18] -%}
 {%- set sentences = ["Rain until 17:05, then sun", "Дождь до 17:05, потом ясно"] -%}
+{%- if panel.width < 600 %}{% set sentences = ["Rain until 17:05"] %}{% endif -%}
 <!doctype html>
 <html>
 <head>
@@ -20,12 +23,28 @@ body { box-sizing: border-box; width: 100vw; height: 100vh; border: 1px solid #0
 .text { flex: 1 1 0; box-sizing: border-box; padding: 8px; white-space: nowrap; }
 .white { background: #000; color: #fff; }
 .size { display: flex; column-gap: 10px; }
+{%- if settings.colors | length > 6 %}
+.colors { column-gap: 8px; padding: 0 8px; }
+.color { column-gap: 5px; }
+.field { width: 40px; }
+{%- endif %}
+{%- if not large %}
+body { font-size: {{ 11 if small else 14 }}px;{% if small %} padding-bottom: 4px;{% endif %} }
+.head { column-gap: 8px; padding: 4px 6px 0; }
+.arrow { width: 14px; height: 18px; }
+.colors, .lines { column-gap: 4px; padding: 0 6px; }
+.color { flex-direction: column; align-items: flex-start; }
+.field { width: 100%; height: {{ [panel.height // 5, 40] | min }}px; }
+.across, .upright { height: {{ [panel.height // 10, 20] | min }}px; overflow: hidden; }
+.texts { padding: 0 2px 4px; }
+.text { padding: 4px; }
+{%- endif %}
 </style>
 </head>
 <body>
 <div class="head">
 <svg class="arrow" viewBox="0 0 28 36"><path d="M14 0L28 16H18V36H10V16H0z" fill="#000"/></svg>
-<div>{{ settings.panel }}, {{ settings.mode }}. The arrow points to the top.</div>
+<div>{% if not small %}{{ settings.panel }}, {% endif %}{{ settings.mode }}{% if large %}. The arrow points to the top.{% endif %}</div>
 </div>
 <div class="colors">
 {%- for color in settings.colors %}
@@ -33,17 +52,19 @@ body { box-sizing: border-box; width: 100vw; height: 100vh; border: 1px solid #0
 {%- endfor %}
 </div>
 <div class="lines">
-<div class="across">{% for line in range(20) %}<div class="dark"></div><div></div>{% endfor %}</div>
-<div class="upright">{% for line in range(180) %}<div class="dark"></div><div></div>{% endfor %}</div>
+<div class="across">{% for line in range(20 if large else [panel.height // 20, 10] | min) %}<div class="dark"></div><div></div>{% endfor %}</div>
+<div class="upright">{% for line in range(180 if large else panel.width // 6) %}<div class="dark"></div><div></div>{% endfor %}</div>
 </div>
+{%- if not small %}
 <div class="texts">
 {%- for look in ["", "white"] %}
 <div class="text {{ look }}">
-{%- for size in sizes %}{% for sentence in sentences %}
+{%- for size in sizes %}{% for sentence in sentences[:(2 if large else 1)] %}
 <div class="size" style="font-size: {{ size }}px"><div>{{ size }}</div><div>{{ sentence }}</div></div>
 {%- endfor %}{% endfor %}
 </div>
 {%- endfor %}
 </div>
+{%- endif %}
 </body>
 </html>

@@ -5,7 +5,7 @@ It takes about 20 minutes, most of it waiting. You type or paste three commands 
 ## What you need
 
 - A Raspberry Pi with Wi-Fi: a Zero 2 W or newer. The old Zero W should work too, but nobody has tried it yet, and plugins that contain code do not run on it.
-- An Inky Impression 7.3" with Spectra 6 colours, which has been tried, or one of the two panels by Waveshare that the [README](../README.md#hardware) names. Those are **untested**: nobody has tried them on a real board yet. Push the panel firmly onto all 40 pins while the board is without power.
+- An Inky Impression 7.3" with Spectra 6 colours, which has been tried, or another one from the [list of panels](hardware/README.md#all-sizes). Those are **untested**: nobody has tried them on a real board yet. Push the panel firmly onto all 40 pins while the board is without power. One with a cable is connected [like this](hardware/README.md#panels-with-a-cable-instead-of-a-hat).
 - A memory card of 8 GB or more, and a computer that can write to it.
 
 ## 1. Prepare the card
@@ -45,16 +45,18 @@ If the panel stays as it was, connect again and repeat the line from step 2. It 
 
 ## Which panel it is
 
-If the panel does not say which one it is, the installer asks at the terminal. Type the number of yours:
+If the panel does not say which one it is, the installer asks at the terminal. Type its size in inches, measured from corner to corner, and then the number of yours:
 
 ```
+Its size in inches, such as 7.5, or 0 if you do not know it: 3.7
 Which panel is it?
-  1) Inky Impression 7.3", Spectra 6
-  2) Waveshare 7.3" E, Spectra 6 (untested)
-  3) Waveshare 7.5" V2, black and white (untested)
-  4) It is not in this list
+  1) Waveshare 3.7" G, black, white, yellow and red (untested)
+  2) Waveshare 3.7", black and white (untested)
+  3) It is not in this list
 Number:
 ```
+
+Some panels were made in several versions. [Panels, cases and frames](hardware/README.md#all-sizes) says how to tell them apart.
 
 It draws a test card and keeps the answer for all updates. If you have chosen the wrong one or connect another panel later, let it look and ask again:
 

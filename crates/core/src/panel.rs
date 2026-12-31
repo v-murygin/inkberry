@@ -1,9 +1,10 @@
 //! What a panel is and can do, and the way of a picture onto it.
 
-mod spectra6;
-mod uc81xx;
+mod files;
+mod steps;
 
 use std::collections::HashSet;
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -11,6 +12,8 @@ use serde::Deserialize;
 use crate::image::{Frame, Palette};
 use crate::manifest::explain;
 use crate::settings::Turn;
+
+pub use steps::{Order, Picture, Step, Wait};
 
 /// What the core has to know about a panel.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -37,6 +40,7 @@ pub enum Op {
         high: Duration,
     },
     Send {
+        to: Chips,
         command: u8,
         data: Vec<u8>,
     },
@@ -51,6 +55,16 @@ pub enum Op {
     Refreshed {
         limit: Duration,
     },
+}
+
+/// The controllers that a command is for. Most panels have only the first.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Chips {
+    #[default]
+    First,
+    Second,
+    Both,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -71,8 +85,13 @@ pub struct Description {
     pub family: Family,
     /// Whether someone has seen it work.
     pub tested: bool,
+    /// As a viewer sees it who has the maker's name for it: a panel whose rows are its short sides
+    /// lies on its side.
     pub width: u32,
     pub height: u32,
+    /// How far its own rows are turned against that.
+    #[serde(default)]
+    pub turn: Turn,
     pub palette: Palette,
     /// What the colours of the palette look like in sRGB, in their order. Only photos use them.
     #[serde(default)]
@@ -83,17 +102,19 @@ pub struct Description {
     pub eeprom: Vec<u8>,
     pub pins: Pins,
     pub refresh: Refresh,
-    pub commands: Commands,
 }
 
-/// A kind of controller.
+/// How the commands of a controller switch the high voltage. This decides what a file must do, and
+/// what BUSY means.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Family {
-    /// Spectra 6 with one chip select.
-    Spectra6,
-    /// Black and white.
-    Uc81xx,
+    /// 04 switches it on, 12 refreshes and 02 switches it off; or 17 does all of it. As in the
+    /// UC81xx and in the controllers for Spectra 6. Busy while BUSY is low.
+    Uc,
+    /// 22 says what 20 does: all of it, if it is to refresh. As in the SSD16xx. Busy while BUSY is
+    /// high.
+    Ssd,
 }
 
 /// GPIO numbers.
@@ -101,6 +122,8 @@ pub enum Family {
 #[serde(deny_unknown_fields)]
 pub struct Pins {
     pub cs: u32,
+    /// Of the second controller. Large panels have one for each half.
+    pub second_cs: Option<u32>,
     pub dc: u32,
     pub reset: u32,
     pub busy: u32,
@@ -123,59 +146,41 @@ pub struct Button {
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Refresh {
-    pub normal_s: f64,
+    /// How long a refresh may take before it counts as failed. It takes longer in a cold room.
+    #[serde(default = "limit")]
+    pub limit_s: u64,
+    pub normal: Mode,
     pub fast: Option<Mode>,
     /// Changes only the pixels that differ. For `inkberry panel test`.
     pub partial: Option<Mode>,
+    /// Switches the high voltage off. The last command is often sleep: the panel then says nothing
+    /// until its next reset.
+    pub closing: Vec<Step>,
 }
 
+fn limit() -> u64 {
+    40
+}
+
+/// One way to refresh.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Mode {
     pub seconds: f64,
-    /// Commands that take the place of those in `start` with the same first byte.
-    #[serde(default)]
-    pub replace: Vec<Vec<u8>>,
-    /// Take the place of the whole lists in `commands`.
-    pub start: Option<Vec<Vec<u8>>>,
-    pub before_refresh: Option<Vec<Vec<u8>>>,
+    pub start: Vec<Step>,
+    /// Begins by switching the high voltage on, and refreshes.
+    pub powered: Vec<Step>,
 }
-
-/// Every inner list is a command and its data.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Commands {
-    /// How long the reset is held, and the pause after it.
-    pub reset_ms: [u64; 2],
-    /// Spectra 6: the pause once the panel is ready after the reset.
-    #[serde(default)]
-    pub settle_ms: u64,
-    pub start: Vec<Vec<u8>>,
-    pub before_refresh: Vec<Vec<u8>>,
-    /// After the high voltage is off.
-    pub after: Vec<Vec<u8>>,
-    /// The very last command. A panel that sleeps says nothing until its next reset.
-    pub sleep: Option<Vec<u8>>,
-}
-
-/// The files in `panels/`.
-const FILES: &[&str] = &[
-    include_str!("../../../panels/inky-impression-7.3-e673.toml"),
-    include_str!("../../../panels/waveshare-7.3-e.toml"),
-    include_str!("../../../panels/waveshare-7.5-v2.toml"),
-];
-
-/// A refresh takes longer in a cold room.
-const REFRESHED: Op = Op::Refreshed {
-    limit: Duration::from_secs(40),
-};
 
 /// The panels that the program knows.
-pub fn known() -> Vec<Description> {
-    let files = FILES.iter();
-    files
-        .map(|text| Description::parse(text).expect("the files in panels/ are tested"))
-        .collect()
+pub fn known() -> &'static [Description] {
+    static KNOWN: LazyLock<Vec<Description>> = LazyLock::new(|| {
+        let files = files::FILES.iter();
+        files
+            .map(|text| Description::parse(text).expect("the files in panels/ are tested"))
+            .collect()
+    });
+    &KNOWN
 }
 
 impl Description {
@@ -196,7 +201,7 @@ impl Description {
             height,
             palette: self.palette,
             buttons: buttons.map(|button| button.name.clone()).collect(),
-            normal: Duration::from_secs_f64(self.refresh.normal_s),
+            normal: Duration::from_secs_f64(self.refresh.normal.seconds),
             fast: fast.map(|fast| Duration::from_secs_f64(fast.seconds)),
             min_interval: Duration::from_secs(self.min_interval_s),
             light: self.pins.light.is_some(),
@@ -211,28 +216,37 @@ impl Description {
         }
     }
 
-    /// `frame` is in the panel's own rows. Without a fast mode everything is normal.
+    /// `frame` is as someone sees it in front of a panel that hangs as the maker shows it. Without
+    /// a fast mode everything is normal.
     pub fn plan(&self, frame: &Frame, fast: bool) -> Result<Plan, String> {
-        self.check_frame(frame)?;
-        let mode = self.refresh.fast.as_ref().filter(|_| fast);
-        let commands = self.commands(mode);
-        Ok(match self.family {
-            Family::Spectra6 => spectra6::plan(&commands, &frame.pixels),
-            Family::Uc81xx => uc81xx::plan(&commands, None, &frame.pixels),
-        })
+        let Refresh {
+            normal, fast: own, ..
+        } = &self.refresh;
+        self.plan_mode(own.as_ref().filter(|_| fast).unwrap_or(normal), None, frame)
     }
 
     /// Changes only what differs from `old`, which the panel shows now.
     pub fn partial_plan(&self, old: &Frame, new: &Frame) -> Result<Plan, String> {
-        self.check_frame(old)?;
+        let mode = self.refresh.partial.as_ref();
+        let mode = mode.ok_or_else(|| format!("{} has no partial refresh", self.name))?;
+        self.plan_mode(mode, Some(old), new)
+    }
+
+    fn plan_mode(&self, mode: &Mode, old: Option<&Frame>, new: &Frame) -> Result<Plan, String> {
+        old.map_or(Ok(()), |old| self.check_frame(old))?;
         self.check_frame(new)?;
-        match (self.family, &self.refresh.partial) {
-            (Family::Uc81xx, Some(mode)) => {
-                let commands = self.commands(Some(mode));
-                Ok(uc81xx::plan(&commands, Some(&old.pixels), &new.pixels))
-            }
-            _ => Err(format!("{} has no partial refresh", self.name)),
-        }
+        let new = new.turned(self.turn);
+        let old = old.map(|old| old.turned(self.turn));
+        let limit = Duration::from_secs(self.refresh.limit_s);
+        let ops = |steps: &[Step]| {
+            let ops = steps.iter().map(|step| step.op(old.as_ref(), &new, limit));
+            ops.collect()
+        };
+        Ok(Plan {
+            start: ops(&mode.start),
+            powered: ops(&mode.powered),
+            closing: ops(&self.refresh.closing),
+        })
     }
 
     fn check_frame(&self, frame: &Frame) -> Result<(), String> {
@@ -246,42 +260,8 @@ impl Description {
         ))
     }
 
-    /// The commands of a mode, or without one those of a normal refresh.
-    fn commands(&self, mode: Option<&Mode>) -> Commands {
-        let mut commands = self.commands.clone();
-        let Some(mode) = mode else {
-            return commands;
-        };
-        if let Some(start) = &mode.start {
-            commands.start.clone_from(start);
-        }
-        if let Some(before_refresh) = &mode.before_refresh {
-            commands.before_refresh.clone_from(before_refresh);
-        }
-        for command in &mut commands.start {
-            if let Some(other) = mode.replace.iter().find(|other| other[0] == command[0]) {
-                command.clone_from(other);
-            }
-        }
-        commands
-    }
-
     /// Checks what concerns more than one value.
     fn check(&self) -> Result<(), String> {
-        // Pixels share a byte.
-        let problem = match self.family {
-            Family::Spectra6 if self.width % 2 == 1 => Some("the width is odd"),
-            Family::Uc81xx if self.palette != Palette::Mono => {
-                Some("this family is black and white")
-            }
-            Family::Uc81xx if !self.width.is_multiple_of(8) => {
-                Some("the width is not a multiple of 8")
-            }
-            _ => None,
-        };
-        if let Some(problem) = problem {
-            return Err(problem.to_owned());
-        }
         let colors = self.palette.colors().len();
         if self.colors().len() != colors {
             return Err(format!("`measured`: the palette has {colors} colours"));
@@ -296,16 +276,19 @@ impl Description {
         }
         self.pins.check()?;
         let Refresh {
-            normal_s,
+            normal,
             fast,
             partial,
+            closing,
+            ..
         } = &self.refresh;
-        let modes = || fast.iter().chain(partial);
-        if !is_time(*normal_s) || !modes().all(|mode| is_time(mode.seconds)) {
-            return Err("a refresh takes some time".to_owned());
+        for mode in [normal].into_iter().chain(fast).chain(partial) {
+            if !is_time(mode.seconds) {
+                return Err("a refresh takes some time".to_owned());
+            }
+            self.check_steps(mode, closing)?;
         }
-        self.commands.check()?;
-        modes().try_for_each(|mode| mode.check(&self.commands.start))
+        Ok(())
     }
 }
 
@@ -314,7 +297,9 @@ impl Pins {
         let mut pins = HashSet::new();
         let mut names = HashSet::new();
         let wires = [self.cs, self.dc, self.reset, self.busy];
-        let others = self.power.into_iter().chain(self.light);
+        let others = [self.second_cs, self.power, self.light]
+            .into_iter()
+            .flatten();
         let buttons = self.buttons.iter().map(|button| button.pin);
         for pin in wires.into_iter().chain(others).chain(buttons) {
             if !pins.insert(pin) {
@@ -327,46 +312,6 @@ impl Pins {
             }
         }
         Ok(())
-    }
-}
-
-impl Mode {
-    /// `start` is that of a normal refresh.
-    fn check(&self, start: &[Vec<u8>]) -> Result<(), String> {
-        let start = self.start.as_deref().unwrap_or(start);
-        let before_refresh = self.before_refresh.as_deref().unwrap_or_default();
-        check_commands([&self.replace, start, before_refresh].into_iter().flatten())?;
-        for command in &self.replace {
-            if !start.iter().any(|start| start[0] == command[0]) {
-                return Err(format!(
-                    "`replace`: `start` has no command {:02x}",
-                    command[0]
-                ));
-            }
-        }
-        Ok(())
-    }
-}
-
-impl Commands {
-    fn check(&self) -> Result<(), String> {
-        let lists = [&self.start, &self.before_refresh, &self.after];
-        check_commands(lists.into_iter().flatten().chain(&self.sleep))
-    }
-}
-
-fn check_commands<'a>(mut commands: impl Iterator<Item = &'a Vec<u8>>) -> Result<(), String> {
-    if commands.any(Vec::is_empty) {
-        return Err("an empty command".to_owned());
-    }
-    Ok(())
-}
-
-/// `command` is not empty: `Description::parse` has checked it.
-fn send(command: &[u8]) -> Op {
-    Op::Send {
-        command: command[0],
-        data: command[1..].to_vec(),
     }
 }
 

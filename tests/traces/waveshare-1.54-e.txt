@@ -1,0 +1,27 @@
+# Recorded by record.py from Waveshare's epd1in54e.py: init(), display and sleep.
+# example/RaspberryPi_JetsonNano/python/lib/waveshare_epd/epd1in54e.py
+# in github.com/waveshareteam/1.54inch_e-Paper_E, revision c47e06cfe0e156e765216183837ad49ad8538c02
+# (text of the MIT licence in the file)
+pins RST 17 DC 25 CS 8 BUSY 24 PWR 18
+spi 4000000
+power on
+reset 20 20
+ready high
+pause 20
+e9 01
+10 <28800 bytes, crc32 e74fe867>
+04
+ready high
+pause 20
+pause 10
+12 00
+pause 10
+ready high
+pause 20
+02 00
+ready high
+pause 20
+pause 20
+07 a5
+pause 2000
+power off

@@ -1,0 +1,38 @@
+# Recorded by record.py from Waveshare's epd13in3E.py: Init(), display and sleep.
+# E-paper_Separate_Program/13.3inch_e-Paper_E/RaspberryPi/python/lib/epd13in3E.py
+# in github.com/waveshareteam/e-Paper, revision d28b3c4cfc78eef1c6cd6e6e3013654e449d2864
+# (text of the MIT licence in the file)
+pins RST 17 DC 25 CS 8 CS2 7 BUSY 24 PWR 18
+spi unknown
+power on
+pause 30
+reset 30 30
+reset 30 30
+ready high
+74 c0 1c 1c cc cc cc 15 15 55
+both f0 49 55 13 5d 05 10
+both 00 df 69
+both 50 f7
+both 60 03 03
+both 86 10
+both e3 22
+both e0 01
+both 61 04 b0 03 20
+01 0f 00 28 2c 28 38
+b6 07
+06 e8 28
+b7 01
+05 e8 28
+b0 01
+b1 02
+10 <480000 bytes, crc32 a9207545>
+second 10 <480000 bytes, crc32 50e5d45a>
+both 04
+ready high
+pause 50
+both 12 00
+ready high
+both 02 00
+both 07 a5
+pause 2000
+power off

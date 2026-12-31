@@ -219,7 +219,7 @@ fn lacks(program: &Path, plugin: &Plugin, folder: &Path) -> Vec<String> {
 
 /// The first sample in English on a panel with colours.
 fn picture(program: &Path, offer: &Offer) -> Result<Vec<u8>, String> {
-    let mut panels = known().into_iter();
+    let mut panels = known().iter();
     let panel =
         panels.find(|its| its.palette == Palette::Spectra6 && (its.width, its.height) == PICTURE);
     let panel = panel.expect("there is such a panel");

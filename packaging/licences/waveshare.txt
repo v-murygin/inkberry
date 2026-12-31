@@ -1,4 +1,4 @@
-From the files epd7in3e.py, epd7in5_V2.py and epdconfig.py. Author: Waveshare team
+From the files epd*.py and epdconfig.py. Author: Waveshare team
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documnetation files (the "Software"), to deal

@@ -1,0 +1,100 @@
+# Pins, commands and values: Waveshare's epd10in85g.py and epdconfig.py in
+# github.com/waveshareteam/e-Paper,
+# E-paper_Separate_Program/10.85inch_e-Paper_G/RaspberryPi/python/lib, revision
+# d28b3c4cfc78eef1c6cd6e6e3013654e449d2864 (text of the MIT licence in the file).
+id = "waveshare-10.85-g"
+name = 'Waveshare 10.85" G, black, white, yellow and red'
+family = "uc"
+tested = false
+width = 1360
+height = 480
+palette = "Bwry"
+# Waveshare's manuals: at least 180 s.
+min_interval_s = 180
+
+[pins]
+cs = 8
+second_cs = 7
+dc = 25
+reset = 17
+busy = 24
+power = 18
+spi_hz = 4_000_000
+
+[refresh]
+limit_s = 42
+closing = [{ both = [0x02, 0x00] }, "ready", { both = [0x07, 0xA5] }]
+
+[refresh.normal]
+seconds = 21.0
+start = [
+  { pause_ms = 200 },
+  { reset_ms = [2, 300] },
+  "ready",
+  { both = [0x4D, 0x78] },
+  { both = [0xE0, 0x01] },
+  { both = [0xE5, 0x08] },
+  { both = [0xA2, 0x01] },
+  { both = [0x00, 0x2F, 0x21] },
+  { both = [0xA2, 0x02] },
+  { both = [0x00, 0x2F, 0x21] },
+  { both = [0xA2, 0x00] },
+  { both = [0x01, 0x07, 0x00] },
+  { both = [0x06, 0x0D, 0x12, 0x30, 0x20, 0x19, 0x3D, 0x0C] },
+  { both = [0x30, 0x08] },
+  { both = [0x50, 0x37] },
+  { both = [0x61, 0x02, 0xA8, 0x01, 0xE0] },
+  { both = [0x65, 0x00, 0x00, 0x00, 0x00] },
+  { both = [0xE3, 0x88] },
+  { both = [0xE9, 0x01] },
+  { both = [0xB8, 0xB5] },
+  { pause_ms = 200 },
+]
+powered = [
+  { both = [0x04] },
+  { pause_ms = 600 },
+  "ready",
+  { picture = 0x10, bits = 2, values = [0, 1, 2, 3], columns = [0, 680] },
+  { picture = 0x10, to = "second", bits = 2, values = [0, 1, 2, 3], columns = [680, 1360] },
+  { both = [0x12, 0x00] },
+  "refreshed",
+]
+
+[refresh.fast]
+seconds = 21.0
+start = [
+  { pause_ms = 200 },
+  { reset_ms = [2, 300] },
+  "ready",
+  { both = [0x4D, 0x78] },
+  { both = [0xE0, 0x01] },
+  { both = [0xE5, 0x08] },
+  { both = [0xA2, 0x01] },
+  { both = [0x00, 0x2F, 0x21] },
+  { both = [0xA2, 0x02] },
+  { both = [0x00, 0x2F, 0x21] },
+  { both = [0xA2, 0x00] },
+  { both = [0x01, 0x07, 0x00] },
+  { both = [0x06, 0x0D, 0x12, 0x30, 0x20, 0x19, 0x3D, 0x0C] },
+  { both = [0x30, 0x08] },
+  { both = [0x50, 0x37] },
+  { both = [0x61, 0x02, 0xA8, 0x01, 0xE0] },
+  { both = [0x65, 0x00, 0x00, 0x00, 0x00] },
+  { both = [0xE3, 0x88] },
+  { both = [0xE9, 0x01] },
+  { both = [0xB8, 0xB5] },
+  { pause_ms = 200 },
+]
+powered = [
+  { both = [0x04] },
+  { pause_ms = 600 },
+  "ready",
+  { both = [0xE0, 0x03] },
+  { both = [0xE6, 0x5C] },
+  { both = [0xA5, 0x00] },
+  "ready",
+  { picture = 0x10, bits = 2, values = [0, 1, 2, 3], columns = [0, 680] },
+  { picture = 0x10, to = "second", bits = 2, values = [0, 1, 2, 3], columns = [680, 1360] },
+  { both = [0x12, 0x00] },
+  "refreshed",
+]

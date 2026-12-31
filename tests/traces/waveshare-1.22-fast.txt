@@ -1,0 +1,31 @@
+# Recorded by record.py from Waveshare's epd1in22.py: init_Fast(), display_Fast and sleep.
+# example/RaspberryPi_JetsonNano/python/lib/waveshare_epd/epd1in22.py
+# in github.com/waveshareteam/1.22inch_e-Paper, revision 70485c78dfae86cc578258532738778a18043ea0
+# (text of the MIT licence in the file)
+pins RST 17 DC 25 CS 8 BUSY 24 PWR 18
+spi 4000000
+power on
+pause 20
+reset 10 20
+12
+ready low
+18 80
+11 03
+44 00 17
+45 00 00 af 00
+4e 00
+4f 00 00
+22 b1
+20
+ready low
+1a 64 00
+22 91
+20
+ready low
+24 <4224 bytes, crc32 cad05dd7>
+1a 6a
+22 d7
+20
+ready low
+10 01
+pause 100

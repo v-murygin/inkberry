@@ -1,7 +1,8 @@
 # Pins, commands and values: Pimoroni's inky 2.8.0, inky/inky_e673.py and inky/eeprom.py (MIT).
+# The maker calls the fast mode experimental.
 id = "inky-impression-7.3-e673"
-name = "Inky Impression 7.3\", Spectra 6"
-family = "spectra6"
+name = 'Inky Impression 7.3", Spectra 6'
+family = "uc"
 tested = true
 width = 800
 height = 480
@@ -11,7 +12,7 @@ palette = "Spectra6"
 # spectrocolorimeter and spectra_7_3_6color_v2 from a photo; docs/MEASURED_PALETTE.md of
 # aitjcize/esp32-photoframe (MIT). SATURATED_PALETTE in inky_e673.py is so pale that blue became green.
 measured = [[38, 27, 44], [200, 200, 200], [214, 197, 1], [140, 28, 19], [33, 81, 159], [52, 101, 71]]
-# Waveshare's manual for its 7.3" panel of the same kind: at least 180 s. Pimoroni names none.
+# Waveshare's manuals: at least 180 s. Pimoroni names no time.
 min_interval_s = 180
 eeprom = [22, 26]
 
@@ -25,13 +26,13 @@ spi_hz = 10_000_000
 buttons = [{ name = "A", pin = 5 }, { name = "B", pin = 6 }, { name = "C", pin = 16 }, { name = "D", pin = 24 }]
 
 [refresh]
-normal_s = 19.0
-# The maker calls this mode experimental.
-fast = { seconds = 9.5, replace = [[0x30, 0x07]] }
+closing = [[0x02, 0x00], "ready", [0x00, 0x4F, 0x6E], "ready"]
 
-[commands]
-reset_ms = [30, 30]
+[refresh.normal]
+seconds = 19.0
 start = [
+  { reset_ms = [30, 30] },
+  "ready",
   [0xAA, 0x49, 0x55, 0x20, 0x08, 0x09, 0x18],
   [0x01, 0x3F],
   [0x00, 0x5F, 0x69],
@@ -45,6 +46,28 @@ start = [
   [0x61, 0x03, 0x20, 0x01, 0xE0],
   [0xE3, 0x2F],
   [0x82, 0x01],
+  { picture = 0x10, bits = 4, values = [0, 1, 2, 3, 5, 6] },
 ]
-before_refresh = [[0x06, 0x6F, 0x1F, 0x17, 0x49]]
-after = [[0x00, 0x4F, 0x6E]]
+powered = [[0x04], "ready", [0x06, 0x6F, 0x1F, 0x17, 0x49], [0x12, 0x00], "refreshed"]
+
+[refresh.fast]
+seconds = 9.5
+start = [
+  { reset_ms = [30, 30] },
+  "ready",
+  [0xAA, 0x49, 0x55, 0x20, 0x08, 0x09, 0x18],
+  [0x01, 0x3F],
+  [0x00, 0x5F, 0x69],
+  [0x05, 0x40, 0x1F, 0x1F, 0x2C],
+  [0x08, 0x6F, 0x1F, 0x1F, 0x22],
+  [0x06, 0x6F, 0x1F, 0x17, 0x17],
+  [0x03, 0x00, 0x54, 0x00, 0x44],
+  [0x60, 0x02, 0x00],
+  [0x30, 0x07],
+  [0x50, 0x3F],
+  [0x61, 0x03, 0x20, 0x01, 0xE0],
+  [0xE3, 0x2F],
+  [0x82, 0x01],
+  { picture = 0x10, bits = 4, values = [0, 1, 2, 3, 5, 6] },
+]
+powered = [[0x04], "ready", [0x06, 0x6F, 0x1F, 0x17, 0x49], [0x12, 0x00], "refreshed"]

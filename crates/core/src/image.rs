@@ -12,27 +12,54 @@ pub use photo::{Look, Profile, dither_photo};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Palette {
     Mono,
+    Bwr,
+    Bwy,
+    Bwry,
     Spectra6,
+    Acep7,
 }
 
 impl Palette {
     pub fn colors(self) -> &'static [[u8; 3]] {
         match self {
             Palette::Mono => &MONO,
+            Palette::Bwr => &BWR,
+            Palette::Bwy => &BWY,
+            Palette::Bwry => &BWRY,
             Palette::Spectra6 => &SPECTRA6,
+            Palette::Acep7 => &ACEP7,
+        }
+    }
+
+    /// The names of its colours, in their order.
+    pub fn names(self) -> &'static [&'static str] {
+        match self {
+            Palette::Mono => &NAMES[..2],
+            Palette::Bwr => &["black", "white", "red"],
+            Palette::Bwy => &NAMES[..3],
+            Palette::Bwry => &NAMES[..4],
+            Palette::Spectra6 => &NAMES[..6],
+            Palette::Acep7 => &NAMES,
         }
     }
 }
 
-const MONO: [[u8; 3]; 2] = [[0, 0, 0], [255, 255, 255]];
-const SPECTRA6: [[u8; 3]; 6] = [
-    [0, 0, 0],
-    [255, 255, 255],
-    [255, 255, 0],
-    [255, 0, 0],
-    [0, 0, 255],
-    [0, 255, 0],
-];
+const NAMES: [&str; 7] = ["black", "white", "yellow", "red", "blue", "green", "orange"];
+
+const BLACK: [u8; 3] = [0, 0, 0];
+const WHITE: [u8; 3] = [255, 255, 255];
+const YELLOW: [u8; 3] = [255, 255, 0];
+const RED: [u8; 3] = [255, 0, 0];
+const BLUE: [u8; 3] = [0, 0, 255];
+const GREEN: [u8; 3] = [0, 255, 0];
+const ORANGE: [u8; 3] = [255, 128, 0];
+
+const MONO: [[u8; 3]; 2] = [BLACK, WHITE];
+const BWR: [[u8; 3]; 3] = [BLACK, WHITE, RED];
+const BWY: [[u8; 3]; 3] = [BLACK, WHITE, YELLOW];
+const BWRY: [[u8; 3]; 4] = [BLACK, WHITE, YELLOW, RED];
+const SPECTRA6: [[u8; 3]; 6] = [BLACK, WHITE, YELLOW, RED, BLUE, GREEN];
+const ACEP7: [[u8; 3]; 7] = [BLACK, WHITE, YELLOW, RED, BLUE, GREEN, ORANGE];
 
 /// A picture in the colours of a panel.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -98,7 +125,11 @@ pub fn dither(rgba: &[u8], width: u32, palette: Palette) -> Frame {
     // Each palette gets its own copy of the loops, which the compiler can then unroll.
     let pixels = match palette {
         Palette::Mono => reduce(source, row, &MONO),
+        Palette::Bwr => reduce(source, row, &BWR),
+        Palette::Bwy => reduce(source, row, &BWY),
+        Palette::Bwry => reduce(source, row, &BWRY),
         Palette::Spectra6 => reduce(source, row, &SPECTRA6),
+        Palette::Acep7 => reduce(source, row, &ACEP7),
     };
     Frame {
         width,

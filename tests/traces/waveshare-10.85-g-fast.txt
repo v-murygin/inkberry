@@ -1,0 +1,47 @@
+# Recorded by record.py from Waveshare's epd10in85g.py: Init_Fast(), display and sleep.
+# E-paper_Separate_Program/10.85inch_e-Paper_G/RaspberryPi/python/lib/epd10in85g.py
+# in github.com/waveshareteam/e-Paper, revision d28b3c4cfc78eef1c6cd6e6e3013654e449d2864
+# (text of the MIT licence in the file)
+pins RST 17 DC 25 CS 8 CS2 7 BUSY 24 PWR 18
+spi unknown
+power on
+pause 200
+reset 2 300
+ready high
+both 4d 78
+both e0 01
+both e5 08
+both a2 01
+both 00 2f 21
+both a2 02
+both 00 2f 21
+both a2 00
+both 01 07 00
+both 06 0d 12 30 20 19 3d 0c
+both 30 08
+both 50 37
+both 61 02 a8 01 e0
+both 65 00 00 00 00
+both e3 88
+both e9 01
+both b8 b5
+pause 200
+both 04
+pause 500
+pause 100
+ready high
+both e0 03
+both e6 5c
+both a5 00
+pause 100
+ready high
+10 <81600 bytes, crc32 fbe5353a>
+second 10 <81600 bytes, crc32 86922fa4>
+both 12 00
+pause 100
+ready high
+both 02 00
+pause 100
+both 07 a5
+pause 2000
+power off
