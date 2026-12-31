@@ -120,10 +120,9 @@ Cases, stands and inserts, best fit first:
 | [Raspberry Pi Zero 2W pwnagotchi Case](https://makerworld.com/en/models/1561820-raspberry-pi-zero-2w-pwnagotchi-case) by Oleksii | **Yes** for the HAT+ (V4 driver); the V4 HAT is not mentioned | Case for a Zero 2 WH, Geekworm X306 V1.3 battery board, one 18650 cell. Covers the Pi's power port on purpose (Geekworm warns about that port on X306 v1.1). Use lid version A. | Standard Digital File License |
 | [Pwnagotchi - Waveshare UPS HAT C, 2.13" V4](https://makerworld.com/en/models/1728032-pwnagotchi-waveshare-ups-hat-c-2-13-v4) by gicko | **Yes**, the V4 HAT; the HAT+ is not mentioned | Case for a Zero 2 WH and a battery board: the title says Waveshare UPS HAT (C), the description "USB HAT C". Four self-tapping screws M2.6×10. | Standard Digital File License |
 | [Pi Zero Case for Waveshare 2.13" eInk Display](https://thepihut.com/products/pi-zero-case-for-waveshare-2-13-eink-display) by The Pi Hut | **Probably**: black and white V1 to V4, B V4, G. The shop names 250×122 pixels but no version. **No** for the HAT+ | Case to buy, for any Pi Zero, no room for a battery. Display and Pi not included. Small parts; you need tweezers to remove the SD card once it is built. | not stated, £6 incl. VAT |
+| [Pwnagotchi case Raspberry Pi Zero 2 W](https://www.thingiverse.com/thing:6464961) by slendi | **Probably** black and white V2, V3 and V4; **Unclear** for V1 | Case for a Zero 2 W with holes for all ports; no version is named. You need tweezers for the SD card. No supports. | CC BY-SA |
 | [case for waveshare 2.13 e-ink display HAT](https://www.printables.com/model/66288-case-for-waveshare-213-e-ink-display-hat) by MSG Lab | **Unclear**: black and white, no version named; older than V4 | Case for the screen and HAT only, with no room for a Pi. | CC BY |
 | [Raspberry Pi Zero USB Dongle + Waveshare 2.13 e-paper inch Case](https://www.printables.com/model/111314-raspberry-pi-zero-usb-dongle-waveshare-213-e-paper) by firebelcher | **Unclear**: black and white, no version named; older than V4 | Case for a Zero (W) used as a USB dongle. Has extra height for wiring under the Pi, so expect to wire by hand. | CC BY-SA |
-
-Not looked at, because the site does not let programs read it: [Pwnagotchi case Raspberry Pi Zero 2 W](https://www.thingiverse.com/thing:6464961).
 
 ## 2.15"
 
@@ -197,11 +196,13 @@ Cases, stands and inserts, best fit first:
 
 | Model | Fits | What you need to know | Licence |
 |---|---|---|---|
+| [Gehäuse/Case Raspberry Pi Zero WH & Waveshare 2.7inch E-Ink display HAT](https://www.thingiverse.com/thing:4756381) by MatziK | **Yes** for black and white V1 and B V1; **Unclear** for both V2 | Case for the HAT and a Zero WH; the page names SKU 13354 and 13357. M3×6 screws. Needs supports. | CC BY-NC-SA |
+| [Waveshare 2.7inch e-Paper HAT stand](https://www.thingiverse.com/thing:4769252) by RthingX | **Yes** for B V1; **Unclear** for the others | Two small stands that slide onto the HAT board, for a Zero W. No screws: scale the print if they are loose or tight. The boards of the 2.7" HATs differ in width. | CC BY |
 | [Standing Case for Raspberry Pi Zero and Waveshare 2.7 ePaper Hat](https://www.printables.com/model/215515-standing-case-for-raspberry-pi-zero-and-waveshare-) by zoharsf | **Probably** black and white V1 and V2; **Unclear** for the B | Stand for the HAT and a Pi Zero, upright, with an opening for the SD card. The author does not say if you can reach the 4 buttons. | CC BY |
 | [2.7 inch e-ink display + Raspberry Pi Zero case](https://www.printables.com/model/538237-27-inch-e-ink-display-raspberry-pi-zero-case) by grappeq | **Probably** black and white V1 and V2; **Unclear** for the B | Case for a Pi Zero only; a full-size Pi does not fit. Three M3×5 screws for the display and four more to close it. The author does not mention the 4 buttons. | CC BY |
 | [Netatmo display from Raspberry Pi and Waveshare 2.7" E-Ink display](https://www.printables.com/model/1191994-netatmo-display-from-raspberry-pi-and-waveshare-27) by MaslovyRohlik | **Probably** black and white V1 and V2; **Unclear** for the B | Case for the HAT and a Raspberry Pi. The author does not name the Pi model. M3 screws and nuts. | CC BY-SA |
-
-Not looked at, because the site does not let programs read it: [Case Raspberry Pi Zero WH & Waveshare 2.7inch HAT](https://www.thingiverse.com/thing:4756381), [Raspberry Pi 4 - Case for Waveshare 2.7inch e-paper Display](https://www.thingiverse.com/thing:4941638), [Waveshare 2.7inch e-Paper HAT stand](https://www.thingiverse.com/thing:4769252), [RaspberryPi case for e-Paper HAT](https://www.thingiverse.com/thing:6961672).
+| [RaspberryPi case for e-Paper HAT](https://www.thingiverse.com/thing:6961672) by scottneumann | **Probably** black and white V1 and V2; **Unclear** for the B | Case for the HAT and a Pi 4 or 5, with a cover for the 4 buttons. Seven sheet metal screws, #4 × 1/2". The page names newer versions. | CC BY-SA |
+| [Raspberry Pi 4 - Case for Waveshare 2.7inch e-paper Display](https://www.thingiverse.com/thing:4941638) by josephcosta | **Probably** black and white V1; **Unclear** for the others | Case for a Pi 4 or 3 and the HAT with its buttons. Only the power port and the SD card stay open. Needs supports. | CC BY |
 
 ## 2.9"
 

@@ -65,6 +65,8 @@ with one large shape that the edge cuts, over a white sheet with the numbers. -#
 <head>
 <style>
 {% include "parts.css" %}
+/* Upright the page is 77 rem high. A shorter panel gets smaller letters. */
+@media (max-aspect-ratio: 1/1) { html { font-size: min(100vw / 48, 1.3vh); } }
 body { position: relative; }
 .night { --field: #000; --on-field: #fff; }
 .grey { --field: #fff; --on-field: #000; }

@@ -37,8 +37,6 @@ No model for this size has been found. [Make one](README.md#nothing-fits).
 
 No model for this size has been found. [Make one](README.md#nothing-fits).
 
-Not looked at, because the site does not let programs read it: [RaspberryPi case for e-Paper HAT](https://www.thingiverse.com/thing:6961672).
-
 ## 3.6"
 
 | Panel | Name for `--panel` | Picture | Refresh | Buy |
@@ -155,14 +153,18 @@ Cases, stands and inserts, best fit first:
 |---|---|---|---|
 | [4.2inch e-Paper Raw Panel Case (SKU 16116)](https://www.waveshare.com/4.2inch-e-paper-case.htm) by Waveshare | **Yes**, the bare panel of all but the (G). **No** for the module | Plastic case to buy, with a clear cover. Room for your own driver board. The panel is not included. Add foam if only the panel is inside. | not stated, $4.29 |
 | [Rámeček na stůl pro ePaper 4.2" Waveshare i Good Display](https://www.printables.com/model/551634-ramecek-na-stul-pro-epaper-42-waveshare-i-good-dis) by MultiTricker | **Yes**, black and white bare panel. **Probably** the other bare panels: the sizes match. **No** for the module | Case with a stand for an ESP32 board (LaskaKit ESPink); take the files for your version of it. No place for a Pi. LiPo battery up to 50 × 40 × 10 mm, held by tape. | CC BY |
+| [Waveshare ePaper 4.2inch Module Bumper v1](https://www.thingiverse.com/thing:3096174) by elmarciano | **Yes**, the module: black and white V1, (B) V1 and (C); **Unclear** for V2 and (B) V2 | The page says it fits all three colour versions of 2018. 4 × M3×8 screws and nuts. Supports for the nut holes. | CC BY-NC |
+| [4.2" E-Ink Display Console](https://www.thingiverse.com/thing:2789144) by menzenbach | **Yes**, black and white V1 module; **Unclear** for the others | Case with touch buttons made of thumbtacks, for an ESP32 (not a Pi) and a LiPo. One comment says the board is too wide for the buttons, another maker says it fits well. | CC BY |
 | [Waveshare 4.2 inch E-Paper Module Frame](https://www.printables.com/model/445651-waveshare-42-inch-e-paper-module-frame) by Plinsi | **Probably**, all but the (G): the sizes match | Not a case: an insert that holds the module in a case of your own. Has a place for a switch. | CC BY-NC |
 | [WaveShare 4.2“ e-Paper case - symmetrical and without holes](https://www.printables.com/model/214253-waveshare-42-e-paper-case-symmetrical-and-without-) by AWSW | **Probably**, all but the (G): the sizes match | Case that stands or hangs, it seems for the module. For an ESP32 (Lolin D32), no place for a Pi. Room for a LiPo up to 10000 mAh. The lid is tight. | CC BY-NC |
 | [WaveShare 4.2" e-Paper stand](https://www.printables.com/model/495094-waveshare-42-e-paper-stand) by LordVader737 | **Probably**, all but the (G): the sizes match | Stand for the module. You take out some screws of the board to fit the sides. No place for a Pi is described. | CC BY-NC-SA |
 | [Waveshare e-paper 4.2 inch Module Table frame holder / case](https://www.printables.com/model/845605-waveshare-e-paper-42-inch-module-table-frame-holde) by rlang2906 | **Probably**, all but the (G): the sizes match | Table case for the module, with a carrier for an ESP32 D1 Mini. No place for a Pi. | CC BY-SA |
+| [4.2" ePaper Display Stand/Frame.](https://www.thingiverse.com/thing:4772803) by MaxMacSTN | **Probably** black and white V1; **Unclear** for the others | Stand or wall frame for the module with an ESP8266 board, not a Pi. Work in progress. Add weight to the base. A comment says it is very tight. | CC BY |
+| [WaveShare ePaper 4.2 inch Raspberry PI B+ Case](https://www.thingiverse.com/thing:4576140) by samsonmking | **Probably** black and white V1; **Unclear** for the others | Holds the display on a Raspberry Pi B+. Module or bare panel is not said. No supports. | CC BY |
+| [Frame for Waveshare 4.2inch E-paper module](https://www.thingiverse.com/thing:3102072) by cho45 | **Probably** black and white V1; **Unclear** for the others | Frame for the module. The page says nothing more. | CC BY |
+| [Waveshare E-Paper 4.2" Dx](https://www.thingiverse.com/thing:4772071) by fractality | **Probably** black and white V1; **Unclear** for the others | Case for the bare panel and the author's own circuit board, which you must have made and soldered. Not for a Pi. | CC0 |
 
 Unclear, look before you print: [Waveshare 4.2 epaper / eink case](https://www.printables.com/model/159369-waveshare-42-epaper-eink-case) (for a NodeMCU, no place for a Pi; CC BY-NC), [4.2" e-Paper case](https://www.printables.com/model/932613-42-e-paper-case) (for a bare panel by Good Display and an ESP32; CC BY-NC), [Waveshare 4.2 E-ink Enclosure](https://makerworld.com/en/models/2559342-waveshare-4-2-e-ink-enclosure) (for the display made for the Raspberry Pi Pico, not for these; Standard Digital File License), [ePaper Display Stand 4.2" Waveshare](https://printables.com/model/752239-epaper-display-stand-42-waveshare) (no description; CC BY-SA).
-
-Not looked at, because the site does not let programs read it: [4.2" ePaper Display Stand/Frame](https://www.thingiverse.com/thing:4772803), [Waveshare E-Paper 4.2" Dx](https://www.thingiverse.com/thing:4772071), [Waveshare ePaper 4.2inch Module Bumper v1](https://www.thingiverse.com/thing:3096174), [Frame for Waveshare 4.2inch E-paper module](https://www.thingiverse.com/thing:3102072), [WaveShare ePaper 4.2 inch Raspberry PI B+ Case](https://www.thingiverse.com/thing:4576140), [4.2" E-Ink Display Console](https://www.thingiverse.com/thing:2789144).
 
 **Frames:** the mat of IKEA RÖDALM 10×15 cm hides none of the picture, but shows 12.6 mm of blank on the left and right and 3.2 mm at top and bottom. Cut a new mat or print an insert. Computed from the sizes, not tried.
 
@@ -243,8 +245,7 @@ Cases, stands and inserts, best fit first:
 | [Frame for Waveshare 5.65" 7 color ACeP Display + RPi Zero](https://www.printables.com/model/985494-frame-for-waveshare-565-7-color-acep-display-rpi-z) by Sergey | **Yes**: the author names this panel | Frame for the panel and a Raspberry Pi Zero. The author does not say how to put it together. | GNU General Public License v3.0 |
 | [Waveshare 5.65" 7 Color Photo Frame with pi0](https://www.printables.com/model/731200-waveshare-565-7-color-photo-frame-with-pi0) by Meldrak | **Yes**: the author names this panel | Hanging frame for the module and a Pi Zero, held by one screw and double-sided tape. Ports stay reachable. Long wires stick out of the back: then make the frame deeper. | CC BY |
 | [Waveshare 5.65" Colour Eink frame](https://www.printables.com/model/632675-waveshare-565-colour-eink-frame) by T0biasCZe | **Yes**: the author names this panel | Frame. The page has no description, so look at the files first. | CC BY |
-
-Not looked at, because the site does not let programs read it: [5.65 Waveshare 7 colors (housing for ESP32)](https://www.thingiverse.com/thing:4782367).
+| [5.65 Waveshare 7 colors (Housing for ESP32)](https://www.thingiverse.com/thing:4782367) by Movil | **Yes**: the author names this panel | Housing for the panel and an ESP32, not a Pi. Needs supports. | CC BY |
 
 **Frames:** the mat of IKEA RÖDALM 13×18 cm hides none of the picture, but shows 12.6 mm of blank on the left and right and 2.1 mm at top and bottom. Cut a new mat or print an insert. The module does not fit the 10×15 cm size. Computed from the sizes, not tried.
 
@@ -296,8 +297,11 @@ Cases, stands and inserts, best fit first:
   - Black and white V2: the manual gives 5 s for a full refresh, the datasheet 12 s.
 - **Manual:** [(B) V2](https://www.waveshare.com/wiki/5.83inch_e-Paper_HAT_(B)_Manual), [(B) V1 and (C)](https://www.waveshare.com/wiki/5.83inch_e-Paper_HAT_(C)), [(G)](https://www.waveshare.com/wiki/5.83inch_e-Paper_HAT_(G)_Manual), [black and white](https://www.waveshare.com/wiki/5.83inch_e-Paper_HAT_Manual)
 
-No model for this size has been found. [Make one](README.md#nothing-fits).
+Cases, stands and inserts, best fit first:
 
-Not looked at, because the site does not let programs read it: [5.83 inch Waveshare E-Ink & Raspberry Pi 3b+ mount for 19" server rack](https://www.thingiverse.com/thing:5191123), [Good display 5.83" 600x448 Epaper Housing](https://www.myminifactory.com/object/121343).
+| Model | Fits | What you need to know | Licence |
+|---|---|---|---|
+| [Good display 5.83" 600x448 Epaper Housing](https://www.myminifactory.com/object/121343) by Martin Fasani | **Probably** black and white V1, (B) V1 and (C): same size and pixels | Case that hangs, made for a panel by Good Display; Waveshare is not named. Four M2.5 screws and about thirty magnets of 5 × 1.5 mm, which also hold it on a fridge. | CC BY-NC-ND |
+| [5.83 inch Waveshare E-Ink & Raspberry Pi 3b+ mount for 19" server rack](https://www.thingiverse.com/thing:5191123) by henna | **Probably** black and white V2; **Unclear** for V1 | Mount for a server rack, for the panel with its HAT and a Pi 3B or 3B+. Needs a large print bed: the author used 235 × 235 mm. | CC BY-NC-SA |
 
 **Frames:** the mat of IKEA RÖDALM 13×18 cm hides none of the picture, but shows about 10.5 mm of blank on the left and right and under 1 mm at top and bottom (not computed for black and white V1). Cut a new mat or print an insert. RÖDALM 10×15 cm takes the glass only without its mat. It is tight: 0.5 mm to spare in the height. IKEA does not say how much of the picture the edge of the frame hides. Computed from the sizes, not tried.

@@ -45,7 +45,7 @@ If the panel stays as it was, connect again and repeat the line from step 2. It 
 
 ## Which panel it is
 
-If the panel does not say which one it is, the installer asks at the terminal. Type its size in inches, measured from corner to corner, and then the number of yours:
+If the panel does not say which one it is, the installer asks in the same window where you typed the command. This works over SSH, the board needs no monitor and no keyboard. Type its size in inches, measured from corner to corner, and then the number of yours:
 
 ```
 Its size in inches, such as 7.5, or 0 if you do not know it: 3.7

@@ -16,6 +16,8 @@ use inkberry_core::job::JobRequest;
 use serde_json::{Value, json};
 
 const COLD: &str = include_str!("../data/weather-cold.json");
+/// Upright panels that are shorter than 480×800: 3 to 4, and the shortest there is.
+const SHORT: [(u32, u32); 2] = [(300, 400), (480, 600)];
 const PALETTES: [Palette; 2] = [Palette::Spectra6, Palette::Mono];
 
 /// It is 06:15. The first hour is the present one, 06:00.
@@ -209,6 +211,31 @@ fn problems_in_any_weather(theme: &str) -> Vec<String> {
         }
     }
     found
+}
+
+#[test]
+fn short_upright_pages_are_whole() {
+    let mut found = Vec::new();
+    for (name, sample) in [
+        ("berlin", berlin()),
+        ("cold", cold()),
+        ("at times", at_times()),
+    ] {
+        for size in SHORT {
+            for lang in ["en", "ru", "de"] {
+                let request = request_for(&sample, "colour", "days", lang, size);
+                for request in in_every_layout(&request).iter().flat_map(in_both_views) {
+                    let (file, view) = (&request.plugin.file, request.view.as_ref().unwrap());
+                    let problems = problems(&request).into_iter();
+                    found.extend(problems.map(|text| {
+                        let labels = request.line.len();
+                        format!("{name} {size:?} {lang} {file} {view} {labels}: {text}")
+                    }));
+                }
+            }
+        }
+    }
+    assert!(found.is_empty(), "{found:#?}");
 }
 
 #[test]

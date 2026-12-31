@@ -5,6 +5,7 @@
 - The commands of 123 panels by Pimoroni and Waveshare, from 1" to 13.3". Only the Inky Impression 7.3" (Spectra 6) has been tried, the others are **untested**
 - Four new sets of colours: black and white with red, with yellow or with both, and seven colours
 - The installer asks for the size of the panel first
+- Weather is whole on upright panels that are shorter than 480×800, such as 4.2" and 13.3"
 - [Panels, cases and frames](https://github.com/v-murygin/inkberry/blob/main/docs/hardware/README.md): where to buy each panel, what to print and which ready-made frame takes it
 
 ## 0.1.0
