@@ -1,0 +1,94 @@
+name: plugin
+
+# Checks the link in the form for a plugin, as a board would, and tells the author what is missing.
+# Whoever keeps the list still reads the files, see CONTRIBUTING.md.
+on:
+  issues:
+    types: [opened, edited, reopened]
+  pull_request:
+    paths: [.github/workflows/plugin.yml] # tries itself, with an example
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.issue.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Touches what a stranger wrote, so it may do nothing here.
+  check:
+    if: github.event_name == 'pull_request' || contains(github.event.issue.labels.*.name, 'plugin')
+    runs-on: ubuntu-24.04-arm # like the boards
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      state: ${{ steps.check.outputs.state }}
+      text: ${{ steps.check.outputs.text }}
+    steps:
+      - name: Fetch the released program
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release download --pattern inkberry-arm64.tar.gz --pattern SHA256SUMS
+          sha256sum --ignore-missing --check SHA256SUMS
+          tar -xzf inkberry-arm64.tar.gz inkberry
+      - id: check
+        env:
+          BODY: ${{ github.event.issue.body }}
+          EXAMPLE: ${{ github.event_name == 'pull_request' && format('{0}/{1}/tree/main/examples/countdown', github.server_url, github.repository) || '' }}
+        run: |
+          # What stands below a heading of the form.
+          answer() { printf '%s\n' "$BODY" | tr -d '\r' | awk -v title="### $1" '/^### / { on = $0 == title; next } on && NF { print; exit }'; }
+          say() {
+            mark=$(openssl rand -hex 16)
+            { echo "state=$1"; echo "text<<$mark"; cat out.txt; echo; echo "$mark"; } >>"$GITHUB_OUTPUT"
+            cat out.txt
+          }
+          case $(answer 'What is it about?') in "Something is wrong"*) echo "Nothing to check"; exit 0 ;; esac
+          link=${EXAMPLE:-$(answer Link)}
+          if ! printf '%s' "$link" | grep -Eqx 'https://(github\.com|gitlab\.com|codeberg\.org)/[A-Za-z0-9._~/%+-]+'; then
+            echo "This is not the link of a page on GitHub, GitLab or Codeberg." >out.txt
+            say missing
+            exit 0
+          fi
+          code=0
+          timeout 600 ./inkberry check "$link" --publish >all.txt 2>&1 || code=$?
+          [ "$code" != 124 ] || echo "The check took longer than ten minutes." >>all.txt
+          state=ready
+          if [ "$code" != 0 ] || grep -Eq '^for (others|the list):' all.txt; then state=missing; fi
+          # The lines for Home are many, and none of them is a mistake.
+          grep -v '^Home, ' all.txt | tr -d '\000-\010\013-\037' | head -n 100 | cut -c 1-500 >out.txt || true
+          say "$state"
+      - if: github.event_name == 'pull_request'
+        env:
+          STATE: ${{ steps.check.outputs.state }}
+        run: test "$STATE" = ready
+
+  # May write here, so it only passes the text on, as text.
+  answer:
+    needs: check
+    if: github.event_name == 'issues' && needs.check.outputs.state != ''
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      ISSUE: ${{ github.event.issue.number }}
+      STATE: ${{ needs.check.outputs.state }}
+      TEXT: ${{ needs.check.outputs.text }}
+    steps:
+      - run: |
+          if [ "$STATE" = ready ]; then
+            echo "Thank you! The check has found nothing that is missing. Next, we read the files, and that takes a while." >answer.md
+            gh issue edit "$ISSUE" --add-label "ready to read"
+          else
+            echo "Thank you! Something is still missing. Push the correction, then edit this issue: every edit starts the check again. [Try and share a plugin]($GITHUB_SERVER_URL/$GH_REPO/blob/main/docs/plugins/share.md) helps." >answer.md
+            gh issue edit "$ISSUE" --remove-label "ready to read"
+          fi
+          # Four spaces in front make a block of plain text that nothing in it can end.
+          { echo; printf '%s\n' "$TEXT" | sed 's/^/    /'; } >>answer.md
+          gh issue comment "$ISSUE" --body-file answer.md

@@ -50,9 +50,9 @@ Plugins by other people are installed on the phone, too: from the list, by a lin
 > [!TIP]
 > **Inkberry is open to your plugins.** All you need is HTML and CSS, and you can try everything on a computer, without a panel.
 >
-> - [Write a plugin](docs/plugins.md), step by step
-> - [Let an AI assistant write it](docs/plugins-for-assistants.md), with a ready skill
-> - [Add it to the list](CONTRIBUTING.md#add-a-plugin-to-the-list) that every Inkberry shows
+> - [Write a plugin](docs/plugins/first-plugin.md), step by step
+> - [Let an AI assistant write it](docs/plugins/assistants.md), with a ready skill: `npx skills add v-murygin/inkberry`
+> - [Share it](docs/plugins/share.md): send its link, or bring it into the list that every Inkberry shows
 
 ## Hardware
 
@@ -98,7 +98,7 @@ cargo run -p inkberry -- dev crates/inkberry/starter/list.toml   # then open htt
 
 - [Install](docs/install.md): the card, the installer, updates, problems
 - [Use it from the phone](docs/phone.md): plugins, hours, photos, privacy
-- [Write a plugin](docs/plugins.md): from the first file to the list of plugins, with two [examples](examples/)
+- [Plugins](docs/plugins/): write one, try it, share it, with two [examples](examples/)
 - [Translate](docs/translating.md): improve a text or add a language, without programming
 - [How it works](docs/design.md): the parts of the program and why they are so
 

@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Everybody can install a plugin from its link; the list only makes it easier to find. We read each version before it gets into the list, so it takes a while. To report a plugin that spies on people or harms them, use "Report a vulnerability" on the page "Security and quality" of this project instead.
+        Everybody can install a plugin from its link; the list only makes it easier to find. A few minutes after you have sent this, a comment says whether something is missing. Then we read the files, and that takes a while. To report a plugin that spies on people or harms them, use "Report a vulnerability" on the page "Security and quality" of this project instead.
   - type: dropdown
     id: what
     attributes:
@@ -24,12 +24,6 @@ body:
       placeholder: https://github.com/mila-example/inkberry-rates
     validations:
       required: true
-  - type: textarea
-    id: check
-    attributes:
-      label: What does `inkberry check LINK --publish` print?
-      description: For a new plugin or a new version. It has to end without a problem and without a line that begins with `for the list`.
-      render: text
   - type: textarea
     id: more
     attributes:

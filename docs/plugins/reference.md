@@ -1,10 +1,9 @@
-# Write a plugin
+# Reference
 
-A plugin is a folder. It says what data it needs and how its page looks; Inkberry fetches the data, draws the page and handles the buttons. Most plugins are HTML and CSS with a small manifest and no code. You need a Mac or Linux, but no Raspberry Pi and no panel.
+Everything that a plugin can say and use. For a start, [write your first plugin](first-plugin.md) instead.
 
 This page describes format 1, `api = 1`. What comes later does not break a plugin that follows it, and [Not there yet](#not-there-yet) lists what is missing.
 
-- [Your first plugin](#your-first-plugin)
 - [The files](#the-files)
 - [The manifest](#the-manifest)
 - [Its page on the phone](#its-page-on-the-phone)
@@ -15,170 +14,7 @@ This page describes format 1, `api = 1`. What comes later does not break a plugi
 - [Themes and sizes](#themes-and-sizes)
 - [What the drawing engine can do](#what-the-drawing-engine-can-do)
 - [Scripts](#scripts)
-- [Design for e-ink](#design-for-e-ink)
-- [What check finds, and what it does not](#what-check-finds-and-what-it-does-not)
-- [Put it on the board](#put-it-on-the-board)
-- [Give it to others](#give-it-to-others)
 - [Not there yet](#not-there-yet)
-
-Two finished plugins to look at or to begin with are in [examples](../examples/): [countdown](../examples/countdown/) without data, and [launches](../examples/launches/) with a source and two views. If an AI assistant shall write the plugin, [plugins-for-assistants.md](plugins-for-assistants.md) says what it needs.
-
-## Your first plugin
-
-The download of a release is only for the boards, so build the program for your computer. You need [rustup](https://rustup.rs/) and a C compiler: `xcode-select --install` on a Mac, `sudo apt install build-essential` on Debian or Ubuntu. Then, which takes some minutes:
-
-```sh
-rustup toolchain install 1.101.0 --profile minimal
-cargo +1.101.0 install --locked --git https://github.com/v-murygin/inkberry --tag v0.1.0 inkberry
-```
-
-From a copy of this repository, `cargo build -p inkberry` and `alias inkberry="$PWD/target/debug/inkberry"` do the same, the second in every terminal that you use for this. Windows has not been tried.
-
-Go to a folder of your own, outside the repository, and make the plugin:
-
-```sh
-inkberry new rates
-inkberry dev rates     # runs until you press Ctrl-C
-```
-
-`new` makes a folder with a small plugin that works. The name of the folder is the id of the plugin: 1 to 32 of `a-z`, `0-9`, `-` and `_`. `dev` prints an address, <http://localhost:8080> unless you add `--port 8090`. Open it in a browser. It shows a virtual panel, and a file that you save is drawn again within about a second. Mistakes stand above the picture.
-
-Now turn it into a page with exchange rates. Replace these four files; until you have saved the last one, the page names mistakes.
-
-**`rates/plugin.toml`** says what the plugin needs:
-
-```toml
-id = "rates"
-api = 1
-name = "t:name"
-about = "t:about"
-another = "t:another"
-looks = ["calendar", "colour", "board"]
-update = "6h"
-
-[[settings]]
-key = "base"
-label = "t:label.base"
-type = "choice"
-options = ["eur", "usd", "gbp"]
-default = "eur"
-
-[[settings]]
-key = "quotes"
-label = "t:label.quotes"
-type = "text"
-default = "USD,GBP,JPY,CHF"
-
-[[sources]]
-name = "rates"
-url = "https://api.frankfurter.dev/v2/rates?base={{base}}&quotes={{quotes}}"
-format = "json"
-every = "6h"
-
-[credit]
-name = "Frankfurter"
-url = "https://frankfurter.dev/"
-```
-
-**`rates/samples/example.json`** is a recorded answer, so that you can work without the network and always see the same:
-
-```json
-{
-  "now": "2026-12-30T09:15:00Z",
-  "time_zone": "Europe/Berlin",
-  "settings": { "base": "eur", "quotes": "USD,GBP,JPY,CHF" },
-  "data": {
-    "rates": [
-      { "date": "2026-12-30", "base": "EUR", "quote": "CHF", "rate": 0.92415 },
-      { "date": "2026-12-30", "base": "EUR", "quote": "GBP", "rate": 0.83534 },
-      { "date": "2026-12-30", "base": "EUR", "quote": "JPY", "rate": 173.69 },
-      { "date": "2026-12-30", "base": "EUR", "quote": "USD", "rate": 1.0674 }
-    ]
-  }
-}
-```
-
-**`rates/locales/en.json`** holds every word that people read:
-
-```json
-{
-  "name": "Rates",
-  "about": "What your money costs in other currencies.",
-  "another": "Other rates",
-  "answer": "{{quote}} for 1 {{base}}",
-  "label": { "base": "One unit of", "quotes": "Costs in, with commas" },
-  "base": { "eur": "Euro", "usd": "US dollar", "gbp": "Pound sterling" }
-}
-```
-
-**`rates/template.html`** is the page:
-
-```html
-{#- The first currency that the user named is the main fact, the others are rows. -#}
-{%- set main = settings.quotes[:3]|upper -%}
-{%- set rates = data.rates|default([]) -%}
-{%- set first = rates|selectattr("quote", "eq", main)|first|default(rates|first) -%}
-{%- if first -%}
-<!doctype html>
-<html>
-<head>
-<style>
-{% include "parts.css" %}
-.number { font-size: 12rem; }
-.headline { margin-top: 2.8rem; } /* room for the comma, which hangs below the number */
-.row { flex: 1; max-height: 9rem; }
-</style>
-</head>
-<body>
-<header class="header"><b>{{ t("name") }}</b><span>{{ first.date|date("short") }}</span></header>
-<div class="number">{{ first.rate|number(2) }}</div>
-<div class="headline">{{ t("answer", quote=first.quote, base=first.base) }}</div>
-<section class="sheet">
-  {%- for rate in (rates|rejectattr("quote", "eq", first.quote)|list)[:4] %}
-  <div class="row"><b>{{ rate.quote }}</b><span></span><b>{{ rate.rate|number(3) }}</b></div>
-  {%- endfor %}
-</section>
-</body>
-</html>
-{%- endif -%}
-```
-
-In the browser, try the switches: the three themes, 480×800, black and white, another language. Set **Data** to **Live** to fetch the real rates. The settings are those of the sample: change them there to try others.
-
-Then let the program look for mistakes, in a second terminal or after Ctrl-C, and look at the pictures yourself:
-
-```sh
-inkberry check rates    # draws every picture and lists what is wrong
-inkberry render rates   # writes the pictures to the folder pictures/
-```
-
-`check` ends with `rates: 18 pictures, no problems`: one sample in 3 themes, 3 sizes and 2 palettes. A plugin has as many for each of its languages and views.
-
-At last, see it as its user does: on a panel, and with the page on the phone that Inkberry makes from the manifest. Stop `dev` first, because both use port 8080. The settings are kept in a new folder `home`:
-
-```sh
-mkdir -p home/plugins
-cp -R rates home/plugins/
-inkberry run home --virtual     # runs until you press Ctrl-C
-```
-
-1. Open the panel, <http://localhost:8081>. It draws in three seconds, with `--slow` as long as a real one, and then shows a code of eight digits.
-2. Open the pages in another window, <http://127.0.0.1:8080>, type the code and answer the questions of the setup.
-3. Under **Plugins, You can add** press "Add" beside Rates, choose how it looks, and press "Add" again.
-4. "Show it for 10 minutes" brings it to the panel.
-
-A change in `rates` does not come here by itself: copy the folder again and restart.
-
-| Command | Options |
-|---|---|
-| `inkberry new <folder>` | |
-| `inkberry dev <plugin or list.toml>` | `--port 8090` |
-| `inkberry check <plugin>` | `--publish` to give it to others, `--json` for programs |
-| `inkberry check <link>` | `--publish`; the same for a plugin on GitHub, GitLab or Codeberg |
-| `inkberry render <plugin>` | `--theme board` for one theme, `--out folder` |
-| `inkberry run <folder> --virtual` | `--port 9000`; the panel is one port higher. `--slow` for the time that a real panel takes |
-
-`<plugin>` is the path of a folder, or the name of a built-in plugin such as `weather`. `check` ends with status 1 if it has found something.
 
 ## The files
 
@@ -238,7 +74,7 @@ licence_url = "https://creativecommons.org/licenses/by/4.0/"
 `update` counts from midnight: a page with `6h` changes at 0, 6, 12 and 18 o'clock. New data waits for the next such moment, except the first time and after "Refresh". So `update` need not be shorter than the `every` of your sources. A new day always draws the page again, so more than `1d` changes nothing.
 
 - **`category`:** one of these words, so that people find the plugin in the list: `calendar`, `weather`, `news`, `work`, `finance`, `travel`, `sport`, `entertainment`, `photos`, `home` for a smart home, and `other`. Without the line it is `other`. The pages show the word in the language of the phone.
-- **`version`, `author`, `licence`, `homepage`, `inkberry`** are for a plugin that you [give to others](#give-it-to-others).
+- **`version`, `author`, `licence`, `homepage`, `inkberry`** are for a plugin that you [give to others](share.md#give-it-to-others).
 - **`looks`:** the user can choose only among these, and a new plugin starts with `calendar` if it is there, otherwise with the first. Name all three, `["calendar", "colour", "board"]`, if the page is made of the shared [parts](#themes-and-sizes). Without the line it is always drawn in `calendar`, and an empty list says that this is meant so.
 - **`later`:** `setting = "evening"` in it makes it count only while the box `evening`, a setting of the type `bool`, is ticked.
 
@@ -351,7 +187,7 @@ repeat = false
 
 While the setting that `takes_over` names is on, a new text has the panel at once, for an hour or until the button for `clear` is pressed.
 
-A script gets the same `state` and gives back what is kept. It never meets an unfinished change from the phone: that waits until the script has ended and is then applied to its result. Do not count on the place of a line, only on its `id`. `items` says what each button is about; a press brings that `id` back as `event.item`, even if the list has changed since the picture was drawn. [Tasks](../plugins/tasks/main.js) is the example, with comments.
+A script gets the same `state` and gives back what is kept. It never meets an unfinished change from the phone: that waits until the script has ended and is then applied to its result. Do not count on the place of a line, only on its `id`. `items` says what each button is about; a press brings that `id` back as `event.item`, even if the list has changed since the picture was drawn. [Tasks](../../plugins/tasks/main.js) is the example, with comments.
 
 ### Photos
 
@@ -393,7 +229,7 @@ A sample names a picture beside it: `"photo": "wide.png"`.
 
 ## Its page on the phone
 
-You write no page for the phone. Inkberry makes one from the manifest, the same for every author, and asks there for the name and the hours too. [The rules for it](pages.md) are the program's business, not yours.
+You write no page for the phone. Inkberry makes one from the manifest, the same for every author, and asks there for the name and the hours too. [The rules for it](../pages.md) are the program's business, not yours.
 
 | In the manifest | On the page |
 |---|---|
@@ -477,7 +313,7 @@ Always go through the filter `only`, which picks the calendars that the user has
 {% endif %}
 ```
 
-[themes.md](themes.md#events-in-words) has more on `event_day` and `event_time`, and [the plugin Calendar](../plugins/calendar/) uses all of it. The `dev` page has the calendars of your samples; for real ones make a list with `[[calendars]]`, as [the one that comes with Inkberry](../crates/inkberry/starter/list.toml) explains.
+[themes.md](themes.md#events-in-words) has more on `event_day` and `event_time`, and [the plugin Calendar](../../plugins/calendar/) uses all of it. The `dev` page has the calendars of your samples; for real ones make a list with `[[calendars]]`, as [the one that comes with Inkberry](../../crates/inkberry/starter/list.toml) explains.
 
 ### Samples
 
@@ -578,7 +414,7 @@ So a plugin that is half translated has no holes, and one without English still 
 {{ t("views.week") }}
 ```
 
-`count` chooses the plural form. English has `_one` and `_other`. Russian also needs `_few` and `_many`: 1 день, 2 дня, 5 дней. [translating.md](translating.md#plural-forms) lists the forms of each language. `count` must be a whole number.
+`count` chooses the plural form. English has `_one` and `_other`. Russian also needs `_few` and `_many`: 1 день, 2 дня, 5 дней. [translating.md](../translating.md#plural-forms) lists the forms of each language. `count` must be a whole number.
 
 Build no sentences from pieces: other languages have another order. Leave room, because the same text is often a third longer in another language. Chinese writes no spaces, and has no capital, slanted or spaced letters.
 
@@ -791,136 +627,6 @@ It returns an object. All three parts are optional:
 - The program for the old Zero W has no scripts: such a plugin does not work there.
 
 `check` runs the script only to draw. Press the actions on the `dev` page.
-
-## Design for e-ink
-
-The panel hangs on a wall, takes 10 to 20 seconds for a picture and flashes meanwhile.
-
-**Say it in one look**
-
-- The answer first, in words or as one large number: "Rain from 12:00 to 20:00". Then what stands behind it. Say nothing twice.
-- People read it from two metres. On a panel 480 px high: the main fact at least 6 rem (60 px), what one needs every day at least 2.4 rem, nothing under 1.6 rem.
-- Few things, large. Two buttons and a second view are better than small print.
-
-**Colours**
-
-- Use only the pure ones, best by their meaning: `var(--mark)`, `var(--rain)` and [the others](themes.md#colours). A field of dots looks dirty.
-- On the panel, blue and green are dark and white is a light grey. On blue, green, red and black write in white or yellow; on yellow and white in black.
-- No meaning by colour alone: some panels have none, and some people cannot see it. Add a word, a sign or a place.
-- No thin grey lines, shadows or transparency. Lines have at least 2 px.
-
-**Refresh rarely**
-
-- The panel refreshes only when the picture has changed. So show nothing that changes for no use: no clock, no seconds, no "updated at", no "5 minutes ago", no random quote each hour.
-- Round what trembles: 7° and not 7.3°.
-- Take the longest `update` and `every` that are still useful: `1h` for most things, `1d` for what belongs to a day. The makers of the panels ask for at least three minutes between two refreshes. It is also kind to the free services that you use.
-
-**Try the ugly case first:** the longest title, a word of 40 letters, −12, 173.69, one entry, none, a missing value, a long language such as German or Russian.
-
-## What check finds, and what it does not
-
-| Message | What to do |
-|---|---|
-| `runs off the page by 40 px on the right` | shorter text, smaller size, `min-width: 0` on what may shrink |
-| `ignored CSS: writing-mode` | the engine does not know it; find another way |
-| `no character in the font: …` | leave the sign out or draw it; in data from the network it does no harm |
-| `missing picture`, `missing font` | see [the engine](#what-the-drawing-engine-can-do) |
-| `missing text: label.base` | add the key to `locales/en.json` |
-| ``sample `day`: there is no setting `bse` `` | correct the name in the sample or in the manifest |
-| ``setting `title`: a default is not translated, …`` | write the text itself, or leave it empty and let the page choose one with `t()` |
-| ``looks: no theme is called `dark`, only …`` | take one of the three |
-| ``themes/board.html: `looks` does not name `board` `` | add it to `looks`, or delete the layout that nobody can choose |
-| `template.html, line 4: …` | a mistake in the template |
-| `took longer than 5 s`, `needed too much memory`, `the template does too much work` | do less |
-| ``source `rates`: the host is a setting, …`` | give this setting the type `text` and an empty `default`, and take `needs` away |
-| `this build cannot run scripts` | `./verify lint` leaves such a program in `target/debug`: repeat `cargo build -p inkberry` |
-
-Lines that begin with `hint:` are no mistakes: `check` still ends with success. They name what the page on the phone lacks: `about`, `looks`, a `[credit]` for data of your own sources, and names that the page will cut. They also name plural forms that a language needs and your texts do not have. With `--publish`, lines that begin with `for others:` and `for the list:` say what is missing before you can [give it to others](#give-it-to-others).
-
-Lines that begin with `Home,` show what [summary.txt](themes.md#a-line-on-home) makes of each sample.
-
-It does **not** notice texts that were cut with "…", parts that lie over each other, colours that become dots, letters that are too small, a text that exists in English only, or sources that do not answer. So always look at the pictures of `render`, at least these: each theme at 800×480 in colour and at 480×800 in black and white, in every language that the plugin has.
-
-## Put it on the board
-
-1. Pack the folder of the plugin as a ZIP file. If it lies on GitHub, GitLab or Codeberg, its link is enough.
-2. On the phone or the computer, open **Plugins** and go to **From a link or a file**. Paste the link, or choose the file.
-3. The page shows a picture of your first sample and what the plugin may do. A mistake in the plugin stands there too, with the message for you.
-4. Press **Install**, then choose its look and its hours and add it.
-
-A new version goes the same way. What the user has set stays, as long as the keys are the same.
-
-**By hand.** Inkberry reads plugins from the folder `plugins/` beside its settings: in the folder that you name in `inkberry run`, or in `/var/lib/inkberry` if [the installer](install.md) has set it up as a service. So you can also copy one there:
-
-1. Copy the folder of the plugin to the board, for example with `scp -r rates me@inkberry.local:`.
-2. On the board, put it into `plugins/`, keep its name, and start Inkberry anew:
-
-   ```sh
-   sudo mkdir -p /var/lib/inkberry/plugins
-   sudo cp -R rates /var/lib/inkberry/plugins/
-   sudo chown -R _inkberry: /var/lib/inkberry/plugins
-   sudo systemctl restart inkberry     # waits for the end of a refresh, up to two minutes
-   ```
-
-3. On the phone, open **Plugins** and add it.
-
-Delete the old folder first if a new version has fewer files. A plugin with the name of a built-in one, with a broken manifest or in a folder with another name is refused. It then stands under "You can add" with a mark that says why, and "Check again" there reads the folder once more.
-
-**What a plugin can do.** Everything that the page names before installing, and no more: it asks only the sites and devices in its `[[sources]]`, sees calendars, a place and photos only if `uses` names them, and its page and script reach no file, no network and no other program. That last limit is set by the kernel, on a Raspberry Pi with a 64-bit system. On your own computer it is missing, so try there only what you trust. What is copied by hand counts as allowed, so read the `[[sources]]` of a stranger's plugin first.
-
-What the limits do not change: a site learns when it is asked, the internet address of the home and the settings in the address. A picture can say what is not true. Keys that you type into a setting are kept as they are in the settings on the board, and whoever is signed in can read them.
-
-**Several plugins on your computer.** Put a list into a file beside the folders of the plugins and run `inkberry dev list.toml`:
-
-```toml
-[[screens]]
-id = "rates"          # any name, once in the list
-plugin = "rates"
-theme = "board"       # optional
-settings = { base = "usd", quotes = "EUR,GBP" }
-```
-
-[The one that comes with Inkberry](../crates/inkberry/starter/list.toml) shows what else belongs in it, such as the `[place]` for the weather and the time zone, and calendars. The page also names settings that do not fit.
-
-## Give it to others
-
-Others install a plugin by the link of its Git repository or as a ZIP file. Nothing has to be built or released.
-
-1. In `plugin.toml`, add `version`, `author`, `licence`, `category` and, if there are sources, `[credit]`.
-2. Put the text of the licence into a file `LICENSE`, and write a `README.md` with a picture and with what the plugin asks.
-3. Take an id that nobody else will take, such as `rates-frankfurter` and not `rates`: people can have only one plugin with an id.
-4. Let the program say what is missing:
-
-   ```sh
-   inkberry check rates-frankfurter --publish
-   ```
-
-   Lines with `for others:` name what every plugin needs, and `check` then ends with status 1. Lines with `for the list:` name what the list of plugins wants as well.
-5. Look through all files for keys, private addresses and names. Then commit and push them to a public repository on GitHub, GitLab or Codeberg.
-6. Check the link and not only the folder:
-
-   ```sh
-   inkberry check https://github.com/OWNER/REPOSITORY --publish
-   ```
-
-   It fetches the plugin as a board does and prints what people will read about it. So it finds a repository that is private, or a file that was not committed.
-
-| A link works if | |
-|---|---|
-| the repository | is public and has at most 20 MB packed, 100 MB unpacked |
-| `plugin.toml` | lies at its top or at most three folders deep |
-| several plugins in one repository | are at most 20, together 4 MB. A link to the folder of one leads to this one |
-| `inkberry check` | finds no problems |
-
-A board keeps at most 40 plugins by others, together 8 MB.
-
-**What people see before they install it** is read from your manifest, so you declare nothing: each site and each device at home with what it learns, and whether the plugin reads calendars, knows the place, shows photos, keeps what people write or has a script. A device at home needs a tick of its own. Leave out what the plugin can do without: a shorter list is installed more easily.
-
-**A new version.** Raise `version`, commit and push. Boards look about once a day, when somebody opens **Plugins**, and offer an update only if the number is higher, so your work in between bothers nobody. Nothing updates by itself. If the new version asks for more than the old one, that stands first, and people have to allow it. Keep the id and the keys of the settings, because what people have entered lies under them. A link to a tag always leads to that version; give the link of the repository, so that updates arrive.
-
-**If you use a key that came with a later Inkberry**, name that version in `inkberry`. An older program then says that it needs a newer one, instead of calling your plugin mistaken. `check --publish` tells you when that is so. No key needs it yet.
-
-**The list "More plugins"**, which everybody sees on the page **Plugins**, is kept in this repository. To get your plugin into it, `check LINK --publish` must have nothing to say any more. Then open an issue with the form for plugins at <https://github.com/v-murygin/inkberry/issues/new/choose> and give the link of the folder that has `plugin.toml`; the name of its branch must not have a `/`. The makers of Inkberry read the plugin first, and they do so again for each new version: tell them with the same form. Until then people can install it by its link. The entry is made from your files, so its place among the categories follows from `category`, and its words and its picture from your texts and your first sample.
 
 ## Not there yet
 
