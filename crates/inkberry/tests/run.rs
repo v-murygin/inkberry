@@ -1466,6 +1466,37 @@ fn a_new_address_is_told_once() {
     assert_eq!(shown(&mut world), home(14));
 }
 
+/// The job for the code finds it before the next look at the address does.
+#[test]
+fn an_address_that_is_being_shown_is_not_new() {
+    let (_, plugins) = starter();
+    let setup = setup(list(&plugins, &["card"]), &plugins, 0);
+    let start = Some(START.parse().unwrap());
+    let (go, wait) = channel();
+    let mut world = World::with(start, setup, plugins, nothing(), |outside, seen| {
+        outside.display = Box::new(Gate(Album(seen), wait));
+        outside.tells = true;
+        outside.told = Some("192.0.2.10:8080".to_owned());
+    });
+    assert_eq!(world.until_drawn().plugin.id, "card");
+    go.send(()).unwrap();
+    world.refreshes.recv_timeout(LIMIT).unwrap();
+
+    *world.address.lock().unwrap() = Some("192.0.2.11:8080".to_owned());
+    world.command(10.0, Command::Home);
+    assert_eq!(
+        world.until_drawn().data["door"]["address"],
+        "192.0.2.11:8080"
+    );
+    world.until_picture();
+    world.tick(20.0);
+    go.send(()).unwrap();
+    world.refreshes.recv_timeout(LIMIT).unwrap();
+    world.tick(30.0);
+    let nothing = world.receiver.recv_timeout(Duration::from_millis(500));
+    assert!(names(world.seen.make_contiguous()) == ["light false"] && nothing.is_err());
+}
+
 /// The time of a page, and what is there of its weather.
 const TIMES: &str = "{{ data.weather.place }} {{ now|date('iso') }} {{ now|time }} \
     {{ data.weather.now.temperature }} {{ data.weather.days[0].date }} {{ data.weather.hours[0].time|time }}";

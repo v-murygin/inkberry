@@ -634,7 +634,8 @@ impl Loop {
 
     fn look_for_address(&mut self) {
         let address = (self.find_address)();
-        let tell = self.tells && address.is_some() && address != self.told;
+        let is_told = address == self.told || address == self.showing;
+        let tell = self.tells && address.is_some() && !is_told;
         let is_new = mem::replace(&mut self.address, address) != self.address;
         let was_untold = mem::replace(&mut self.is_untold, tell);
         if is_new || tell && !was_untold {
