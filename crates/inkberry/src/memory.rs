@@ -27,3 +27,21 @@ pub fn give_back() {
 
 #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
 pub fn give_back() {}
+
+/// Gives back what is free now, also between small things that are still in use. Worth it after much
+/// was dropped at once.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+pub fn trim() {
+    use std::ffi::c_int;
+
+    unsafe extern "C" {
+        fn malloc_trim(pad: usize) -> c_int;
+    }
+    // SAFETY: it takes a number and may be called at any time.
+    unsafe {
+        malloc_trim(0);
+    }
+}
+
+#[cfg(not(all(target_os = "linux", target_env = "gnu")))]
+pub fn trim() {}

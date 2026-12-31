@@ -20,7 +20,8 @@ mod start;
 pub mod words;
 
 use std::collections::BTreeMap;
-use std::sync::{Arc, LazyLock, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::time::{Duration, Instant};
 
 use axum::Router;
 use inkberry_core::Map;
@@ -41,6 +42,7 @@ use super::site::{Search, Site, State};
 use crate::fetch::places::Found;
 use crate::job::template::json;
 use crate::languages::{CLDR, LOCALES, base, texts};
+use crate::memory;
 use crate::plugins::own_text;
 use crate::release::Version;
 
@@ -215,9 +217,11 @@ impl Visit {
     /// Fills a file of `TEMPLATES`, or of `others::SELDOM`.
     pub(super) fn render(&self, name: &str, values: Value) -> String {
         let page = context! { ..values, ..self.shared() };
+        let ready = ready();
+        let pages = &ready.templates;
         let html = match others::SELDOM.iter().find(|(its, _)| *its == name) {
-            Some((_, source)) => PAGES.render_named_str(name, source, page),
-            None => PAGES
+            Some((_, source)) => pages.render_named_str(name, source, page),
+            None => pages
                 .get_template(name)
                 .and_then(|template| template.render(page)),
         };
@@ -227,7 +231,9 @@ impl Visit {
     /// Fills a template that is no file: a macro of `parts.html`, or a page that a test makes up.
     pub fn fill(&self, source: &str, values: Value) -> Result<String, Error> {
         let page = context! { ..values, ..self.shared() };
-        PAGES.render_named_str("part.html", source, page)
+        ready()
+            .templates
+            .render_named_str("part.html", source, page)
     }
 
     fn or_broken(&self, name: &str, html: Result<String, Error>) -> String {
@@ -362,7 +368,43 @@ fn sky(hour: i8) -> &'static str {
     }
 }
 
-static PAGES: LazyLock<Environment<'static>> = LazyLock::new(|| {
+/// What every page needs. It is most of what the program holds between two pictures, so it goes when
+/// nobody has opened a page for `KEPT`, and is made again within a moment.
+struct Ready {
+    templates: Environment<'static>,
+    /// By language, each with English behind it. Most are never read, so each is made when it is
+    /// needed.
+    texts: BTreeMap<&'static str, OnceLock<Texts>>,
+}
+
+static READY: Mutex<Option<(Arc<Ready>, Instant)>> = Mutex::new(None);
+const KEPT: Duration = Duration::from_secs(5 * 60);
+
+fn ready() -> Arc<Ready> {
+    let mut kept = READY.lock().unwrap_or_else(PoisonError::into_inner);
+    let (ready, used) = kept.get_or_insert_with(|| (Arc::new(make_ready()), Instant::now()));
+    *used = Instant::now();
+    Arc::clone(ready)
+}
+
+/// Lets go of it if it was not used for so long.
+fn forget(unused: Duration) {
+    let mut kept = READY.lock().unwrap_or_else(PoisonError::into_inner);
+    if kept.take_if(|(_, used)| used.elapsed() >= unused).is_some() {
+        drop(kept);
+        memory::trim();
+    }
+}
+
+/// Never ends. Belongs beside the server.
+pub(super) async fn forget_unused() {
+    loop {
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        forget(KEPT);
+    }
+}
+
+fn make_ready() -> Ready {
     let mut env = Environment::new();
     env.set_undefined_behavior(UndefinedBehavior::SemiStrict);
     let all = [
@@ -385,16 +427,12 @@ static PAGES: LazyLock<Environment<'static>> = LazyLock::new(|| {
     env.add_function("value", value);
     env.add_function("chosen", chosen);
     env.add_function("complaint", complaint);
-    env
-});
-
-/// By language, each with English behind it. Most are never read, so each is made when it is needed.
-static ALL_TEXTS: LazyLock<BTreeMap<&str, OnceLock<Texts>>> = LazyLock::new(|| {
-    LOCALES
-        .iter()
-        .map(|&(lang, _)| (lang, OnceLock::new()))
-        .collect()
-});
+    let texts = LOCALES.iter().map(|&(lang, _)| (lang, OnceLock::new()));
+    Ready {
+        templates: env,
+        texts: texts.collect(),
+    }
+}
 
 fn texts_in(lang: &str) -> Texts {
     let english = (lang != "en").then_some("en");
@@ -417,7 +455,8 @@ pub(super) fn languages() -> Vec<(&'static str, String)> {
 }
 
 pub(super) fn text(key: &str, vars: &Map, lang: &str) -> Option<String> {
-    let texts = ALL_TEXTS.get(lang)?.get_or_init(|| texts_in(lang));
+    let ready = ready();
+    let texts = ready.texts.get(lang)?.get_or_init(|| texts_in(lang));
     texts.get(key, vars)
 }
 
@@ -482,7 +521,10 @@ mod tests {
         |{{ chosen('fast', 'on', true) }}|{{ complaint('text') }}|{{ complaint('when') }}";
 
     fn fill(values: Value) -> String {
-        PAGES.render_named_str("form.html", FORM, values).unwrap()
+        ready()
+            .templates
+            .render_named_str("form.html", FORM, values)
+            .unwrap()
     }
 
     #[test]
@@ -510,8 +552,25 @@ mod tests {
     }
 
     #[test]
+    fn what_was_forgotten_is_made_again() {
+        let page = || {
+            text(
+                "hours.minutes",
+                &Map::from_iter([("count".to_owned(), 3.into())]),
+                "en",
+            )
+        };
+        let first = (Arc::downgrade(&ready()), page());
+        forget(KEPT);
+        assert!(first.0.upgrade().is_some(), "it is still in use");
+        forget(Duration::ZERO);
+        assert_eq!(page(), first.1);
+        assert!(!first.0.ptr_eq(&Arc::downgrade(&ready())));
+    }
+
+    #[test]
     fn every_page_has_its_texts_and_parts() {
-        assert_eq!(ALL_TEXTS.len(), LOCALES.len());
+        assert_eq!(ready().texts.len(), LOCALES.len());
         assert_eq!(languages()[0], ("en", "English".to_owned()));
         let days = |lang| {
             let count = Map::from_iter([("count".to_owned(), 3.into())]);

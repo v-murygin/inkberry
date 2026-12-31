@@ -21,6 +21,8 @@ use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::TcpStream;
 use tokio::time::{Instant, Sleep, sleep_until, timeout};
 
+use super::pages::forget_unused;
+
 /// Bytes that a request may have beside its body.
 const HEAD: usize = 16 * 1024;
 /// What is read at once. hyper gives more and more room as long as it is filled, up to 400 KB, and
@@ -59,6 +61,7 @@ pub fn serve(listener: TcpListener, router: Router, limits: Limits) -> io::Resul
         .enable_all()
         .build()?;
     runtime.block_on(async {
+        tokio::spawn(forget_unused());
         let limited = Limited {
             listener: tokio::net::TcpListener::from_std(listener)?,
             limits,
