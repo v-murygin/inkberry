@@ -66,7 +66,7 @@
     "look": "Aspecto",
     "panel": "Panel",
     "turn": "Cómo está colgado el panel",
-    "fast": "Actualización más rápida al presionar un botón",
+    "fast": "Actualización más rápida tras una pulsación",
     "light": "Luz del panel",
     "buttons": "Botones",
     "button": "Botón {{name}}",
@@ -195,7 +195,7 @@
     "clock": {
       "title": "El panel no sabe qué hora es",
       "what": "Normalmente toma la hora de internet, pero no pudo hacerlo después de encenderse.",
-      "meanwhile": "Sin la hora, la programación está parada y los botones solo hacen parpadear la luz."
+      "meanwhile": "Sin la hora, la programación está parada y no se puede mostrar nada nuevo."
     },
     "phone_clock": {
       "title": "La hora viene de un teléfono",

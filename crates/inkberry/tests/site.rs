@@ -40,7 +40,7 @@ use serde_json::{Map, Value, json};
 
 use common::{
     ADDRESSES, Answer, Call, RATES, RATES_PLACE, RATES_TEXTS, World, from_file, from_link, have,
-    listed, picture, plugin, setup, trial, with_calendars, with_inputs,
+    listed, page, picture, plugin, setup, trial, with_calendars, with_inputs, words,
 };
 
 const PAGES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/pages");
@@ -2766,4 +2766,71 @@ fn the_files_can_be_kept() {
     assert_eq!(world.get("/status").header(CACHE_CONTROL), "no-store");
     world.live.lock().unwrap().page = Some(Page::Home);
     assert_eq!(world.get("/picture").status, StatusCode::OK);
+}
+
+/// What people read on a page, and what its scripts say to them.
+fn read_or_said(page: &str) -> String {
+    fn texts(value: &Value, all: &mut String) {
+        match value {
+            Value::String(text) => *all += &format!("{text}\n"),
+            Value::Array(values) => values.iter().for_each(|its| texts(its, all)),
+            // The page itself chooses between this one and `out_phone`; no script reads them.
+            Value::Object(values) => values
+                .iter()
+                .filter(|(key, _)| *key != "out_note")
+                .for_each(|(_, its)| texts(its, all)),
+            _ => {}
+        }
+    }
+    let mut all = words(page);
+    if let Some(data) = the_data(page) {
+        texts(&data, &mut all);
+    }
+    all
+}
+
+#[test]
+fn a_panel_without_buttons_reads_of_none() {
+    let read = |world: &World, address: &str| read_or_said(&page(&world.get(address)));
+    let text = read(&World::new(setup()), "/setup/ready");
+    assert!(text.contains("Button A on the frame shows them"), "{text}");
+    assert!(!text.contains("On the page “Panel”"), "{text}");
+
+    let mut setup = setup();
+    setup.panel.buttons.clear();
+    setup.settings.screens[1].out = true;
+    let world = World::new(setup);
+    let mut state = world.state.lock().unwrap();
+    state.problems = vec![Problem {
+        topic: Topic::Clock,
+        cause: Cause::new(Kind::Plain, "in English"),
+        since: None,
+        kept: None,
+    }];
+    drop(state);
+    for (shown, address) in [
+        (Page::Home, "/"),
+        (Page::Screen("weather".to_owned()), "/"),
+        (Page::Home, "/setup/ready"),
+        (Page::Home, "/schedule"),
+        (Page::Home, "/plugins"),
+        (Page::Home, "/plugins/weather"),
+        (Page::Home, "/settings/problems"),
+    ] {
+        world.live.lock().unwrap().page = Some(shown);
+        let text = read(&world, address);
+        let mut lines = text.lines();
+        let line = lines.find(|line| line.to_lowercase().contains("button"));
+        assert_eq!(line, None, "{address}");
+    }
+
+    // The page has the name that stands in the line of pages.
+    for lang in common::langs() {
+        world.state.lock().unwrap().setup.settings.lang = Some(lang.to_owned());
+        let visit = world.visit("setup/ready");
+        let text = |key| visit.fill(&format!("{{{{ t('{key}') }}}}"), context! {});
+        let [name, how] = ["pages.panel", "setup.others_how_plain"].map(|key| text(key).unwrap());
+        assert!(how.contains(&name), "{lang}: {how}");
+        assert!(read(&world, "/setup/ready").contains(&how), "{lang}");
+    }
 }

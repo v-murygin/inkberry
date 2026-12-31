@@ -2,7 +2,7 @@
   "name": "Notice",
   "open": "Or open",
   "code": "Code",
-  "offline": "It is not connected to the home network: check the router.",
+  "offline": "It is not connected to the home network. Is the router on? If the Wi-Fi is new, give it the old name and password.",
   "setup": {
     "title": "Set up the panel",
     "text": "Point the camera of a phone at the code."

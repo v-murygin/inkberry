@@ -65,7 +65,7 @@
     "look": "Stijl",
     "panel": "Paneel",
     "turn": "Hoe het paneel hangt",
-    "fast": "Sneller tekenen na een druk op een knop",
+    "fast": "Sneller tekenen na een druk",
     "light": "Lampje op het paneel",
     "buttons": "Knoppen",
     "button": "Knop {{name}}",
@@ -192,7 +192,7 @@
     "clock": {
       "title": "Het paneel weet niet hoe laat het is",
       "what": "Normaal haalt het de tijd van internet, maar dat lukte niet nadat het werd aangezet.",
-      "meanwhile": "Zonder de tijd staat het schema stil en laten de knoppen alleen het lampje knipperen."
+      "meanwhile": "Zonder de tijd staat het schema stil en kan er niets nieuws worden getoond."
     },
     "phone_clock": {
       "title": "De tijd komt van een telefoon",

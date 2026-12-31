@@ -24,7 +24,7 @@
 {{ p.panel("/preview?change=start", t("setup.ready_picture")) }}
 <div class="body"><form method="post" action="/change">{{ p.fields(hidden) }}<button class="do main wide">{{ t("setup.ready_do") }}</button></form>
 {%- if others -%}
-<h2>{{ t("setup.others") }}</h2>{% if button %}<p>{{ t("setup.others_how", button=button) }}</p>{% endif %}
+<h2>{{ t("setup.others") }}</h2><p>{{ t("setup.others_how", button=button) if button else t("setup.others_how_plain") }}</p>
 <ul class="shelf">
 {%- for its in others %}<li><span class="stand">{{ p.print(its.src) if its.src else p.bare(its.name) }}<span class="tag">{{ its.name }}{% if its.note %}<small>{{ its.note }}</small>{% endif %}</span></span></li>{% endfor -%}
 </ul>

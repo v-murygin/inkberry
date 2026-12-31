@@ -195,7 +195,7 @@
     "clock": {
       "title": "Le panneau ne connaît pas l’heure",
       "what": "D’habitude, il la prend sur internet, mais il n’a pas pu le faire après sa mise en marche.",
-      "meanwhile": "Sans l’heure, le programme est arrêté et les boutons font seulement clignoter le voyant."
+      "meanwhile": "Sans l’heure, le programme est arrêté et rien de nouveau ne peut s’afficher."
     },
     "phone_clock": {
       "title": "L’heure vient d’un téléphone",

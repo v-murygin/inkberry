@@ -49,6 +49,8 @@ The router may give the board another address, and a saved page then leads nowhe
 
 Under names that the board does not know as its own, it shows no pages. This keeps other websites from reaching it through your browser.
 
+**If the Wi-Fi has a new name or password,** for example after a new router, the panel says that it has no network. Give the Wi-Fi the old name and password in the router, and the board comes back by itself. If you want to keep the new ones, connect a screen and a keyboard to the board and enter them with `sudo raspi-config`, System Options, Wireless LAN. A Zero 2 W needs a Wi-Fi with 2.4 GHz.
+
 ## What to know about safety
 
 - **Traffic at home is not encrypted.** The pages come over HTTP, because no public authority certifies an address at home. Whoever listens in your Wi-Fi can read what is sent, also the link of a calendar or a key while you paste it, and can take over the sign-in of a phone. "Remove all but this one" ends every such sign-in except your own; to end that one too, sign out and come in with a new code.

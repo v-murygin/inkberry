@@ -104,6 +104,18 @@ fn shelf(page: &str) -> Vec<String> {
     shelf.split("<li").skip(1).map(str::to_owned).collect()
 }
 
+/// Whether the place opens the page of its plugin instead of showing it.
+fn assert_leads_to(place: &str, id: &str) {
+    let link = format!("<a class=\"stand\" href=\"/plugins/{id}\">");
+    assert!(place.contains(&link), "{place}");
+    assert!(
+        place.contains("<small>Open its settings</small>"),
+        "{place}"
+    );
+    assert!(!place.contains("name=\"show\""), "{place}");
+    assert!(!place.contains(" disabled"), "{place}");
+}
+
 /// What `id="said"` says.
 fn said(world: &World, address: &str) -> String {
     let page = get(world, address);
@@ -156,6 +168,7 @@ fn the_panel_page_shows_every_plugin() {
     assert!(places[1].contains("Not shown today"), "{}", places[1]);
     assert!(places[2].contains("Not in the schedule"), "{}", places[2]);
     assert!(places[3].contains("Cannot be shown now"), "{}", places[3]);
+    assert!(!places[3].contains("<a "), "{}", places[3]);
     let stops = places.iter().map(|place| place.contains(" disabled"));
     assert_eq!(
         stops.collect::<Vec<_>>(),
@@ -186,15 +199,21 @@ fn the_panel_page_shows_every_plugin() {
         setup.settings.screens[1].plugin = "events".to_owned();
     }
     let place = &shelf(&get(&world, "/"))[1];
-    assert!(place.contains(" disabled"), "{place}");
+    assert_leads_to(place, "calendar");
     assert!(place.contains("No calendar connected"), "{place}");
+    // With a fault of its own as well it stays grey.
+    let slow = problem(Topic::Screen("calendar".to_owned()), Kind::TookTooLong);
+    world.state.lock().unwrap().problems = vec![slow];
+    let place = &shelf(&get(&world, "/"))[1];
+    assert!(place.contains(" disabled"), "{place}");
+    assert!(!place.contains("<a "), "{place}");
 
     // One that waits for a place.
     let world = self::world();
     world.state.lock().unwrap().setup.settings.place = None;
     let places = shelf(&get(&world, "/"));
     let place = places.iter().find(|its| its.contains("Weather")).unwrap();
-    assert!(place.contains(" disabled"), "{place}");
+    assert_leads_to(place, "weather");
     assert!(
         place.contains("<img src=\"/preview?"),
         "its sample: {place}"
@@ -210,6 +229,7 @@ fn the_panel_page_shows_every_plugin() {
     let places = shelf(&get(&world, "/"));
     assert!(places[3].contains(" disabled"), "{}", places[3]);
     assert!(!places[3].contains("<img"), "{}", places[3]);
+    assert!(!places[3].contains("<a "), "{}", places[3]);
 }
 
 #[test]
@@ -707,7 +727,7 @@ fn the_panel_says_who_has_it() {
     drop(state);
     // Without a message there is nothing to show.
     let places = shelf(&get(&world, "/"));
-    assert!(places[4].contains(" disabled"), "{}", places[4]);
+    assert_leads_to(&places[4], "note");
     assert!(places[4].contains("Nothing in it yet"), "{}", places[4]);
     assert!(places[4].contains("The picture is a sample"));
 
@@ -724,6 +744,9 @@ fn the_panel_says_who_has_it() {
     state.by_hand = Some(Some(Duration::from_secs(600)));
     drop(state);
     show(&world, Page::Screen("note".to_owned()));
+    let places = shelf(&get(&world, "/"));
+    assert!(places[4].contains("name=\"show\" value=\"note\""));
+    assert!(!places[4].contains(" disabled") && !places[4].contains("<a "));
     let says = |lead: &str, back| ("“Note” is on the panel".to_owned(), lead.to_owned(), back);
     let lead =
         "Until 09:15, or until someone presses “Got it” on the frame. Then the schedule goes on.";

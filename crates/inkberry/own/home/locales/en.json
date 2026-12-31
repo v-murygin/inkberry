@@ -3,5 +3,5 @@
   "open": "Or open",
   "code": "Code",
   "more": "{{count}} more",
-  "offline": "No network. Check the router."
+  "offline": "No network. Is the router on? Give a new Wi-Fi the old name and password."
 }

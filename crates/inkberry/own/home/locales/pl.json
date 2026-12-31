@@ -3,5 +3,5 @@
   "open": "Lub otwórz",
   "code": "Kod",
   "more": "Jeszcze {{count}}",
-  "offline": "Brak sieci. Sprawdź router."
+  "offline": "Brak sieci. Czy router jest włączony? Nowej sieci Wi-Fi nadaj starą nazwę i hasło."
 }

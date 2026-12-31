@@ -67,7 +67,7 @@
     "look": "Wygląd",
     "panel": "Panel",
     "turn": "Jak wisi panel",
-    "fast": "Szybsze odświeżanie po naciśnięciu przycisku",
+    "fast": "Szybsze odświeżanie po naciśnięciu",
     "light": "Lampka na panelu",
     "buttons": "Przyciski",
     "button": "Przycisk {{name}}",
@@ -198,7 +198,7 @@
     "clock": {
       "title": "Panel nie wie, która godzina",
       "what": "Zwykle pobiera czas z internetu, ale po włączeniu to się nie udało.",
-      "meanwhile": "Bez godziny plan stoi, a po naciśnięciu przycisku tylko mruga lampka."
+      "meanwhile": "Bez godziny plan stoi i nie można pokazać nic nowego."
     },
     "phone_clock": {
       "title": "Godzina pochodzi z telefonu",

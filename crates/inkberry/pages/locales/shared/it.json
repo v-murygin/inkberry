@@ -66,7 +66,7 @@
     "look": "Stile",
     "panel": "Pannello",
     "turn": "Posizione del pannello",
-    "fast": "Aggiornamento più rapido quando si preme un pulsante",
+    "fast": "Aggiornamento più rapido dopo un tocco",
     "light": "Spia sul pannello",
     "buttons": "Pulsanti",
     "button": "Pulsante {{name}}",
@@ -195,7 +195,7 @@
     "clock": {
       "title": "Il pannello non conosce l’ora",
       "what": "Di solito la prende da internet, ma dopo l’accensione non ci è riuscito.",
-      "meanwhile": "Senza l’ora il programma è fermo, e i pulsanti fanno solo lampeggiare la spia."
+      "meanwhile": "Senza l’ora il programma è fermo, e non si può mostrare niente di nuovo."
     },
     "phone_clock": {
       "title": "L’ora viene da un telefono",

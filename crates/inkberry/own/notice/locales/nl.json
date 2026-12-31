@@ -2,7 +2,7 @@
   "name": "Melding",
   "open": "Of open",
   "code": "Code",
-  "offline": "Het paneel zit niet op je thuisnetwerk: controleer de router.",
+  "offline": "Het paneel zit niet op je thuisnetwerk. Staat de router aan? Is de wifi nieuw, geef die dan de oude naam en het oude wachtwoord.",
   "setup": {
     "title": "Stel het paneel in",
     "text": "Richt de camera van een telefoon op de code."

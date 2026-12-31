@@ -65,7 +65,7 @@
     "look": "Görünüm",
     "panel": "Panel",
     "turn": "Panelin asılışı",
-    "fast": "Düğmeye basınca daha hızlı yenileme",
+    "fast": "Dokunduktan sonra daha hızlı yenileme",
     "light": "Paneldeki ışık",
     "buttons": "Düğmeler",
     "button": "{{name}} düğmesi",
@@ -192,7 +192,7 @@
     "clock": {
       "title": "Panel saati bilmiyor",
       "what": "Saati genellikle internetten alır, ama açıldıktan sonra alamadı.",
-      "meanwhile": "Saat olmayınca program durur, düğmeler de yalnızca ışığı yakıp söndürür."
+      "meanwhile": "Saat olmayınca program durur ve yeni bir şey gösterilemez."
     },
     "phone_clock": {
       "title": "Saat bir telefondan alındı",
