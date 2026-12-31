@@ -31,7 +31,7 @@
     "every": "toutes les",
     "minutes": "min",
     "by_hand": "Si vous en choisissez un vous-même",
-    "by_hand_how": "Combien de temps il reste avant que le programme reprenne.",
+    "by_hand_how": "Combien de temps il reste affiché avant que le programme reprenne.",
     "for_one": "Pendant {{count}} minute",
     "for_many": "Pendant {{count}} de minutes",
     "for_other": "Pendant {{count}} minutes",
