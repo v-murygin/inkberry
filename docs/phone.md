@@ -4,10 +4,10 @@ The board serves its own pages. What hangs on the wall, when, and with which set
 
 ## Signing in
 
-1. Hold the first button on the frame for about a second. The panel shows a square code, eight digits and its address. On a panel without buttons, open the address and press "Show the code on the panel".
+1. Hold the first button on the frame for about a second. The panel shows a square code, eight digits and its address. A panel without buttons shows all this by itself for a minute after the board was switched on. You can also open the address and press "Show the code on the panel".
 2. Point the camera of the phone at the square code and press "Sign in". On a computer, open the address that stands beside the code and type the digits.
 
-A code lets in once. It counts for 10 minutes, or as long as its picture stands if the panel shows it by itself, as before the first setup. Five wrong tries end it for the device that made them, twenty end it for all.
+A code lets in once. It counts for 10 minutes, or as long as its picture stands if there is no plugin to show, as before the first setup. Five wrong tries end it for the device that made them, twenty end it for all.
 
 A phone or computer signs in once and stays signed in for 400 days after its last visit. **Settings, Phones and computers** lists them all. There you sign out yourself, remove one of them, or press "Remove all but this one".
 
@@ -45,7 +45,7 @@ The panel keeps at most 40 plugins by others. A plugin with a program of its own
 
 ## If the address has changed
 
-The router may give the board another address, and a saved page then leads nowhere. Hold the first button: the panel shows the present one. The phone signs in again there, because a browser keeps a sign-in for each address by itself. The name beside the address, like `inkberry.local`, stays the same, but not every phone finds it.
+The router may give the board another address, and a saved page then leads nowhere. Hold the first button: the panel shows the present one. A panel without buttons shows a new one by itself for a minute, but at most once an hour; to see it again, switch the board off and on, [not while the panel flashes](install.md#when-something-fails). The phone signs in again there, because a browser keeps a sign-in for each address by itself. The name beside the address, like `inkberry.local`, stays the same, but not every phone finds it.
 
 Under names that the board does not know as its own, it shows no pages. This keeps other websites from reaching it through your browser.
 
