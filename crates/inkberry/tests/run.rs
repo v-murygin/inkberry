@@ -270,7 +270,7 @@ impl World {
                         hangs.lock().unwrap().clone_from(due);
                         return;
                     }
-                    Report::Button { .. } | Report::Showing { .. } => return,
+                    Report::Button { .. } | Report::Showing { .. } | Report::Told(_) => return,
                     Report::Failed { page, error } => {
                         Seen::Failed(format!("{}: {error}", page.name()))
                     }
@@ -281,6 +281,8 @@ impl World {
             auth: auth.clone(),
             name: "inkberry".to_owned(),
             address: Box::new(move || door.lock().unwrap().clone()),
+            tells: false,
+            told: None,
             data: None,
             colors: Vec::new(),
             check: true,
@@ -1333,6 +1335,8 @@ fn a_stop_waits_for_the_panel() {
             auth: Arc::new(Mutex::new(Auth::new(Vec::new()))),
             name: "inkberry".to_owned(),
             address: Box::new(|| None),
+            tells: false,
+            told: None,
             data: None,
             colors: Vec::new(),
             check: false,
@@ -1403,6 +1407,94 @@ fn home_gets_what_its_screens_know() {
 
     assert_eq!(world.sign_in(&code(&first)), Err(Denied::Wrong));
     assert!(world.sign_in(&code(&second)).is_ok());
+}
+
+/// Nobody can ask for it without buttons.
+#[test]
+fn a_new_address_is_told_once() {
+    let (_, mut plugins) = starter();
+    let card = plugins.get_mut("card").unwrap();
+    Arc::make_mut(&mut card.manifest).update_minutes = 24 * 60; // it draws nothing meanwhile
+    let setup = setup(list(&plugins, &["card"]), &plugins, 0);
+    let start = Some(START.parse().unwrap());
+    let mut world = World::with(start, setup, plugins, nothing(), |outside, _| {
+        outside.tells = true;
+    });
+    let move_to = |world: &mut World, last: Option<u32>, seconds| {
+        *world.address.lock().unwrap() = last.map(|last| format!("192.0.2.{last}:8080"));
+        world.tick(seconds);
+    };
+    // Gives the page and the address on it.
+    let shown = |world: &mut World| {
+        let request = world.until_drawn();
+        world.until_picture();
+        world.refreshes.recv_timeout(LIMIT).unwrap();
+        let door = request.data.get("door");
+        let address = door.and_then(|door| door["address"].as_str());
+        let address = address.unwrap_or_default().replace(":8080", "");
+        (request.plugin.id, address)
+    };
+    let home = |last: u32| ("home".to_owned(), format!("192.0.2.{last}"));
+    let card = ("card".to_owned(), String::new());
+    assert_eq!(shown(&mut world), home(10));
+
+    // Once it was there, no job starts for it, neither now nor when it comes back: the next picture
+    // is another one.
+    for seconds in [10.0, 20.0, 30.0] {
+        world.tick(seconds);
+    }
+    world.tick(61.0);
+    assert_eq!(shown(&mut world), card);
+    move_to(&mut world, None, 300.0);
+    move_to(&mut world, Some(10), 400.0);
+    world.tick(5000.0);
+    let nothing = world.receiver.recv_timeout(Duration::from_millis(500));
+    assert!(world.seen.is_empty() && nothing.is_err());
+
+    // One that comes while Home stands there is drawn into it.
+    move_to(&mut world, Some(11), 5010.0);
+    assert_eq!(shown(&mut world), home(11));
+    move_to(&mut world, Some(12), 5020.0);
+    assert_eq!(shown(&mut world), home(12));
+    world.tick(5080.0);
+    assert_eq!(shown(&mut world), card);
+
+    // Within the hour nothing comes, and then only the newest.
+    move_to(&mut world, Some(13), 6000.0);
+    move_to(&mut world, Some(14), 8000.0);
+    world.tick(8611.0);
+    assert_eq!(shown(&mut world), home(14));
+}
+
+/// The job for the code finds it before the next look at the address does.
+#[test]
+fn an_address_that_is_being_shown_is_not_new() {
+    let (_, plugins) = starter();
+    let setup = setup(list(&plugins, &["card"]), &plugins, 0);
+    let start = Some(START.parse().unwrap());
+    let (go, wait) = channel();
+    let mut world = World::with(start, setup, plugins, nothing(), |outside, seen| {
+        outside.display = Box::new(Gate(Album(seen), wait));
+        outside.tells = true;
+        outside.told = Some("192.0.2.10:8080".to_owned());
+    });
+    assert_eq!(world.until_drawn().plugin.id, "card");
+    go.send(()).unwrap();
+    world.refreshes.recv_timeout(LIMIT).unwrap();
+
+    *world.address.lock().unwrap() = Some("192.0.2.11:8080".to_owned());
+    world.command(10.0, Command::Home);
+    assert_eq!(
+        world.until_drawn().data["door"]["address"],
+        "192.0.2.11:8080"
+    );
+    world.until_picture();
+    world.tick(20.0);
+    go.send(()).unwrap();
+    world.refreshes.recv_timeout(LIMIT).unwrap();
+    world.tick(30.0);
+    let nothing = world.receiver.recv_timeout(Duration::from_millis(500));
+    assert!(names(world.seen.make_contiguous()) == ["light false"] && nothing.is_err());
 }
 
 /// The time of a page, and what is there of its weather.

@@ -107,9 +107,9 @@ A **screen** is a plugin with its settings; the phone pages say "plugin" for it.
 - A screen with nothing to show is skipped. Next walks through the whole list, whatever the hours say.
 - Hours are always in the time of the panel, also for a screen with a place of its own.
 
-**Home** is a picture with one short line for each screen, the address and the sign-in code. It closes after a minute, or stays up to 10 minutes for a phone that needs the code. **Notices** take the place of a screen before the setup, without a clock, without any data, and if everything fails.
+**Home** is a picture with one short line for each screen, the address and the sign-in code. It closes after a minute, or stays up to 10 minutes for a phone that needs the code. On a panel without buttons it also comes by itself, when the board was switched on and with a new address, because nobody could ask for it there. After the first time it does so at most once an hour, for the newest address, so that one that keeps changing does not flash the panel day and night. **Notices** take the place of a screen before the setup, without a clock, without any data, and if everything fails.
 
-**When it refreshes:** at the start, when the visible picture has really changed, and on a press. A refresh takes 10 to 20 seconds on a colour panel and flashes, so it must be worth it:
+**When it refreshes:** at the start, when the visible picture has really changed, on a press, and on a panel without buttons for a new address. A refresh takes 10 to 20 seconds on a colour panel and flashes, so it must be worth it:
 
 - Refreshes that nobody asked for keep the minimum interval of the panel. Presses and changed settings do not wait.
 - A press uses the fast refresh, if there is one and the user has not switched it off. Everything else uses the normal one.
@@ -123,7 +123,7 @@ A **screen** is a plugin with its settings; the phone pages say "plugin" for it.
 | 3 or more | short: next screen; hold: Home | actions of the plugin, the most important first | opens one chosen screen, at first Calendar, and goes back |
 | 2 | the same | | the first action |
 | 1 | short: next screen; hold: the first action | | |
-| 0 | everything from the phone | | |
+| 0 | everything from the phone; Home [comes by itself](#what-the-panel-shows) | | |
 
 - **Plugins declare actions by meaning, in the order of importance, never buttons.** So they work with any number of them. An action without a button is on the phone.
 - **The first button belongs to the system** and cannot be given away, so no plugin can trap anyone. The user can give every other one an action, a screen, a refresh or nothing, and this beats the plugin.
@@ -253,6 +253,7 @@ A plugin comes from its link, from a ZIP file or from the list, and all three go
 
 - Settings are TOML that a person can read, states are JSON. The folder is open only to the user of the program.
 - A file is written beside the old one, flushed and then renamed. The last good copy stays as `.old`, a damaged file as `.bad`.
+- `told.json` has the address that a panel without buttons has shown last, and in which start of the board. It is written before the refresh, so a program that keeps failing does not show Home each time. It is no setting and may be lost.
 - Unknown keys are kept and written back, so that an older version or a plugin that is gone loses nothing.
 - A mistake in the settings is reported with its line and key, never with the value.
 

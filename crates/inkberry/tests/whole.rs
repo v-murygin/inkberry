@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 
 use hosts::{Files, Hosts, tar};
 use inkberry::board::{Board, Clock, run};
-use inkberry::display::Wall;
+use inkberry::display::{Display, Wall};
 use inkberry::fetch::{
     Download, ErrorKind, Fetch, FetchError, FetchRequest, Live, Reach, Received,
 };
@@ -30,10 +30,11 @@ use inkberry::new::create;
 use inkberry::run::Message;
 use inkberry::store::Store;
 use inkberry::web::auth::Auth;
-use inkberry_core::app::Event;
+use inkberry_core::app::{Command as Wish, Event};
+use inkberry_core::image::Frame;
 use inkberry_core::job::JobRequest;
 use inkberry_core::panel::{Description, known};
-use inkberry_core::settings::Settings;
+use inkberry_core::settings::{Settings, Turn};
 use jiff::{SignedDuration, Timestamp};
 use panel::{Refresh, Seen, wires};
 use serde_json::Value;
@@ -477,6 +478,7 @@ impl Place {
                 let address = address.clone();
                 Box::new(move || *address.lock().unwrap())
             },
+            boot: Some("first".to_owned()),
             alone: None,
             system: None,
             log: Box::new(move |line| {
@@ -1180,6 +1182,97 @@ fn the_address_changes() {
     assert_eq!(world.shown().0, "home");
     assert_eq!(address("home"), *format!("192.0.2.88:{}", world.port));
     world.stop();
+    assert_eq!(place.read("told.json"), "");
+}
+
+/// A panel without buttons, on a board that was switched on so many times.
+fn bare(boot: &str) -> impl FnOnce(&mut Board) {
+    let boot = Some(boot.to_owned());
+    |board| {
+        board.description.pins.buttons.clear();
+        board.boot = boot;
+    }
+}
+
+#[test]
+fn without_buttons_the_address_comes_by_itself() {
+    let place = Place::new("bare", &[BERLIN, CARDS].concat());
+    let world = place.start_with(Net::default(), bare("first"));
+    assert_eq!(world.shown().0, "home");
+    let door = place.last("home").data["door"].clone();
+    assert_eq!(door["address"], *format!("192.0.2.10:{}", world.port));
+    world.tell(Event::Command(Wish::List));
+    assert_eq!(world.shown().0, "one");
+    world.tell(Event::Tick);
+    world.stays();
+    world.stop();
+
+    // The program starts again without the board, now at another port and so at a new address: the
+    // panel need not flash each time that the program fails.
+    let world = place.start_with(Net::default(), bare("first"));
+    assert_eq!(world.shown().0, "one");
+    world.stays();
+    world.stop();
+
+    let world = place.start_with(Net::default(), bare("second"));
+    assert_eq!(world.shown().0, "home");
+    world.stop();
+}
+
+#[test]
+fn an_address_that_comes_later_comes_by_itself() {
+    let place = Place::new("later", &[BERLIN, CARDS].concat());
+    let nowhere = Box::new(|| None);
+    let world = place.start_with(Net::default(), |board| {
+        bare("first")(board);
+        board.address = nowhere;
+    });
+    assert_eq!(world.shown().0, "one");
+    world.stays();
+    world.stop();
+    assert_eq!(place.read("told.json"), "");
+
+    let world = place.start_with(Net::default(), bare("first"));
+    let move_to = |address| {
+        *world.address.lock().unwrap() = address;
+        world.tell(Event::Tick);
+    };
+    assert_eq!(world.shown().0, "home");
+    world.tell(Event::Command(Wish::List));
+    assert_eq!(world.shown().0, "one");
+    move_to(None);
+    move_to(Some(Ipv4Addr::new(192, 0, 2, 10)));
+    world.stays();
+    world.stop();
+}
+
+/// Otherwise a program that fails at each refresh would flash for ever.
+#[test]
+fn it_is_noted_before_the_panel_is_done() {
+    let place = Place::new("noted", &[BERLIN, CARDS].concat());
+    let world = place.start_with(Net::default(), |board| {
+        bare("first")(board);
+        board.display = Box::new(Endless);
+    });
+    eventually("a note", || place.read("told.json").contains("192.0.2.10"));
+    assert!(!world.seen.try_iter().any(|seen| is_shown(&seen)));
+    // Its thread stays until the end of the tests, as if the program had been killed.
+    drop(world);
+
+    let same = place.start_with(Net::default(), bare("first"));
+    assert_eq!(same.shown().0, "one");
+    same.stop();
+}
+
+/// A panel whose refresh never ends.
+struct Endless;
+
+impl Display for Endless {
+    fn show(&mut self, _: &Frame, _: Turn, _: bool) -> Result<(), String> {
+        loop {
+            thread::park();
+        }
+    }
 }
 
 #[test]

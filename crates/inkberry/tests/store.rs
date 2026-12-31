@@ -3,7 +3,7 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use inkberry::store::Store;
+use inkberry::store::{Store, Told};
 use inkberry::themes;
 use inkberry::web::auth::Phone;
 use inkberry_core::Map;
@@ -246,6 +246,26 @@ fn a_removed_phone_never_comes_back() {
     store.save_phones(&[phone("Mac")]).unwrap();
     assert_eq!(store.phones(), (vec![phone("Mac")], Vec::new()));
     assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
+}
+
+#[test]
+fn what_was_told_may_be_lost() {
+    let folder = folder("told");
+    let store = store(&folder, &[]);
+    assert_eq!(store.told(), None);
+    let told = |boot: &str| Told {
+        address: "192.0.2.10:8080".to_owned(),
+        boot: boot.to_owned(),
+    };
+    for boot in ["first", "second"] {
+        store.save_told(&told(boot)).unwrap();
+        assert_eq!(store.told(), Some(told(boot)));
+    }
+    assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
+    fs::write(folder.join("told.json"), "{ \"address\":").unwrap();
+    assert_eq!(store.told(), None);
+    store.save_told(&told("third")).unwrap();
+    assert_eq!(store.told(), Some(told("third")));
 }
 
 #[test]

@@ -444,6 +444,7 @@ fn on_this_computer(
         listener: listener.map_err(|error| format!("port {port}: {error}")),
         name: board::host_name(),
         address: Box::new(board::address),
+        boot: board::boot(),
         alone: None,
         system: System::of_service(env::var_os("RUNTIME_DIRECTORY").as_deref()),
         log: Box::new(|line| {
