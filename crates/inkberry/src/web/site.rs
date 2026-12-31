@@ -515,8 +515,8 @@ async fn tile(Of(site): Of<Arc<Site>>, Path(screen): Path<String>) -> Result<Res
     site.image(Subject::Screen(screen), None, None).await
 }
 
-/// A plugin by its first sample, whether or not it is in the list. `?lang=de&units=imperial` shows it
-/// with another language and other units than the panel has.
+/// A plugin by its first sample, whether or not it is in the list. `?lang=de&units=imperial&clock=12`
+/// shows it with another language, other units and another clock than the panel has.
 async fn sample(
     Of(site): Of<Arc<Site>>,
     Path(plugin): Path<String>,
@@ -533,6 +533,7 @@ async fn sample(
             let mut settings = Box::new(state.setup.settings.clone());
             settings.lang = Some(lang.to_owned());
             settings.imperial = query.get("units") == Some("imperial");
+            settings.twelve_hours = query.get("clock") == Some("12");
             settings
         })
     };

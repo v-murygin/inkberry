@@ -13,6 +13,7 @@
       "lead": "这里的设置适用于整个家。单个插件的设置在{{link}}中。",
       "plugins": "“插件”",
       "itself": "看板本身",
+      "clock": "12小时制",
       "several": "{{count}}个：{{names}}",
       "more": "{{count}}个：{{names}}等",
       "in_other": "{{count}}台设备已登录",
@@ -126,7 +127,8 @@
     },
     "language": {
       "lead": "用于看板和这些页面。",
-      "units": "温度和风速"
+      "units": "温度和风速",
+      "clock": "{{hours}}，例如{{time}}"
     },
     "panel": {
       "picture": "看板挂起来的样子",

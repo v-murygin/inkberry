@@ -115,7 +115,7 @@ mod with_scripts {
             "now": "2026-12-29T05:15:00Z",
             "panel": {
                 "language": "en", "page_language": "en", "units": "metric", "place": null,
-                "region": null, "time_zone": "Europe/Berlin", "first_weekday": 1,
+                "region": null, "time_zone": "Europe/Berlin", "first_weekday": 1, "clock": 24,
                 "width": 200, "height": 100, "color": true,
             },
             "view": null,

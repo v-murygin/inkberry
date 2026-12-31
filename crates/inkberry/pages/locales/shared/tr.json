@@ -61,6 +61,7 @@
   "things": {
     "language": "Dil",
     "units": "Birimler",
+    "clock": "Saat",
     "zone": "Saat dilimi",
     "place": "Konum",
     "look": "Görünüm",
@@ -87,6 +88,10 @@
   "units": {
     "metric": "°C ve km/sa",
     "imperial": "°F ve mil/sa"
+  },
+  "clock": {
+    "12": "12 saat",
+    "24": "24 saat"
   },
   "looks": {
     "colour": "Renkli alanlar",

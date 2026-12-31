@@ -7,12 +7,13 @@ const RU: &str = include_str!("../../../locales/ru.json");
 const EN_CLDR: &str = include_str!("../../../locales/cldr/en.json");
 const RU_CLDR: &str = include_str!("../../../locales/cldr/ru.json");
 
-fn formats(lang: &str) -> Formats {
+fn formats(lang: &str, twelve_hours: bool) -> Formats {
     let locale = Locale {
         lang: lang.to_owned(),
         region: None,
         time_zone: "Europe/Berlin".to_owned(),
         imperial: false,
+        twelve_hours,
         place: None,
     };
     let layers = match lang {
@@ -212,18 +213,37 @@ fn the_headline_says_when_it_rains() {
     ];
     for (name, hour, spells, en, ru) in cases {
         let weather = weather(hour, spells);
-        assert_eq!(formats("en").headline(&weather, now(hour)), en, "{name}");
-        assert_eq!(formats("ru").headline(&weather, now(hour)), ru, "{name}");
+        assert_eq!(
+            formats("en", false).headline(&weather, now(hour)),
+            en,
+            "{name}"
+        );
+        assert_eq!(
+            formats("ru", false).headline(&weather, now(hour)),
+            ru,
+            "{name}"
+        );
         let icon = match en.split_once(' ').unwrap().0 {
             "Rain" => "rain",
             "Snow" => "snow",
             _ => "cloud",
         };
         assert_eq!(
-            formats("en").icon_today(&weather, now(hour)),
+            formats("en", false).icon_today(&weather, now(hour)),
             icon,
             "{name}"
         );
+    }
+}
+
+#[test]
+fn the_headline_counts_to_12_too() {
+    for (spells, expected) in [
+        ([(12, 20, 61)], "Rain from 12 PM to 8 PM"),
+        ([(20, 27, 61)], "Rain from 8 PM to 3 AM"),
+    ] {
+        let headline = formats("en", true).headline(&weather(7, &spells), now(7));
+        assert_eq!(headline.replace('\u{202f}', " "), expected);
     }
 }
 
@@ -237,9 +257,9 @@ fn the_headline_names_what_falls() {
         ([66, 95], "Thunderstorm", "Гроза"),
     ] {
         let weather = weather(7, &[(12, 13, codes[0]), (13, 15, codes[1])]);
-        let headline = formats("en").headline(&weather, now(7));
+        let headline = formats("en", false).headline(&weather, now(7));
         assert_eq!(headline, format!("{en} from 12:00 to 15:00"));
-        let headline = formats("ru").headline(&weather, now(7));
+        let headline = formats("ru", false).headline(&weather, now(7));
         assert_eq!(headline, format!("{ru} с 12:00 до 15:00"));
     }
 }
@@ -250,15 +270,15 @@ fn a_dry_day_in_frost_is_one_without_snow() {
     let mut weather = weather(7, &[]);
     for (high, en) in [(0.0, "No snow today"), (0.1, "No rain today")] {
         weather.days = vec![day(high)];
-        assert_eq!(formats("en").headline(&weather, now(7)), en);
-        let ru = formats("ru").headline(&weather, now(7));
+        assert_eq!(formats("en", false).headline(&weather, now(7)), en);
+        let ru = formats("ru", false).headline(&weather, now(7));
         assert_eq!(ru, "Сегодня без осадков");
     }
 }
 
 #[test]
 fn the_night_begins_at_sunset_and_ends_at_eight() {
-    let tonight = |weather: &Weather, hour| formats("en").low_tonight(weather, now(hour));
+    let tonight = |weather: &Weather, hour| formats("en", false).low_tonight(weather, now(hour));
     let mut weather = weather(15, &[]);
     for (hour, conditions) in (15..).zip(&mut weather.hours) {
         conditions.temperature = f64::from(40 - hour); // it goes on getting colder, to 1 degree
@@ -273,7 +293,7 @@ fn the_night_begins_at_sunset_and_ends_at_eight() {
 
 #[test]
 fn the_icon_of_today_agrees_with_the_headline() {
-    let icon = |weather: &Weather| formats("en").icon_today(weather, now(7));
+    let icon = |weather: &Weather| formats("en", false).icon_today(weather, now(7));
     for (codes, expected) in [
         ([51, 80], "rain"),
         ([71, 86], "snow"),
@@ -302,7 +322,7 @@ fn the_chance_of_rain_does_not_count() {
         for hour in &mut weather.hours {
             hour.rain_chance = chance;
         }
-        assert_eq!(formats("en").headline(&weather, now(7)), expected);
+        assert_eq!(formats("en", false).headline(&weather, now(7)), expected);
     }
 }
 
@@ -314,9 +334,9 @@ fn without_a_forecast_the_headline_names_the_sky() {
     ] {
         let mut weather = weather(7, spells);
         weather.hours.truncate(1); // the present one
-        assert_eq!(formats("en").headline(&weather, now(7)), en);
-        assert_eq!(formats("ru").headline(&weather, now(7)), ru);
-        assert_eq!(formats("en").icon_today(&weather, now(7)), icon);
+        assert_eq!(formats("en", false).headline(&weather, now(7)), en);
+        assert_eq!(formats("ru", false).headline(&weather, now(7)), ru);
+        assert_eq!(formats("en", false).icon_today(&weather, now(7)), icon);
     }
 }
 
@@ -326,5 +346,5 @@ fn an_unknown_code_is_a_cloud() {
         (sky_icon(42, true), sky_icon(42, false)),
         ("cloud", "cloud")
     );
-    assert_eq!(formats("ru").sky(42), "Неизвестно");
+    assert_eq!(formats("ru", false).sky(42), "Неизвестно");
 }

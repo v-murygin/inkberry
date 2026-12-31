@@ -186,7 +186,7 @@ impl Visit {
     /// The day when a photo was added: "24 December", with the year if it is another one.
     fn added_on(&self, name: &str) -> Option<String> {
         let day = self.state.setup.zone().to_datetime(added(name)?).date();
-        let formats = formats(&self.lang);
+        let formats = formats(&self.lang, false);
         let is_old = self.today().map(Date::year) != Some(day.year());
         Some(match is_old {
             true => formats.date_with_year(day),

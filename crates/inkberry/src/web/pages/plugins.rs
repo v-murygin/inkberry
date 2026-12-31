@@ -912,7 +912,7 @@ impl Visit {
             }
             None => self.text("plugins.gone.rest"),
         };
-        let vars = json!({ "begin": begin, "count": names.len(), "names": formats(&self.lang).list_with_and(&names) });
+        let vars = json!({ "begin": begin, "count": names.len(), "names": formats(&self.lang, false).list_with_and(&names) });
         Some(match names.is_empty() {
             true => self.text_with("plugins.gone.nobody", vars),
             false if setup.settings.change_every_minutes > 0 => self.text("plugins.gone.turns"),

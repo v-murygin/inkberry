@@ -174,7 +174,7 @@ impl Visit {
     /// The items side by side.
     pub(super) fn list(&self, items: impl IntoIterator<Item = impl Into<String>>) -> String {
         let items: Vec<_> = items.into_iter().map(Into::into).collect();
-        formats(&self.lang).list(&items)
+        formats(&self.lang, false).list(&items)
     }
 
     /// A length of time. `none` is the key of the text for 0.
@@ -194,6 +194,14 @@ impl Visit {
         self.text(match imperial {
             true => "units.imperial",
             false => "units.metric",
+        })
+    }
+
+    /// "24 hours".
+    pub(super) fn clock(&self, twelve_hours: bool) -> String {
+        self.text(match twelve_hours {
+            true => "clock.12",
+            false => "clock.24",
         })
     }
 
@@ -358,12 +366,17 @@ impl Visit {
     fn lines(&self, change: &Change, settings: &Settings) -> Lines {
         let line = |key: &str, value: String| (self.text(&format!("things.{key}")), value);
         match change {
-            Change::Language { imperial, .. } => {
+            Change::Language {
+                imperial,
+                twelve_hours,
+                ..
+            } => {
                 let mut langs = languages().into_iter();
                 let lang = langs.find(|(lang, _)| *lang == settings.language());
                 let units = imperial.map(|_| line("units", self.units(settings.imperial)));
+                let clock = twelve_hours.map(|_| line("clock", self.clock(settings.twelve_hours)));
                 let lang = lang.map(|(_, name)| line("language", name));
-                lang.into_iter().chain(units).collect()
+                lang.into_iter().chain(units).chain(clock).collect()
             }
             Change::Zone(_) => {
                 vec![line("zone", settings.time_zone.clone().unwrap_or_default())]
@@ -560,7 +573,7 @@ pub fn problem(problem: &Problem, state: &State, lang: &str) -> Trouble {
     let say = |key: &str, vars| say(&format!("problems.{key}"), vars, lang);
     let moment = |key: &str, time: Timestamp| {
         let time = setup.zone().to_datetime(time);
-        let date = formats(lang).long_date(time.date());
+        let date = formats(lang, false).long_date(time.date());
         let clock = time.strftime("%H:%M").to_string();
         say(key, json!({ "date": date, "time": clock }))
     };
@@ -583,7 +596,7 @@ pub fn problem(problem: &Problem, state: &State, lang: &str) -> Trouble {
                     let names = names(problem, state, lang).into_iter();
                     let names =
                         names.map(|name| self::say("quoted", json!({ "name": name }), lang));
-                    let names = formats(lang).list(&names.collect::<Vec<_>>());
+                    let names = formats(lang, false).list(&names.collect::<Vec<_>>());
                     let names = json!({ "names": names });
                     match kind {
                         Kind::Withdrawn => self::say("others.withdrawn.title", names, lang),
@@ -599,7 +612,7 @@ pub fn problem(problem: &Problem, state: &State, lang: &str) -> Trouble {
                         let label = setting_label(state, &keys.plugin, key, lang);
                         self::say("quoted", json!({ "name": label }), lang)
                     });
-                    let labels = formats(lang).list_with_and(&labels.collect::<Vec<_>>());
+                    let labels = formats(lang, false).list_with_and(&labels.collect::<Vec<_>>());
                     let key = if keys.are_missing {
                         "no_key"
                     } else {

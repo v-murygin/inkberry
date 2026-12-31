@@ -201,6 +201,7 @@ fn setup_leads_through() {
     let expected = Change::Language {
         lang: "en".to_owned(),
         imperial: None,
+        twelve_hours: None,
     };
     assert_eq!((change, &*next), (expected, "/setup"));
 

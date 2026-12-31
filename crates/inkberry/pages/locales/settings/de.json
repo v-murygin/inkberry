@@ -13,6 +13,7 @@
       "lead": "Für das ganze Zuhause. Die Einstellungen eines einzelnen Plugins findest du unter {{link}}.",
       "plugins": "„Plugins“",
       "itself": "das Panel selbst",
+      "clock": "12-Stunden-Uhr",
       "several": "{{count}}: {{names}}",
       "more": "{{count}}: {{names}} und andere",
       "in_one": "{{count}} angemeldet",
@@ -127,7 +128,8 @@
     },
     "language": {
       "lead": "Für das Panel und für diese Seiten.",
-      "units": "Temperatur und Wind"
+      "units": "Temperatur und Wind",
+      "clock": "{{hours}}, zum Beispiel {{time}}"
     },
     "panel": {
       "picture": "So wird das Panel hängen",

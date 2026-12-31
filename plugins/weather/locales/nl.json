@@ -12,6 +12,12 @@
   "credit": "Weerdata van {{name}}",
   "feels_like": "Voelt als",
   "wind": "Wind",
+  "speed": {
+    "units": "km/u bij °C, mi/h bij °F",
+    "kmh": "km/u",
+    "mph": "mi/h",
+    "ms": "m/s"
+  },
   "humidity": "Vochtigheid",
   "sunrise": "Zon op",
   "sunset": "Zon onder",

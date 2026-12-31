@@ -395,6 +395,42 @@ fn long_names_do_not_break_home() {
     }
 }
 
+/// The longest time that a language has is still a figure and not a text, and a text is still none.
+#[test]
+fn home_writes_times_of_12_hours_as_large_as_others() {
+    let summary = "{{ '2026-12-29T09:45:00Z'|time }}\nDentist";
+    let mut requests = everywhere(&[part("Today", Some(summary))]);
+    let texts = everywhere(&[part("Note", Some("Back at 8"))]);
+    for (request, mut text) in requests.iter_mut().zip(texts) {
+        let page_before = page(&text);
+        for request in [&mut *request, &mut text] {
+            request.locale.twelve_hours = true;
+        }
+        assert!(!page(request).contains("fact words"), "{}", request.theme);
+        assert!(page(&text) == page_before, "{}", text.theme);
+    }
+    assert!(page(&requests[0]).contains("10:45\u{202f}AM"));
+    assert_fine(&requests, "12 hours");
+}
+
+/// Without its end nobody knows which half of the day it is.
+#[test]
+fn a_small_home_never_cuts_a_time() {
+    let summary = "{{ '2026-12-29T09:45:00Z'|time }}\nDentist";
+    for (lang, _) in LOCALES {
+        let parts = [part("Calendar", Some(summary))];
+        let mut request = home(&parts, "colour", lang, SMALL, Palette::Mono);
+        request.locale.twelve_hours = true;
+        let page = page(&request);
+        let drawn = |page: &str| {
+            let picture = draw(page, &page_surface(&request), lang, false).unwrap();
+            picture.rgba
+        };
+        let without = page.replace("text-overflow: ellipsis", "");
+        assert!(drawn(&page) == drawn(&without), "{lang}");
+    }
+}
+
 #[test]
 fn home_without_a_network_says_so() {
     for (lang, texts) in [

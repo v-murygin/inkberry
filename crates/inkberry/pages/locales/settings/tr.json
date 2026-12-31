@@ -13,6 +13,7 @@
       "lead": "Bütün ev için. Tek bir eklentinin ayarları {{link}} sayfasındadır.",
       "plugins": "“Eklentiler”",
       "itself": "panelin kendisi",
+      "clock": "12 saatlik düzen",
       "several": "{{count}}: {{names}}",
       "more": "{{count}}: {{names}} ve diğerleri",
       "in_one": "{{count}} cihazda giriş yapıldı",
@@ -127,7 +128,8 @@
     },
     "language": {
       "lead": "Panel ve bu sayfalar için.",
-      "units": "Sıcaklık ve rüzgâr"
+      "units": "Sıcaklık ve rüzgâr",
+      "clock": "{{hours}}, örneğin {{time}}"
     },
     "panel": {
       "picture": "Panel böyle asılı duracak",

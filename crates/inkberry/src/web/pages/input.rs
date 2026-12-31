@@ -228,7 +228,7 @@ impl Visit {
         if Some(time.date()) == self.today() {
             return self.text_with("inputs.text.sent_today", json!({ "time": clock }));
         }
-        let date = formats(&self.lang).long_date(time.date());
+        let date = formats(&self.lang, false).long_date(time.date());
         let vars = json!({ "date": date, "time": clock });
         self.text_with("inputs.text.sent_on", vars)
     }
@@ -244,7 +244,7 @@ impl Visit {
         let counts = counts.filter(|(_, count)| *count > 0).map(|(key, count)| {
             self.text_with(&format!("inputs.list.{key}"), json!({ "count": count }))
         });
-        let what = formats(&self.lang).list_with_and(&counts.collect::<Vec<_>>());
+        let what = formats(&self.lang, false).list_with_and(&counts.collect::<Vec<_>>());
         let vars = json!({ "what": what });
         (!what.is_empty()).then(|| self.text_with("inputs.list.lost", vars))
     }

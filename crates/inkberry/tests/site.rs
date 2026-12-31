@@ -186,10 +186,11 @@ fn every_form_becomes_its_change() {
     };
     let forms = [
         (
-            "change=language&lang=ru&units=imperial",
+            "change=language&lang=ru&units=imperial&clock=12",
             Change::Language {
                 lang: "ru".to_owned(),
                 imperial: Some(true),
+                twelve_hours: Some(true),
             },
         ),
         (
@@ -197,6 +198,7 @@ fn every_form_becomes_its_change() {
             Change::Language {
                 lang: "en".to_owned(),
                 imperial: None,
+                twelve_hours: None,
             },
         ),
         (
@@ -2310,12 +2312,13 @@ fn the_language_is_chosen_in_two_places() {
 
 /// The picture on the page of the languages, before anything is saved.
 #[test]
-fn a_sample_has_the_language_and_units_that_are_asked_for() {
+fn a_sample_has_the_language_units_and_clock_that_are_asked_for() {
     let world = World::new(setup());
-    for (query, lang, imperial) in [
-        ("lang=ru&units=imperial", "ru", true),
-        ("lang=xx&units=metric", "en", false),
-        ("", "en", false),
+    for (query, lang, imperial, twelve_hours) in [
+        ("lang=ru&units=imperial&clock=24", "ru", true, false),
+        ("lang=ru&units=metric&clock=12", "ru", false, true),
+        ("lang=xx&units=metric", "en", false, false),
+        ("", "en", false, false),
     ] {
         world.calls();
         world.get(&format!("/samples/weather?{query}"));
@@ -2326,8 +2329,12 @@ fn a_sample_has_the_language_and_units_that_are_asked_for() {
             .clone()
             .unwrap_or_else(|| Box::new(setup().settings));
         assert_eq!(
-            (settings.language(), settings.imperial),
-            (lang, imperial),
+            (
+                settings.language(),
+                settings.imperial,
+                settings.twelve_hours
+            ),
+            (lang, imperial, twelve_hours),
             "{query}"
         );
     }

@@ -63,6 +63,7 @@
   "things": {
     "language": "Język",
     "units": "Jednostki",
+    "clock": "Zegar",
     "zone": "Strefa czasowa",
     "place": "Miejsce",
     "look": "Wygląd",
@@ -89,6 +90,10 @@
   "units": {
     "metric": "°C i km/godz.",
     "imperial": "°F i mile/h"
+  },
+  "clock": {
+    "12": "12 godzin",
+    "24": "24 godziny"
   },
   "looks": {
     "colour": "Kolorowe pola",

@@ -12,6 +12,12 @@
   "credit": "Wetterdaten von {{name}}",
   "feels_like": "Gefühlt",
   "wind": "Wind",
+  "speed": {
+    "units": "km/h bei °C, mi/h bei °F",
+    "kmh": "km/h",
+    "mph": "mi/h",
+    "ms": "m/s"
+  },
   "humidity": "Feuchte",
   "sunrise": "Aufgang",
   "sunset": "Untergang",

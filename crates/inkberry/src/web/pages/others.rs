@@ -822,7 +822,7 @@ impl Visit {
     }
 
     fn date(&self, date: Date) -> String {
-        formats(&self.lang).date_with_year(date)
+        formats(&self.lang, false).date_with_year(date)
     }
 
     /// Its address, or why there is none.
@@ -856,7 +856,7 @@ impl Visit {
         ];
         let closed = closed.into_iter().filter(|(is_closed, _)| *is_closed);
         let closed = closed.map(|(_, key)| self.text(&format!("others.closed.{key}")));
-        let list = formats(&self.lang).list_with_and(&closed.collect::<Vec<_>>());
+        let list = formats(&self.lang, false).list_with_and(&closed.collect::<Vec<_>>());
         context! {
             may => self.may(plugin, rights, confines),
             closed => match confines {
@@ -949,7 +949,7 @@ impl Visit {
         if things.is_empty() {
             return self.text_with("others.may.learns", json!({ "every": every }));
         }
-        let things = formats(&self.lang).list_with_and(&things);
+        let things = formats(&self.lang, false).list_with_and(&things);
         let vars = json!({ "every": every, "things": things });
         self.text_with("others.may.learns_more", vars)
     }
@@ -1010,7 +1010,7 @@ impl Visit {
             self.quoted(label.as_ref().unwrap_or(key))
         };
         let labels: Vec<_> = keys.into_iter().map(label).collect();
-        formats(&self.lang).list_with_and(&labels)
+        formats(&self.lang, false).list_with_and(&labels)
     }
 
     /// What has to be ticked: one sentence for each device.
@@ -1105,7 +1105,7 @@ impl Visit {
             [one] => context! { title, back, ..self.removal(one) },
             _ => {
                 let names = copies.iter().map(|id| self.quoted(&self.title(id)));
-                let names = formats(&self.lang).list_with_and(&names.collect::<Vec<_>>());
+                let names = formats(&self.lang, false).list_with_and(&names.collect::<Vec<_>>());
                 let lines = [
                     Some(self.text_with("others.delete.several", json!({ "names": names }))),
                     (copies.iter().any(|id| self.lost_photos(id).is_some()))

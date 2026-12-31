@@ -108,6 +108,8 @@ body { --paper: #fff; --ink: #000; flex-direction: row; }
     {%- set name = key(tile, data.first_button) %}
     {%- set color = colors[(seen.count if panel.color else column + loop.index0) % colors|length] %}
     {%- set seen.count = seen.count + 1 %}
+    {#- Up to "10:45 a. m.", which has the space of a time in it. #}
+    {%- set is_time = panel.clock == 12 and "\u202f" in tile.fact and tile.fact|length <= 11 %}
     <div class="screen {{ color }} {{ size }}">
       <div class="name"><div><b{% if tile.title|length > 12 %} class="long"{% endif %}>{{ tile.title }}</b></div>{% if name and size != "tall" %}<span>{{ name }}</span>{% endif %}</div>
       {%- if size == "low" %}
@@ -116,7 +118,7 @@ body { --paper: #fff; --ink: #000; flex-direction: row; }
       {%- if name and size == "tall" %}
       <div class="key{% if name|length > 1 %} long{% endif %}">{{ name }}</div>
       {%- endif %}
-      <div><div class="fact{% if tile.fact|length > 8 %} words{% endif %}">{{ tile.fact }}</div><div class="rest">{{ tile.rest }}</div></div>
+      <div><div class="fact{% if tile.fact|length > 8 and not is_time %} words{% endif %}">{{ tile.fact }}</div><div class="rest">{{ tile.rest }}</div></div>
       {%- endif %}
     </div>
     {%- endfor %}

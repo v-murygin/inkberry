@@ -1173,6 +1173,7 @@ pub fn sample_request(
             region: None,
             time_zone: sample.time_zone.clone(),
             imperial: false,
+            twelve_hours: false,
             place: sample_place(sample),
         },
         surface: Surface {

@@ -60,6 +60,7 @@
   "things": {
     "language": "语言",
     "units": "单位",
+    "clock": "时钟",
     "zone": "时区",
     "place": "地点",
     "look": "样式",
@@ -86,6 +87,10 @@
   "units": {
     "metric": "°C和km/h",
     "imperial": "°F和mi/h"
+  },
+  "clock": {
+    "12": "12小时制",
+    "24": "24小时制"
   },
   "looks": {
     "colour": "色块",

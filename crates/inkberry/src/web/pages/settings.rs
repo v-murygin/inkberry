@@ -9,7 +9,7 @@ use inkberry_core::change::Change;
 use inkberry_core::data::Place;
 use inkberry_core::image::Edge;
 use inkberry_core::settings::{Role, Screen, Settings, Turn};
-use jiff::civil::Date;
+use jiff::civil::{Date, time};
 use minijinja::{Value, context};
 use serde_json::json;
 
@@ -206,6 +206,7 @@ impl Visit {
             sky => time.map(|time| sky(time.hour())),
             language => lang.map(|(_, name)| name),
             imperial => settings.imperial,
+            twelve_hours => settings.twelve_hours,
             turn => degrees(settings.rotation),
             is_tall => is_tall(settings.rotation),
             has_mat => self.state.setup.panel.edge != Edge::default(),
@@ -290,7 +291,7 @@ impl Visit {
             _ if today.and_then(|today| today.yesterday().ok()) == Some(day) => "yesterday",
             _ => "on",
         };
-        let vars = json!({ "date": formats(&self.lang).long_date(day) });
+        let vars = json!({ "date": formats(&self.lang, false).long_date(day) });
         self.text_with(&format!("settings.phones.{key}.{which}"), vars)
     }
 
@@ -433,11 +434,18 @@ impl Visit {
         let change = Change::Language {
             lang: String::new(),
             imperial: Some(false),
+            twelve_hours: Some(false),
         };
+        let evening = time(18, 30, 0, 0);
+        let clocks = [("24", false), ("12", true)];
+        let clocks =
+            clocks.map(|(hours, twelve)| (hours, formats(&self.lang, twelve).clock(evening)));
         context! {
             languages => languages(),
             language => settings.language(),
             imperial => settings.imperial,
+            twelve_hours => settings.twelve_hours,
+            clocks => clocks.to_vec(),
             hidden => self.hidden(&change),
         }
     }

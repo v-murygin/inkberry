@@ -16,5 +16,10 @@
 <fieldset class="set"><legend>{{ t("settings.language.units") }}</legend><div class="pick">
 {{- p.choice("radio", "units", "metric", t("units.metric"), not imperial) -}}
 {{- p.choice("radio", "units", "imperial", t("units.imperial"), imperial) -}}
-</div>{{ complaint("units") }}</fieldset>{{ p.save() }}{% include "hidden.html" %}</form></div></div>
+</div>{{ complaint("units") }}</fieldset>
+<fieldset class="set"><legend>{{ t("things.clock") }}</legend><div class="pick">
+{%- for hours, time in clocks -%}
+{{- p.choice("radio", "clock", hours, t("settings.language.clock", hours=t("clock." ~ hours), time=time), (hours == "12") == twelve_hours) -}}
+{%- endfor -%}
+</div>{{ complaint("clock") }}</fieldset>{{ p.save() }}{% include "hidden.html" %}</form></div></div>
 {%- endblock -%}

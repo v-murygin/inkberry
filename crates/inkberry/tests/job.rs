@@ -193,18 +193,20 @@ fn the_line_carries_the_time_of_old_data() {
         ("D", "Calendar of the whole family"),
     ]);
     let marks = [
-        ("en", "Data: 29 Dec 08:15"),
-        ("ru", "Данные: 29 дек. 08:15"),
+        ("en", false, "Data: 29 Dec 08:15"),
+        ("ru", false, "Данные: 29 дек. 08:15"),
+        ("en", true, "Data: 29 Dec 8:15\u{202f}AM"),
     ];
     let looks = THEMES
         .iter()
         .flat_map(|theme| marks.map(|mark| (theme.name, mark)));
-    for (theme, (lang, text)) in looks {
+    for (theme, (lang, twelve_hours, text)) in looks {
         for (width, height) in [(800, 480), (480, 800)] {
             let mut request = request("<p>Page</p>");
             request.theme = theme.to_owned();
             (request.surface.width, request.surface.height) = (width, height);
             request.locale.lang = lang.to_owned();
+            request.locale.twelve_hours = twelve_hours;
             request.data_from = Some("2026-12-29T07:15:00Z".parse().unwrap());
             assert_eq!(page_surface(&request).height, height - 30);
             assert!(line::fill(&request).unwrap().contains(text));
@@ -223,7 +225,7 @@ fn the_line_carries_the_time_of_old_data() {
             assert!(mark(&line) == mark(&alone), "{theme}, {lang}, {width}");
 
             request.data_from = None;
-            assert!(!line::fill(&request).unwrap().contains("08:15"));
+            assert!(!line::fill(&request).unwrap().contains("8:15"));
         }
     }
 }

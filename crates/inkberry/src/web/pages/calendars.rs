@@ -526,7 +526,7 @@ impl Visit {
         if today == Some(day) {
             return self.text("event.today");
         }
-        let formats = formats(&self.lang);
+        let formats = formats(&self.lang, false);
         match today.is_none_or(|today| (day - today).get_days() >= 28) {
             true => formats.weekday_day_month(day),
             false => formats.weekday_day(day),
@@ -585,7 +585,7 @@ impl Visit {
     /// The day in the board's time, and the time.
     fn moment(&self, time: Timestamp) -> (Date, serde_json::Value) {
         let time = self.state.setup.zone().to_datetime(time);
-        let date = formats(&self.lang).long_date(time.date());
+        let date = formats(&self.lang, false).long_date(time.date());
         let clock = time.strftime("%H:%M").to_string();
         let vars = json!({ "date": date, "time": clock });
         (time.date(), vars)

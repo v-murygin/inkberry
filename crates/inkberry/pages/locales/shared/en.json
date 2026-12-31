@@ -61,6 +61,7 @@
   "things": {
     "language": "Language",
     "units": "Units",
+    "clock": "Clock",
     "zone": "Time zone",
     "place": "Place",
     "look": "Look",
@@ -87,6 +88,10 @@
   "units": {
     "metric": "°C and km/h",
     "imperial": "°F and mph"
+  },
+  "clock": {
+    "12": "12 hours",
+    "24": "24 hours"
   },
   "looks": {
     "colour": "Colour fields",

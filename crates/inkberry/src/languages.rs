@@ -85,12 +85,13 @@ pub fn own_layers(lang: &str) -> Vec<(String, String)> {
 }
 
 /// Dates, numbers and lists for a page on the phone, which shows times of its own.
-pub fn formats(lang: &str) -> Formats {
+pub fn formats(lang: &str, twelve_hours: bool) -> Formats {
     let locale = Locale {
         lang: lang.to_owned(),
         region: None,
         time_zone: "UTC".to_owned(),
         imperial: false,
+        twelve_hours,
         place: None,
     };
     Formats::new(&own_layers(lang), &locale).expect("the program's texts are tested")

@@ -13,6 +13,7 @@
       "lead": "For the whole home. The settings of one plugin are in {{link}}.",
       "plugins": "“Plugins”",
       "itself": "the panel itself",
+      "clock": "12-hour clock",
       "several": "{{count}}: {{names}}",
       "more": "{{count}}: {{names}} and others",
       "in_one": "{{count}} is signed in",
@@ -127,7 +128,8 @@
     },
     "language": {
       "lead": "For the panel and for these pages.",
-      "units": "Temperature and wind"
+      "units": "Temperature and wind",
+      "clock": "{{hours}}, for example {{time}}"
     },
     "panel": {
       "picture": "This is how the panel will hang",

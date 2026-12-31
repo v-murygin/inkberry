@@ -136,19 +136,19 @@ repeat = true             # required; false for what must not happen twice
 
 ## template.html
 
-MiniJinja, almost the same as Jinja2. The page sees `title` (what the user calls the plugin), `data`, `settings`, `state`, `result` (the `view` of the script), `view` (the name of the active view), `now`, `theme` (`"calendar"`, `"colour"`, `"board"`), and `panel`: `width`, `height`, `color` (true or false), and the settings of the panel: `language` (like `"pt-BR"`), `page_language` (the one in which this plugin appears), `units` (`"metric"` or `"imperial"`), `place` (`name`, `latitude`, `longitude`, `time_zone`; can be missing, and is empty without `"place"` or `"weather"` in `uses`), `region` (like `"DE"`; can be missing), `time_zone`, `first_weekday` (1 is Monday). There is no clock of 12 hours and no other setting to read. The filters below already follow them.
+MiniJinja, almost the same as Jinja2. The page sees `title` (what the user calls the plugin), `data`, `settings`, `state`, `result` (the `view` of the script), `view` (the name of the active view), `now`, `theme` (`"calendar"`, `"colour"`, `"board"`), and `panel`: `width`, `height`, `color` (true or false), and the settings of the panel: `language` (like `"pt-BR"`), `page_language` (the one in which this plugin appears), `units` (`"metric"` or `"imperial"`), `clock` (12 or 24), `place` (`name`, `latitude`, `longitude`, `time_zone`; can be missing, and is empty without `"place"` or `"weather"` in `uses`), `region` (like `"DE"`; can be missing), `time_zone`, `first_weekday` (1 is Monday). There is no other setting to read. The filters below already follow them.
 
 **A page of only white space means "nothing to show"**, and the plugin is skipped. Wrap the page in an `{%- if … -%}` for that.
 
 | Write | Get |
 |---|---|
 | `t("key")`, `t("a.b")`, `t("key", name="Ada")`, `t("key", count=3)` | a text; values take the place of `{{name}}` in it; `count`, a whole number, chooses the plural form |
-| `x\|time` | 10:15, from a time with a zone like `2026-12-30T09:15:00Z` |
+| `x\|time` | 10:15, from a time with a zone like `2026-12-30T09:15:00Z`; with a clock of 12 hours 10:15 AM, 6 PM, or longer in other languages: leave room |
 | `x\|date("full")` | Wednesday 30 December; also `"long"` (30 December), `"short"` (Wed 30 December), `"weekday"` (Wed), `"weekday_long"`, `"day"` (30), `"month"`, `"day_month"` (30 Dec), `"month_year"` (December 2026), `"long_year"` (30 December 2026), `"iso"` (2026-12-30); from such a time or from `2026-12-30` |
 | `x\|days_until` | the whole days from today to a date or a time: 0 is today, below 0 is over; `none` for a missing or empty one |
 | `x\|number(2)` | 1.07, with the comma or point of the language |
 | `x\|degrees` | 7°, from Celsius; 45° for a user of °F |
-| `x\|speed`, `x\|compass` | 19 km/h, from km/h, or 12 mph; W, from degrees |
+| `x\|speed`, `x\|compass` | 19 km/h, from km/h, or 12 mph, and always one unit with `speed("kmh")`, `("mph")` or `("ms")`; W, from degrees |
 | `list\|listed` | A, B: a list of texts as the language writes it |
 
 - These filters write "–" for a missing value, except `days_until`. They refuse text: `"1.5"|float|number(1)`; `int` and `float` stop the page at a text that is no number. Only a script can read seconds since 1970 or add days to a date other than today.

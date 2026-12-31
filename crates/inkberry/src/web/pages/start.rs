@@ -234,6 +234,7 @@ fn language(visit: &Visit) -> minijinja::Value {
     let change = Change::Language {
         lang: String::new(),
         imperial: None,
+        twelve_hours: None,
     };
     context! { tongues, hidden => visit.hidden(&change) }
 }

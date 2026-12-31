@@ -13,6 +13,7 @@
       "lead": "Per tutta la casa. Le impostazioni dei singoli plugin sono in {{link}}.",
       "plugins": "«Plugin»",
       "itself": "il pannello stesso",
+      "clock": "orologio a 12 ore",
       "several": "{{count}}: {{names}}",
       "more": "{{count}}: {{names}} e altri",
       "in_one": "{{count}} dispositivo con accesso",
@@ -128,7 +129,8 @@
     },
     "language": {
       "lead": "Per il pannello e per queste pagine.",
-      "units": "Temperatura e vento"
+      "units": "Temperatura e vento",
+      "clock": "{{hours}}, per esempio {{time}}"
     },
     "panel": {
       "picture": "Ecco come sarà appeso il pannello",

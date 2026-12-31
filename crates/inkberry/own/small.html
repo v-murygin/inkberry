@@ -18,6 +18,7 @@ body { box-sizing: border-box; display: flex; width: 100vw; height: 100vh; backg
 .row b { flex: none; min-width: 10px; }
 .row span { flex: 1 1 auto; min-width: 30px; }
 .row em { flex: 0 1 auto; max-width: 40%; font-style: normal; font-weight: 700; }
+.row .time { flex: none; max-width: none; }
 .title { font-size: 12px; font-weight: 700; overflow-wrap: anywhere; line-clamp: 3; }
 .text { margin-bottom: 4px; }
 .code { margin-top: auto; font-size: 15px; font-weight: 700; line-height: 16px; white-space: nowrap; }
@@ -27,7 +28,7 @@ body { box-sizing: border-box; display: flex; width: 100vw; height: 100vh; backg
 <section class="texts">
   {%- for tile in tiles[:count] %}
   {%- set name = key(tile, data.first_button) %}
-  <div class="row">{% if name %}<b>{{ name }}</b>{% endif %}<span>{{ tile.title }}</span>{% if tile.fact %}<em>{{ tile.fact }}</em>{% endif %}</div>
+  <div class="row">{% if name %}<b>{{ name }}</b>{% endif %}<span>{{ tile.title }}</span>{% if tile.fact %}<em{% if panel.clock == 12 and "\u202f" in tile.fact and tile.fact|length <= 11 %} class="time"{% endif %}>{{ tile.fact }}</em>{% endif %}</div>
   {%- endfor %}
   {%- if tiles|length > count %}
   <div class="row">{{ t("more", count=tiles|length - count) }}</div>

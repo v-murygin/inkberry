@@ -26,6 +26,8 @@ pub struct Settings {
     /// Like "DE"; comes with the place.
     pub region: Option<String>,
     pub imperial: bool,
+    /// Whether the clock counts to 12 and not to 24.
+    pub twelve_hours: bool,
     pub place: Option<Place>,
     /// That of the phone, which counts only without a place.
     pub time_zone: Option<String>,
@@ -53,6 +55,7 @@ impl Default for Settings {
             lang: None,
             region: None,
             imperial: false,
+            twelve_hours: false,
             place: None,
             time_zone: None,
             change_every_minutes: 0,
@@ -120,6 +123,7 @@ impl Settings {
             region: self.region.clone(),
             time_zone: zone.map_or("UTC", String::as_str).to_owned(),
             imperial: self.imperial,
+            twelve_hours: self.twelve_hours,
             place: self.place.clone(),
         }
     }
@@ -606,6 +610,7 @@ mod tests {
             lang: None,
             region: None,
             imperial: false,
+            twelve_hours: false,
             place: None,
             time_zone: None,
             change_every_minutes: 0,
