@@ -10,6 +10,6 @@ fi
 
 docker build --quiet --tag inkberry-installer packaging/test >/dev/null
 # /small is a disk that is soon full, and the files of this repository cannot be written.
-docker run --rm --init --network none --memory 1g --tmpfs /small:size=1m \
+docker run --rm --init --network none --memory 1g --tmpfs /small:size=1m,exec \
   --volume "$PWD:/src:ro" --volume "$PWD/packaging/test:/read-only:ro" \
   inkberry-installer sh /src/packaging/test/run.sh

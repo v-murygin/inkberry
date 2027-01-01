@@ -70,7 +70,9 @@ If your panel is untested, please open an issue “Report on a panel” in the p
 
 ## Update
 
-Repeat the line from step 2. Your settings stay. If the new version does not work, go back to the one before:
+Open **Settings, About** on the phone. If there is a new version, press "Update". This takes about five minutes, and your settings stay. If the new version does not keep running, the one before comes back by itself, and the page says so. `journalctl -u inkberry-system` shows what happened.
+
+At a computer, repeat the line from step 2. If the page says that a version has to be installed at a computer, this is the way. Here you go back by hand if the new version does not work:
 
 ```sh
 sudo mv /usr/local/lib/inkberry/inkberry.old /usr/local/lib/inkberry/inkberry
@@ -132,7 +134,7 @@ It explains itself while it runs, and you can read [the script](../packaging/ins
 - puts the program into `/usr/local/lib/inkberry/`, with the licences of all its parts, and the command `inkberry` into `/usr/local/bin/`;
 - keeps the panel that you have chosen, if it had to ask, in `/etc/default/inkberry`;
 - adds the service `inkberry`, which starts with the board, runs as that user and can write only to its own folder, `/var/lib/inkberry`;
-- adds `inkberry-system`, [a short script](../packaging/system.sh) that runs as root when you switch the board off or restart it on the phone, and can do nothing else.
+- adds `inkberry-system`, [a short script](../packaging/system.sh) that runs as root when you switch the board off, restart it or update Inkberry on the phone. At each start of the board it also looks whether the power has cut an update, and goes back to the version before. It can do nothing else.
 
 **What to know about safety**
 

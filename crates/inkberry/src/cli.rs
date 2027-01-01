@@ -587,6 +587,7 @@ mod on_board {
     use crate::problems::{Cause, Kind};
     use crate::run::Message;
     use crate::store::Store;
+    use crate::system::is_tried;
 
     /// Shows the screens of a folder on the panel until a signal asks for a stop. If the panel is
     /// missing, only the pages are there until it comes.
@@ -602,7 +603,8 @@ mod on_board {
                 let description = Store::open(folder).ok().and_then(|store| {
                     let has_phone = !store.phones().0.is_empty();
                     let chosen = chosen.map(|chosen| *chosen);
-                    board::without_panel(chosen, named, store.panel().as_deref(), has_phone)
+                    let last = store.panel();
+                    board::without_panel(chosen, named, last.as_deref(), has_phone, is_tried())
                 });
                 let description = description.ok_or_else(|| cause.text.clone())?;
                 let missing = Missing::new(cause, move || look(named), board::is_started_anew());

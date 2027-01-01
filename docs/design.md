@@ -30,7 +30,7 @@ This page is for people who change the program. It says how the parts work toget
 
 It stays light: on a Raspberry Pi Zero 2 W with a panel of 800×480, a picture from data that are there takes at most 0.3 seconds, and all processes together need at most 40 MB at the peak and 15 MB idle.
 
-It does not try to be everything. There is no server of the project, no account, no access from outside the home, no update that installs itself, no double press and no cursor that moves on the panel.
+It does not try to be everything. There is no server of the project, no account, no access from outside the home, no update without a person who presses a button, no double press and no cursor that moves on the panel.
 
 ## Choices
 
@@ -251,8 +251,9 @@ So a page comes before only where there is something to decide:
 - **Settings follow the panel.** Its description says what it can do, and the pages show only what applies. No code asks for a model by name. Settings that no longer fit are kept but hidden, so that going back loses nothing.
 - **Nobody comes in without the panel.** Its code counts once and for 10 minutes. On a notice it counts as long as the picture stands, because a new one every ten minutes would flash all night. If the panel is missing, only devices that are signed in already get in, and no code is made for others.
 - **Changes come only from signed-in devices and from our own pages,** and no GET changes anything. Host names that are not the board's are refused. Otherwise other websites could reach it through the browser, and a plugin through its sources.
-- **The program has no rights over the system.** To switch the board off or restart it, it leaves an empty file in `/run/inkberry`. systemd sees it and starts `packaging/system.sh` as root, which knows these two names and reads nothing else. It answers with a word in `/run/inkberry-system`: what it does, or that it has failed at this wish. A wish that nobody takes within 15 seconds is taken back, so that no board goes off when nobody expects it any more.
-- **In its first five minutes a board refuses to go off.** The script checks this, not the page. Otherwise a stolen sign-in could switch it off after every start, before its owner can remove that phone.
+- **The program has no rights over the system.** To switch the board off, restart it or update Inkberry, it leaves an empty file in `/run/inkberry`. systemd sees it and starts `packaging/system.sh` as root, which knows these three names and reads nothing else. It answers with a word in `/run/inkberry-system`: what it does, or what has become of this wish. A wish that nobody takes within 15 seconds is taken back, so that no board goes off when nobody expects it any more.
+- **An update is tried by the version that is known to work.** The script takes the newest release only if its number is higher, has the installer of that release put it in place, starts it and watches it for a minute. If the program ends in that time, or its pages do not answer although they did before, the version before comes back with its service. While the file `trying` is there, the program ends with an error if its panel is missing, instead of going on without it. That is also why nobody can update without a panel. If the power goes during the trial, the next start of the board goes back and does not try again: the new version may be what hangs the board. The script replaces itself only after the trial.
+- **In its first five minutes a board refuses to go off.** The script checks this, not the page. Otherwise a stolen sign-in could switch it off after every start, before its owner can remove that phone. An update is not refused, because the board stays on.
 - The port is 8080, because the program runs as an ordinary user, who may not open port 80.
 - Traffic at home is not encrypted: no public authority certifies an address there. [phone.md](phone.md#what-to-know-about-safety) tells the user what follows from it.
 - "Find my place" asks a service on the internet, because browsers tell a place only to pages over HTTPS. It asks only when someone presses the button, and sets nothing without a yes.
@@ -260,9 +261,10 @@ So a page comes before only where there is something to decide:
 
 ## Network and time
 
-- All requests go through `fetch`, also those that a script names, with limits on size, time and the sites that may be asked, also after a redirect.
+- All requests of the program go through `fetch`, also those that a script names, with limits on size, time and the sites that may be asked, also after a redirect.
 - `http` connects only to devices at home. `https` connects to sites, because the certificate proves the host, and to a device at home only if a person has typed its address or the manifest names one that can be nowhere else. `sites` cannot name one at home. Otherwise the owner of a name could lead it into the home. No source reaches the board itself.
 - [phone.md](phone.md#whom-the-board-asks) lists everybody whom the program asks. A new address belongs there.
+- Only an update of Inkberry is fetched by root, with curl, and only from the project's page.
 - Without a network the last good data stay, and the program tries again.
 - The board has no clock that runs without power. Until the time is set, nothing is fetched and no schedule counts. If it stays so, a signed-in phone gives the time.
 - **Links of calendars and keys for plugins are secrets.** Their types never print themselves. The program writes them into no log, error message, page or picture.
@@ -274,6 +276,7 @@ So a page comes before only where there is something to decide:
 - `told.json` has the address that a panel without buttons has shown last, and in which start of the board. It is written before the refresh, so a program that keeps failing does not show Home each time. It is no setting and may be lost.
 - `panel.json` holds the name of the panel that was recognised last. It is no setting either.
 - Unknown keys are kept and written back, so that an older version or a plugin that is gone loses nothing.
+- **A key never changes its type or its meaning,** in any file that the program writes. Something new gets a new name. After an update that did not work, the version before has to read what the new one has written. `tests/data/last-release/` has the files of the last release, and a test reads them.
 - A mistake in the settings is reported with its line and key, never with the value.
 
 ## Panels
@@ -285,7 +288,7 @@ Each panel is a file in `panels/` with its size in dots and inches, palette, pin
 - The program waits up to 40 seconds for a refresh, or longer if the file says so, since the cold makes it slower. A panel that never says that it is busy gets this time in full.
 - Only the pins that the file names are touched. Buttons are not taken for granted: on some boards the same pin means something else.
 - `tested = true` is only for a panel that somebody has seen working.
-- **If the panel is missing** at the start or cannot be opened, the pages open all the same, with the size and colours of the panel that was chosen or recognised last. Nothing is sent to a panel that is not recognised. The program looks every 10 seconds, without requesting a pin, and starts itself anew once the panel is there. Before the first phone has signed in, it ends with an error instead.
+- **If the panel is missing** at the start or cannot be opened, the pages open all the same, with the size and colours of the panel that was chosen or recognised last. Nothing is sent to a panel that is not recognised. The program looks every 10 seconds, without requesting a pin, and starts itself anew once the panel is there. Before the first phone has signed in, and while a new version is tried, it ends with an error instead.
 - **A mat** can cover the edge of the picture. A page is then as large as what the mat leaves, so everything that is drawn or cropped for the panel fits by itself, and `run` puts a white edge around the finished picture, before it is compared with the last one and shown on the phone. The sides are those that one sees and do not turn with the panel. Small panels have no margins: the code on Home would become too small to read, and nobody could sign in and take them back.
 - When the program is stopped, it lets a refresh finish first.
 
@@ -295,5 +298,5 @@ Each panel is a file in `panels/` with its size in dots and inches, palette, pin
 - The core is tested with lists of events and the effects that they must have, also with jumps of the clock, presses while the panel draws, and 0 to 5 buttons.
 - Pages are compared with reference pictures, with a small tolerance. They are made on Linux in a container only, because each system draws a little differently. Dithering is compared exactly.
 - The plan of every panel is compared with a trace of the maker's own driver, in `tests/traces/`. A list in the test names the few places where Inkberry departs from it.
-- There are plugins that hang, crash and eat memory, damaged files and archives, and sites and redirects that are not allowed. A test cuts the power at every step of an update.
+- There are plugins that hang, crash and eat memory, damaged files and archives, and sites and redirects that are not allowed. Tests cut the power at every step of an update, of a plugin and of Inkberry itself.
 - The reference pictures show 800×480 and 480×800, every look, colour and black and white, and more than one language. 1600×1200 is only checked for errors. Home and the notices also have a layout for small panels, shown at 250×122. It is for pages less than 400 dots wide, or less than 320 if they are at least 480 high. Both are also checked for errors on upright panels of several shapes. Weather is also checked for errors at 480×600 and 300×400, and Home and the notices in what the largest margins leave of the smallest panel that can have them. On other sizes the pages shrink or grow, and nobody looks at them.

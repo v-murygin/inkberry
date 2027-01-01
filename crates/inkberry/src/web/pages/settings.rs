@@ -48,7 +48,8 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// How many pictures stand in one row.
 const MOST_PROBLEMS: usize = 3;
 const MOST_DEVICES: usize = 4;
-/// How long a restart of the board takes, in seconds.
+/// How long a restart of the board takes, in seconds. During an update a page without script looks as
+/// often.
 const RESTART: u32 = 120;
 const OFL: &str = "OFL-1.1";
 /// What the program has from others, with licence and address. Without a licence it belongs to
@@ -112,9 +113,14 @@ const PARTS: [(&str, &str, &str); 17] = [
 /// The page at `visit.path`, if it is one of these.
 pub(super) fn page(visit: &Visit) -> Option<String> {
     if let "settings" | "settings/about" = &*visit.path
-        && let Some(page) = visit.goes_down()
+        && let Some((wish, reload)) = visit.under_way()
     {
-        return Some(page);
+        let page = match wish {
+            Wish::Update => "/settings/about",
+            Wish::Off | Wish::Restart => "/settings",
+        };
+        let reload = reload.map(|seconds| format!("{seconds};url={page}"));
+        return Some(visit.render("doing.html", context! { wish => wish.name(), reload }));
     }
     let (name, values) = match &*visit.path {
         "settings" => ("settings.html", visit.present_settings()),
@@ -135,24 +141,27 @@ impl Visit {
         &self.state.setup.settings
     }
 
-    /// What the pages say while the board goes off or restarts.
-    fn goes_down(&self) -> Option<String> {
-        let progress = self.state.system.as_ref()?.progress(self.now.steady);
-        let (wish, reload) = match progress? {
-            Progress::Waiting(wish) => (wish, Some(2)),
-            Progress::Doing(Wish::Restart) => (Wish::Restart, Some(RESTART)),
+    fn progress(&self) -> Option<Progress> {
+        self.state.system.as_ref()?.progress(self.now.steady)
+    }
+
+    /// What the board is at, in place of the settings, and after how many seconds a page without script
+    /// looks again.
+    pub(crate) fn under_way(&self) -> Option<(Wish, Option<u32>)> {
+        match self.progress()? {
+            Progress::Waiting(wish) => Some((wish, Some(2))),
             // The board does not come back, and what the phone shows has to stay.
-            Progress::Doing(Wish::Off) => (Wish::Off, None),
-            Progress::Early | Progress::Failed(_) => return None,
-        };
-        let reload = reload.map(|seconds| format!("{seconds};url=/settings"));
-        Some(self.render("doing.html", context! { wish => wish.name(), reload }))
+            Progress::Doing(Wish::Off) => Some((Wish::Off, None)),
+            Progress::Doing(wish) => Some((wish, Some(RESTART))),
+            _ => None,
+        }
     }
 
     /// The part about the board: why it has not done what somebody wanted. None: there is no such
     /// part.
     fn board(&self) -> Option<Value> {
-        let progress = self.state.system.as_ref()?.progress(self.now.steady);
+        self.state.system.as_ref()?;
+        let progress = self.progress();
         let command = match progress {
             Some(Progress::Failed(Wish::Off)) => Some("sudo poweroff"),
             Some(Progress::Failed(Wish::Restart)) => Some("sudo reboot"),
@@ -509,11 +518,20 @@ impl Visit {
         let newest = self.newest.filter(|_| project.is_some());
         let newer = newest.filter(|newest| own.is_some_and(|own| *newest > own));
         let newer = newer.map(|its| format!("{}.{}.{}", its.major, its.minor, its.patch));
+        let ending = self.progress().and_then(|progress| match progress {
+            Progress::NoNetwork => Some("network"),
+            Progress::NeedsComputer => Some("terminal"),
+            Progress::WentBack => Some("back"),
+            Progress::Failed(Wish::Update) => Some("failed"),
+            _ => None,
+        });
         let values = context! {
             own => VERSION,
             project,
             is_latest => newest.is_some() && newer.is_none(),
             newer,
+            ending,
+            can_update => self.state.system.is_some(),
             parts => PARTS.to_vec(),
         };
         self.render("about.html", values)

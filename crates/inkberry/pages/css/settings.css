@@ -2,7 +2,8 @@
 /* Facts: name and value. */
 .facts { max-width: 60rem; } .facts > * { border-top: 1px solid var(--line); } .facts > :last-child { border-bottom: 1px solid var(--line); }
 .row { gap: .1rem 1.5rem; padding: .85rem 0; } .row dt { font: 700 1.25rem/1.3 var(--sign); } .about a { position: relative; } .about a::after { content: ""; position: absolute; inset: -.75rem 0; }
-@media (min-width: 40em) { .row { grid-template-columns: 15rem minmax(0, 1fr) 11rem; padding: 1rem 0; } }
+.more { margin-top: .75rem; } .more > * + * { margin-top: .75rem; } .more pre { margin-bottom: 0; padding: .6rem .8rem; background: var(--paper); font-size: .875rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (min-width: 40em) { .row { grid-template-columns: 15rem minmax(0, 1fr) 11rem; padding: 1rem 0; } .more { grid-column: 2 / -1; } }
 
 /* In a column beside a picture there is less room. */
 @media (min-width: 17em) { .duo .row { grid-template-columns: 9rem minmax(0, 1fr); } }

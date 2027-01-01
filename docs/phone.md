@@ -51,6 +51,12 @@ The panel keeps at most 40 plugins by others. A plugin with a program of its own
 
 At the foot of **Settings** stand "Restart the board" and "Switch the board off". The panel finishes its picture first, and keeps it without power. To switch the board on again, pull out its plug and put it back in. In the first five minutes after a start both buttons are refused, so that nobody with a stolen sign-in can keep the board off: in that time you can remove that phone. The buttons are there only if the installer has set Inkberry up.
 
+## Update Inkberry
+
+**Settings, About** says when there is a new version. "Update" fetches and starts it, which takes about five minutes. Do not pull out the plug meanwhile. Settings, photos and signed-in phones stay. If the new version does not keep running, the one before comes back by itself, and the page says so. Nothing is updated before somebody presses the button.
+
+While the panel is missing there is no button, because the board could not tell whether the new version works. The button is there only if the installer has set Inkberry up. The line for [an update at a computer](install.md#update) stands on the page as well.
+
 ## If the address has changed
 
 The router may give the board another address, and a saved page then leads nowhere. Hold the first button: the panel shows the present one. A panel without buttons shows a new one by itself for a minute, but at most once an hour; to see it again, switch the board off and on, [not while the panel flashes](install.md#when-something-fails). The phone signs in again there, because a browser keeps a sign-in for each address by itself. The name beside the address, like `inkberry.local`, stays the same, but not every phone finds it.
@@ -62,7 +68,7 @@ Under names that the board does not know as its own, it shows no pages. This kee
 ## What to know about safety
 
 - **Traffic at home is not encrypted.** The pages come over HTTP, because no public authority certifies an address at home. Whoever listens in your Wi-Fi can read what is sent, also the link of a calendar or a key while you paste it, and can take over the sign-in of a phone. "Remove all but this one" ends every such sign-in except your own; to end that one too, sign out and come in with a new code.
-- Whoever is signed in can change everything, and switch the board off. There are no guests with fewer rights.
+- Whoever is signed in can change everything, switch the board off and update Inkberry. There are no guests with fewer rights.
 - The sign-in is a cookie, and a cookie does not tell the ports of an address apart. Other programs on the same board, on another port, get it too when you open them. Run only such programs beside Inkberry that you trust.
 - Do not make the pages reachable from the internet. They are made for a network at home.
 - Links of calendars and keys for plugins are kept on the board and never shown again. They are not encrypted there: whoever has the board's memory card, or is root on the board, has them too. An address that you enter for a plugin is an ordinary setting, which everybody who is signed in can read.
@@ -82,6 +88,7 @@ Under names that the board does not know as its own, it shows no pages. This kee
 | you see a plugin of the list for the first time | GitHub, for its picture | which part of the list you look at |
 | you press "Find my place" | [GeoJS](https://www.geojs.io/) | the internet address of your home, from which it tells the town. What it finds is only a proposal |
 | you open **Settings, About** | GitHub, at most once a day | that someone looks for a newer version. A program built without the address of its project asks nobody |
+| you press **Update** there | GitHub | that this home installs the new version |
 
 As with every request, each of them also sees the internet address of your home. The phone itself asks only the board.
 

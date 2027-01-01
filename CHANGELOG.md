@@ -2,24 +2,32 @@
 
 ## 0.2.0
 
-A store of plugins on the phone, plugins that can ask any web service, and many more panels. Still a beta.
+A store of plugins on the phone, plugins that can ask any web service, many more panels, and more that can be done from the phone. Still a beta.
 
 **The store of plugins**
 
 - **More plugins** on the phone shows all of them with a picture, what they may do and whether they need a key. One press on **Install** brings one to your panel. Only a device at home or an address of yours still needs a tick first
 - All of them live in a repository of their own, [inkberry-plugins](https://github.com/v-murygin/inkberry-plugins), with a gallery. Authors bring theirs by a pull request or only by its link, and a check answers by itself
 - What is in it:
-  - Calendar and time: countdown, progress of the year, on this day, moon
-  - News and reading: news from a feed, rocket launches, word of the day, quotes, xkcd
-  - Travel: departures in Norway
+  - Calendar: calendars with a password (Nextcloud, iCloud), countdown, public and school holidays, name days, prayer times, a timetable, the school menu, days without, progress of the year
+  - Weather and nature: warnings, your own weather station, air quality, moon, the sky tonight, tides, rivers, surf
+  - News and reading: news from a feed, front pages, Hacker News, on this day, word of the day, quotes, facts, jokes, Bible verses, xkcd
+  - Travel: public transport worldwide, departures in Norway, airports, aircraft overhead, world clock
   - Money: stocks, crypto, exchange rates, the price of electricity
-  - Sport: football
-  - Pictures: from space, the picture of the day, your photos from Immich, a picture from any address
-  - Home and work: Home Assistant, Pi-hole and AdGuard Home, air quality, Todoist, GitHub
+  - Sport: football, teams of the USA, Formula 1, tennis
+  - Pictures: your photos from Immich, a picture from any address, works of museums, wallpapers, the picture of the day, from space, films, and pictures made by AI
+  - Home: Home Assistant, sensors, solar power, a 3D printer and its filament, UPS, Proxmox, Pi-hole and AdGuard Home, Plex, Jellyfin and Navidrome, the guest Wi-Fi as a code, messages from other programs
+  - Work: Todoist, GitHub, YouTube, a table from Google Sheets, the state of a computer, the use of AI services, texts by AI, rocket launches, and your own values from any JSON
 - For those who make plugins: `inkberry catalog` draws the picture for the list and checks a plugin as the store does. The guides and the skill for AI assistants have moved there, too: `npx skills add v-murygin/inkberry-plugins`
 
 **Everything else**
 
+- Settings, About updates Inkberry with a button. If the new version does not keep running, the one before comes back by itself. **This one update still needs the line in the terminal**, because 0.1.0 does not have the button yet
+- Switch the board off or restart it under Settings
+- If the panel sits loose, the phone pages stay open for phones that are signed in, and say what to do
+- A panel without buttons shows the address and the code by itself when the board is switched on
+- Space for a mat, in millimetres on each side, and the setup asks how the frame hangs
+- A clock of 12 or 24 hours, for the panel and the phone pages, and the wind in km/h, mph or m/s in Weather
 - Plugins can connect any web service: a small script in JavaScript or Python asks with a key, with POST or several times in a row, and Inkberry sends the requests, only to the sites that the plugin names. [How to write one](https://github.com/v-murygin/inkberry-plugins/blob/main/docs/web.md)
 - Plugins can show pictures from the network, and ask an address that you enter, also at home
 - Keys and passwords for services: entered on the page of the plugin and never shown again
@@ -31,7 +39,7 @@ A store of plugins on the phone, plugins that can ask any web service, and many 
 - Weather is whole on upright panels that are shorter than 480×800, such as 4.2" and 13.3"
 - [Panels, cases and frames](https://github.com/v-murygin/inkberry/blob/main/docs/hardware/README.md): where to buy each panel, what to print and which ready-made frame takes it
 
-Tried on a Raspberry Pi Zero 2 W with an Inky Impression 7.3" (Spectra 6): the update from 0.1.0, and on the same board, with a virtual panel, the plugins for space, a feed and departures. **Not tried yet:** the store and the other new plugins on a real board, every other panel and board, Home Assistant from a real board, and entering a key on a real phone. Please tell how it went.
+Tried on a Raspberry Pi Zero 2 W with an Inky Impression 7.3" (Spectra 6): the update from 0.1.0, Home Assistant, and on the same board, with a virtual panel, the plugins for space, a feed and departures. **Not tried yet:** the store and its other plugins on a real board, many of them also with a real key or device (each says so on its page), every other panel and board, the button for the update on a real board, switching off and restarting from the phone, a loose panel, a mat, and entering a key on a real phone. Please tell how it went.
 
 To install or update, follow [docs/install.md](https://github.com/v-murygin/inkberry/blob/main/docs/install.md).
 
