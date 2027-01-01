@@ -997,14 +997,15 @@ pub fn choose(
 
 /// The panel for which the pages are open while it is missing: the chosen one if it only could not
 /// be opened, or the one with a name, or the last that was there. None: nobody could open the pages,
-/// or nobody knows which panel it is.
+/// or nobody knows which panel it is, or this version `is_tried` and has to fail.
 pub fn without_panel(
     chosen: Option<Description>,
     named: Option<&Description>,
     last: Option<&str>,
     has_phone: bool,
+    is_tried: bool,
 ) -> Option<Description> {
-    if !has_phone {
+    if !has_phone || is_tried {
         return None;
     }
     let last = || known().iter().find(|panel| Some(&*panel.id) == last);

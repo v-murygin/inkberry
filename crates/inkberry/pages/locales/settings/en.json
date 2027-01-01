@@ -40,6 +40,19 @@
         "text": "The picture stays on the panel, but it no longer changes, and these pages cannot be opened. To switch the board on again, somebody has to pull out its plug and put it in again.",
         "doing": "The board is switching off",
         "wait": "Wait until the green light on the board stays off, or two minutes. Then you can pull out the plug. To switch the board on again, put it back in."
+      },
+      "update": {
+        "word": "Update",
+        "title": "Update Inkberry?",
+        "text": "The board fetches the newest version and restarts Inkberry. This takes about five minutes. Your settings, photos and signed-in phones stay. If the new version does not keep running, the one before comes back by itself.",
+        "doing": "Inkberry is being updated",
+        "wait": "This takes about five minutes. You can leave this page, but do not pull out the plug. This page comes back by itself. If it does not, open it again.",
+        "computer": "At a computer, connect to the board as at the installation and paste this line. Your settings stay.",
+        "network": "The board could not fetch the update. Nothing has changed. Check that the internet works at home, then try again.",
+        "terminal": "This version has to be installed at a computer once. Nothing has changed.",
+        "failed": "The update did not work. Inkberry goes on as before.",
+        "back": "The new version did not keep running. The one before is back, with your settings.",
+        "panel": "An update has to wait until the panel works again. What to do stands under {{link}}."
       }
     },
     "problems": {

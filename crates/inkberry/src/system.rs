@@ -3,12 +3,14 @@
 
 use std::ffi::OsStr;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 /// Both as in `packaging/system.sh`.
 const WISHES: &str = "/run/inkberry";
 const WORD: &str = "/run/inkberry-system";
+/// There while `system.sh` tries this version.
+const TRYING: &str = "/usr/local/lib/inkberry/trying";
 /// After this a wish that root has not taken is taken back: whoever waits for it has given up.
 pub const PATIENCE: Duration = Duration::from_secs(15);
 /// How long the word of root counts. By then a board that goes off is off, also if nobody has said
@@ -19,16 +21,18 @@ const SAID: Duration = Duration::from_secs(5 * 60);
 pub enum Wish {
     Off,
     Restart,
+    Update,
 }
 
 impl Wish {
-    const ALL: [Wish; 2] = [Wish::Off, Wish::Restart];
+    const ALL: [Wish; 3] = [Wish::Off, Wish::Restart, Wish::Update];
 
     /// That of its file, of the word of root and in forms.
     pub fn name(self) -> &'static str {
         match self {
             Wish::Off => "off",
             Wish::Restart => "restart",
+            Wish::Update => "update",
         }
     }
 
@@ -46,7 +50,18 @@ pub enum Progress {
     /// The board has only just started. With this pause a stolen sign-in cannot switch it off again
     /// and again before somebody can remove that phone.
     Early,
+    /// The newest version could not be fetched.
+    NoNetwork,
+    /// The newest version needs a restart of the board or an answer.
+    NeedsComputer,
+    /// The newest version did not keep running.
+    WentBack,
     Failed(Wish),
+}
+
+/// Whether this version has to prove itself: if it ends, the one before comes back.
+pub fn is_tried() -> bool {
+    Path::new(TRYING).exists()
 }
 
 #[derive(Clone, Debug)]
@@ -110,21 +125,38 @@ impl System {
     }
 
     pub fn progress(&self, now: Duration) -> Option<Progress> {
-        let Asked {
-            wish,
-            at,
-            is_unheard,
-        } = self.last?;
-        if !is_unheard && self.wishes.join(wish.name()).exists() {
+        let last = self.last;
+        if let Some(Asked { wish, .. }) = last.filter(|last| !last.is_unheard)
+            && self.wishes.join(wish.name()).exists()
+        {
             return Some(Progress::Waiting(wish));
         }
         // Root writes its word before it takes the wish.
         let word = fs::read_to_string(&self.word).unwrap_or_default();
-        let progress = match word.trim() {
-            word if !is_unheard && word == wish.name() => Progress::Doing(wish),
-            "early" if !is_unheard => Progress::Early,
-            _ => Progress::Failed(wish),
+        let word = word.trim();
+        let Some(asked) = last.filter(|last| now.saturating_sub(last.at) < SAID) else {
+            return of_update(word);
         };
-        (now.saturating_sub(at) < SAID).then_some(progress)
+        let wish = asked.wish;
+        let progress = match word {
+            _ if asked.is_unheard => None,
+            _ if wish == Wish::Update => of_update(word),
+            "early" => Some(Progress::Early),
+            word => (word == wish.name()).then_some(Progress::Doing(wish)),
+        };
+        Some(progress.unwrap_or(Progress::Failed(wish)))
     }
+}
+
+/// This word stays until the board starts again: an update also starts the program anew, which then
+/// does not know any more that it has asked.
+fn of_update(word: &str) -> Option<Progress> {
+    Some(match word {
+        "update" => Progress::Doing(Wish::Update),
+        "network" => Progress::NoNetwork,
+        "terminal" => Progress::NeedsComputer,
+        "back" => Progress::WentBack,
+        "failed-update" => Progress::Failed(Wish::Update),
+        _ => return None,
+    })
 }

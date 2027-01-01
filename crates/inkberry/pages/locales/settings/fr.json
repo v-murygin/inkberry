@@ -41,6 +41,19 @@
         "text": "L’image reste sur le panneau, mais ne change plus, et ces pages ne s’ouvrent plus. Pour rallumer la carte, il faut la débrancher puis la rebrancher.",
         "doing": "La carte s’éteint",
         "wait": "Attendez que le voyant vert de la carte reste éteint, ou deux minutes. Vous pourrez alors la débrancher. Pour la rallumer, rebranchez-la."
+      },
+      "update": {
+        "word": "Mettre à jour",
+        "title": "Mettre à jour Inkberry ?",
+        "text": "La carte télécharge la dernière version et redémarre Inkberry. Cela prend environ cinq minutes. Vos réglages, vos photos et les téléphones connectés sont conservés. Si la nouvelle version s’arrête, la précédente revient d’elle-même.",
+        "doing": "Mise à jour d’Inkberry en cours",
+        "wait": "Cela prend environ cinq minutes. Vous pouvez quitter cette page, mais ne débranchez pas la carte. Cette page revient d’elle-même. Sinon, ouvrez-la de nouveau.",
+        "computer": "Sur un ordinateur : connectez-vous à la carte comme lors de l’installation et collez cette ligne. Vos réglages sont conservés.",
+        "network": "La carte n’a pas pu télécharger la mise à jour. Rien n’a changé. Vérifiez qu’internet fonctionne chez vous, puis réessayez.",
+        "terminal": "Cette version doit être installée une fois depuis un ordinateur. Rien n’a changé.",
+        "failed": "La mise à jour n’a pas fonctionné. Inkberry continue comme avant.",
+        "back": "La nouvelle version s’est arrêtée. La précédente est revenue, avec vos réglages.",
+        "panel": "La mise à jour attend que le panneau fonctionne de nouveau. Ce qu’il faut faire est indiqué ici : {{link}}."
       }
     },
     "problems": {

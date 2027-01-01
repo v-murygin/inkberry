@@ -1,6 +1,7 @@
 {%- extends "layout.html" -%}
 {%- import "parts.html" as p -%}
-{%- set css = ["parts", "settings"] -%}
+{%- set css = ["parts", "settings", "why", "ask"] -%}
+{%- set text = "settings.board.update." -%}
 {%- block title %}{{ t("settings.names.about") }}{% endblock -%}
 {%- block up %}{{ p.up("/settings", t("pages.settings")) }}{% endblock -%}
 {%- block content -%}
@@ -11,6 +12,16 @@
 {%- elif is_latest -%}
 <dd>{{ t("settings.about.latest") }}</dd>
 {%- endif -%}
+{%- if newer or ending -%}
+<dd class="more">{% if ending %}<p role="alert"><b>{{ t(text ~ ending) }}</b></p>{% endif -%}
+{%- if newer and lacks_panel -%}
+<p>{{ p.linked(t(text ~ "panel"), "/settings/problems", t("settings.names.problems")) }}</p>
+{%- elif newer -%}
+{%- if can_update %}<p><button class="do main" type="button" popovertarget="ask-update">{{ t(text ~ "word") }}</button></p>{% endif -%}
+<p class="small">{{ t(text ~ "computer") }}</p><pre>curl -fsSL {{ project }}/releases/latest/download/install.sh | sudo sh</pre>
+{%- endif -%}
+</dd>
+{%- endif -%}
 </div><div class="row"><dt>{{ t("settings.about.licence") }}</dt><dd>MIT</dd></div>
 {%- if project %}<div class="row"><dt>{{ t("settings.about.project") }}</dt><dd>{{ p.out(project, "GitHub") }}</dd></div>{% endif -%}
 <div class="row"><dt>{{ t("settings.about.others") }}</dt><dd><details><summary>{{ t("settings.about.list") }}</summary><ul>
@@ -20,4 +31,11 @@
 <li>{{ p.out("https://open-meteo.com/", "Open-Meteo") }}, {{ p.out("https://www.geonames.org/", "GeoNames") }} <span class="small quiet">{{ p.out("https://creativecommons.org/licenses/by/4.0/", "CC BY 4.0") }}</span></li>
 <li>{{ p.out("https://www.geojs.io/", "GeoJS") }} <span class="small quiet" lang="en">This product includes GeoLite Data created by MaxMind, available from {{ p.out("https://www.maxmind.com", "https://www.maxmind.com") }}.</span></li>
 <li class="small quiet">{{ t("settings.about.crates") }}</li></ul></details></dd></div></dl>
+{%- endblock -%}
+{%- block popovers -%}
+{%- if newer and can_update and not lacks_panel -%}
+{%- call p.ask("ask-update", t(text ~ "title"), "/system", t(text ~ "word"), [("version", newer)], "do", "update") -%}
+<p>{{ t(text ~ "text") }}</p>
+{%- endcall -%}
+{%- endif -%}
 {%- endblock -%}

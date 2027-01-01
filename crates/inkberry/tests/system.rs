@@ -38,7 +38,12 @@ fn only_the_service_of_the_installer_has_one() {
 
 #[test]
 fn a_wish_is_an_empty_file() {
-    for (wish, name) in [(Wish::Off, "off"), (Wish::Restart, "restart")] {
+    for (wish, name) in [
+        (Wish::Off, "off"),
+        (Wish::Restart, "restart"),
+        (Wish::Update, "update"),
+    ] {
+        assert_eq!(Wish::named(name), Some(wish));
         let folder = folder(name);
         let mut system = system(&folder);
         assert_eq!(system.progress(ASKED), None);
@@ -47,12 +52,12 @@ fn a_wish_is_an_empty_file() {
         assert_eq!(fs::read(folder.join("wishes").join(name)).unwrap(), b"");
         assert_eq!(system.progress(ASKED), Some(Progress::Waiting(wish)));
         // Nothing is asked twice, and nothing else meanwhile.
-        for other in [Wish::Off, Wish::Restart] {
+        for other in [Wish::Off, Wish::Restart, Wish::Update] {
             system.ask(other, ASKED + Duration::from_secs(1));
             assert_eq!(wishes(&folder), [name]);
         }
     }
-    assert_eq!(Wish::named("update"), None);
+    assert_eq!(Wish::named("other"), None);
 }
 
 #[test]
@@ -103,10 +108,51 @@ fn the_word_of_root_counts() {
     }
 }
 
+/// An update replaces the program that has asked for it.
+#[test]
+fn the_word_about_an_update_outlives_the_program() {
+    let folder = folder("word-of-update");
+    for (word, expected) in [
+        ("update\n", Progress::Doing(Wish::Update)),
+        ("network\n", Progress::NoNetwork),
+        ("terminal\n", Progress::NeedsComputer),
+        ("back\n", Progress::WentBack),
+        ("failed-update\n", Progress::Failed(Wish::Update)),
+    ] {
+        fs::write(folder.join("word"), word).unwrap();
+        for now in [ASKED, ASKED + Duration::from_secs(24 * 3600)] {
+            let after_start = system(&folder);
+            assert_eq!(after_start.progress(now), Some(expected), "{word}");
+        }
+        let mut asked = system(&folder);
+        asked.ask(Wish::Update, ASKED);
+        let is_free = expected != Progress::Doing(Wish::Update);
+        assert_eq!(wishes(&folder).len(), usize::from(is_free), "{word}");
+        let _ = fs::remove_file(folder.join("wishes/update")); // root takes it
+        assert_eq!(asked.progress(ASKED), Some(expected), "{word}");
+    }
+    for word in ["what\n", "early\n"] {
+        fs::write(folder.join("word"), word).unwrap();
+        let mut asked = system(&folder);
+        assert_eq!(asked.progress(ASKED), None);
+        asked.ask(Wish::Update, ASKED);
+        fs::remove_file(folder.join("wishes/update")).unwrap();
+        let failed = Some(Progress::Failed(Wish::Update));
+        assert_eq!(asked.progress(ASKED), failed, "{word}");
+    }
+
+    // While it is under way, the board stays on.
+    fs::write(folder.join("word"), "update\n").unwrap();
+    let mut system = system(&folder);
+    system.ask(Wish::Off, ASKED);
+    assert_eq!(wishes(&folder), [""; 0]);
+    assert_eq!(system.progress(ASKED), Some(Progress::Doing(Wish::Update)));
+}
+
 #[test]
 fn a_wish_does_not_outlive_the_program() {
     let folder = folder("start");
-    for name in ["off", "restart"] {
+    for name in ["off", "restart", "update"] {
         fs::write(folder.join("wishes").join(name), "").unwrap();
     }
     system(&folder);

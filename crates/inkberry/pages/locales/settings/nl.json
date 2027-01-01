@@ -40,6 +40,19 @@
         "text": "De afbeelding blijft op het paneel staan, maar verandert niet meer, en deze pagina’s zijn niet te openen. Om het bordje weer aan te zetten, moet iemand de stekker eruit halen en er weer in steken.",
         "doing": "Het bordje gaat uit",
         "wait": "Wacht tot het groene lampje op het bordje uit blijft, of twee minuten. Daarna kun je de stekker eruit halen. Steek hem er weer in om het bordje aan te zetten."
+      },
+      "update": {
+        "word": "Bijwerken",
+        "title": "Inkberry bijwerken?",
+        "text": "Het bordje haalt de nieuwste versie op en start Inkberry opnieuw. Dit duurt ongeveer vijf minuten. Je instellingen, foto’s en ingelogde telefoons blijven. Als de nieuwe versie niet blijft draaien, komt de vorige vanzelf terug.",
+        "doing": "Inkberry wordt bijgewerkt",
+        "wait": "Dit duurt ongeveer vijf minuten. Je kunt deze pagina verlaten, maar haal de stekker er niet uit. Deze pagina komt vanzelf terug. Zo niet, open haar dan opnieuw.",
+        "computer": "Op een computer: maak verbinding met het bordje zoals bij de installatie en plak deze regel. Je instellingen blijven.",
+        "network": "Het bordje kon de nieuwe versie niet ophalen. Er is niets veranderd. Kijk of het internet thuis werkt en probeer het opnieuw.",
+        "terminal": "Deze versie moet één keer op een computer worden geïnstalleerd. Er is niets veranderd.",
+        "failed": "Het bijwerken is niet gelukt. Inkberry gaat verder zoals eerst.",
+        "back": "De nieuwe versie bleef niet draaien. De vorige is terug, met je instellingen.",
+        "panel": "Bijwerken kan pas als het paneel weer werkt. Wat je kunt doen, staat onder {{link}}."
       }
     },
     "problems": {

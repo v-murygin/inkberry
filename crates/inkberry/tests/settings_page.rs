@@ -3,7 +3,7 @@
 #[path = "common/site.rs"]
 mod common;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
@@ -1190,7 +1190,6 @@ fn about_says_if_there_is_more() {
     assert!(latest.contains("The latest version") && !latest.contains("releases"));
     let more = ask(Some(newer), Some(project));
     let link = format!("href=\"{project}/releases/latest\"");
-    assert_eq!(more.matches("releases").count(), 1);
     assert!(more.contains(&link), "{more}");
     let number = format!("{}.{}.{}", newer.major, newer.minor, newer.patch);
     assert!(more.contains(&format!("There is a new version {number}")));
@@ -1200,6 +1199,141 @@ fn about_says_if_there_is_more() {
     // Until the project has an address nothing is said about it.
     let nameless = ask(Some(newer), None);
     assert!(!nameless.contains("github.com/example") && !nameless.contains("new version"));
+}
+
+const PROJECT: &str = "https://github.com/example/inkberry";
+const LINE: &str =
+    "curl -fsSL https://github.com/example/inkberry/releases/latest/download/install.sh | sudo sh";
+
+/// The page About of a program that knows its project, when version 9.8.7 is out.
+fn about_newer(world: &World) -> String {
+    let mut visit = world.visit("settings/about");
+    visit.newest = Some("9.8.7".parse().unwrap());
+    visit.about(Some(PROJECT)).replace("&#x2f;", "/")
+}
+
+#[test]
+fn about_offers_the_update() {
+    let world = world();
+    // Nobody is there who could install it.
+    let page = about_newer(&world);
+    assert!(!page.contains("/system") && !page.contains("popovertarget"));
+    assert!(page.contains(LINE), "{page}");
+
+    with_system(&world);
+    for lang in common::langs() {
+        world.state.lock().unwrap().setup.settings.lang = Some(lang.to_owned());
+        let page = about_newer(&world);
+        assert!(page.contains(LINE), "{lang}");
+        let button = "<button class=\"do main\" type=\"button\" popovertarget=\"ask-update\">";
+        assert!(main(&page).contains(button), "{lang}: {page}");
+        let question = part(&page, "id=\"ask-update\"", "</form>");
+        for holds in [
+            "action=\"/system\"",
+            "<input type=\"hidden\" name=\"version\" value=\"9.8.7\">",
+            "name=\"do\" value=\"update\"",
+        ] {
+            assert!(question.contains(holds), "{lang}: {question}");
+        }
+        let mut visit = world.visit("settings/about");
+        for (newest, project) in [
+            (None, Some(PROJECT)),
+            (env!("CARGO_PKG_VERSION").parse().ok(), Some(PROJECT)),
+            ("9.8.7".parse().ok(), None),
+        ] {
+            visit.newest = newest;
+            let page = visit.about(project);
+            assert!(!page.contains("ask-update") && !page.contains("curl"));
+        }
+    }
+    world.state.lock().unwrap().setup.settings.lang = None;
+    let text = words(&about_newer(&world));
+    assert!(text.contains("Update Inkberry? The board fetches the newest version"));
+    assert!(text.contains("the one before comes back by itself."));
+}
+
+#[test]
+fn the_panel_comes_before_the_update() {
+    let world = world();
+    with_system(&world);
+    lose_panel(&world, Kind::NotFound);
+    let page = about_newer(&world);
+    assert!(!page.contains("ask-update") && !page.contains("curl"));
+    assert!(main(&page).contains("href=\"/settings/problems\""));
+    let text = words(main(&page));
+    let says =
+        "An update has to wait until the panel works again. What to do stands under Problems";
+    assert!(text.contains(says), "{text}");
+}
+
+#[test]
+fn an_update_takes_the_place_of_the_settings() {
+    let world = world();
+    let (wishes, word) = with_system(&world);
+    world.post("/system", "do=update&version=9.8.7");
+    for step in ["asked", "taken"] {
+        for name in ["", "about"] {
+            let page = page(&world, name);
+            assert!(page.contains("<h1>Inkberry is being updated</h1>"));
+            assert!(page.contains("data-again") && page.contains(";url=/settings/about\""));
+            assert!(words(main(&page)).contains("do not pull out the plug."));
+        }
+        if step == "asked" {
+            fs::write(&word, "update").unwrap();
+            fs::remove_file(wishes.join("update")).unwrap();
+        }
+    }
+    assert!(words(&page(&world, "language")).contains("Language and units"));
+}
+
+#[test]
+fn about_says_what_has_become_of_the_update() {
+    let world = world();
+    let (_, word) = with_system(&world);
+    let of = |lang: &str| {
+        world.state.lock().unwrap().setup.settings.lang = Some(lang.to_owned());
+        about_newer(&world)
+    };
+    for lang in common::langs() {
+        let endings = ["network", "terminal", "back", "failed-update"].map(|its| {
+            fs::write(&word, its).unwrap();
+            let page = of(lang);
+            assert!(
+                page.contains("popovertarget=\"ask-update\""),
+                "one can try again"
+            );
+            assert!(page.contains(LINE), "{lang}");
+            words(part(&page, "role=\"alert\"", "</p>"))
+        });
+        let all: BTreeSet<_> = endings.iter().collect();
+        assert_eq!(all.len(), endings.len(), "{lang}");
+    }
+    for (its, says) in [
+        ("network", "The board could not fetch the update."),
+        (
+            "terminal",
+            "This version has to be installed at a computer once.",
+        ),
+        (
+            "back",
+            "The new version did not keep running. The one before is back",
+        ),
+        (
+            "failed-update",
+            "The update did not work. Inkberry goes on as before.",
+        ),
+    ] {
+        fs::write(&word, its).unwrap();
+        let text = words(main(&of("en")));
+        assert!(text.contains(says), "{text}");
+        // Here it is not about the board.
+        let list = page(&world, "");
+        assert!(!words(main(&list)).contains(says) && !list.contains("role=\"alert\""));
+    }
+    for its in ["early", "failed-off", "off"] {
+        fs::write(&word, its).unwrap();
+        assert!(!of("en").contains("role=\"alert\""), "{its}");
+    }
 }
 
 #[test]

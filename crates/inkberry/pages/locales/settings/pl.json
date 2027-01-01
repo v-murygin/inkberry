@@ -42,6 +42,19 @@
         "text": "Obraz zostanie na panelu, ale nie będzie się już zmieniać, a tych stron nie da się otworzyć. Żeby znowu włączyć płytkę, trzeba wyjąć wtyczkę z gniazdka i włożyć ją z powrotem.",
         "doing": "Płytka się wyłącza",
         "wait": "Poczekaj, aż zielona lampka na płytce zgaśnie na dobre, albo dwie minuty. Potem możesz wyjąć wtyczkę z gniazdka. Żeby znowu włączyć płytkę, włóż ją z powrotem."
+      },
+      "update": {
+        "word": "Zaktualizuj",
+        "title": "Zaktualizować Inkberry?",
+        "text": "Płytka pobierze najnowszą wersję i uruchomi Inkberry ponownie. Potrwa to około pięciu minut. Ustawienia, zdjęcia i zalogowane telefony zostaną. Jeśli nowa wersja przestanie działać, poprzednia wróci sama.",
+        "doing": "Trwa aktualizacja Inkberry",
+        "wait": "Potrwa to około pięciu minut. Możesz opuścić tę stronę, ale nie wyjmuj wtyczki z gniazdka. Ta strona wróci sama. Jeśli nie, otwórz ją jeszcze raz.",
+        "computer": "Na komputerze: połącz się z płytką tak jak przy instalacji i wklej ten wiersz. Ustawienia zostaną.",
+        "network": "Płytka nie mogła pobrać aktualizacji. Nic się nie zmieniło. Sprawdź, czy internet w domu działa, i spróbuj ponownie.",
+        "terminal": "Tę wersję trzeba raz zainstalować z komputera. Nic się nie zmieniło.",
+        "failed": "Aktualizacja się nie udała. Inkberry działa dalej jak dotąd.",
+        "back": "Nowa wersja przestała działać. Wróciła poprzednia, z Twoimi ustawieniami.",
+        "panel": "Aktualizacja musi poczekać, aż panel znowu zacznie działać. Co zrobić, jest tutaj: {{link}}."
       }
     },
     "problems": {

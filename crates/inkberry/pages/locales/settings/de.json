@@ -40,6 +40,19 @@
         "text": "Das Bild bleibt auf dem Panel, ändert sich aber nicht mehr, und diese Seiten lassen sich nicht öffnen. Zum Einschalten muss jemand den Stecker ziehen und wieder einstecken.",
         "doing": "Die Platine schaltet sich aus",
         "wait": "Warte, bis das grüne Licht auf der Platine aus bleibt, oder zwei Minuten. Dann kannst du den Stecker ziehen. Zum Einschalten steckst du ihn wieder ein."
+      },
+      "update": {
+        "word": "Aktualisieren",
+        "title": "Inkberry aktualisieren?",
+        "text": "Die Platine lädt die neueste Version und startet Inkberry neu. Das dauert etwa fünf Minuten. Einstellungen, Fotos und angemeldete Handys bleiben. Wenn die neue Version nicht durchläuft, kommt die vorherige von selbst zurück.",
+        "doing": "Inkberry wird aktualisiert",
+        "wait": "Das dauert etwa fünf Minuten. Du kannst diese Seite verlassen, aber zieh nicht den Stecker. Diese Seite kommt von selbst wieder. Wenn nicht, öffne sie noch einmal.",
+        "computer": "An einem Computer: Verbinde dich wie bei der Installation mit der Platine und füge diese Zeile ein. Deine Einstellungen bleiben.",
+        "network": "Die Platine konnte die neue Version nicht laden. Es hat sich nichts geändert. Prüfe, ob das Internet zu Hause geht, und versuche es noch einmal.",
+        "terminal": "Diese Version muss einmal an einem Computer installiert werden. Es hat sich nichts geändert.",
+        "failed": "Die Aktualisierung hat nicht geklappt. Inkberry läuft weiter wie bisher.",
+        "back": "Die neue Version lief nicht durch. Die vorherige ist wieder da, mit deinen Einstellungen.",
+        "panel": "Aktualisieren geht erst, wenn das Panel wieder funktioniert. Was zu tun ist, steht unter {{link}}."
       }
     },
     "problems": {
