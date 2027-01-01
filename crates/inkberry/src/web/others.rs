@@ -15,6 +15,7 @@ use axum::http::{StatusCode, Uri};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use inkberry_core::image::Palette;
+use inkberry_core::rights::{Key, Rights};
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::spawn_blocking;
 use tokio::time::sleep;
@@ -33,7 +34,8 @@ use crate::job::confine::CONFINES;
 use crate::others::archive::LARGEST_PACKED;
 use crate::others::disk::Aside;
 use crate::others::link::{self, Pasted};
-use crate::others::{Fault, Look, MINUTES, Seen, Source, Staged, Wanted};
+use crate::others::{Entry, Fault, Look, MINUTES, Seen, Source, Staged, Wanted};
+use crate::plugins::Plugin;
 
 /// After this nobody waits for a check any more, whatever has become of it.
 const GIVES_UP: Duration = Duration::from_secs((MINUTES + 1) * 60);
@@ -55,6 +57,9 @@ pub(super) struct Checked {
     key: String,
     /// None: somebody gave a link or a file.
     own: Option<Own>,
+    /// The entry whose card was pressed, if it has said all that the plugin may do: this is enough to
+    /// install it.
+    agreed: Option<Entry>,
     /// Where it comes from, in the words of the page.
     from: String,
     pasted: String,
@@ -69,6 +74,8 @@ enum Step {
     Reading,
     Ready(Arc<Staged>),
     Failed(Fault),
+    /// With one press. It has the id of the plugin.
+    Installed(String),
 }
 
 impl Checked {
@@ -103,6 +110,7 @@ impl Checked {
             token: hex(&random::<16>()),
             key: String::new(),
             own: None,
+            agreed: None,
             from,
             pasted: String::new(),
             is_file: false,
@@ -115,12 +123,12 @@ impl Checked {
         format!("/install/{}", self.token)
     }
 
-    /// What the pages show of it. None: it has failed.
+    /// What the pages show of it. None: it has failed, or the plugin is installed.
     fn check(&self) -> Option<Check> {
         let staged = match &self.step {
             Step::Reading => None,
             Step::Ready(staged) => Some(staged.clone()),
-            Step::Failed(_) => return None,
+            Step::Failed(_) | Step::Installed(_) => return None,
         };
         Some(Check {
             token: self.token.clone(),
@@ -166,21 +174,38 @@ impl Turn {
         let address = format!("/install/{}", self.token);
         let site = self.site.clone();
         tokio::spawn(forget(site.clone(), self.token.clone()));
-        let answer = Box::new(move |result| self.end(result));
+        let answer = Box::new(move |result| self.go_on(result));
         (site.links.check_plugin)((wanted, answer));
         address
     }
 
-    fn end(&self, result: Result<Staged, Fault>) {
+    /// Installs at once what one press was enough for.
+    fn go_on(self, result: Result<Staged, Fault>) {
+        let staged = match result {
+            Ok(staged) => Arc::new(staged),
+            Err(fault) => return self.end(Step::Failed(fault)),
+        };
+        let agreed = self.site.checked(&self.token).and_then(|its| its.agreed);
+        let Some(agreed) = agreed.filter(|agreed| is_enough(agreed, &staged)) else {
+            return self.end(Step::Ready(staged));
+        };
+        let site = self.site.clone();
+        let answer = Box::new(move |result| {
+            self.end(match result {
+                Ok(()) => Step::Installed(agreed.id),
+                Err(fault) => Step::Failed(fault),
+            });
+        });
+        (site.links.install)((staged, 0, Seen::Nothing, answer));
+    }
+
+    fn end(&self, step: Step) {
         let now = (self.site.links.now)().steady;
         let mut kept = self.site.kept();
         let its = kept.as_mut().filter(|its| its.token == self.token);
         if let Some(its) = its.filter(|its| matches!(its.step, Step::Reading)) {
             its.at = now;
-            its.step = match result {
-                Ok(staged) => Step::Ready(Arc::new(staged)),
-                Err(fault) => Step::Failed(fault),
-            };
+            its.step = step;
         }
     }
 }
@@ -188,11 +213,26 @@ impl Turn {
 impl Drop for Turn {
     fn drop(&mut self) {
         if self.has_started {
-            return self.end(Err(Fault::NotDrawn("the check has stopped".to_owned())));
+            let fault = Fault::NotDrawn("the check has stopped".to_owned());
+            return self.end(Step::Failed(fault));
         }
         let mut kept = self.site.kept();
         kept.take_if(|its| its.token == self.token);
     }
+}
+
+/// Whether these are the files, the rights and the key that the card of this entry has named.
+fn is_enough(entry: &Entry, staged: &Staged) -> bool {
+    let [offer] = &staged.offers[..] else {
+        return false;
+    };
+    let is_same = |plugin: &Arc<Plugin>| {
+        let manifest = &plugin.manifest;
+        Rights::of(manifest) == entry.may && Key::of(manifest) == entry.key
+    };
+    offer.source.listed
+        && offer.source.sha256 == entry.sha256
+        && offer.plugin.as_ref().is_ok_and(is_same)
 }
 
 /// Drops a check when its time is over, although nobody opens a page: what it has read lies in the
@@ -322,18 +362,26 @@ fn whence(link: &str) -> Result<String, Fault> {
     Ok(format!("{}/{}", repo.host.name(), repo.path))
 }
 
-/// `id`: of an entry in the list. `back`: the page of the list on which it stood.
+/// `id`: of an entry in the list. `sha256`: the files that its card was about. `back`: the page of the
+/// list on which it stood.
 async fn by_list(Of(site): Of<Arc<Site>>, asking: Asking, body: Bytes) -> Response {
     let form = Form::parse(&body);
     let id = form.get("id").unwrap_or_default();
-    let from = {
+    let (entry, there) = {
         let state = lock(&site.state);
-        let entry = state.news.list.entries.iter().find(|its| its.id == id);
-        entry.map(|entry| pages::place_name(&entry.place))
+        let mut entries = state.news.list.entries.iter();
+        let entry = entries.find(|its| its.id == id).cloned();
+        (entry, state.sources.get(id).cloned())
     };
-    let Some(from) = from else {
+    let Some(entry) = entry else {
         return to("/plugins"); // the list has changed
     };
+    if let Some(Some(there)) = &there
+        && there.sha256 == entry.sha256
+    {
+        return to(&added(id)); // the button was pressed twice
+    }
+    let from = pages::place_name(&entry.place);
     let is_page = |back: &&str| *back == "/catalog" || back.starts_with("/catalog?");
     let own = Own::Listed {
         id: id.to_owned(),
@@ -342,9 +390,24 @@ async fn by_list(Of(site): Of<Arc<Site>>, asking: Asking, body: Bytes) -> Respon
             .filter(is_page)
             .unwrap_or("/plugins")
             .to_owned(),
+        sha256: form.get("sha256").unwrap_or_default().to_owned(),
     };
-    let its = Checked::of_own(own, from);
+    // What needs a tick, and a script that nothing shuts in, always has the page before.
+    let may = &entry.may;
+    let is_last = there.is_none()
+        && form.get("sha256") == Some(&*entry.sha256)
+        && may.home.is_empty()
+        && (CONFINES || !may.script);
+    let its = Checked {
+        agreed: is_last.then_some(entry),
+        ..Checked::of_own(own, from)
+    };
     begin(&site, &asking, its, Wanted::Listed(id.to_owned()))
+}
+
+/// Where a new plugin is set up and added.
+fn added(id: &str) -> String {
+    format!("/plugins/add/{}?installed", escape_all(id))
 }
 
 /// Checks what the place of an installed plugin has now.
@@ -474,8 +537,11 @@ async fn checked(Of(site): Of<Arc<Site>>, asking: Asking, Path(token): Path<Stri
         Step::Reading => {
             let visit = asking.visit(&site);
             let own = its.own.as_ref();
-            return Html(pages::reading(&visit, own, &its.from, &its.address())).into_response();
+            let is_last = its.agreed.is_some();
+            let page = pages::reading(&visit, own, &its.from, &its.address(), is_last);
+            return Html(page).into_response();
         }
+        Step::Installed(id) => return to(&added(id)),
         Step::Failed(fault) => fault,
         Step::Ready(staged) => match &staged.offers[..] {
             [offer] => match &offer.plugin {
@@ -542,7 +608,7 @@ impl Open {
     async fn draw(&self, site: &Site) -> Result<Option<Bytes>, Fault> {
         let offer = &self.staged.offers[self.offer];
         let plugin = offer.plugin.as_ref().expect("`find` has looked");
-        let is_open = plugin.manifest.script.is_some() && !CONFINES;
+        let is_open = plugin.manifest.has_code() && !CONFINES;
         if is_open || plugin.samples.is_empty() {
             return Ok(None);
         }
@@ -627,13 +693,12 @@ async fn install(
     };
     let form = Form::parse(&body);
     let seen = Seen::of(form.get("seen").unwrap_or_default());
-    let id = escape_all(open.id());
     let done = match seen {
         Seen::Nothing if open.staged.offers.len() > 1 => {
-            format!("/plugins/add/{id}?installed&rest={token}")
+            format!("{}&rest={token}", added(open.id()))
         }
-        Seen::Nothing => format!("/plugins/add/{id}?installed"),
-        _ => format!("/plugins?updated={id}"),
+        Seen::Nothing => added(open.id()),
+        _ => format!("/plugins?updated={}", escape_all(open.id())),
     };
     if open.is_there(&site) {
         return to(&done); // the button was pressed twice

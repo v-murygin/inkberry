@@ -2,9 +2,10 @@
 {%- extends "layout.html" -%}
 {%- import "parts.html" as p -%}
 {%- set css = ["form", "parts", "shelf", "plugin"] -%}
+{%- set js = ["trust"] if asks_device else [] -%}
 {%- block title %}{{ title }}{% endblock -%}
 {%- block content -%}
-<div class="duo">{{ p.head(title, lead) }}
+<div class="duo">{{ p.head(title, lead) }}{% if stranger %}{% with its = stranger %}{% include "trust.html" %}{% endwith %}{% endif %}
 <div class="stick placed"><ul class="shelf"><li><span class="stand">{{ p.print(src, t("picture"), "print") if src else p.bare(name) }}</span></li></ul></div>
 <div>{% if never %}{% with its = never %}{% include "never.html" %}{% endwith %}{% endif %}
 <form class="dos gap" method="post" action="/input">{% if is_sent %}<a class="do main" href="/">{{ t("inputs.text.open") }}</a>{% elif show %}<button class="do main" name="show" value="{{ id }}">{{ show }}</button>{% endif %}<a class="do" href="/schedule">{{ t("plugins.to_schedule") }}</a><a class="do" href="/plugins">{{ t("plugins.to_plugins") }}</a></form></div></div>

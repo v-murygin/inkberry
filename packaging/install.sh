@@ -3,9 +3,12 @@
 #
 # Everything happens in functions, and only the last line, in braces, calls them: a script that
 # arrives only in part does nothing. Each step may be repeated, so an interrupted run is simply run again.
+#
+# For the button "Update", system.sh calls it with --no-start --release TAG. docs/release.md says what
+# that has to do in every version.
 set -eu
 
-# The project's address. docs/install.md repeats it, and tools/installer compares.
+# The project's address. docs/install.md and system.sh repeat it, and tools/installer compares.
 ADDRESS=https://github.com/v-murygin/inkberry
 DOWNLOADS=$ADDRESS/releases/latest/download
 
@@ -14,11 +17,15 @@ GROUPS_OF_PINS="spi i2c gpio"
 LIB=/usr/local/lib/inkberry # the program, the one before it with .old, and the notices
 COMMAND=/usr/local/bin/inkberry
 DATA=/var/lib/inkberry
-UNIT=/etc/systemd/system/inkberry.service
+UNITS=/etc/systemd/system # with the program's own and the two that do what it asks of root
 CHOICE=/etc/default/inkberry # which panel it is, if the panel does not say so; the unit reads it
+REMEMBERED=$DATA/panel.json # which panel has worked last; the program writes it
+TRYING=$LIB/trying # there while system.sh tries a new version
+WORD=/run/inkberry-system # what system.sh has said last
 BOOT=/boot/firmware/config.txt
 MODULES=/etc/modules-load.d/inkberry.conf
 RESTART_NEEDED=/run/inkberry-restart # /run is empty after a restart
+LOCK=/run/inkberry.lock              # system.sh takes it too, and holds it with --no-start
 # What goes to the end of $BOOT. The first two lines after the title end what stands above them: a
 # section for one model, and the parameters of an overlay. Inky's driver moves its chip select by
 # itself, so the kernel must leave that pin alone.
@@ -33,6 +40,8 @@ main() {
   action=install
   panel=
   delete_data=
+  no_start=
+  tag=
   while [ $# -gt 0 ]; do
     case $1 in
       --from)
@@ -45,6 +54,13 @@ main() {
         panel=$2
         shift
         ;;
+      --no-start) no_start=yes ;;
+      --release)
+        [ -n "${2-}" ] || fail "$USAGE"
+        tag=$2
+        from=$ADDRESS/releases/download/$2
+        shift
+        ;;
       --uninstall) action=uninstall ;;
       --delete-data) delete_data=yes ;;
       *) fail "$USAGE" ;;
@@ -55,6 +71,12 @@ main() {
   [ -z "$panel" ] || [ $action = install ] || fail "$USAGE"
   [ "$(id -u)" = 0 ] || fail "This needs the rights of the administrator: put sudo before sh."
 
+  # Before the traps: clean_up would take away what the other one is working on.
+  if [ -z "$no_start" ]; then
+    umask 077 # the program could hold it if it could read it
+    exec 9>$LOCK
+    flock --timeout 10 9 || fail "Another installation is running. Wait until it has ended, then repeat the command."
+  fi
   umask 022
   trap 'exit 1' HUP INT TERM
   trap clean_up EXIT
@@ -67,16 +89,17 @@ main() {
 
 say() { printf '%s\n' "$1"; }
 
+# Says $1 and ends with $2 or 1.
 fail() {
   told=yes
   printf '\n%s\n' "$1" >&2
-  exit 1
+  exit "${2:-1}"
 }
 
 # shellcheck disable=SC2317 # the trap calls it
 clean_up() {
   code=$?
-  rm -rf "$LIB/new" "$UNIT.new" "$BOOT.new" "$CHOICE.new" 2>/dev/null || true
+  rm -rf "$LIB/new" "$UNITS"/inkberry*.new "$BOOT.new" "$CHOICE.new" 2>/dev/null || true
   rmdir "$LIB" 2>/dev/null || true # only when nothing is installed
   if [ "$code" != 0 ] && [ -z "$told" ]; then
     fail "This has stopped before its end. If a line above says why, put that right.
@@ -97,13 +120,15 @@ Restart the board, then repeat the command."
 install() {
   check_system
   check_other_programs
+  [ -z "$no_start" ] || [ "$(state_of_pins)" = on ] ||
+    fail "This version needs a restart of the board. Install it at a computer. Nothing was changed." 3
   fetch
   check_name
   turn_on_pins
   make_user
   put_in_place
   case $panel in '' | ask) ;; *) keep_choice "$panel" ;; esac
-  start
+  [ -n "$no_start" ] || start
 }
 
 check_system() {
@@ -156,7 +181,7 @@ fetch() {
   mkdir -p $LIB/new || no_space
   for file in SHA256SUMS $archive; do
     code=0
-    if [ "$from" = $DOWNLOADS ]; then
+    if [ "$from" = $DOWNLOADS ] || [ -n "$tag" ]; then
       curl --fail --silent --show-error --location --proto =https \
         --connect-timeout 20 --speed-limit 1 --speed-time 60 --retry 3 \
         --output "$LIB/new/$file" "$from/$file" || code=$?
@@ -180,6 +205,12 @@ Repeat the command. If it happens again, do not install it, and report it to the
   rm $LIB/new/$archive $LIB/new/SHA256SUMS
   version=$($LIB/new/inkberry --version) ||
     fail "Inkberry does not start on this system. It needs Raspberry Pi OS 12 or newer. Nothing was changed."
+  if [ -n "$tag" ]; then
+    case "$version " in
+      "inkberry ${tag#v} "*) ;;
+      *) fail "This is $version and is not $tag. Nothing was changed." ;;
+    esac
+  fi
 }
 
 no_space() {
@@ -253,15 +284,34 @@ make_user() {
 
 put_in_place() {
   sync $LIB/new/*
-  # The same version again must not push out the one before it.
-  if [ -e $LIB/inkberry ] && ! cmp -s $LIB/new/inkberry $LIB/inkberry; then
+  # The same version again must not push out the one before it. Neither must one that has never been
+  # tried to the end.
+  if [ -e $LIB/inkberry ] && [ ! -e $TRYING ] && ! cmp -s $LIB/new/inkberry $LIB/inkberry; then
     ln -f $LIB/inkberry $LIB/inkberry.old
+    if [ -n "$no_start" ]; then
+      cp $UNITS/inkberry.service $LIB/inkberry.service.old
+      sync $LIB/inkberry.service.old
+      sync -f $LIB
+      touch $TRYING # from here on system.sh goes back if anything fails
+      sync -f $LIB
+    fi
   fi
-  cp $LIB/new/inkberry.service $UNIT.new
-  sync $UNIT.new
-  mv $UNIT.new $UNIT
+  units="inkberry-system.service inkberry-system.path inkberry.service"
+  if [ -n "$no_start" ]; then
+    # What goes back if the new version does not run stays as it is until the trial is over.
+    units=inkberry.service
+    for file in system.sh inkberry-system.service inkberry-system.path; do
+      mv $LIB/new/$file $LIB/new/$file.next
+    done
+  fi
+  for unit in $units; do
+    cp "$LIB/new/$unit" "$UNITS/$unit.new"
+    sync "$UNITS/$unit.new"
+    mv "$UNITS/$unit.new" "$UNITS/$unit"
+  done
   mv -f $LIB/new/* $LIB
   ln -sfn $LIB/inkberry $COMMAND
+  [ -n "$no_start" ] || rm -f "${LIB:?}"/*.next $TRYING $WORD # in this order
   sync -f $LIB
   say "Installed $version."
   if [ "$architecture" = armhf ]; then
@@ -273,52 +323,72 @@ newer, the 64-bit Raspberry Pi OS runs them all."
 start() {
   systemctl daemon-reload
   systemctl --quiet enable inkberry
+  systemctl --quiet enable inkberry-system.service
+  systemctl --quiet enable --now inkberry-system.path
   if [ -e $RESTART_NEEDED ] || [ ! -e /dev/spidev0.0 ] || [ ! -e /dev/i2c-1 ]; then
     say "
 Now restart the board, because SPI and I2C start with it:
   sudo reboot
-Within two minutes the panel shows how to go on. If it does not, repeat this command: it then
-tests the panel, and asks which one it is if the panel does not say so."
+This closes the connection. After about two minutes connect again as you did before, and paste this:
+  $(repeat_with "$panel")
+It tests the panel, and asks which one it is if the panel does not say so.
+If the panel already shows a code, you can leave this out: point the camera of your phone at the code."
     [ -e $RESTART_NEEDED ] || say "
 If you have already restarted it, something else keeps SPI or I2C off. Look for lines about them in
 $BOOT."
     return
   fi
-  if [ "$panel" = ask ] || [ ! -e $CHOICE ]; then
+  is_new=
+  [ -e $DATA/settings.toml ] || is_new=yes # or not in use yet
+  # Inkberry remembers a panel that has worked. If it sits loose after the setup, the phone says so.
+  if [ "$panel" = ask ] || { [ ! -e $CHOICE ] && { [ -n "$is_new" ] || [ ! -e $REMEMBERED ]; }; }; then
     if runuser -u $SYSTEM_USER -- $LIB/inkberry panel find >/dev/null 2>&1; then
       rm -f $CHOICE
     else
       ask_for_panel
     fi
   fi
-  if [ -n "$panel" ] || [ ! -e $DATA/settings.toml ]; then # new, or not in use yet
+  if [ -n "$panel" ] || [ -n "$is_new" ]; then
     test_panel
   fi
   say "Starting Inkberry. If the panel is being drawn, this waits for the end, up to two minutes."
   systemctl restart inkberry || does_not_run
   sleep 5
   systemctl --quiet is-active inkberry || does_not_run
-  say "Inkberry is running. Its messages: journalctl -u inkberry"
+  if [ -n "$is_new" ]; then
+    say "
+Inkberry is running. In a minute the panel shows a code. Point the camera of your phone at it; the
+phone has to be in the same Wi-Fi. Everything else is set there, and you can close this window."
+  else
+    say "Inkberry is running again, with your settings."
+  fi
+  say "If something goes wrong, its messages are here: journalctl -u inkberry"
 }
 
 # Asks at the terminal: the standard input may be this script itself.
 ask_for_panel() {
   panels=$($LIB/inkberry panel list)
   again="One from Inky usually does: if yours is from Inky, switch the board off, push the panel
-firmly onto all its pins, switch it on, and repeat the installation."
+firmly onto all its pins, switch it on, connect again, and repeat the installation."
   if ! (: </dev/tty >/dev/tty) 2>/dev/null; then
     no_answer
   fi
+  say "
+The panel does not say which one it is. $again
+" >/dev/tty
+  ask_for_size
   last=$(($(say "$panels" | wc -l) + 1))
   {
     say "
-The panel does not say which one it is. $again
-
 Which panel is it?"
     say "$panels" | cut -d : -f 2- | awk '{ print "  " NR ")" $0 }'
     say "  $last) It is not in this list
 Untested means that nobody has tried this panel with Inkberry yet. Choose only the one that you
-have, because others use other pins."
+have, because others use other pins.
+Panels of one size differ in colour and version. The back of yours often names both, such as V2 or B.
+How to tell them apart: https://github.com/v-murygin/inkberry/blob/main/docs/hardware/README.md#all-sizes
+You can choose again at any time:
+  $(repeat_with ask)"
   } >/dev/tty
   while :; do
     printf 'Number: ' >/dev/tty
@@ -336,20 +406,38 @@ have, because others use other pins."
   keep_choice "$panel"
 }
 
+# Leaves only the panels of one size in the list: there are too many for one screen.
+ask_for_size() {
+  all=$panels
+  while :; do
+    printf 'Its size in inches, such as 7.5, or 0 if you do not know it: ' >/dev/tty
+    read -r size </dev/tty || no_answer
+    size=$(say "$size" | tr , . | sed 's/\.0$//')
+    case $size in
+      0) return ;;
+      '' | *[!0-9.]*) ;;
+      *)
+        panels=$(say "$all" | grep -F -e " $size\"") && return
+        ;;
+    esac
+    panels=$all
+    say "The sizes are $(say "$all" | sed 's/.* \([0-9.]*\)".*/\1/' | LC_ALL=C sort -nu | tr '\n' ' ')" >/dev/tty
+  done
+}
+
 no_answer() {
   fail "Inkberry is installed, but the panel does not say which one it is, and nobody has answered.
 $again
 
-For another panel, repeat it with the line that belongs to yours:
-$(say "$panels" | while IFS= read -r line; do
-    say "${line#*: }:
-  $(repeat_with "${line%%:*}")"
-  done)"
+For another panel, repeat it with the name of yours, such as waveshare-7.5-v2, in place of NAME.
+The names are in https://github.com/v-murygin/inkberry/blob/main/docs/hardware/README.md, and
+\`inkberry panel list\` prints them.
+  $(repeat_with NAME)"
 }
 
 not_in_list() {
   systemctl --quiet disable --now inkberry
-  rm -f $CHOICE
+  rm -f $CHOICE $REMEMBERED
   fail "Inkberry cannot drive this panel yet, so it does not start. Please tell the project the name of
 the panel and its maker."
 }
@@ -361,12 +449,12 @@ PANEL=\"--panel $1\"" >$CHOICE.new
   mv $CHOICE.new $CHOICE
 }
 
-# The command of this installation, with this after --panel.
+# The command of this installation, with this after --panel unless it is empty.
 repeat_with() {
   if [ "$from" = $DOWNLOADS ]; then
-    say "curl -fsSL $DOWNLOADS/install.sh | sudo sh -s -- --panel $1"
+    say "curl -fsSL $DOWNLOADS/install.sh | sudo sh${1:+ -s -- --panel $1}"
   else
-    say "sudo sh '$from/install.sh' --from '$from' --panel $1"
+    say "sudo sh '$from/install.sh' --from '$from'${1:+ --panel $1}"
   fi
 }
 
@@ -386,8 +474,9 @@ test_panel() {
   # shellcheck disable=SC2086 # an option and its value, or nothing
   runuser -u $SYSTEM_USER -- $LIB/inkberry panel test $PANEL ||
     fail "Inkberry is installed, but the panel does not answer; the line above says why.
-Switch the board off, push the panel firmly onto all its pins, switch it on, and repeat this
-command.$(other_panel)"
+Switch the board off, push the panel firmly onto all its pins, switch it on, connect again, and
+paste this:
+  $(repeat_with "$panel")$(other_panel)"
   [ -z "$PANEL" ] || say "If the panel shows no test card, look whether it sits firmly on its pins.$(other_panel)"
 }
 
@@ -404,13 +493,21 @@ The way back to the version before:
 # ---- Removing
 
 uninstall() {
-  if [ -e $UNIT ]; then
+  if [ -e $UNITS/inkberry-system.path ]; then
+    systemctl --quiet disable --now inkberry-system.path
+    rm $UNITS/inkberry-system.path
+  fi
+  if [ -e $UNITS/inkberry-system.service ]; then
+    systemctl --quiet disable inkberry-system.service
+    rm $UNITS/inkberry-system.service
+  fi
+  if [ -e $UNITS/inkberry.service ]; then
     say "Stopping Inkberry. If the panel is being drawn, this waits for the end, up to two minutes."
     systemctl --quiet disable --now inkberry
-    rm $UNIT
+    rm $UNITS/inkberry.service
   fi
   systemctl daemon-reload
-  rm -rf $LIB $COMMAND $CHOICE $RESTART_NEEDED
+  rm -rf $LIB $COMMAND $CHOICE $REMEMBERED $RESTART_NEEDED $WORD
   if uses_inkypi; then
     say "SPI and I2C stay on, because InkyPi needs them."
   else

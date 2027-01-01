@@ -12,6 +12,12 @@
   "credit": "天气数据：{{name}}",
   "feels_like": "体感",
   "wind": "风",
+  "speed": {
+    "units": "°C时用km/h，°F时用mi/h",
+    "kmh": "km/h",
+    "mph": "mi/h",
+    "ms": "m/s"
+  },
   "humidity": "湿度",
   "sunrise": "日出",
   "sunset": "日落",

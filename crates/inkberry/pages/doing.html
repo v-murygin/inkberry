@@ -1,0 +1,9 @@
+{#- While the board goes off or restarts, or Inkberry is updated, in place of Settings. install.js looks for `data-again` in it. -#}
+{%- extends "layout.html" -%}
+{%- set css = ["install"] -%}
+{%- set js = ["install"] -%}
+{%- set text = "settings.board." ~ wish -%}
+{%- block title %}{{ t(text ~ ".doing") }}{% endblock -%}
+{%- block content -%}
+<header{% if reload %} data-again{% endif %}><h1>{{ t(text ~ ".doing") }}</h1><p class="lead">{{ t(text ~ ".wait") }}</p>{% if reload %}<i class="bar"></i>{% endif %}</header>
+{%- endblock -%}

@@ -13,6 +13,7 @@
       "lead": "Para a casa toda. Os ajustes de cada plugin estão em {{link}}.",
       "plugins": "“Plugins”",
       "itself": "o próprio painel",
+      "clock": "relógio de 12 horas",
       "several": "{{count}}: {{names}}",
       "more": "{{count}}: {{names}} e outros",
       "in_one": "{{count}} com acesso",
@@ -22,6 +23,38 @@
       "open": "Abrir",
       "let": "Dar acesso, remover",
       "solve": "O que fazer"
+    },
+    "board": {
+      "title": "A placa",
+      "early": "A placa acabou de iniciar. Você pode desligá-la ou reiniciá-la cinco minutos depois do início.",
+      "failed": "A placa não reagiu. Tente de novo ou digite isto em um computador: {{command}}",
+      "restart": {
+        "word": "Reiniciar a placa",
+        "title": "Reiniciar a placa?",
+        "text": "O painel termina a imagem antes. Em cerca de dois minutos, tudo volta.",
+        "doing": "A placa está reiniciando",
+        "wait": "Isso leva cerca de dois minutos. Esta página volta sozinha. Se não voltar, abra-a de novo."
+      },
+      "off": {
+        "word": "Desligar a placa",
+        "title": "Desligar a placa?",
+        "text": "A imagem fica no painel, mas não muda mais, e estas páginas não abrem. Para ligar a placa de novo, alguém precisa tirar o plugue da tomada e colocá-lo de volta.",
+        "doing": "A placa está desligando",
+        "wait": "Espere até a luz verde da placa ficar apagada, ou dois minutos. Depois você pode tirar o plugue da tomada. Para ligar a placa de novo, coloque-o de volta."
+      },
+      "update": {
+        "word": "Atualizar",
+        "title": "Atualizar o Inkberry?",
+        "text": "A placa baixa a versão mais recente e reinicia o Inkberry. Isso leva cerca de cinco minutos. Seus ajustes, suas fotos e os celulares com acesso são mantidos. Se a nova versão parar de funcionar, a anterior volta sozinha.",
+        "doing": "O Inkberry está sendo atualizado",
+        "wait": "Isso leva cerca de cinco minutos. Você pode sair desta página, mas não tire o plugue da tomada. Esta página volta sozinha. Se não voltar, abra-a de novo.",
+        "computer": "Para atualizar por um computador, conecte-se à placa como na instalação e cole esta linha. Seus ajustes são mantidos.",
+        "network": "A placa não conseguiu baixar a atualização. Nada mudou. Verifique se a internet funciona em casa e tente de novo.",
+        "terminal": "Esta versão precisa ser instalada uma vez por um computador. Nada mudou.",
+        "failed": "A atualização não deu certo. O Inkberry continua como antes.",
+        "back": "A nova versão parou de funcionar. A anterior voltou, com os seus ajustes.",
+        "panel": "Para atualizar, o painel precisa voltar a funcionar. O que fazer está em {{link}}."
+      }
     },
     "problems": {
       "one": "Um. Todo o resto funciona.",
@@ -109,7 +142,8 @@
     },
     "language": {
       "lead": "Para o painel e para estas páginas.",
-      "units": "Temperatura e vento"
+      "units": "Temperatura e vento",
+      "clock": "{{hours}}, por exemplo {{time}}"
     },
     "panel": {
       "picture": "É assim que o painel vai ficar pendurado",
@@ -127,6 +161,10 @@
         "270": "Virado para a esquerda"
       },
       "turn": "Vire a moldura na parede e depois diga aqui como ela está pendurada.",
+      "mat": "Espaço para um passe-partout",
+      "with_mat": "espaço para um passe-partout",
+      "mat_note": "Se um passe-partout cobre a borda da imagem, digite quantos milímetros ele cobre em cada lado. A imagem deste painel mede cerca de {{width}} × {{height}} mm.",
+      "mat_edge": "A borda fica branca. Se depois de salvar o passe-partout ainda cobrir algo, digite ali um milímetro a mais.",
       "press": "Ao pressionar um botão",
       "fast": "Desenhar mais rápido",
       "fast_note": "Cerca de {{fast}} segundos em vez de {{normal}}. O fabricante chama este método de experimental e não conhece o efeito dele ao longo dos anos.",

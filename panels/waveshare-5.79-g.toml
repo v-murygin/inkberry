@@ -1,0 +1,59 @@
+# Pins, commands and values: Waveshare's epd5in79g.py and epdconfig.py in
+# github.com/waveshareteam/e-Paper, RaspberryPi_JetsonNano/python/lib/waveshare_epd, revision
+# d28b3c4cfc78eef1c6cd6e6e3013654e449d2864 (text of the MIT licence in the file).
+# The driver ends with 10 03, which is no sleep here but the picture. Here 02 and 07 a5 end it, as
+# for the other panels of this family; EPD_5in79g.c sends 07 a5.
+id = "waveshare-5.79-g"
+name = 'Waveshare 5.79" G, black, white, yellow and red'
+family = "uc"
+tested = false
+width = 792
+height = 272
+inches = 5.79
+palette = "Bwry"
+# Waveshare's manuals: at least 180 s.
+min_interval_s = 180
+
+[pins]
+cs = 8
+dc = 25
+reset = 17
+busy = 24
+power = 18
+spi_hz = 4_000_000
+
+[refresh]
+limit_s = 48
+closing = [[0x02, 0x00], "ready", [0x07, 0xA5]]
+
+[refresh.normal]
+seconds = 24.0
+start = [
+  { pause_ms = 200 },
+  { reset_ms = [1, 200] },
+  "ready",
+  { pause_ms = 200 },
+  [0xA2, 0x01],
+  [0x00, 0x03, 0x29],
+  [0xA2, 0x02],
+  [0x00, 0x07, 0x29],
+  [0xA2, 0x00],
+  [0x50, 0x97],
+  [0x61, 0x01, 0x8C, 0x01, 0x10],
+  [0x06, 0x38, 0x38, 0x38, 0x00],
+  [0xE9, 0x01],
+  [0xE0, 0x01],
+]
+powered = [
+  [0x04],
+  "ready",
+  { pause_ms = 200 },
+  [0xA2, 0x02],
+  { picture = 0x10, bits = 2, values = [0, 1, 2, 3], columns = [0, 396], rows = "ends" },
+  [0xA2, 0x01],
+  { picture = 0x10, bits = 2, values = [0, 1, 2, 3], columns = [396, 792], rows = "ends" },
+  [0xA2, 0x00],
+  [0x12, 0x00],
+  "refreshed",
+  { pause_ms = 200 },
+]

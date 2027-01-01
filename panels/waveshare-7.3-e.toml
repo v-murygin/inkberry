@@ -1,16 +1,19 @@
-# Pins, speed, commands and values: Waveshare's epd7in3e.py and epdconfig.py in
+# Pins, commands and values: Waveshare's epd7in3e.py and epdconfig.py in
 # github.com/waveshareteam/e-Paper, RaspberryPi_JetsonNano/python/lib/waveshare_epd, revision
-# d28b3c4cfc78eef1c6cd6e6e3013654e449d2864, both with the text of the MIT licence in the file.
+# d28b3c4cfc78eef1c6cd6e6e3013654e449d2864 (text of the MIT licence in the file).
+# The driver switches the high voltage on twice, the first time long before the refresh. Here it is
+# on only for the refresh, as in Pimoroni's driver for the same kind of panel.
 id = "waveshare-7.3-e"
-name = "Waveshare 7.3\" E, Spectra 6"
-family = "spectra6"
+name = 'Waveshare 7.3" E, Spectra 6'
+family = "uc"
 tested = false
 width = 800
 height = 480
+inches = 7.3
 palette = "Spectra6"
 # For photos: see inky-impression-7.3-e673.toml.
 measured = [[38, 27, 44], [200, 200, 200], [214, 197, 1], [140, 28, 19], [33, 81, 159], [52, 101, 71]]
-# Waveshare's manual: at least 180 s.
+# Waveshare's manuals: at least 180 s.
 min_interval_s = 180
 
 [pins]
@@ -22,13 +25,15 @@ power = 18
 spi_hz = 4_000_000
 
 [refresh]
-# Waveshare's manual.
-normal_s = 25.0
+limit_s = 50
+closing = [[0x02, 0x00], "ready", [0x07, 0xA5]]
 
-[commands]
-reset_ms = [2, 20]
-settle_ms = 30
+[refresh.normal]
+seconds = 25.0
 start = [
+  { reset_ms = [2, 20] },
+  "ready",
+  { pause_ms = 30 },
   [0xAA, 0x49, 0x55, 0x20, 0x08, 0x09, 0x18],
   [0x01, 0x3F],
   [0x00, 0x5F, 0x69],
@@ -42,7 +47,6 @@ start = [
   [0x61, 0x03, 0x20, 0x01, 0xE0],
   [0x84, 0x01],
   [0xE3, 0x2F],
+  { picture = 0x10, bits = 4, values = [0, 1, 2, 3, 5, 6] },
 ]
-before_refresh = []
-after = []
-sleep = [0x07, 0xA5]
+powered = [[0x04], "ready", [0x12, 0x00], "refreshed"]

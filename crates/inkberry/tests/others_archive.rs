@@ -223,6 +223,27 @@ fn a_plugin_comes_out_as_it_went_in() {
 }
 
 #[test]
+fn every_script_comes_along_in_any_language() {
+    let more = "inkberry = \"0.2.0\"\nscript = \"main.py\"\nsites = [\"example.com\"]\n\
+                [[sources]]\nname = \"web\"\nload = \"load.py\"\nevery = \"1h\"";
+    let scripts = ["main.py", "load.py"].map(|path| text(path, "def run(): pass"));
+    let mut all = vec![
+        text("plugin.toml", &manifest("tides", more)),
+        text("template.html", "<p>Tides</p>"),
+        text("other.py", "nobody names it"),
+    ];
+    all.extend(scripts.clone());
+    for packed in both(&all) {
+        let found = read_all("scripts", &packed);
+        let came = files(only(&found));
+        for (path, content) in &scripts {
+            assert_eq!(came.get(path), Some(content), "{path}");
+        }
+        assert!(!came.contains_key("other.py"));
+    }
+}
+
+#[test]
 fn no_path_of_an_archive_is_written() {
     let evil = [
         "../plugin.toml",

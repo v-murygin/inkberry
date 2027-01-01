@@ -14,7 +14,7 @@
     "list": {
       "title": "More plugins",
       "find": "Find more plugins",
-      "lead": "The makers of Inkberry have looked through these. Before you install one, you see what it may do.",
+      "lead": "The makers of Inkberry have looked through these. Each says what it may do.",
       "install": "Install",
       "all_one": "Show the plugin",
       "all_other": "Show all {{count}} plugins",
@@ -70,7 +70,8 @@
     "reading": {
       "title": "Loading the plugin",
       "from": "From {{host}}",
-      "stay": "You can leave this page. For 10 minutes the way back stands under “From a link or a file”."
+      "stay": "You can leave this page. For 10 minutes the way back stands under “From a link or a file”.",
+      "at_once": "It is installed as soon as it has come. You can leave this page: it then stands under “{{more}}”."
     },
     "several": {
       "title": "Which plugin?",
@@ -104,6 +105,8 @@
     },
     "may": {
       "asks": "Asks {{host}}",
+      "asks_all": "Asks {{hosts}}",
+      "asks_below": "Asks every site that ends in .{{host}}",
       "asks_any": "Asks an address that you enter",
       "home": "Reaches a device in your home",
       "home_which": "{{address}}, {{every}}.",
@@ -115,6 +118,11 @@
       "every_hours_other": "every {{count}} hours",
       "learns": "This happens {{every}}. The site sees the internet address of your home.",
       "learns_more": "This happens {{every}}. The site sees the internet address of your home and {{things}}.",
+      "by_script": "The plugin’s own program asks there.",
+      "tells": "Can send details of the panel",
+      "tells_note": "Wherever its own program asks, it can send the language, units, country, time zone and size of the panel.",
+      "sends": "Can send on what you enter",
+      "sends_note": "Wherever its own program asks, it can send what you enter under {{labels}}, and also the language, units, country, time zone and size of the panel.",
       "entered": "what you enter under {{labels}}",
       "language": "the language of the panel",
       "units": "the units of the panel",
@@ -128,7 +136,9 @@
       "script_note": "It runs closed in, and is stopped if it takes too long.",
       "script_open": "It is stopped if it takes too long.",
       "nothing": "Only draws its picture",
-      "nothing_note": "It asks nobody."
+      "nothing_note": "It asks nobody.",
+      "key": "Needs a key or a password",
+      "key_optional": "Can use a key or a password"
     },
     "allow": {
       "device": "This plugin may ask {{address}} in my home",

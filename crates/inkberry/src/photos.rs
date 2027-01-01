@@ -122,7 +122,7 @@ impl Photos {
         let new = self.folder.join("new");
         let taken = create(&new)
             .map_err(failed)
-            .and_then(|output| run(program, upload, output))
+            .and_then(|output| run(program, &["take-photo"], upload, output))
             .and_then(|()| self.keep(&new, now).map_err(failed));
         if taken.is_err() {
             let _ = fs::remove_file(&new); // an error means that there was none
@@ -242,7 +242,7 @@ fn number(name: &str) -> Option<u32> {
 }
 
 /// Readable and writable for the owner only. One that is left over goes first, with its rights.
-fn create(path: &Path) -> io::Result<File> {
+pub(crate) fn create(path: &Path) -> io::Result<File> {
     match fs::remove_file(path) {
         Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
         _ => {}
@@ -252,18 +252,18 @@ fn create(path: &Path) -> io::Result<File> {
     options.open(path)
 }
 
-fn failed(error: io::Error) -> Refusal {
+pub(crate) fn failed(error: io::Error) -> Refusal {
     if error.kind() == ErrorKind::StorageFull {
         return Refusal::CardFull;
     }
     Refusal::Failed(JobError::Failed(error.to_string()))
 }
 
-/// Has `program` make the photo `output` from `upload`.
-fn run(program: &Path, upload: File, output: File) -> Result<(), Refusal> {
+/// Has `program` make the photo `output` from `upload` with one of its hidden commands.
+pub(crate) fn run(program: &Path, how: &[&str], upload: File, output: File) -> Result<(), Refusal> {
     let mut command = Command::new(program);
     command
-        .arg("take-photo")
+        .args(how)
         .env_clear()
         .stdin(upload)
         .stdout(output)

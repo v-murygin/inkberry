@@ -34,7 +34,7 @@ def upper(word):
 
 def pattern(cldr, **fields):
     """The pattern with our placeholders. CLDR puts letters that are words between quotes."""
-    parts = re.findall(r"'([^']*)'|(E+|c+|d+|M+|L+|y+)|([^A-Za-z']+)", cldr)
+    parts = re.findall(r"'([^']*)'|(E+|c+|d+|M+|L+|y+|h+|m+|a+)|([^A-Za-z']+)", cldr)
     text = "".join(word or other or "{{%s}}" % fields[field[0]] for word, field, other in parts)
     # The month as a number is part of its name here: "12月".
     return text.replace("{{month}}月", "{{month}}")
@@ -43,6 +43,8 @@ def pattern(cldr, **fields):
 def language_file(code):
     cldr = NAMES.get(code, code)
     dates = read("dates-full", cldr, "ca-gregorian")["dates"]["calendars"]["gregorian"]
+    # Whoever counts to 12 in English mostly writes it as in America: "6 PM".
+    clock = read("dates-full", "en", "ca-gregorian")["dates"]["calendars"]["gregorian"] if code == "en" else dates
     symbols = read("numbers-full", cldr, "numbers")["numbers"]["symbols-numberSystem-latn"]
     units = read("units-full", cldr, "units")["units"]["short"]
     lists = read("misc-full", cldr, "listPatterns")["listPatterns"]["listPattern-type-standard"]
@@ -60,6 +62,11 @@ def language_file(code):
 
     def date(skeleton):
         return pattern(formats[skeleton], E="weekday", c="weekday", d="day", M="month", L="month", y="year")
+
+    def time(skeleton):
+        text = clock["dateTimeFormats"]["availableFormats"][skeleton]
+        # No line breaks in a time.
+        return pattern(text, h="hour", m="minute", a="period").replace(" ", "\u202f")
 
     def between(text):
         return re.fullmatch(r"\{0\}(.*)\{1\}", text)[1]
@@ -88,9 +95,13 @@ def language_file(code):
         "weekdays": days("stand-alone", "wide"),
         "weekdays_short": days("stand-alone", "abbreviated"),
         "weekdays_dated": days("format", "abbreviated"),
+        "time_12": time("hm"),
+        "hour_12": time("h"),
+        "periods": {name: clock["dayPeriods"]["format"]["abbreviated"][name] for name in ("am", "pm")},
         "decimal": symbols["decimal"],
         **speed("speed_metric", "speed-kilometer-per-hour"),
         **speed("speed_imperial", "speed-mile-per-hour"),
+        **speed("speed_ms", "speed-meter-per-second"),
         "list": between(lists["middle"]),
         "list_end": between(lists["end"]),
     }

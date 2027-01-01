@@ -8,6 +8,13 @@ update = "30m"
 uses = ["weather"]
 views = ["days", "hours"]
 
+[[settings]]
+key = "speed"
+label = "t:wind"
+type = "choice"
+options = ["units", "kmh", "mph", "ms"] # those of the filter `speed`
+default = "units"
+
 [[action]]
 id = "switch"
 label = "t:views" # the view that it leads to: `views.days` or `views.hours`

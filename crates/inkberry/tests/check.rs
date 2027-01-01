@@ -290,6 +290,54 @@ fn check_gives_hints() {
     assert_eq!((code, &found["hints"]), (Some(0), &json!(long)));
 }
 
+/// Its samples have the data already, so a mistake in what asks would show only on the board.
+#[cfg(feature = "scripts")]
+#[test]
+fn a_script_that_asks_is_read() {
+    let mine = mine("load");
+    let source = "\nsites = [\"api.example.com\"]\ninkberry = \"0.2.0\"\n\
+        [[sources]]\nname = \"web\"\nload = \"load.js\"\nevery = \"1h\"\n";
+    let manifest = mine.join("plugin.toml");
+    let text = fs::read_to_string(&manifest).unwrap();
+    let (head, tables) = text.split_at(text.find("\n[").unwrap_or(text.len()));
+    let told = |file: &str, code: &str| {
+        let source = source.replace("load.js", file);
+        fs::write(&manifest, format!("{head}{source}{tables}")).unwrap();
+        fs::write(mine.join(file), code).unwrap();
+        let (code, verdict) = verdict(mine.to_str().unwrap());
+        (
+            code,
+            verdict["problems"].clone(),
+            verdict["hints"].to_string(),
+        )
+    };
+
+    let good = "export async function load() {
+        await fetch(`https://api.example.com/${1}`); await fetch(\"https://other.example.com/a\");
+    }";
+    let python = "def load(ctx):
+        a = ctx; fetch(f'https://api.example.com/{a}'); fetch(\"https://other.example.com/a\")";
+    for (file, good) in [("load.js", good), ("load.py", python)] {
+        let (code, problems, hints) = told(file, good);
+        assert_eq!((code, problems), (Some(0), json!([])));
+        assert!(hints.contains("names other.example.com"), "{hints}");
+        assert!(!hints.contains("names api.example.com"), "{hints}");
+    }
+
+    for (file, wrong, why) in [
+        ("load.js", "export async function load( {", "at load.js:1:"),
+        ("load.js", "export function run() {}", "called `load`"),
+        ("load.py", "\ndef load(ctx)", ", load.py, line 2"),
+        ("load.py", "def run(event, ctx): pass", "called `load`"),
+    ] {
+        let (code, problems, _) = told(file, wrong);
+        assert_eq!(code, Some(1), "{wrong}");
+        let text = problems.to_string();
+        assert!(text.contains(why), "{text}");
+        assert_eq!(text.matches(file).count(), 1, "{text}");
+    }
+}
+
 #[test]
 fn missing_plural_forms_are_hints() {
     let mine = mine("plurals");
@@ -305,26 +353,35 @@ fn missing_plural_forms_are_hints() {
 #[test]
 fn check_shows_the_lines_for_home() {
     let mine = mine("home");
-    let summary = "{% if settings.text %}{{ settings.text }}\n\n{{ now|date('long') }}{% endif %}";
+    let summary = "{% if settings.text %}{{ settings.text }}\n\n{{ data.bird }}{% endif %}";
     fs::write(mine.join("summary.txt"), summary).unwrap();
     let empty = r#"{ "now": "2026-12-30T09:15:00Z", "time_zone": "Europe/Berlin", "data": {},
         "settings": { "text": "" } }"#;
     fs::write(mine.join("samples/empty.json"), empty).unwrap();
     replace(&mine.join("template.html"), "{{ text }}", "Text");
     let sample = fs::read_to_string(mine.join("samples/example.json")).unwrap();
-    let sample: Value = serde_json::from_str(&sample).unwrap();
+    let mut sample: Value = serde_json::from_str(&sample).unwrap();
+    sample["data"] = json!({ "bird": "Duck" });
+    sample["words"] = json!({ "de": { "Duck": "Ente" } });
+    fs::write(mine.join("samples/example.json"), sample.to_string()).unwrap();
+    fs::write(mine.join("locales/de.json"), "{}").unwrap();
     let text = sample["settings"]["text"].as_str().unwrap();
     let (_, found) = verdict(mine.to_str().unwrap());
-    let date = found["home"][1]["lines"][1].as_str().unwrap();
     let home = json!([
         { "sample": "empty", "lang": "en", "lines": [] },
-        { "sample": "example", "lang": "en", "lines": [text, date] },
+        { "sample": "empty", "lang": "de", "lines": [] },
+        { "sample": "example", "lang": "en", "lines": [text, "Duck"] },
+        { "sample": "example", "lang": "de", "lines": [text, "Ente"] },
     ]);
     assert_eq!(found["home"], home);
     let output = check(&[mine.to_str().unwrap()]);
     let lines = String::from_utf8(output.stdout).unwrap();
-    let expected = format!("Home, empty, en: only the name\nHome, example, en: {text} / {date}\n");
-    assert!(lines.starts_with(&expected), "{lines}");
+    assert!(
+        lines.starts_with("Home, empty, en: only the name\n"),
+        "{lines}"
+    );
+    let german = format!("\nHome, example, de: {text} / Ente\n");
+    assert!(lines.contains(&german), "{lines}");
 }
 
 #[test]
@@ -473,7 +530,8 @@ fn publishing_wants_what_the_design_lists() {
             "rates",
             |mine| replace(&mine.join("plugin.toml"), "\"mine\"", "\"rates\""),
             Weight::Hint,
-            "`rates` is the name of an example",
+            "`rates` is the name of an example. People can have only one plugin with a name, so take \
+             one that says what yours shows",
         ),
         (
             "plants",

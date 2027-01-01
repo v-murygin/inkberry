@@ -2,7 +2,7 @@
 //!
 //! Each step has a file: `link` reads what was pasted, `git` finds the commit and its files, `archive`
 //! takes the plugins out, and `disk` puts them in their place. `catalog` is the list, `look` asks once
-//! a day, `author` checks a link on a terminal, and `publish` is for those who keep the list.
+//! a day, `author` checks a link on a terminal, and `publish` is for the repository that has the list.
 
 pub mod archive;
 pub mod author;
@@ -25,6 +25,7 @@ use axum::body::Bytes;
 use inkberry_core::app::{Now, Setup};
 use inkberry_core::job::JobError;
 use inkberry_core::manifest::{Category, FORMAT, Head};
+use inkberry_core::rights::{Key, Rights};
 use inkberry_core::version::Version;
 use jiff::Timestamp;
 use jiff::civil::Date;
@@ -34,6 +35,7 @@ use self::archive::Problem;
 pub use self::author::check_link;
 use self::disk::Aside;
 use crate::fetch::{Fetch, escape_all};
+use crate::job::script::runs;
 use crate::job::{self, confine::CONFINES};
 use crate::plugins::{self, Plugin};
 use crate::run::{of_sample, png};
@@ -164,6 +166,19 @@ pub struct Source {
     /// Its files are those of an entry in the list.
     pub listed: bool,
     pub from: From,
+}
+
+impl Source {
+    /// Whether whoever trusts files from here can trust those from `other` as well, and what comes
+    /// from there later. A file can come from anybody.
+    pub fn is_as_trusted(&self, other: &Source) -> bool {
+        let is_same_place = match (&self.from, &other.from) {
+            (From::Link { place, .. }, From::Link { place: new, .. }) => place.is_same(new),
+            (_, From::File { .. }) => self.sha256 == other.sha256,
+            _ => false,
+        };
+        is_same_place || self.listed && other.listed
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -321,7 +336,7 @@ pub struct Newer {
     pub version: Option<Version>,
 }
 
-/// `catalog/plugins.json`, as far as this program can use it.
+/// `plugins.json`, as far as this program can use it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct List {
     pub entries: Vec<Entry>,
@@ -364,6 +379,8 @@ pub struct Entry {
     /// In the language of the panel and in English, like the next one, by language.
     pub name: BTreeMap<String, String>,
     pub about: BTreeMap<String, String>,
+    pub may: Rights,
+    pub key: Option<Key>,
     /// The name of its file.
     pub picture: String,
 }
@@ -640,13 +657,20 @@ fn judge(
         text,
         author: reach(source, None),
     })?;
-    if !cfg!(feature = "scripts") && plugin.script.is_some() {
+    if !runs(&plugin.manifest) {
         return Err(Fault::NeedsScripts);
     }
     source.sha256 = disk::hash(folder).map_err(|error| disk::fault(&error))?;
     let list = &around.news.list;
     let mut entries = list.entries.iter();
-    source.listed = entries.any(|entry| entry.sha256 == source.sha256);
+    // Anybody can copy the files of the list, and bring others from the same place later.
+    source.listed = entries.any(|entry| {
+        let is_there = match &source.from {
+            From::Link { place, .. } => place.is_same(&entry.place),
+            From::File { .. } => true,
+        };
+        is_there && entry.sha256 == source.sha256
+    });
     if let Some(why) = list.against(Some(source), &source.sha256) {
         return Err(Fault::Withdrawn(why));
     }
@@ -699,7 +723,7 @@ pub fn draw(
 ) -> Result<Option<Bytes>, Fault> {
     let plugin = offer.plugin.as_ref().map_err(Fault::clone)?;
     let picture = offer.picture.get_or_init(|| {
-        if plugin.samples.is_empty() || plugin.script.is_some() && !CONFINES {
+        if plugin.samples.is_empty() || plugin.manifest.has_code() && !CONFINES {
             return Ok(None);
         }
         let mistake = |text| Fault::Mistake {

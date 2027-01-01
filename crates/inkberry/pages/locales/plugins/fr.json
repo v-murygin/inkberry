@@ -48,6 +48,21 @@
       "back": "Revenir à {{name}} sans changer de lieu"
     },
     "units": "Les mêmes que pour tout le panneau : {{units}}",
+    "secret": {
+      "saved": "Enregistré. Aucune page ne l’affiche plus. Ce que vous saisissez ici le remplace.",
+      "moved": "Si vous changez l’adresse, saisissez-le aussi de nouveau.",
+      "optional": "Le plugin fonctionne aussi sans cela.",
+      "forget": "Retirer ce qui est enregistré",
+      "again": "La clé ou le mot de passe que vous avez saisi n’est pas enregistré. Saisissez-le de nouveau, car aucune page ne l’affiche."
+    },
+    "trust": {
+      "title": "Est-ce vraiment votre appareil ?",
+      "what": "{{host}} présente un certificat, une sorte de passeport, qu’il a créé lui-même. Le panneau ne peut pas savoir s’il est authentique, mais vous, oui. Tant que vous ne lui faites pas confiance, le panneau ne lui envoie rien, pas même votre clé.",
+      "changed": "Est-ce toujours votre appareil ?",
+      "what_changed": "Un certificat est une sorte de passeport. {{host}} en présente maintenant un autre que celui auquel vous avez fait confiance. C’est le cas après un renouvellement, ou si un autre appareil répond à sa place. Tant que vous ne lui faites pas confiance, le panneau ne lui envoie rien.",
+      "compare": "Comparez cette empreinte (SHA-256) avec celle que l’appareil affiche. Dans Proxmox, ouvrez le nœud, puis Système → Certificats, et là pveproxy-ssl.pem ou, s’il n’est pas dans la liste, pve-ssl.pem. D’autres appareils l’affichent dans leurs réglages, sous certificat, HTTPS ou sécurité. Si elle est différente ou si vous ne la trouvez pas, ne faites pas confiance à l’appareil : quelqu’un pourrait vouloir votre clé.",
+      "act": "C’est la même : faire confiance à cet appareil"
+    },
     "name": {
       "copy": "Pour le distinguer du premier."
     },

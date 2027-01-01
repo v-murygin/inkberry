@@ -14,7 +14,7 @@ use gpiocdev::request::Builder;
 use gpiocdev::{Chip, Request};
 use i2cdev::core::I2CDevice;
 use i2cdev::linux::{LinuxI2CDevice, LinuxI2CError};
-use inkberry_core::panel::{Button, Description, Pins};
+use inkberry_core::panel::{Button, Chips, Description, Family, Pins};
 use spidev::{SpiModeFlags, Spidev, SpidevOptions};
 
 use crate::board::pin_in_use;
@@ -49,6 +49,7 @@ pub fn eeprom() -> Result<[u8; 29], String> {
 pub fn wires(description: &Description) -> Result<Wires, String> {
     let &Pins {
         cs,
+        second_cs,
         dc,
         reset,
         busy,
@@ -56,9 +57,16 @@ pub fn wires(description: &Description) -> Result<Wires, String> {
         spi_hz,
         ..
     } = &description.pins;
+    // A wire that nothing drives says that the panel is ready.
+    let (is_busy, idle) = match description.family {
+        Family::Uc => (Value::Inactive, Bias::PullUp),
+        Family::Ssd => (Value::Active, Bias::PullDown),
+    };
+    let selects: Vec<_> = [cs].into_iter().chain(second_cs).collect();
+    let high: Vec<_> = selects.iter().copied().chain([reset]).collect();
     let mut lines = builder();
     lines
-        .with_lines(&[cs, reset])
+        .with_lines(&high)
         .as_output(Value::Active)
         .with_bias(Bias::Disabled)
         .with_line(dc)
@@ -66,42 +74,63 @@ pub fn wires(description: &Description) -> Result<Wires, String> {
         .with_bias(Bias::Disabled)
         .with_line(busy)
         .as_input()
-        .with_bias(Bias::PullUp);
+        .with_bias(idle);
     if let Some(power) = power {
         lines.with_line(power).as_output(Value::Active);
     }
-    let pins: Vec<_> = [cs, dc, reset, busy].into_iter().chain(power).collect();
+    let others = [dc, busy].into_iter().chain(power);
+    let pins: Vec<_> = high.iter().copied().chain(others).collect();
     let lines = Arc::new(request(&mut lines, &pins)?);
     if power.is_some() {
         thread::sleep(SUPPLY);
     }
-    let send = sender(lines.clone(), spi(spi_hz)?, cs, dc);
+    let send = sender(lines.clone(), spi(spi_hz)?, selects, dc);
     let resets = lines.clone();
     Ok(Wires {
         reset: Box::new(move |held| set(&resets, reset, !held)),
         send,
         busy: Box::new(move || {
             let value = lines.value(busy).map_err(|error| explain(CHIP, error))?;
-            Ok(value == Value::Inactive)
+            Ok(value == is_busy)
         }),
         sleep: Box::new(thread::sleep),
     })
 }
 
-fn sender(lines: Arc<Request>, mut spi: Spidev, cs: u32, dc: u32) -> SendCommand {
-    Box::new(move |command, data| {
+/// Whether nothing else has the pins of a panel. It only asks the kernel and requests none of them,
+/// so nothing changes on the wires.
+pub fn are_free(pins: &Pins) -> Result<(), String> {
+    Spidev::open(SPI).map_err(|error| explain(SPI, error))?;
+    Chip::from_path(CHIP).map_err(|error| explain(CHIP, error))?;
+    let wires = [pins.cs, pins.dc, pins.reset, pins.busy];
+    let others = [pins.second_cs, pins.power, pins.light];
+    let buttons = pins.buttons.iter().map(|button| button.pin);
+    let all = wires.into_iter().chain(others.into_iter().flatten());
+    let all: Vec<_> = all.chain(buttons).collect();
+    in_use(&all).map_or(Ok(()), Err)
+}
+
+fn sender(lines: Arc<Request>, mut spi: Spidev, selects: Vec<u32>, dc: u32) -> SendCommand {
+    Box::new(move |to, command, data| {
+        let chosen = match to {
+            Chips::First => &selects[..1],
+            Chips::Second => &selects[1..],
+            Chips::Both => &selects[..],
+        };
+        let select = |high| {
+            let set = chosen.iter().map(|&cs| set(&lines, cs, high));
+            set.fold(Ok(()), Result::and)
+        };
         let mut write = |bytes: &[u8]| spi.write_all(bytes).map_err(|error| explain(SPI, error));
         let mut transfer = || {
-            set(&lines, cs, false)?;
+            select(false)?;
             set(&lines, dc, false)?;
             write(&[command])?;
             set(&lines, dc, true)?;
             data.chunks(PIECE).try_for_each(&mut write)
         };
         // Also after a failure, or the panel would take the next command for more data.
-        transfer()
-            .and(set(&lines, cs, true))
-            .and(set(&lines, dc, false))
+        transfer().and(select(true)).and(set(&lines, dc, false))
     })
 }
 

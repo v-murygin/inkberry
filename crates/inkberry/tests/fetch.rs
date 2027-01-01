@@ -1,3 +1,6 @@
+#[path = "common/device.rs"]
+#[expect(dead_code, reason = "other tests use the rest")]
+mod device;
 #[path = "common/server.rs"]
 mod server;
 
@@ -11,14 +14,14 @@ use std::sync::atomic::Ordering;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use inkberry::fetch::device::may_trust;
 use inkberry::fetch::{
     Download, ErrorKind, Fetch, FetchError, FetchRequest, Live, Reach, Received, Site, Where,
     for_source, join, may_connect, redirected, where_is,
 };
 use inkberry::problems::{Cause, Kind};
-use inkberry_core::Map;
 use inkberry_core::manifest::{Format, Manifest};
-use inkberry_core::settings::Settings;
+use inkberry_core::settings::{Screen, Settings};
 use serde_json::json;
 use server::{read_head, redirect, reply, serve, untouched, url_of};
 
@@ -261,8 +264,11 @@ fn manifest() -> Manifest {
 }
 
 fn source(name: &str, settings: serde_json::Value) -> Result<FetchRequest, Cause> {
-    let settings: Map = serde_json::from_value(settings).unwrap();
-    for_source(&manifest(), name, &settings, &Settings::default().locale())
+    let screen = Screen {
+        settings: serde_json::from_value(settings).unwrap(),
+        ..Screen::default()
+    };
+    for_source(&manifest(), name, &screen, &Settings::default().locale())
 }
 
 #[test]
@@ -330,7 +336,7 @@ fn an_address_has_the_language_and_the_units() {
     let mut url = |lang: Option<&str>, imperial| {
         settings.lang = lang.map(str::to_owned);
         settings.imperial = imperial;
-        let request = for_source(&news, "news", &Map::new(), &settings.locale());
+        let request = for_source(&news, "news", &Screen::default(), &settings.locale());
         request.unwrap().url
     };
     assert_eq!(
@@ -808,4 +814,70 @@ fn a_proxy_is_never_used() {
     assert!(again.status.success(), "{again:?}");
     assert_eq!(server.connections.load(Ordering::SeqCst), 1);
     assert!(untouched(&proxy));
+}
+
+/// Everything but the address that a person has typed for a script.
+#[test]
+fn without_an_authority_nothing_else_is_asked() {
+    let device = device::device("{}");
+    let home = FetchRequest {
+        at_home: vec![Site::of(&device.url).unwrap()],
+        ..request(&device.url)
+    };
+    for request in [request(&device.url), home] {
+        let error = live().fetch(&request).unwrap_err();
+        assert_eq!((error.kind, error.stranger), (ErrorKind::NoAnswer, None));
+    }
+    let download = Download {
+        url: &device.url,
+        sites: &[Site::of(&device.url).unwrap()],
+        body: None,
+        headers: &[],
+        follow: true,
+        largest: 1000,
+        end: Instant::now() + LIMIT,
+    };
+    assert!(live().download(&download, &mut Vec::new()).is_err());
+    assert_eq!(*device.heard.lock().unwrap(), [""; 0]);
+}
+
+/// A name can have several addresses, and nobody knows which one answers. And whoever answers for the
+/// names in a Wi-Fi could lead one of the internet into it, to get the key for that site.
+#[test]
+fn only_a_device_at_home_is_trusted() {
+    use Where::{Here, Home, Internet, Nowhere};
+    for (places, is_right) in [
+        (&[Home][..], true),
+        (&[Home, Home], true),
+        (&[Internet], false),
+        (&[Home, Internet], false),
+        (&[Here], false),
+        (&[Nowhere], false),
+        (&[], false),
+    ] {
+        for host in [
+            "192.168.1.20",
+            "[fd00::20]",
+            "[::ffff:192.168.1.20]",
+            "pve",
+            "PVE.local",
+        ] {
+            let is_trusted = may_trust(host, places, Reach::Home);
+            assert_eq!(is_trusted, is_right, "{host} {places:?}");
+        }
+        for host in [
+            "cloud.example.com",
+            "203.0.113.7",
+            "[2001:db8::7]",
+            "[::ffff:203.0.113.7]",
+            "3405803783",
+            "pve.local.example.com",
+            "192.168.1.20.example.com",
+            "",
+        ] {
+            assert!(!may_trust(host, places, Reach::Home), "{host} {places:?}");
+        }
+    }
+    assert!(may_trust("localhost", &[Here], Reach::ThisComputerToo));
+    assert!(!may_trust("pve.lan", &[Internet], Reach::ThisComputerToo));
 }

@@ -2,7 +2,8 @@ use inkberry_core::data::Place;
 use inkberry_core::i18n::Locale;
 use inkberry_core::manifest::Manifest;
 use inkberry_core::settings::{
-    Calendar, Document, Hours, Link, Role, Screen, Settings, Turn, Weekday, look,
+    Calendar, Document, Fingerprint, Hours, Link, Margins, Role, Screen, Secret, Settings, Turn,
+    Weekday, look,
 };
 use jiff::civil::{date, time};
 use serde_json::json;
@@ -12,6 +13,7 @@ const THEMES: [&str; 2] = ["plain", "loud"];
 const EVERYTHING: &str = r#"
 lang = "ru"
 imperial = true
+twelve_hours = true
 change_every_minutes = 30
 by_hand_minutes = 5
 fast = false
@@ -20,6 +22,11 @@ rotation = 90
 region = "DE"
 time_zone = "Europe/Paris"
 light = false
+
+[margins]
+top = 3
+right = 99
+left = 10
 
 [place]
 name = "Berlin"
@@ -55,6 +62,7 @@ fn new_settings_are_written_and_read() {
     let expected = Settings {
         lang: Some("ru".to_owned()),
         imperial: true,
+        twelve_hours: true,
         region: Some("DE".to_owned()),
         time_zone: Some("Europe/Paris".to_owned()),
         place: Some(Place {
@@ -69,6 +77,12 @@ fn new_settings_are_written_and_read() {
         light: false,
         labels: false,
         rotation: Turn::Right,
+        margins: Margins {
+            top: 3,
+            right: 99, // more than a panel uses
+            bottom: 0,
+            left: 10,
+        },
         buttons: [
             ("B".to_owned(), Role::Nothing),
             ("C".to_owned(), Role::Action(1)),
@@ -98,6 +112,8 @@ fn new_settings_are_written_and_read() {
             imperial: Some(false),
             rests_on: Some(date(2026, 12, 29)),
             out: true,
+            secrets: Default::default(),
+            trusted: Default::default(),
             settings: serde_json::from_value(json!({ "text": "Hello", "large": true })).unwrap(),
         }],
     };
@@ -110,9 +126,23 @@ fn new_settings_are_written_and_read() {
         region: Some("DE".to_owned()),
         time_zone: "Europe/Berlin".to_owned(),
         imperial: true,
+        twelve_hours: true,
         place: settings.place.clone(),
     };
     assert_eq!(settings.locale(), locale);
+}
+
+#[test]
+fn the_clock_has_24_hours_until_somebody_chooses() {
+    // As a hand has written it, and a file without it.
+    for text in ["twelve_hours = false", "lang = \"en\"\nregion = \"US\""] {
+        let mut read = document(text);
+        assert_eq!(read.unknown(), [""; 0]);
+        assert!(!read.settings.locale().twelve_hours, "{text}");
+        read.settings.twelve_hours = true;
+        let again = document(&read.text().unwrap());
+        assert!(again.settings.locale().twelve_hours, "{text}");
+    }
 }
 
 #[test]
@@ -454,6 +484,8 @@ fn a_file_of_an_early_version_keeps_its_looks() {
     let first = after["screens"][0].as_table_mut().unwrap();
     assert_eq!(first.remove("theme"), Some("loud".into()));
     after.remove("light"); // is newer
+    after.remove("margins");
+    after.remove("twelve_hours");
     after.remove("calendars");
     assert_eq!(after, before);
 }
@@ -620,4 +652,51 @@ fn a_link_is_never_printed() {
 
     let written = toml::to_string(&settings).unwrap();
     assert_eq!(document(&written).settings, settings);
+}
+
+#[test]
+fn a_secret_never_prints_itself() {
+    let text = "[[screens]]\nid = \"a\"\nplugin = \"a\"\n[screens.secrets]\nkey = \" abc-123 \"\n";
+    let settings: Settings = toml::from_str(text).unwrap();
+    let secret = &settings.screens[0].secrets["key"];
+    assert_eq!(secret.reveal(), "abc-123");
+    assert!(!format!("{settings:?}").contains("abc"));
+    let written = toml::to_string(&settings).unwrap();
+    assert!(written.contains("key = \"abc-123\""), "{written}");
+    for wrong in ["", "  ", "a\nb"] {
+        let error = Secret::new(wrong).unwrap_err();
+        assert!(error.contains("one line"), "{error}");
+    }
+    let wrong = text.replace("\" abc-123 \"", "[\"abc\"]");
+    let error = toml::from_str::<Settings>(&wrong).unwrap_err();
+    assert!(!error.message().contains("abc"), "{error}");
+}
+
+/// As the pages of a device show it, so that people can compare the two.
+#[test]
+fn a_fingerprint_is_written_in_pairs() {
+    let mut bytes = [0xAB; 32];
+    bytes[1] = 0x0C;
+    let text = format!("AB:0C{}", ":AB".repeat(30));
+    assert_eq!(Fingerprint(bytes).to_string(), text);
+    assert_eq!(text.parse(), Ok(Fingerprint(bytes)));
+    assert_eq!(text.to_lowercase().parse(), Ok(Fingerprint(bytes)));
+    for wrong in [
+        "",
+        "AB:0C",
+        &text[3..],
+        &format!("{text}:AB"),
+        &text.replace("0C", "+C"),
+    ] {
+        assert!(wrong.parse::<Fingerprint>().is_err(), "{wrong}");
+    }
+    let screen = "[[screens]]\nid = \"a\"\nplugin = \"a\"\n[screens.trusted]\n";
+    let settings: Settings =
+        toml::from_str(&format!("{screen}\"nas.lan:8006\" = \"{text}\"\n")).unwrap();
+    assert_eq!(
+        settings.screens[0].trusted["nas.lan:8006"],
+        Fingerprint(bytes)
+    );
+    let written = toml::to_string(&settings).unwrap();
+    assert_eq!(toml::from_str(&written), Ok(settings));
 }

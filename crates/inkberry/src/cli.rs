@@ -1,3 +1,4 @@
+use std::env;
 use std::fs;
 use std::io::{self, Write};
 use std::net::{Ipv4Addr, TcpListener};
@@ -11,7 +12,7 @@ use inkberry_core::job::JobRequest;
 use inkberry_core::panel::{Description, known};
 use inkberry_core::settings::Turn;
 
-use crate::board::{self, Bench, Board, Clock, SetLight, draw_card, draw_partial};
+use crate::board::{self, Bench, Board, Clock, Missing, SetLight, draw_card, draw_partial};
 use crate::check::{self, Lack, Lines, Problem, Verdict, Weight};
 use crate::dev;
 use crate::display::{Absent, Display, hurried, png};
@@ -19,15 +20,17 @@ use crate::fetch::{Live, Reach, TIME_LIMIT};
 use crate::job;
 use crate::memory;
 use crate::new;
-use crate::others::{self, Host};
+use crate::others::{self, Host, publish};
 use crate::photos;
-use crate::plugins::{self, PHOTOS, Plugin, draw_sample, sample_requests, visible};
+use crate::plugins::{self, Plugin, draw_sample, has_photos, sample_requests, visible};
 use crate::run::Message;
+use crate::system::System;
 use crate::themes;
+use crate::trial;
 use crate::web::live::soften;
 
 /// The first word of a command, its forms, and what `--help` says about it.
-const COMMANDS: [(&str, &[&str], &str); 7] = [
+const COMMANDS: [(&str, &[&str], &str); 9] = [
     ("--version", &["--version"], ""),
     (
         "render",
@@ -54,6 +57,20 @@ const COMMANDS: [(&str, &[&str], &str); 7] = [
   <link>        its page on GitHub, GitLab or Codeberg
   --publish     also names what it lacks before others can have it
   --json        the same for programs",
+    ),
+    (
+        "load",
+        &["load <plugin> [--set KEY=VALUE]... [--trust DEVICE=FINGERPRINT]... [--sample NAME]"],
+        "Asks the sites of a plugin once, shows every request, and prints the data that came.
+  <plugin>      its folder, or the name of a built-in one
+  --set KEY=VALUE
+                a setting, otherwise those of the sample NAME or of the first one. A key for a
+                service comes from the environment: INKBERRY_SECRET_API_KEY for the setting
+                `api-key`
+  --trust DEVICE=FINGERPRINT
+                a device at home that has made its certificate itself, by host and port, and the
+                SHA-256 of that certificate. Without it `load` tells what to write here
+  --sample NAME writes the data and pictures into samples/NAME.json and beside it",
     ),
     (
         "dev",
@@ -83,6 +100,30 @@ every change of a file. Ctrl+C ends it.
   --partial     only a part of the panel, if it can do that
   --panel NAME  one of `inkberry panel list`, if it is not found by itself",
     ),
+    (
+        "catalog",
+        &[
+            "catalog picture <plugin>",
+            "catalog check <plugins> [--before FILE]",
+            "catalog make <plugins> <list> --link LINK --commit COMMIT [--withdrawn FILE]",
+            "catalog take <link> <plugins>",
+        ],
+        "For a repository that offers plugins to all boards, with a folder for each of them.
+picture draws the first sample of a plugin as its picture.png. check looks at every plugin and
+says what it may do. make writes the list that the boards read. take copies a plugin from the
+repository of its author. Only take asks the internet.
+  <plugin>      its folder
+  <plugins>     the folder in which those of the plugins are
+  <list>        the folder for plugins.json and the pictures. What has not changed since the list
+                that is there keeps its commit
+  <link>        its page on GitHub, GitLab or Codeberg
+  --before FILE checks only what is not in this older plugins.json
+  --link LINK   the page of <plugins>, like https://github.com/OWNER/REPO/tree/main/plugins
+  --commit COMMIT
+                the one that has the plugins as they are here
+  --withdrawn FILE
+                what nobody should have any more",
+    ),
 ];
 const WRONG_USAGE: u8 = 2;
 const PORT: u16 = 8080;
@@ -98,15 +139,18 @@ pub fn run(args: &[String]) -> ExitCode {
             println!("inkberry {}", env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }
-        ["job"] => job::child(false), // only the program itself uses it, like the next two
+        ["job"] => job::child(false), // only the program itself uses it, like the next ones
         ["photo-job"] => job::child(true),
         ["take-photo"] => photos::intake::child(),
+        ["shrink-picture", pixels] => photos::intake::child_that_shrinks(pixels),
+        ["load-job"] => job::load::child(),
         ["render", plugin, ref options @ ..] => render(plugin, options),
         ["new", folder] => new(folder),
         ["check", link] if is_link(link) => others::check_link(link, false),
         ["check", link, "--publish"] if is_link(link) => others::check_link(link, true),
         ["check", link, ..] if is_link(link) => usage(),
         ["check", plugin, ref options @ ..] => check(plugin, options),
+        ["load", plugin, ref options @ ..] => load(plugin, options),
         ["dev", what] => dev(what, PORT),
         ["dev", what, "--port", port] => match port.parse() {
             Ok(port) => dev(what, port),
@@ -117,6 +161,7 @@ pub fn run(args: &[String]) -> ExitCode {
         ["panel", "find"] => done(on_board::find_panel()),
         ["panel", "test", ref options @ .., "--panel", name] => test_panel(options, Some(name)),
         ["panel", "test", ref options @ ..] => test_panel(options, None),
+        ["catalog", ref rest @ ..] => catalog(rest),
         _ => usage(),
     }
 }
@@ -160,6 +205,19 @@ fn render(plugin: &str, options: &[&str]) -> ExitCode {
         Ok(false) => ExitCode::FAILURE,
         Err(error) => fail(&error),
     }
+}
+
+fn load(plugin: &str, options: &[&str]) -> ExitCode {
+    let (mut set, mut trust, mut sample) = (Vec::new(), Vec::new(), None);
+    for option in options.chunks(2) {
+        match option {
+            ["--set", pair] => set.push(*pair),
+            ["--trust", pair] => trust.push(*pair),
+            ["--sample", name] => sample = Some(*name),
+            _ => return usage(),
+        }
+    }
+    done(trial::run(plugin, &set, &trust, sample))
 }
 
 fn fail(error: &str) -> ExitCode {
@@ -206,10 +264,23 @@ fn write_picture(
     plugin: &Plugin,
     request: &JobRequest,
 ) -> Result<(bool, Vec<String>), String> {
+    let (picture, problems) = draw(&job::own_program(), plugin, request)?;
+    if let Some(picture) = &picture {
+        fs::write(folder.join(file), picture).map_err(|error| error.to_string())?;
+    }
+    Ok((picture.is_some(), problems))
+}
+
+/// A sample as a PNG, or None if it shows nothing, and the problems that it has all the same.
+pub(crate) fn draw(
+    program: &Path,
+    plugin: &Plugin,
+    request: &JobRequest,
+) -> Result<(Option<Vec<u8>>, Vec<String>), String> {
     let (reply, pixels) =
-        draw_sample(&job::own_program(), plugin, request).map_err(|error| error.to_string())?;
+        draw_sample(program, plugin, request).map_err(|error| error.to_string())?;
     if pixels.is_empty() {
-        return Ok((false, reply.problems));
+        return Ok((None, reply.problems));
     }
     let frame = Frame {
         width: reply.width,
@@ -219,11 +290,10 @@ fn write_picture(
     };
     let mut picture = png(&frame);
     // Nobody could judge a photo in the pure colours.
-    if request.data.contains_key(PHOTOS) {
+    if has_photos(&plugin.manifest, &request.data) {
         soften(&mut picture, frame.palette);
     }
-    fs::write(folder.join(file), picture).map_err(|error| error.to_string())?;
-    Ok((true, reply.problems))
+    Ok((Some(picture), reply.problems))
 }
 
 /// With or without `https://`, and as git writes it.
@@ -316,6 +386,55 @@ fn print_json(verdict: &Verdict) {
     println!("{json}");
 }
 
+fn catalog(args: &[&str]) -> ExitCode {
+    let program = job::own_program();
+    let print = |done: Result<Vec<String>, String>| {
+        self::done(done.map(|lines| println!("{}", lines.join("\n"))))
+    };
+    match args {
+        ["picture", plugin] => {
+            print(publish::picture(&program, Path::new(plugin)).map(|it| vec![it]))
+        }
+        ["check", plugins] => check_all(&program, plugins, None),
+        ["check", plugins, "--before", before] => check_all(&program, plugins, Some(before)),
+        ["take", link, plugins] => {
+            let fetch = Live::new(Reach::Home, TIME_LIMIT);
+            print(publish::take(&program, link, Path::new(plugins), &fetch))
+        }
+        ["make", plugins, list, options @ ..] => {
+            let (mut link, mut commit, mut withdrawn) = (None, None, None);
+            for option in options.chunks(2) {
+                match option {
+                    ["--link", value] => link = Some(*value),
+                    ["--commit", value] => commit = Some(*value),
+                    ["--withdrawn", file] => withdrawn = Some(Path::new(file)),
+                    _ => return usage(),
+                }
+            }
+            let (Some(link), Some(commit)) = (link, commit) else {
+                return usage();
+            };
+            let (plugins, list) = (Path::new(plugins), Path::new(list));
+            print(publish::make(plugins, list, link, commit, withdrawn))
+        }
+        _ => usage(),
+    }
+}
+
+fn check_all(program: &Path, plugins: &str, before: Option<&str>) -> ExitCode {
+    let report = match publish::check(program, Path::new(plugins), before.map(Path::new)) {
+        Ok(report) => report,
+        Err(error) => return fail(&error),
+    };
+    report.lines.iter().for_each(|line| println!("{line}"));
+    match (&report.lines[..], &report.wrong[..]) {
+        ([], []) => println!("nothing has changed"),
+        (_, []) => println!("no problems"),
+        (_, wrong) => return fail(&wrong.join("\n")),
+    }
+    ExitCode::SUCCESS
+}
+
 /// Makes the folder of a new plugin.
 fn new(folder: &str) -> ExitCode {
     match new::create(Path::new(folder)) {
@@ -367,8 +486,7 @@ fn run_folder(folder: &Path, options: &[&str]) -> ExitCode {
 /// Has a page for this computer, one port higher than the others, in place of the panel. `is_slow`:
 /// it takes as long as a real one.
 fn run_virtual(folder: &Path, name: Option<&str>, port: u16, is_slow: bool) -> Result<(), String> {
-    let first = known().swap_remove(0);
-    let mut description = board::choose(Some(name.unwrap_or(&first.id)), Err(String::new()))?;
+    let mut description = name.map_or(Ok(&known()[0]), board::named)?.clone();
     if !is_slow {
         description = hurried(description);
     }
@@ -386,18 +504,18 @@ fn run_virtual(folder: &Path, name: Option<&str>, port: u16, is_slow: bool) -> R
     });
     let board = Board {
         alone: Some(alone),
-        ..on_this_computer(description, display, None, port)
+        ..on_this_computer(description, Ok(display), None, port)
     };
     if board.listener.is_ok() {
         println!("The pages are at http://localhost:{port}");
     }
-    board::run(folder, board, sender, messages)
+    board::run(folder, board, sender, messages).map(drop)
 }
 
 /// With everything that any computer has.
 fn on_this_computer(
     description: Description,
-    display: Box<dyn Display>,
+    display: Result<Box<dyn Display>, Missing>,
     light: Option<SetLight>,
     port: u16,
 ) -> Board {
@@ -415,7 +533,9 @@ fn on_this_computer(
         listener: listener.map_err(|error| format!("port {port}: {error}")),
         name: board::host_name(),
         address: Box::new(board::address),
+        boot: board::boot(),
         alone: None,
+        system: System::of_service(env::var_os("RUNTIME_DIRECTORY").as_deref()),
         log: Box::new(|line| {
             let _ = writeln!(io::stderr(), "{line}"); // the terminal may be gone
         }),
@@ -428,7 +548,7 @@ fn list_panels() -> ExitCode {
         id, name, tested, ..
     } in known()
     {
-        let note = if tested { "" } else { " (untested)" };
+        let note = if *tested { "" } else { " (untested)" };
         println!("{id}: {name}{note}");
     }
     ExitCode::SUCCESS
@@ -458,35 +578,81 @@ fn done(result: Result<(), String>) -> ExitCode {
 #[cfg(target_os = "linux")]
 mod on_board {
     use std::path::Path;
-    use std::sync::mpsc::channel;
+    use std::sync::mpsc::{Sender, channel};
 
     use inkberry_core::app::Event;
     use inkberry_core::panel::{Description, eeprom_number};
 
     use super::{Draw, on_this_computer};
-    use crate::board::{self, Bench};
-    use crate::display::Wall;
+    use crate::board::{self, Bench, End, Missing, SetLight};
+    use crate::display::{Display, Wall};
     use crate::hw;
     use crate::job::own_program;
+    use crate::problems::{Cause, Kind};
     use crate::run::Message;
+    use crate::store::Store;
+    use crate::system::is_tried;
 
-    /// Shows the screens of a folder on the panel until a signal asks for a stop.
+    /// Shows the screens of a folder on the panel until a signal asks for a stop. If the panel is
+    /// missing, only the pages are there until it comes.
     pub fn run(folder: &Path, name: Option<&str>, port: u16) -> Result<(), String> {
         let (sender, messages) = channel();
-        board::stop_on_signals(sender.clone())?;
-        let description = board::choose(name, hw::eeprom())?;
-        let light = description.pins.light.map(hw::light).transpose()?;
-        let wall = Wall {
-            wires: hw::wires(&description)?,
-            description: description.clone(),
+        let has_signal = board::stop_on_signals(sender.clone())?;
+        let named = name.map(board::named).transpose()?;
+        let board = match open(named, &sender) {
+            Ok((description, display, light)) => {
+                on_this_computer(description, Ok(display), light, port)
+            }
+            Err((chosen, cause)) => {
+                let description = Store::open(folder).ok().and_then(|store| {
+                    let has_phone = !store.phones().0.is_empty();
+                    let chosen = chosen.map(|chosen| *chosen);
+                    let last = store.panel();
+                    board::without_panel(chosen, named, last.as_deref(), has_phone, is_tried())
+                });
+                let description = description.ok_or_else(|| cause.text.clone())?;
+                let missing = Missing::new(cause, move || look(named), board::is_started_anew());
+                on_this_computer(description, Err(missing), None, port)
+            }
         };
-        let presses = sender.clone();
-        hw::buttons(&description.pins.buttons, move |place, down| {
-            let press = Message::Event(Event::Button { place, down });
-            let _ = presses.send(press); // the loop may have ended
-        })?;
-        let board = on_this_computer(description, Box::new(wall), light, port);
-        board::run(folder, board, sender, messages)
+        match board::run(folder, board, sender, messages)? {
+            End::Stopped => Ok(()),
+            End::Found => board::start_anew(&has_signal),
+        }
+    }
+
+    type Opened = (Description, Box<dyn Display>, Option<SetLight>);
+
+    /// A panel that is not recognised gets neither pins nor data. If only its parts cannot be opened,
+    /// the error says which panel it is.
+    fn open(
+        named: Option<&Description>,
+        sender: &Sender<Message>,
+    ) -> Result<Opened, (Option<Box<Description>>, Cause)> {
+        let description = board::choose(named, hw::eeprom()).map_err(|cause| (None, cause))?;
+        let parts = || -> Result<(Wall, Option<SetLight>), String> {
+            let light = description.pins.light.map(hw::light).transpose()?;
+            let wall = Wall {
+                wires: hw::wires(&description)?,
+                description: description.clone(),
+            };
+            let presses = sender.clone();
+            hw::buttons(&description.pins.buttons, move |place, down| {
+                let press = Message::Event(Event::Button { place, down });
+                let _ = presses.send(press); // the loop may have ended
+            })?;
+            Ok((wall, light))
+        };
+        match parts() {
+            Ok((wall, light)) => Ok((description, Box::new(wall), light)),
+            Err(text) => Err((Some(Box::new(description)), Cause::new(Kind::Taken, text))),
+        }
+    }
+
+    /// Whether `open` could work now.
+    fn look(named: Option<&Description>) -> Result<(), Cause> {
+        let description = board::choose(named, hw::eeprom())?;
+        hw::are_free(&description.pins).map_err(|text| Cause::new(Kind::Taken, text))
     }
 
     /// Prints what the panel says about itself. This fails only if it says nothing: then it needs
@@ -495,7 +661,10 @@ mod on_board {
         let eeprom = hw::eeprom()?;
         eeprom_number(&eeprom).ok_or("the EEPROM of the panel is empty")?;
         let found = board::recognise(&eeprom);
-        println!("{}", found.map_or_else(|error| error, |panel| panel.name));
+        println!(
+            "{}",
+            found.map_or_else(|cause| cause.text, |panel| panel.name)
+        );
         Ok(())
     }
 
@@ -503,9 +672,10 @@ mod on_board {
     pub fn test_panel(draw: Draw, name: Option<&str>) -> Result<(), String> {
         let (sender, messages) = channel();
         board::stop_on_signals(sender)?;
+        let named = name.map(board::named).transpose()?;
         let eeprom = hw::eeprom();
         let number = eeprom.as_ref().ok().and_then(eeprom_number);
-        let description = board::choose(name, eeprom)?;
+        let description = board::choose(named, eeprom).map_err(|cause| cause.text)?;
         if !description.tested {
             eprintln!("{}: not tested on a real panel yet", description.name);
         }
@@ -548,7 +718,7 @@ mod on_board {
 
 #[cfg(test)]
 mod tests {
-    use super::is_link;
+    use super::{has_photos, is_link, plugins};
 
     #[test]
     fn a_link_is_told_from_a_folder() {
@@ -562,6 +732,18 @@ mod tests {
         }
         for folder in ["weather", "./github.com/rates", "github.common/rates"] {
             assert!(!is_link(folder), "{folder}");
+        }
+    }
+
+    /// The colours of a plugin without a script stay as they are, whatever its texts say.
+    #[test]
+    fn only_a_script_has_pictures() {
+        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/plugins");
+        let data = [("it".to_owned(), "picture: class day".into())];
+        let data = data.into_iter().collect();
+        for (name, expected) in [("prices", false), ("house", true)] {
+            let plugin = plugins::open(&format!("{folder}/{name}")).unwrap();
+            assert_eq!(has_photos(&plugin.manifest, &data), expected, "{name}");
         }
     }
 }

@@ -46,6 +46,21 @@
       "back": "Terug naar {{name}} zonder andere plaats"
     },
     "units": "Dezelfde als het hele paneel: {{units}}",
+    "secret": {
+      "saved": "Opgeslagen. Geen enkele pagina toont het nog. Wat je hier invult, komt ervoor in de plaats.",
+      "moved": "Verander je het adres, vul dit dan ook opnieuw in.",
+      "optional": "De plug-in werkt ook zonder.",
+      "forget": "Verwijder wat is opgeslagen",
+      "again": "De sleutel of het wachtwoord dat je invulde, is niet opgeslagen. Vul het opnieuw in: geen enkele pagina toont het."
+    },
+    "trust": {
+      "title": "Is dit echt jouw apparaat?",
+      "what": "{{host}} toont een certificaat, een soort paspoort, dat het zelf heeft gemaakt. Het paneel kan niet zien of het echt is, maar jij wel. Zolang je het apparaat niet vertrouwt, stuurt het paneel er niets naartoe, ook je sleutel niet.",
+      "changed": "Is dit nog jouw apparaat?",
+      "what_changed": "Een certificaat is een soort paspoort. {{host}} toont nu een ander dan het certificaat dat je vertrouwde. Dat is zo na een vernieuwing, of als een ander apparaat in zijn plaats antwoordt. Zolang je het niet vertrouwt, stuurt het paneel er niets naartoe.",
+      "compare": "Vergelijk deze vingerafdruk (SHA-256) met die op het apparaat. Open in Proxmox de node, dan Systeem → Certificaten en daar pveproxy-ssl.pem of, als dat niet in de lijst staat, pve-ssl.pem. Andere apparaten tonen hem in hun instellingen, onder certificaat, HTTPS of beveiliging. Is het een andere of vind je hem niet, vertrouw het apparaat dan niet: iemand kan het op je sleutel gemunt hebben.",
+      "act": "Hij is gelijk: dit apparaat vertrouwen"
+    },
     "name": {
       "copy": "Zodat je hem van de eerste kunt onderscheiden."
     },

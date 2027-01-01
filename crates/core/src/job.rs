@@ -9,7 +9,7 @@ use serde_json::Value;
 use crate::Map;
 use crate::data::Place;
 use crate::i18n::Locale;
-use crate::image::Palette;
+use crate::image::{Edge, Palette};
 
 /// Everything that a picture depends on.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -20,8 +20,10 @@ pub struct JobRequest {
     pub event: PluginEvent,
     pub now: Timestamp,
     pub locale: Locale,
-    /// The whole panel, with the line at the bottom.
+    /// What a mat leaves of the panel, with the line at the bottom.
     pub surface: Surface,
+    /// What comes around the finished picture on the panel. The process does not need it.
+    pub edge: Edge,
     /// The name of the look.
     pub theme: String,
     /// The active one of the plugin's views.
@@ -75,6 +77,8 @@ pub struct PluginText {
     pub file: String,
     pub template: String,
     pub script: Option<String>,
+    /// The name of its file. Its ending says in which language it is.
+    pub script_file: Option<String>,
     /// Pairs of language and JSON. The first is the language in which the page appears.
     pub texts: Vec<(String, String)>,
 }

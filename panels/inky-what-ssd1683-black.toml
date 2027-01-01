@@ -1,0 +1,46 @@
+# Pins, commands and values: Pimoroni's inky 2.8.0, inky/inky_ssd1683.py and inky/eeprom.py (MIT).
+id = "inky-what-ssd1683-black"
+name = 'Inky wHAT 4.2", black and white (SSD1683)'
+family = "ssd"
+tested = false
+width = 400
+height = 300
+inches = 4.2
+palette = "Mono"
+# Waveshare's manuals: at least 180 s. Pimoroni names no time.
+min_interval_s = 180
+eeprom = [17]
+
+[pins]
+cs = 8
+dc = 22
+reset = 27
+busy = 17
+spi_hz = 10_000_000
+
+[refresh]
+limit_s = 50
+closing = ["ready"]
+
+[refresh.normal]
+seconds = 25.0
+start = [
+  { reset_ms = [500, 500] },
+  [0x12],
+  { pause_ms = 1000 },
+  "ready",
+  [0x01, 0x2B, 0x01, 0x00],
+  [0x3A, 0x1B],
+  [0x3B, 0x0B],
+  [0x11, 0x03],
+  [0x44, 0x00, 0x31],
+  [0x45, 0x00, 0x00, 0x2B, 0x01],
+  [0x2C, 0x70],
+  [0x3C, 0x01],
+  [0x4E, 0x00],
+  [0x4F, 0x00, 0x00],
+  { picture = 0x24, bits = 1, values = [0, 1] },
+  { picture = 0x26, bits = 1, values = [0, 0] },
+  "ready",
+]
+powered = [[0x20], "refreshed"]

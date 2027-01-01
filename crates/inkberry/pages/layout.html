@@ -21,7 +21,8 @@
 <title>{% if refused %}{{ t("refused.not_saved") }}{% else %}{% block title %}{% endblock %}{% endif %} – Inkberry</title>
 <link rel="icon" href="/img/icon.svg" type="image/svg+xml">
 {% if panel_minute is not none %}<meta name="minute" content="{{ panel_minute }}">
-{% endif %}<script src="/js/room.js"></script>
+{% endif %}<meta name="clock" content="{{ t("time_12") ~ "|" ~ t("hour_12") if twelve_hours else "{{h}}:{{minute}}|{{h}}:{{minute}}" }}|{{ t("hour_12", hour="", period="") }}|{{ t("periods.am") }}|{{ t("periods.pm") }}">
+<script src="/js/room.js"></script>
 {% for name in ["site"]|chain(css|default([]), ["ask", "why"] if leaves else [], again)|unique %}<link rel="stylesheet" href="/css/{{ name }}.css">
 {% endfor -%}
 <noscript>{% for name in ["still"]|chain(still|default([])) %}<link rel="stylesheet" href="/css/{{ name }}.css">{% endfor %}{% if reload %}<meta http-equiv="refresh" content="{{ reload }}">{% endif %}</noscript>

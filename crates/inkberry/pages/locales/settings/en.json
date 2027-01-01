@@ -13,6 +13,7 @@
       "lead": "For the whole home. The settings of one plugin are in {{link}}.",
       "plugins": "“Plugins”",
       "itself": "the panel itself",
+      "clock": "12-hour clock",
       "several": "{{count}}: {{names}}",
       "more": "{{count}}: {{names}} and others",
       "in_one": "{{count}} is signed in",
@@ -21,6 +22,38 @@
       "open": "Open",
       "let": "Let in, remove",
       "solve": "What to do"
+    },
+    "board": {
+      "title": "The board",
+      "early": "The board has only just started. You can switch it off or restart it five minutes after its start.",
+      "failed": "The board has not reacted. Try again, or type this at a computer: {{command}}",
+      "restart": {
+        "word": "Restart the board",
+        "title": "Restart the board?",
+        "text": "The panel finishes its picture first. In about two minutes everything is back.",
+        "doing": "The board is restarting",
+        "wait": "This takes about two minutes. This page comes back by itself. If it does not, open it again."
+      },
+      "off": {
+        "word": "Switch the board off",
+        "title": "Switch the board off?",
+        "text": "The picture stays on the panel, but it no longer changes, and these pages cannot be opened. To switch the board on again, somebody has to pull out its plug and put it in again.",
+        "doing": "The board is switching off",
+        "wait": "Wait until the green light on the board stays off, or two minutes. Then you can pull out the plug. To switch the board on again, put it back in."
+      },
+      "update": {
+        "word": "Update",
+        "title": "Update Inkberry?",
+        "text": "The board fetches the newest version and restarts Inkberry. This takes about five minutes. Your settings, photos and signed-in phones stay. If the new version does not keep running, the one before comes back by itself.",
+        "doing": "Inkberry is being updated",
+        "wait": "This takes about five minutes. You can leave this page, but do not pull out the plug. This page comes back by itself. If it does not, open it again.",
+        "computer": "To update at a computer, connect to the board as at the installation and paste this line. Your settings stay.",
+        "network": "The board could not fetch the update. Nothing has changed. Check that the internet works at home, then try again.",
+        "terminal": "This version has to be installed at a computer once. Nothing has changed.",
+        "failed": "The update did not work. Inkberry goes on as before.",
+        "back": "The new version did not keep running. The one before is back, with your settings.",
+        "panel": "An update has to wait until the panel works again. What to do stands under {{link}}."
+      }
     },
     "problems": {
       "one": "One. Everything else works.",
@@ -108,7 +141,8 @@
     },
     "language": {
       "lead": "For the panel and for these pages.",
-      "units": "Temperature and wind"
+      "units": "Temperature and wind",
+      "clock": "{{hours}}, for example {{time}}"
     },
     "panel": {
       "picture": "This is how the panel will hang",
@@ -126,6 +160,10 @@
         "270": "Turned left"
       },
       "turn": "Turn the frame on the wall yourself, then say here how it hangs.",
+      "mat": "Space for a mat",
+      "with_mat": "space for a mat",
+      "mat_note": "If a mat covers the edge of the picture, enter how many millimetres it covers on each side. The picture of this panel measures about {{width}} × {{height}} mm.",
+      "mat_edge": "The edge stays white. If the mat still hides something after saving, enter one millimetre more there.",
       "press": "After a press",
       "fast": "Draw faster",
       "fast_note": "About {{fast}} seconds instead of {{normal}}. The manufacturer calls this method experimental and does not know its effect over the years.",

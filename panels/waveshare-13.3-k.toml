@@ -1,0 +1,47 @@
+# Pins, commands and values: Waveshare's epd13in3k.py and epdconfig.py in
+# github.com/waveshareteam/e-Paper, RaspberryPi_JetsonNano/python/lib/waveshare_epd, revision
+# d28b3c4cfc78eef1c6cd6e6e3013654e449d2864 (text of the MIT licence in the file).
+id = "waveshare-13.3-k"
+name = 'Waveshare 13.3" K, black and white'
+family = "ssd"
+tested = false
+width = 960
+height = 680
+inches = 13.3
+palette = "Mono"
+# Waveshare's manuals: at least 180 s.
+min_interval_s = 180
+
+[pins]
+cs = 8
+dc = 25
+reset = 17
+busy = 24
+power = 18
+spi_hz = 4_000_000
+
+[refresh]
+closing = ["ready", [0x10, 0x03]]
+
+[refresh.normal]
+seconds = 5.0
+start = [
+  { reset_ms = [2, 20] },
+  "ready",
+  { pause_ms = 40 },
+  [0x12],
+  "ready",
+  { pause_ms = 20 },
+  [0x0C, 0xAE, 0xC7, 0xC3, 0xC0, 0x80],
+  [0x01, 0xA7, 0x02, 0x00],
+  [0x11, 0x03],
+  [0x44, 0x00, 0x00, 0xBF, 0x03],
+  [0x45, 0x00, 0x00, 0xA7, 0x02],
+  [0x3C, 0x05],
+  [0x18, 0x80],
+  [0x4E, 0x00, 0x00],
+  [0x4F, 0x00, 0x00],
+  { picture = 0x24, bits = 1, values = [0, 1] },
+  [0x22, 0xF7],
+]
+powered = [[0x20], "refreshed", { pause_ms = 20 }]

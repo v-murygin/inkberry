@@ -13,9 +13,12 @@ use crate::app::Setup;
 use crate::data::{Place, Shared};
 use crate::i18n;
 use crate::image::Palette;
-use crate::manifest::{Ability, Manifest, Setting};
+use crate::manifest::{Ability, Manifest, Setting, SettingKind};
 use crate::panel::Panel;
-use crate::settings::{Calendar, Hours, Role, Screen, Settings, Turn};
+use crate::rights::Rights;
+use crate::settings::{
+    Calendar, Fingerprint, Hours, Margins, Role, Screen, Secret, Settings, Turn,
+};
 
 const MOST_SCREENS: usize = 40;
 const MOST_CALENDARS: usize = 10;
@@ -33,6 +36,7 @@ pub enum Change {
     Language {
         lang: String,
         imperial: Option<bool>,
+        twelve_hours: Option<bool>,
     },
     /// The phone's, when the setup goes on without a place.
     Zone(String),
@@ -45,6 +49,8 @@ pub enum Change {
         rotation: Turn,
         fast: Option<bool>,
         light: Option<bool>,
+        /// None also on a panel that is too small for any.
+        margins: Option<Margins>,
     },
     Buttons {
         /// The role of every button that has one of its own.
@@ -88,6 +94,16 @@ pub enum Change {
         imperial: Option<Option<bool>>,
         /// Those that the form shows.
         settings: Map,
+        /// New ones by their keys; none takes one away. Those that are not named stay.
+        secrets: BTreeMap<String, Option<Secret>>,
+    },
+    /// Somebody agrees to the certificate that a device at home has made itself.
+    Trust {
+        /// The screen that asks the device.
+        id: String,
+        /// `host:port`.
+        site: String,
+        fingerprint: Fingerprint,
     },
     Remove {
         id: String,
@@ -131,7 +147,7 @@ pub enum Refusal {
     Wrong {
         /// Like `theme`, `days`, `days.weather`, `buttons.B` or `settings.text`.
         field: String,
-        /// The key of a text: `unknown`, `too_long`, `too_many`, `out_of_range`, `no_day`,
+        /// The key of a text: `unknown`, `no_address`, `too_long`, `too_many`, `out_of_range`, `no_day`,
         /// `no_name`, `taken` or `first`, for the button that has no other role.
         reason: &'static str,
     },
@@ -158,24 +174,41 @@ impl Change {
     /// A hash of what it changes, as it is now.
     pub fn seen(&self, settings: &Settings) -> u64 {
         let shown = |option: Option<bool>, now: bool| option.map(|_| now);
-        // No form shows whether it rests.
+        // No form shows whether it rests or whom it trusts, and of a secret only whether it is there.
         let screen = |id: &String| {
             let screen = settings.screens.iter().find(|screen| screen.id == *id);
             screen.map(|screen| Screen {
                 rests_on: None,
+                secrets: {
+                    let secrets = screen.secrets.keys();
+                    secrets.map(|key| (key.clone(), Secret::hidden())).collect()
+                },
+                trusted: BTreeMap::new(),
                 ..screen.clone()
             })
         };
         let thing = match self {
-            Change::Language { imperial, .. } => {
-                json!([settings.lang, shown(*imperial, settings.imperial)])
-            }
+            Change::Language {
+                imperial,
+                twelve_hours,
+                ..
+            } => json!([
+                settings.lang,
+                shown(*imperial, settings.imperial),
+                shown(*twelve_hours, settings.twelve_hours)
+            ]),
             Change::Zone(_) => json!(settings.time_zone),
             Change::Place { .. } => json!(settings.place),
-            Change::Panel { fast, light, .. } => json!([
+            Change::Panel {
+                fast,
+                light,
+                margins,
+                ..
+            } => json!([
                 settings.rotation,
                 shown(*fast, settings.fast),
-                shown(*light, settings.light)
+                shown(*light, settings.light),
+                margins.map(|_| settings.margins)
             ]),
             Change::Buttons { .. } => json!([settings.buttons, settings.labels]),
             Change::Schedule { .. } => {
@@ -194,9 +227,11 @@ impl Change {
                 json!(settings.calendar(name))
             }
             // Each says how things shall be, so the last one wins.
-            Change::Rest { .. } | Change::Out { .. } | Change::Start | Change::Uninstall { .. } => {
-                Value::Null
-            }
+            Change::Rest { .. }
+            | Change::Out { .. }
+            | Change::Trust { .. }
+            | Change::Start
+            | Change::Uninstall { .. } => Value::Null,
         };
         let mut hasher = DefaultHasher::new();
         thing.to_string().hash(&mut hasher);
@@ -207,10 +242,15 @@ impl Change {
     fn make(self, setup: &Setup, langs: &[&str], themes: &[&str]) -> Result<Settings, Refusal> {
         let mut settings = setup.settings.clone();
         match self {
-            Change::Language { lang, imperial } => {
+            Change::Language {
+                lang,
+                imperial,
+                twelve_hours,
+            } => {
                 check(langs.contains(&lang.as_str()), "lang", "unknown")?;
                 settings.lang = Some(lang);
                 settings.imperial = imperial.unwrap_or(settings.imperial);
+                settings.twelve_hours = twelve_hours.unwrap_or(settings.twelve_hours);
             }
             Change::Zone(zone) => {
                 check_zone(&zone)?;
@@ -227,7 +267,12 @@ impl Change {
                 rotation,
                 fast,
                 light,
+                margins,
             } => {
+                if let Some(margins) = margins {
+                    check_margins(&margins, setup.panel.most_margin)?;
+                    settings.margins = margins;
+                }
                 settings.rotation = rotation;
                 settings.fast = fast.unwrap_or(settings.fast);
                 settings.light = light.unwrap_or(settings.light);
@@ -270,6 +315,7 @@ impl Change {
                 place,
                 imperial,
                 settings: values,
+                secrets,
             } => {
                 let screen = match id {
                     Some(id) => find(&mut settings.screens, &id)?,
@@ -279,7 +325,24 @@ impl Change {
                 let manifest = setup.plugins.get(&plugin);
                 let manifest = manifest.ok_or_else(|| wrong("plugin", "unknown"))?;
                 check_values(&values, manifest, &setup.panel)?;
+                let old = screen.settings.clone();
                 screen.settings.extend(values);
+                // Otherwise whoever changes the address could send the secret to a site of their own.
+                if leads_elsewhere(manifest, &old, &screen.settings) {
+                    screen.secrets.clear();
+                    screen.trusted.clear();
+                }
+                // In an older version of the plugin the key was a text.
+                let is_secret = |key: &String| manifest.secrets().any(|its| its.key == *key);
+                screen.settings.retain(|key, _| !is_secret(key));
+                for (key, secret) in secrets {
+                    let is_known = manifest.secrets().any(|setting| setting.key == key);
+                    check(is_known, &format!("secret.{key}"), "unknown")?;
+                    match secret {
+                        Some(secret) => screen.secrets.insert(key, secret),
+                        None => screen.secrets.remove(&key),
+                    };
+                }
                 if let Some(name) = name {
                     let name = name.trim();
                     check(name.chars().count() <= LONGEST_NAME, "name", "too_long")?;
@@ -315,6 +378,14 @@ impl Change {
                 }
                 screen.out = out.unwrap_or(screen.out);
                 lift(&mut settings.screens, &setup.settings.screens);
+            }
+            Change::Trust {
+                id,
+                site,
+                fingerprint,
+            } => {
+                let screen = find(&mut settings.screens, &id)?;
+                screen.trusted.insert(site, fingerprint);
             }
             Change::Remove { id } => {
                 settings.screens.retain(|screen| screen.id != id);
@@ -450,6 +521,24 @@ fn check_zone(name: &str) -> Result<(), Refusal> {
     check(i18n::zone(name).is_ok(), "time_zone", "unknown")
 }
 
+fn check_margins(margins: &Margins, most: u32) -> Result<(), Refusal> {
+    let Margins {
+        top,
+        right,
+        bottom,
+        left,
+    } = *margins;
+    for (side, margin) in [
+        ("top", top),
+        ("right", right),
+        ("bottom", bottom),
+        ("left", left),
+    ] {
+        check(margin <= most, &format!("margin.{side}"), "millimetres")?;
+    }
+    Ok(())
+}
+
 /// All seven days are kept as none, which means every day. So a form without any is refused before.
 fn tidy(when: Option<Hours>, field: &str) -> Result<Option<Hours>, Refusal> {
     let Some(mut hours) = when else {
@@ -552,12 +641,36 @@ fn add<'a>(screens: &'a mut Vec<Screen>, plugin: &str) -> Result<&'a mut Screen,
     }))
 }
 
+/// Whether a host that a person types is another one now.
+fn leads_elsewhere(manifest: &Manifest, old: &Map, new: &Map) -> bool {
+    let rights = Rights::of(manifest);
+    let mut keys = rights.home.iter().chain(&rights.sites);
+    keys.any(|asks| {
+        let Some(key) = &asks.host_from else {
+            return false;
+        };
+        let site = |settings: &Map| {
+            let typed = manifest.settings_with(settings).remove(key);
+            let typed = typed.and_then(|typed| Some(typed.as_str()?.trim().to_ascii_lowercase()));
+            let typed = typed.unwrap_or_default();
+            let (scheme, rest) = typed.split_once("://").unwrap_or(("", &typed));
+            let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+            format!("{scheme}://{host}")
+        };
+        site(old) != site(new)
+    })
+}
+
 fn check_values(values: &Map, manifest: &Manifest, panel: &Panel) -> Result<(), Refusal> {
     for (key, value) in values {
         let field = format!("settings.{key}");
         let is_offered = offered(manifest, panel).any(|setting| setting.key == *key);
+        let is_address = |its: &Setting| its.key == *key && its.kind == SettingKind::Address;
         let alone = Map::from_iter([(key.clone(), value.clone())]);
         let fits = manifest.misfits(&alone).is_empty();
+        if !fits && manifest.settings.iter().any(is_address) {
+            return Err(wrong(field, "no_address"));
+        }
         check(is_offered && fits, &field, "unknown")?;
         let texts = value
             .as_array()

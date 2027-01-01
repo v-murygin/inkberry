@@ -10,11 +10,19 @@ use inkberry_core::data::Place;
 use inkberry_core::image::Palette;
 use inkberry_core::manifest::Manifest;
 use inkberry_core::panel::known;
-use inkberry_core::settings::{Calendar, Hours, Link, Role, Screen, Settings, Turn, Weekday};
+use inkberry_core::settings::{
+    Calendar, Fingerprint, Hours, Link, Margins, Role, Screen, Secret, Settings, Turn, Weekday,
+};
 use jiff::civil::time;
 use serde_json::json;
 
 const LANGS: [&str; 2] = ["en", "ru"];
+const MARGINS: Margins = Margins {
+    top: 3,
+    right: 12,
+    bottom: 5,
+    left: 10,
+};
 const THEMES: [&str; 2] = ["plain", "loud"];
 
 /// `card` has looks, views and the weather, `weather` and `today` have the weather.
@@ -91,6 +99,7 @@ fn edit_of(id: &str, settings: serde_json::Value) -> Change {
         theme: None,
         place: None,
         imperial: None,
+        secrets: BTreeMap::new(),
         settings: map(settings),
     }
 }
@@ -106,6 +115,7 @@ fn add(plugin: &str) -> Change {
         theme: None,
         place: None,
         imperial: None,
+        secrets: BTreeMap::new(),
         settings: Map::new(),
     }
 }
@@ -149,6 +159,7 @@ fn new_with(
         theme: theme.map(str::to_owned),
         place: place.map(Some),
         imperial: None,
+        secrets: BTreeMap::new(),
         settings: Map::new(),
     }
 }
@@ -210,6 +221,7 @@ fn different_things_do_not_meet() {
     let lang = Change::Language {
         lang: "ru".to_owned(),
         imperial: None,
+        twelve_hours: None,
     };
     for (first, second) in [
         (timed(Some("loud"), None), place(berlin(), "DE")),
@@ -230,16 +242,29 @@ fn different_things_do_not_meet() {
             "{first:?} is lost"
         );
     }
+
+    // The setup turns the panel with a form that has no margins.
+    let panel = |rotation, margins| Change::Panel {
+        rotation,
+        fast: None,
+        light: None,
+        margins,
+    };
+    let one = after(&start, panel(Turn::None, Some(MARGINS)));
+    let both = apply(&one, form(&start, panel(Turn::Half, None))).unwrap();
+    assert_eq!((both.rotation, both.margins), (Turn::Half, MARGINS));
 }
 
 #[test]
 fn the_same_thing_meets() {
     let start = setup();
-    let panel = |rotation| Change::Panel {
+    let hung = |rotation, margins| Change::Panel {
         rotation,
         fast: Some(true),
         light: Some(true),
+        margins,
     };
+    let panel = |rotation| hung(rotation, None);
     for (first, second) in [
         (text("a", "one"), text("a", "two")),
         (order(&["b", "a", "c"]), order(&["c", "b", "a"])),
@@ -250,6 +275,10 @@ fn the_same_thing_meets() {
         (text("a", "one"), remove("a")),
         (timed(Some("loud"), None), timed(Some("plain"), None)),
         (panel(Turn::Half), panel(Turn::Left)),
+        (
+            hung(Turn::None, Some(MARGINS)),
+            hung(Turn::None, Some(Margins { top: 1, ..MARGINS })),
+        ),
     ] {
         let one = after(&start, first);
         let late = form(&start, second.clone());
@@ -505,6 +534,7 @@ fn what_a_form_does_not_show_stays() {
             rotation: Turn::Right,
             fast: None,
             light: None,
+            margins: None,
         },
     );
     let expected = Settings {
@@ -518,6 +548,7 @@ fn what_a_form_does_not_show_stays() {
         Change::Language {
             lang: "ru".to_owned(),
             imperial: None,
+            twelve_hours: None,
         },
     );
     let expected = Settings {
@@ -627,6 +658,7 @@ fn a_change_does_what_it_says() {
         theme: Some("loud".to_owned()),
         place: Some(place),
         imperial: None,
+        secrets: BTreeMap::new(),
         settings: Map::new(),
     };
     let all = after(&start, named("Mine", Some(hours.clone()), Some(berlin())));
@@ -721,11 +753,13 @@ fn a_change_does_what_it_says() {
             rotation: Turn::None,
             fast: Some(false),
             light: Some(false),
+            margins: Some(MARGINS),
         },
     );
     let expected = Settings {
         fast: false,
         light: false,
+        margins: MARGINS,
         ..start.settings.clone()
     };
     assert_eq!(new.settings, expected);
@@ -740,6 +774,7 @@ fn wrong_fields_are_named() {
     let lang = Change::Language {
         lang: "xx".to_owned(),
         imperial: None,
+        twelve_hours: None,
     };
     let at = |latitude, longitude| {
         let place = Place {
@@ -766,7 +801,31 @@ fn wrong_fields_are_named() {
     };
     after(&start, minutes(720, 1440));
     let long = "ж".repeat(1001);
+    let margins = |margins| Change::Panel {
+        rotation: Turn::None,
+        fast: None,
+        light: None,
+        margins: Some(margins),
+    };
+    let most = Margins {
+        left: 15,
+        ..MARGINS
+    };
+    after(&start, margins(most));
     let mut cases = vec![
+        (
+            margins(Margins { top: 16, ..MARGINS }),
+            "margin.top",
+            "millimetres",
+        ),
+        (
+            margins(Margins {
+                left: 16,
+                ..MARGINS
+            }),
+            "margin.left",
+            "millimetres",
+        ),
         (lang, "lang", "unknown"),
         (Change::Zone("Europe/xx".to_owned()), "time_zone", "unknown"),
         (Change::Zone(String::new()), "time_zone", "unknown"),
@@ -934,6 +993,31 @@ fn the_first_list() {
     // Two phones at the last step of the setup.
     let late = form(&empty, Change::Start);
     assert_eq!(apply(&first, late), Ok(first.settings.clone()));
+}
+
+/// Neither a country nor a language says how many hours a clock has.
+#[test]
+fn only_its_own_field_changes_the_clock() {
+    let language = |lang: &str, twelve_hours| Change::Language {
+        lang: lang.to_owned(),
+        imperial: Some(true),
+        twelve_hours,
+    };
+    let mut setup = setup();
+    setup.settings.place = None;
+    for twelve_hours in [false, true] {
+        let chosen = after(&setup, language("en", Some(twelve_hours)));
+        assert_eq!(chosen.settings.twelve_hours, twelve_hours);
+        for change in [language("ru", None), place(berlin(), "US")] {
+            let new = after(&chosen, change).settings;
+            assert_eq!(new.twelve_hours, twelve_hours);
+        }
+        // Somebody else has just chosen the other one.
+        let late = form(&setup, language("en", Some(twelve_hours)));
+        let mut other = setup.clone();
+        other.settings.twelve_hours = !setup.settings.twelve_hours;
+        assert!(apply(&other, late).is_err());
+    }
 }
 
 #[test]
@@ -1161,4 +1245,163 @@ fn names_of_calendars_are_free_and_short() {
     let edit = form(&full, connect("11", "x", &[]));
     assert_eq!(apply(&full, edit), Err(many));
     after(&full, new_link("10", "y"));
+}
+
+/// A plugin with a secret and an address that a person types.
+fn setup_with_keys() -> Setup {
+    let mut setup = setup();
+    let text = r#"
+id = "news"
+api = 1
+name = "News"
+update = "1h"
+
+[[settings]]
+key = "key"
+type = "secret"
+
+[[settings]]
+key = "feed"
+type = "address"
+
+[[sources]]
+name = "news"
+load = "load.js"
+every = "1h"
+"#;
+    let manifest = Arc::new(Manifest::parse(text).unwrap());
+    setup.plugins.insert("news".to_owned(), manifest);
+    setup.settings.screens.push(Screen {
+        id: "news".to_owned(),
+        plugin: "news".to_owned(),
+        ..Screen::default()
+    });
+    setup
+}
+
+fn keys(feed: &str, given: &[(&str, Option<&str>)]) -> Change {
+    let mut change = edit_of("news", json!({ "feed": feed }));
+    if let Change::Screen {
+        plugin, secrets, ..
+    } = &mut change
+    {
+        *plugin = "news".to_owned();
+        *secrets = given
+            .iter()
+            .map(|(key, secret)| {
+                let secret = secret.map(|secret| Secret::new(secret).unwrap());
+                (key.to_string(), secret)
+            })
+            .collect();
+    }
+    change
+}
+
+#[test]
+fn a_secret_is_set_kept_and_taken_away() {
+    let mut setup = setup_with_keys();
+    let mut make = |change: Change| {
+        let seen = change.seen(&setup.settings);
+        let made = Edit { change, seen }.apply(&setup, &LANGS, &THEMES);
+        setup.settings = made?;
+        let screen = setup.settings.screens.last().unwrap();
+        let secret = screen.secrets.get("key").map(|its| its.reveal().to_owned());
+        Ok::<_, Refusal>((secret, screen.settings.clone()))
+    };
+    let feed = "https://a.example/feed";
+    let settings = map(json!({ "feed": feed }));
+    let first = Some("first".to_owned());
+    let with = |secret| keys(feed, &[("key", secret)]);
+    assert_eq!(
+        make(with(Some("first"))),
+        Ok((first.clone(), settings.clone()))
+    );
+    assert_eq!(make(keys(feed, &[])), Ok((first, settings.clone())));
+    let second = Some("second".to_owned());
+    assert_eq!(make(with(Some("second"))), Ok((second, settings.clone())));
+    assert_eq!(make(with(None)), Ok((None, settings)));
+
+    // Whoever changes the address could otherwise send the secret to a site of their own.
+    assert!(make(with(Some("mine"))).is_ok());
+    let kept = |made: Result<(Option<String>, Map), Refusal>| made.unwrap().0;
+    let path = "https://A.example/other?a=1";
+    assert_eq!(kept(make(keys(path, &[]))), Some("mine".to_owned()));
+    for elsewhere in [
+        "https://b.example/feed",
+        "http://b.example/feed",
+        "https://b.example:444/feed",
+        "",
+    ] {
+        assert_eq!(kept(make(keys(elsewhere, &[]))), None, "{elsewhere}");
+        let again = keys(elsewhere, &[("key", Some("mine"))]);
+        assert_eq!(kept(make(again)), Some("mine".to_owned()));
+    }
+
+    // An older version of the plugin had it as a text, which pages show.
+    let mut old = setup_with_keys();
+    let screen = old.settings.screens.last_mut().unwrap();
+    screen.settings.insert("key".to_owned(), json!("old"));
+    let change = with(Some("new"));
+    let seen = change.seen(&old.settings);
+    let made = Edit { change, seen }.apply(&old, &LANGS, &THEMES).unwrap();
+    assert!(!made.screens.last().unwrap().settings.contains_key("key"));
+
+    let unknown = make(keys(feed, &[("feed", Some("x"))])).unwrap_err();
+    let expected = Refusal::Wrong {
+        field: "secret.feed".to_owned(),
+        reason: "unknown",
+    };
+    assert_eq!(unknown, expected);
+    let no_address = make(keys("nothing", &[])).unwrap_err();
+    let expected = Refusal::Wrong {
+        field: "settings.feed".to_owned(),
+        reason: "no_address",
+    };
+    assert_eq!(no_address, expected);
+}
+
+/// It belongs to one host and port, like a secret.
+#[test]
+fn a_device_is_trusted_until_its_address_changes() {
+    let trust = |id: &str, number: u8| Change::Trust {
+        id: id.to_owned(),
+        site: "nas.lan:8006".to_owned(),
+        fingerprint: Fingerprint([number; 32]),
+    };
+    let trusted = |setup: &Setup| setup.settings.screens.last().unwrap().trusted.clone();
+    let only =
+        |number: u8| BTreeMap::from([("nas.lan:8006".to_owned(), Fingerprint([number; 32]))]);
+    let start = after(&setup_with_keys(), keys("https://nas.lan:8006", &[]));
+    let agreed = after(&start, trust("news", 1));
+    assert_eq!(trusted(&agreed), only(1));
+    // A page that was open before still counts.
+    let open = form(&start, keys("https://nas.lan:8006/other", &[]));
+    let setup = Setup {
+        settings: apply(&agreed, open).unwrap(),
+        ..agreed.clone()
+    };
+    assert_eq!(trusted(&setup), only(1));
+    assert_eq!(trusted(&after(&agreed, trust("news", 2))), only(2));
+    for elsewhere in ["https://nas.lan:8007", "https://b.lan:8006", ""] {
+        assert!(trusted(&after(&agreed, keys(elsewhere, &[]))).is_empty());
+    }
+    let gone = form(&start, trust("nobody", 1));
+    assert_eq!(apply(&start, gone), Err(Refusal::Changed));
+}
+
+/// Every page carries this number, so nobody can try secrets on it.
+#[test]
+fn what_a_page_has_seen_says_nothing_of_a_secret() {
+    let seen = |secret: Option<&str>| {
+        let mut setup = setup_with_keys();
+        let screen = setup.settings.screens.last_mut().unwrap();
+        let secret = secret.map(|secret| Secret::new(secret).unwrap());
+        screen.secrets = secret
+            .map(|its| ("key".to_owned(), its))
+            .into_iter()
+            .collect();
+        keys("", &[]).seen(&setup.settings)
+    };
+    assert_eq!(seen(Some("one")), seen(Some("two")));
+    assert_ne!(seen(Some("one")), seen(None));
 }

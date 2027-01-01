@@ -11,7 +11,7 @@ use jiff::{Span, Timestamp};
 use minijinja::value::{Kwargs, Serde};
 use minijinja::{Environment, Error, ErrorKind, Value, context};
 
-use crate::job::{panel, summary};
+use crate::job::{is_small, panel, summary};
 use crate::languages::own_layers;
 use crate::themes::add_parts;
 
@@ -47,6 +47,7 @@ pub fn fill(request: &JobRequest, result: &serde_json::Value) -> Result<Filled, 
         view => request.view.as_ref().map_or(Value::UNDEFINED, Value::from), // none would be `None`
         panel => Serde(panel(request)),
         tiles => Serde(tiles),
+        is_small => is_small(request),
     };
     let PluginText {
         file,
@@ -180,8 +181,12 @@ fn add_filters(env: &mut Environment, formats: Arc<Formats>, now: Timestamp) {
         or_dash(value, |celsius| Ok(f.degrees(celsius)))
     });
     let f = Arc::clone(&formats);
-    env.add_filter("speed", move |value: Option<f64>| {
-        or_dash(value, |kmh| Ok(f.speed(kmh)))
+    env.add_filter("speed", move |value: Option<f64>, unit: Option<&str>| {
+        or_dash(value, |kmh| {
+            let unit = unit.unwrap_or("units");
+            let speed = f.speed(kmh, unit);
+            speed.ok_or_else(|| wrong(format!("no unit of speed is called `{unit}`")))
+        })
     });
     let f = Arc::clone(&formats);
     env.add_filter("compass", move |value: Option<f64>| {

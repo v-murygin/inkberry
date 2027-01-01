@@ -38,7 +38,6 @@ use super::form::Form;
 use super::{Visit, again, missing, words};
 use crate::fetch::escape_all;
 use crate::fetch::ical::{Fault, SHOWN_DAYS};
-use crate::languages::formats;
 use crate::plugins::{LONGEST_NAME, cut};
 use crate::problems::{Cause, Kind, Problem, Topic, shows_calendar};
 use crate::web::advice::{self, advice, host, source};
@@ -526,7 +525,7 @@ impl Visit {
         if today == Some(day) {
             return self.text("event.today");
         }
-        let formats = formats(&self.lang);
+        let formats = self.formats();
         match today.is_none_or(|today| (day - today).get_days() >= 28) {
             true => formats.weekday_day_month(day),
             false => formats.weekday_day(day),
@@ -537,7 +536,7 @@ impl Visit {
     fn event_time(&self, event: &CalendarEvent) -> Option<String> {
         let clock = |time: Timestamp| {
             let time = self.state.setup.zone().to_datetime(time);
-            time.strftime("%H:%M").to_string()
+            self.time_of_day(time.time())
         };
         let has_begun = self.today().is_some_and(|today| event.first < today);
         let ends_today = self.today() == Some(event.last);
@@ -585,8 +584,8 @@ impl Visit {
     /// The day in the board's time, and the time.
     fn moment(&self, time: Timestamp) -> (Date, serde_json::Value) {
         let time = self.state.setup.zone().to_datetime(time);
-        let date = formats(&self.lang).long_date(time.date());
-        let clock = time.strftime("%H:%M").to_string();
+        let date = self.formats().long_date(time.date());
+        let clock = self.time_of_day(time.time());
         let vars = json!({ "date": date, "time": clock });
         (time.date(), vars)
     }

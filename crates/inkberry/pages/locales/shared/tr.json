@@ -7,7 +7,7 @@
     "settings": "Ayarlar",
     "bad_one": "bir sorun",
     "bad_other": "{{count}} sorun",
-    "steps": "Kurulumun üç adımı"
+    "steps": "Kurulum adımları"
   },
   "missing": {
     "title": "Böyle bir sayfa yok",
@@ -40,11 +40,15 @@
   "wrong": {
     "unknown": "Bu burada mümkün değil. Başka bir şey seçin.",
     "too_long": "Bu çok uzun. En fazla {{count}} karakter olabilir.",
+    "no_address": "Bu tam bir adres değil. Şöyle yazın: https://example.com/feed",
+    "other_certificate": "Cihaz artık karşılaştırdığınızdan farklı bir sertifika gösteriyor. Sayfayı yeniden açıp bir daha karşılaştırın.",
+    "no_secret": "Bu bir anahtar veya parola olamaz. En fazla {{count}} karakterlik tek bir satır olmalı.",
     "too_many": "Liste dolu. Önce bir eklentiyi silin.",
     "out_of_range": "Bu yer haritada yok.",
     "minutes": "Dakika olarak bir sayı girin: en az {{from}}, en çok {{to}}.",
+    "millimetres": "Milimetre olarak bir tam sayı girin: en az 0, en çok {{most}}.",
     "no_day": "En az bir gün seçin.",
-    "no_time": "Böyle bir saat yok. Şöyle yazın: 06:30.",
+    "no_time": "Böyle bir saat yok. Şöyle yazın: {{example}}.",
     "no_clock": "Panel henüz saati bilmiyor, bu yüzden bugünün hangi gün olduğunu da bilmiyor.",
     "first": "İlk düğme her zaman sonraki eklentiyi gösterir."
   },
@@ -58,12 +62,14 @@
   "things": {
     "language": "Dil",
     "units": "Birimler",
+    "clock": "Saat",
     "zone": "Saat dilimi",
     "place": "Konum",
     "look": "Görünüm",
     "panel": "Panel",
     "turn": "Panelin asılışı",
-    "fast": "Düğmeye basınca daha hızlı yenileme",
+    "margins": "Paspartu payı",
+    "fast": "Dokunduktan sonra daha hızlı yenileme",
     "light": "Paneldeki ışık",
     "buttons": "Düğmeler",
     "button": "{{name}} düğmesi",
@@ -84,6 +90,10 @@
     "metric": "°C ve km/sa",
     "imperial": "°F ve mil/sa"
   },
+  "clock": {
+    "12": "12 saat",
+    "24": "24 saat"
+  },
   "looks": {
     "colour": "Renkli alanlar",
     "calendar": "Yapraklı takvim",
@@ -96,6 +106,13 @@
     "90": "{{shape}}, sağa dönük",
     "180": "{{shape}}, baş aşağı",
     "270": "{{shape}}, sola dönük"
+  },
+  "sides": {
+    "top": "Üst",
+    "right": "Sağ",
+    "bottom": "Alt",
+    "left": "Sol",
+    "mm": "mm"
   },
   "roles": {
     "offer": "Eklentinin sunduğu işlev",
@@ -136,8 +153,10 @@
     "source": "Kaynak",
     "title": {
       "took_too_long": "{{names}}: çizimi çok uzun sürüyor",
+      "slow_data": "{{names}}: yüklenmesi çok uzun sürüyor",
       "too_much_memory": "{{names}}: çok fazla bellek istiyor",
       "stopped": "{{names}}: eklentide hata",
+      "stopped_data": "{{names}}: yükleme yarıda kaldı",
       "mistake": "{{names}}: eklentide hata",
       "setting": "{{names}}: bir ayar eksik",
       "misfit": "{{names}}: bir ayar uymuyor",
@@ -147,13 +166,16 @@
       "forbidden": "{{names}}: kaynak veriyi vermiyor",
       "unreadable": "{{names}}: kaynaktan beklenmedik bir şey geliyor",
       "no_answer": "{{names}}: kaynak yanıt vermiyor",
+      "stranger": "{{names}}: karşılaştırılacak bir sertifika",
       "plain": "{{names}}: şu anda çalışmıyor",
       "calendar": "“{{name}}” takvimi açılmıyor"
     },
     "what": {
       "took_too_long": "Resim zamanında hazır olmadı.",
+      "slow_data": "Veriler zamanında hazır olmadı.",
       "too_much_memory": "Bir eklentinin kullanabileceğinden fazla bellek istedi.",
       "stopped": "Eklenti durdu ve resim çizmedi.",
+      "stopped_data": "Yükleme, veriler gelmeden durdu.",
       "mistake": "Eklentide bir hata var. Onu eklentinin yazarı düzeltebilir.",
       "setting": "Boş veya yanlış doldurulmuş: “{{setting}}”.",
       "misfit": "“{{setting}}” için geçersiz bir değer var.",
@@ -161,8 +183,11 @@
       "needs_scripts": "Çerçevenin arkasındaki bilgisayar bu eklenti için çok eski.",
       "gone": "{{host}} bu adreste artık bir şey olmadığını söylüyor.",
       "forbidden": "{{host}} panele erişim vermiyor.",
+      "wrong_key": "{{host}} panele erişim vermiyor. Şunu kontrol edin: {{settings}}.",
+      "no_key": "{{host}} panele erişim vermiyor. Boş bırakılmış: {{settings}}.",
       "unreadable": "{{host}} eklentinin ihtiyacından başka bir şey gönderiyor.",
       "no_answer": "{{host}} yanıt vermiyor.",
+      "stranger": "{{host}} kendi oluşturduğu ve henüz kimsenin güvenmediği bir sertifika gösteriyor. Onu eklentinin sayfasında karşılaştırıp ona güvenebilirsiniz.",
       "plain": "Verileri şu anda yüklenemiyor."
     },
     "meanwhile": {
@@ -181,10 +206,25 @@
       "what": "Çerçevenin arkasındaki küçük bilgisayar çalışıyor, ama panel ona yanıt vermiyor.",
       "meanwhile": "Elektrik olmasa bile duvarda eski resim kalır. Panelin fişini çekin. Bilgisayara sıkıca oturduğunu kontrol edin. Fişi yeniden takın."
     },
+    "no_panel": {
+      "title": "Panel bulunamadı",
+      "what": "Çerçevenin arkasındaki küçük bilgisayar çalışıyor, ama paneli bulamıyor.",
+      "meanwhile": "Duvarda son resim kalır. Fişi çekin, paneli tüm pinlerine sıkıca oturtun ve fişi yeniden takın. O zamana kadar Inkberry kendiliğinden aramayı sürdürür."
+    },
+    "other_panel": {
+      "title": "Bu başka bir panel",
+      "what": "Küçük bilgisayardaki panel seçilen panel değil ya da Inkberry onu henüz tanımıyor. Ona hiçbir şey gönderilmez.",
+      "meanwhile": "Eski paneli geri takın. Yenisini kullanmak için satırın sonuna --panel ask ekleyerek Inkberry’yi yeniden kurun. Ayarlar korunur."
+    },
+    "taken": {
+      "title": "Panele ulaşılamıyor",
+      "what": "Paneli başka bir program kullanıyor ya da küçük bilgisayarda bağlantısı kapalı.",
+      "meanwhile": "Diğer programı, örneğin InkyPi’yi durdurun. Böyle bir program yoksa Inkberry’yi yeniden kurun: ayarlar korunur. Inkberry kendiliğinden denemeyi sürdürür."
+    },
     "clock": {
       "title": "Panel saati bilmiyor",
       "what": "Saati genellikle internetten alır, ama açıldıktan sonra alamadı.",
-      "meanwhile": "Saat olmayınca program durur, düğmeler de yalnızca ışığı yakıp söndürür."
+      "meanwhile": "Saat olmayınca program durur ve yeni bir şey gösterilemez."
     },
     "phone_clock": {
       "title": "Saat bir telefondan alındı",
@@ -212,6 +252,7 @@
       "meanwhile": "Panel elde kalanlarla çalışıyor. Bu tekrarlanırsa hafıza kartı eskimiş olabilir."
     },
     "author": "Eklentinin yazarı için",
+    "report": "Programın bildirdiği",
     "act": {
       "show": "Şimdi dene",
       "settings": "Ayarlarını aç",

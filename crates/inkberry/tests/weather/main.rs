@@ -16,6 +16,8 @@ use inkberry_core::job::JobRequest;
 use serde_json::{Value, json};
 
 const COLD: &str = include_str!("../data/weather-cold.json");
+/// Upright panels that are shorter than 480×800: 3 to 4, and the shortest there is.
+const SHORT: [(u32, u32); 2] = [(300, 400), (480, 600)];
 const PALETTES: [Palette; 2] = [Palette::Spectra6, Palette::Mono];
 
 /// It is 06:15. The first hour is the present one, 06:00.
@@ -212,6 +214,31 @@ fn problems_in_any_weather(theme: &str) -> Vec<String> {
 }
 
 #[test]
+fn short_upright_pages_are_whole() {
+    let mut found = Vec::new();
+    for (name, sample) in [
+        ("berlin", berlin()),
+        ("cold", cold()),
+        ("at times", at_times()),
+    ] {
+        for size in SHORT {
+            for lang in ["en", "ru", "de"] {
+                let request = request_for(&sample, "colour", "days", lang, size);
+                for request in in_every_layout(&request).iter().flat_map(in_both_views) {
+                    let (file, view) = (&request.plugin.file, request.view.as_ref().unwrap());
+                    let problems = problems(&request).into_iter();
+                    found.extend(problems.map(|text| {
+                        let labels = request.line.len();
+                        format!("{name} {size:?} {lang} {file} {view} {labels}: {text}")
+                    }));
+                }
+            }
+        }
+    }
+    assert!(found.is_empty(), "{found:#?}");
+}
+
+#[test]
 fn every_page_says_it_in_both_languages() {
     assert_eq!(open("weather").unwrap().manifest.views, ["days", "hours"]);
     for (lang, weekday, texts) in [
@@ -246,6 +273,33 @@ fn every_page_says_it_in_both_languages() {
                 }
                 let has_days = page.contains(&format!(">{weekday}<")) && page.contains(">9°<");
                 assert_eq!(has_days, view == "days", "{theme} {view}");
+            }
+        }
+    }
+}
+
+/// A screen can have °F of its own, too, and the choice counts there as well.
+#[test]
+fn the_wind_has_the_unit_that_was_chosen() {
+    for (unit, celsius, fahrenheit) in [
+        (None, "19 km/h", "12 mph"),
+        (Some("units"), "19 km/h", "12 mph"),
+        (Some("kmh"), "19 km/h", "19 km/h"),
+        (Some("mph"), "12 mph", "12 mph"),
+        (Some("ms"), "5 m/s", "5 m/s"),
+    ] {
+        let mut sample = with_hours(|_| json!({ "wind_kmh": 19.1 }));
+        let unit = unit.map(|unit| ("speed".to_owned(), json!(unit)));
+        sample.settings.extend(unit);
+        for (imperial, expected) in [(false, celsius), (true, fahrenheit)] {
+            let request = request(&sample, "colour", "days");
+            for mut request in in_every_layout(&request).iter().flat_map(in_both_views) {
+                request.locale.imperial = imperial;
+                let (file, page) = (&request.plugin.file, html(&request));
+                let units = ["km/h", "mph", "m/s"].map(|unit| page.matches(unit).count());
+                let count = page.matches(&format!(">{expected}<")).count();
+                assert!(count > 0, "{file} {expected}");
+                assert_eq!(count, units.iter().sum::<usize>(), "{file} {expected}");
             }
         }
     }
@@ -453,7 +507,10 @@ fn nothing_runs_off_the_page() {
     for request in &mut imperial {
         request.locale.imperial = true;
     }
-    let samples = [berlin(), cold(), at_times()];
+    // The words for miles are the longest.
+    let mut miles = cold();
+    miles.settings.insert("speed".to_owned(), json!("mph"));
+    let samples = [berlin(), cold(), at_times(), miles];
     let requests = [samples.iter().flat_map(everywhere).collect(), imperial].concat();
     for request in requests {
         let (surface, locale, view) = (page_surface(&request), &request.locale, &request.view);

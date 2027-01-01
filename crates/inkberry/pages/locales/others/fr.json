@@ -14,7 +14,7 @@
     "list": {
       "title": "D’autres plugins",
       "find": "Trouver d’autres plugins",
-      "lead": "Les créateurs d’Inkberry ont examiné ces plugins. Avant d’en installer un, vous voyez ce qu’il peut faire.",
+      "lead": "Les créateurs d’Inkberry ont examiné ces plugins. Chacun indique ce qu’il peut faire.",
       "install": "Installer",
       "all_one": "Voir {{count}} plugin",
       "all_many": "Voir les {{count}} de plugins",
@@ -71,7 +71,8 @@
     "reading": {
       "title": "Chargement du plugin",
       "from": "Source : {{host}}",
-      "stay": "Vous pouvez quitter cette page. Pendant 10 minutes, vous pourrez y revenir sous « Depuis un lien ou un fichier »."
+      "stay": "Vous pouvez quitter cette page. Pendant 10 minutes, vous pourrez y revenir sous « Depuis un lien ou un fichier ».",
+      "at_once": "Il s’installe dès qu’il est arrivé. Vous pouvez quitter cette page : vous le trouverez ensuite sous « {{more}} »."
     },
     "several": {
       "title": "Quel plugin ?",
@@ -105,6 +106,8 @@
     },
     "may": {
       "asks": "Contacter {{host}}",
+      "asks_all": "Contacter {{hosts}}",
+      "asks_below": "Contacter tous les sites qui se terminent par .{{host}}",
       "asks_any": "Contacter une adresse que vous indiquez",
       "home": "Accéder à un appareil chez vous",
       "home_which": "{{address}}, {{every}}.",
@@ -118,6 +121,11 @@
       "every_hours_other": "toutes les {{count}} heures",
       "learns": "Cela se répète {{every}}. Le site voit l’adresse internet de votre domicile.",
       "learns_more": "Cela se répète {{every}}. Le site voit l’adresse internet de votre domicile, ainsi que {{things}}.",
+      "by_script": "C’est le programme du plugin qui se connecte.",
+      "tells": "Envoyer des informations sur le panneau",
+      "tells_note": "Partout où son propre programme se connecte, il peut envoyer la langue, les unités, le pays, le fuseau horaire et la taille du panneau.",
+      "sends": "Transmettre ce que vous indiquez",
+      "sends_note": "Partout où son propre programme se connecte, il peut envoyer ce que vous indiquez sous {{labels}}, ainsi que la langue, les unités, le pays, le fuseau horaire et la taille du panneau.",
       "entered": "ce que vous indiquez sous {{labels}}",
       "language": "la langue du panneau",
       "units": "les unités du panneau",
@@ -131,7 +139,9 @@
       "script_note": "Il fonctionne isolé du reste et est arrêté s’il prend trop de temps.",
       "script_open": "Il est arrêté s’il prend trop de temps.",
       "nothing": "Dessiner son image, rien d’autre",
-      "nothing_note": "Il ne contacte personne."
+      "nothing_note": "Il ne contacte personne.",
+      "key": "A besoin d’une clé ou d’un mot de passe",
+      "key_optional": "Peut utiliser une clé ou un mot de passe"
     },
     "allow": {
       "device": "Ce plugin peut contacter {{address}} chez moi",

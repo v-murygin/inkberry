@@ -12,12 +12,12 @@ use inkberry_core::app::{
 };
 
 use inkberry_core::data::{Fit, Place};
-use inkberry_core::image::Palette;
+use inkberry_core::image::{Edge, Palette};
 use inkberry_core::input::{Entry, Line, LineButton, Note};
 use inkberry_core::job::{JobError, PluginEvent};
-use inkberry_core::manifest::{InputKind, Manifest};
+use inkberry_core::manifest::{InputKind, Manifest, Origin};
 use inkberry_core::panel::Panel;
-use inkberry_core::settings::{Calendar, Hours, Link, Role, Screen, Settings};
+use inkberry_core::settings::{Calendar, Fingerprint, Hours, Link, Role, Screen, Secret, Settings};
 use jiff::Timestamp;
 use jiff::civil::{Date, time};
 use jiff::tz::TimeZone;
@@ -173,6 +173,9 @@ fn panel(buttons: usize) -> Panel {
     Panel {
         width: 800,
         height: 480,
+        edge: Edge::default(),
+        dot_um: 199,
+        most_margin: 15,
         palette: Palette::Spectra6,
         buttons: names[..buttons]
             .iter()
@@ -2186,9 +2189,58 @@ fn an_address_follows_the_settings_of_the_panel() {
         })
     };
     assert_eq!(same(&|its| its.fast = false), [true; 3]);
+    assert_eq!(same(&|its| its.twelve_hours = true), [true; 3]);
     let german = |its: &mut Settings| its.lang = Some("de".to_owned());
     assert_eq!(same(&german), [false, false, true]);
     assert_eq!(same(&|its| its.imperial = true), [false, false, true]);
+}
+
+/// A script knows more than an address does.
+#[test]
+fn what_a_script_has_asked_follows_all_that_it_knows() {
+    let mut setup = setup();
+    let source = "sites = [\"a.example\"]\n[[settings]]\nkey = \"key\"\ntype = \"secret\"\n[[sources]]\nname = \"news\"\nload = \"load.js\"\nevery = \"1h\"\n";
+    let (id, manifest) = plugin("a", source);
+    setup.plugins.insert(id, manifest.clone());
+    let same = |change: &dyn Fn(&mut Setup)| {
+        let mut other = setup.clone();
+        change(&mut other);
+        let (screen, name) = ("a".to_owned(), "news".to_owned());
+        same_data(&Feed::Source { screen, name }, &setup, &other)
+    };
+    assert!(same(&|its| its.settings.fast = !its.settings.fast));
+    assert!(same(&|its| its.settings.twelve_hours = true));
+    assert!(!same(&|its| its.settings.lang = Some("de".to_owned())));
+    assert!(!same(&|its| its.settings.place = Some(tokyo())));
+    assert!(!same(&|its| its.panel.width += 1));
+    assert!(!same(&|its| {
+        let secret = Secret::new("abc").unwrap();
+        its.settings.screens[0]
+            .secrets
+            .insert("key".to_owned(), secret);
+    }));
+    assert!(!same(&|its| {
+        let trusted = &mut its.settings.screens[0].trusted;
+        trusted.insert("nas.lan:8006".to_owned(), Fingerprint([1; 32]));
+    }));
+    let changed = |change: &dyn Fn(&mut Manifest)| {
+        let mut manifest = (*manifest).clone();
+        change(&mut manifest);
+        same(&|its| {
+            drop(
+                its.plugins
+                    .insert("a".to_owned(), Arc::new(manifest.clone())),
+            )
+        })
+    };
+    assert!(changed(&|_| ()));
+    assert!(!changed(&|its| its.sites.clear()));
+    assert!(!changed(&|its| {
+        let Origin::Script(load) = &mut its.sources[0].from else {
+            panic!("no script")
+        };
+        load.code = "new".into();
+    }));
 }
 
 fn tokyo() -> Place {
@@ -3032,7 +3084,7 @@ fn home_is_not_drawn_for_nothing() {
     world.expect(1870.0, &["1830 run home", "1830.2 show"]);
     world.number = 2;
     world.panel_broken = true;
-    world.event(Event::Door, 1880.0);
+    world.event(Event::Door { tell: false }, 1880.0);
     world.until(1900.0);
     world.panel_broken = false;
     let repeated = [
@@ -3049,7 +3101,7 @@ fn home_is_not_drawn_for_nothing() {
     let mut world = World::new(setup());
     world.job_time = 2.0;
     world.command(Command::Home, 100.0);
-    world.event(Event::Door, 101.0);
+    world.event(Event::Door { tell: false }, 101.0);
     let runs = ["0 run a", "100 run home new", "102 run home"];
     world.expect_runs(150.0, &runs);
 }
@@ -3230,6 +3282,7 @@ fn a_list_without_place_and_calendars_says_what_is_missing() {
     const WEATHER: &str = "uses = [\"weather\"]";
     const CALENDARS: &str = "uses = [\"calendars\"]";
     const BOTH: &str = "uses = [\"weather\", \"calendars\"]";
+    const PLACE: &str = "uses = [\"place\"]";
     let with = |a: &str, b: &str, has_place: bool, has_calendar: bool| {
         setup_with(|setup| {
             *setup = only(2);
@@ -3248,6 +3301,7 @@ fn a_list_without_place_and_calendars_says_what_is_missing() {
     for (setup, notice) in [
         (with(CALENDARS, CALENDARS, true, false), "no-calendar"),
         (with(WEATHER, WEATHER, false, true), "no-place"),
+        (with(PLACE, PLACE, false, true), "no-place"),
         (
             with(CALENDARS, WEATHER, false, false),
             "no-calendar-or-place",
@@ -3267,9 +3321,32 @@ fn a_list_without_place_and_calendars_says_what_is_missing() {
     }
 
     let settings = Settings::default();
-    let (_, manifest) = plugin("a", &format!("{WEATHER}\n{SOURCE}"));
-    let missing = missing(&settings, &screen("a", "a"), &manifest);
-    assert!(missing.place && !missing.calendars);
+    for uses in [WEATHER, PLACE] {
+        let (_, manifest) = plugin("a", &format!("{uses}\n{SOURCE}"));
+        let missing = missing(&settings, &screen("a", "a"), &manifest);
+        assert!(missing.place && !missing.calendars, "{uses}");
+    }
+}
+
+/// Its script would fail without the place.
+#[test]
+fn nothing_runs_before_it_has_its_place() {
+    let with_place = setup_with(|setup| {
+        *setup = only(2);
+        setup.plugins.extend([plugin("a", "uses = [\"place\"]")]);
+    });
+    let mut without = with_place.clone();
+    without.settings.place = None;
+    let mut world = World::new(without);
+    world.until(60.0);
+    let runs = |world: &World, screen: &str| {
+        let run = format!(" run {screen}");
+        world.log.iter().filter(|line| line.contains(&run)).count()
+    };
+    assert_eq!((runs(&world, "a"), runs(&world, "b")), (0, 1));
+    world.change(60.0, with_place, None);
+    world.until(400.0);
+    assert_eq!(runs(&world, "a"), 1);
 }
 
 #[test]
@@ -3313,13 +3390,178 @@ fn a_notice_that_fails_is_tried_again() {
 fn a_notice_follows_the_address() {
     let mut world = World::new(only(0));
     world.skip(29.0);
-    world.event(Event::Door, 30.0);
+    world.event(Event::Door { tell: false }, 30.0);
     world.expect(100.0, &["30 run start"]);
 
     let mut world = World::new(setup());
     world.skip(29.0);
-    world.event(Event::Door, 30.0);
+    world.event(Event::Door { tell: false }, 30.0);
     world.expect(1000.0, &[]);
+}
+
+const TELL: Event = Event::Door { tell: true };
+
+/// Without buttons, and with an address that nobody has seen.
+fn untold(setup: Setup) -> World {
+    let mut world = World::new(setup);
+    world.send(TELL);
+    world
+}
+
+#[test]
+fn a_new_address_comes_by_itself() {
+    // Before everything else, with the code that still counts.
+    let mut world = untold(five(0));
+    let first = ["0 run home", "0.2 show", "79.2 run a", "79.4 show"];
+    world.expect(2600.0, &first);
+
+    // The interval of the panel holds for it.
+    let mut world = World::new(five(0));
+    world.event(TELL, 100.0);
+    let later = ["0 run a", "199.2 run home", "278.4 run a"];
+    world.expect_runs(2600.0, &later);
+
+    // The one before has come back.
+    let mut world = World::new(five(0));
+    world.event(TELL, 100.0);
+    world.event(Event::Door { tell: false }, 150.0);
+    world.expect_runs(2600.0, &["0 run a"]);
+}
+
+#[test]
+fn it_comes_before_the_first_screen_that_is_being_made() {
+    let mut world = World::new(five(0));
+    world.send(Event::Tick);
+    world.event(TELL, 0.1);
+    world.expect_runs(100.0, &["0 run a", "0.2 run home", "79.4 run a"]);
+}
+
+#[test]
+fn an_address_that_changes_all_the_time() {
+    let mut world = untold(five(0));
+    for minute in 1..=24 * 60 {
+        // Each has another picture.
+        world.number = minute;
+        world.event(TELL, minute as f64 * 60.0);
+    }
+    let pages = world.jobs.iter().map(|job| name(&job.page));
+    let mut pages: Vec<_> = pages.collect();
+    pages.dedup();
+    let count = pages.iter().filter(|page| **page == "home").count();
+    assert!((20..=25).contains(&count), "{count}");
+
+    // The program has run before since the board was switched on.
+    let mut world = World::new(five(0));
+    world.app.has_told(world.now);
+    world.send(TELL);
+    let runs = ["0 run a", "2700 run a", "3600 run home", "3679.2 run a"];
+    world.expect_runs(3700.0, &runs);
+}
+
+#[test]
+fn an_address_in_a_picture_with_the_code_is_told() {
+    let mut world = World::at(five(0), None);
+    world.send(TELL);
+    world.until(300.0);
+    world.now.wall = Some(START.parse().unwrap());
+    world.expect_runs(2900.0, &["180 run no-clock", "300 run a"]);
+
+    // That was not Home by itself, so the next one need not wait for an hour.
+    world.event(TELL, 2900.0);
+    world.expect_runs(2990.0, &["2900 run home", "2979.2 run a"]);
+
+    let mut world = World::new(five(0));
+    world.until(99.0);
+    world.command(Command::Home, 100.0);
+    world.event(TELL, 101.0);
+    let runs = [
+        "0 run a",
+        "100 run home new",
+        "109.7 run home",
+        "169.7 run a",
+    ];
+    world.expect_runs(2600.0, &runs);
+}
+
+#[test]
+fn a_new_address_while_home_tells_one() {
+    let mut world = untold(five(0));
+    world.until(10.0);
+    world.number = 1;
+    world.event(TELL, 12.0);
+    let runs = ["0 run home", "19.2 run home", "79.2 run a"];
+    world.expect_runs(2600.0, &runs);
+
+    // It was drawn for the old one only, so the new one is still to be told, but not at once.
+    let mut world = untold(five(0));
+    world.event(TELL, 12.0);
+    world.failing.insert("home");
+    world.until(100.0);
+    world.failing.clear();
+    let runs = ["0 run home", "19.2 run home", "19.4 run a", "2700 run a"];
+    world.expect_runs(3600.0, &runs);
+    world.expect_runs(3700.0, &["3619.2 run home", "3698.4 run a"]);
+}
+
+#[test]
+fn new_settings_do_not_make_the_address_new() {
+    let mut world = untold(five(0));
+    let mut other = five(0);
+    other.settings.labels = !other.settings.labels;
+    world.change(5.0, other, None);
+    world.command(Command::List, 6.0);
+    world.expect_runs(6000.0, &["0 run home", "19.2 run a", "2700 run a"]);
+}
+
+#[test]
+fn home_by_itself_lies_over_everything_for_a_minute() {
+    // Nobody's time is now, or everything was taken out.
+    for setup in [at_night(), out(&["a", "b", "c", "w"])] {
+        let mut world = untold(setup.clone());
+        world.expect_runs(1000.0, &["0 run home", "79.2 run a"]);
+        let mut world = World::new(setup);
+        world.command(Command::Show("c".to_owned()), 500.0);
+        world.skip(999.0);
+        world.event(TELL, 1000.0);
+        let runs = ["1000 run home", "1079.2 run c"];
+        world.expect_runs(2000.0, &runs);
+    }
+
+    let mut world = World::new(five(0));
+    world.command(Command::Show("c".to_owned()), 100.0);
+    world.event(TELL, 300.0);
+    let by_hand = ["0 run a", "100 run c", "300 run home", "379.2 run c"];
+    world.expect_runs(690.0, &by_hand);
+
+    let mut world = World::at_ten(typed(&["w", "n"]), json!({}));
+    world.send(TELL);
+    world.message("n", "Hello", 30.0);
+    world.expect_runs(200.0, &["0 run home", "79.2 run n"]);
+}
+
+#[test]
+fn what_fails_does_not_bring_home_more_often() {
+    let mut world = World::new(five(0));
+    world.failing.insert("home");
+    world.send(TELL);
+    let failed = [
+        "0 run home",
+        "0.2 run a",
+        "199.4 run home",
+        "259.6 run home",
+    ];
+    world.expect_runs(300.0, &failed);
+    world.failing.clear();
+    world.expect_runs(2600.0, &["2059.8 run home", "2139 run a"]);
+
+    // Only the first try is one more than without it.
+    let mut world = untold(five(0));
+    world.panel_broken = true;
+    let tries = ["0 run home", "79.2 run a", "278.4 run a", "477.6 run a"];
+    world.expect_runs(600.0, &tries);
+    world.panel_broken = false;
+    let mended = ["676.8 run a", "876 run home", "955.2 run a"];
+    world.expect_runs(2600.0, &mended);
 }
 
 #[test]
@@ -4598,7 +4840,8 @@ fn random_event(world: &mut World, dice: &mut Dice, buttons: usize) -> bool {
         16 => world.command(Command::Code { new: true }, now),
         17 => world.command(Command::Code { new: false }, now),
         18 => {
-            let event = [Event::Door, Event::SignedIn][dice.below(2) as usize].clone();
+            let tell = dice.below(2) == 0;
+            let event = [Event::Door { tell }, Event::SignedIn][dice.below(2) as usize].clone();
             world.event(event, now);
         }
         _ => {
@@ -4647,9 +4890,14 @@ fn check_quiet(world: &mut World) {
 
     assert!(!world.light && !world.working && !world.drawing);
     let local = berlin().to_datetime(world.now.wall.unwrap());
-    let mut screens = world.app.setup().settings.screens.iter();
+    let setup = world.app.setup();
+    let has_all = |id: &str| {
+        let (its, manifest) = setup.screen(id).unwrap();
+        !missing(&setup.settings, its, manifest).any()
+    };
+    let mut screens = setup.settings.screens.iter();
     let on_panel = world.on_panel.as_ref().unwrap();
-    if let Some(wanted) = screens.find(|screen| screen.is_due(local)) {
+    if let Some(wanted) = screens.find(|its| its.is_due(local) && has_all(&its.id)) {
         assert_eq!(on_panel.screen(), Some(&*wanted.id));
     } else if world.app.setup().settings.screens.is_empty() {
         assert_eq!(on_panel, &Page::Notice(Notice::Start));

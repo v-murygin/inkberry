@@ -2,7 +2,7 @@
   "name": "Aviso",
   "open": "O abre",
   "code": "Código",
-  "offline": "No está conectado a la red de casa: revisa el router.",
+  "offline": "No está conectado a la red de casa. ¿Está encendido el router? Si la red Wi-Fi es nueva, ponle el nombre y la contraseña de antes.",
   "setup": {
     "title": "Configura el panel",
     "text": "Apunta al código con la cámara de un teléfono."
@@ -17,7 +17,7 @@
   },
   "no_data": {
     "title": "Todavía no han llegado datos",
-    "text": "Comprueba que internet funciona en casa; el panel sigue solo."
+    "text": "Si no llegan pronto, abre el panel en un teléfono para ver por qué."
   },
   "no_place": {
     "title": "El panel todavía no tiene lugar",

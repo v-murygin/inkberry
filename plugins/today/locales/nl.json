@@ -4,7 +4,7 @@
   "another": "Werkdag",
   "label": {
     "calendar": "Agenda",
-    "evening": "Na 18:00 de volgende dag tonen"
+    "evening": "’s Avonds alvast de volgende dag tonen"
   },
   "views": {
     "today": "Vandaag",

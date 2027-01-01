@@ -1,212 +1,421 @@
-//! For those who keep the list: `examples/catalog.rs` runs it, no board does.
+//! `inkberry catalog`: for the repository of the plugins, which has a folder for each of them and makes
+//! the list from these folders. No board runs it.
 
 use std::collections::BTreeMap;
 use std::fs;
 use std::io;
-use std::path::Path;
-use std::process::{Command, Stdio};
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use inkberry_core::app::Setup;
 use inkberry_core::image::Palette;
-use inkberry_core::manifest::{Category, Head};
-use inkberry_core::panel::known;
-use inkberry_core::rights::Rights;
-use inkberry_core::settings::Settings;
+use inkberry_core::manifest::Manifest;
+use inkberry_core::rights::{Key, Rights};
+use serde::de::DeserializeOwned;
 
 use super::author::{rights, say, with};
 use super::catalog::{self, File, LARGEST_PICTURE, Line, Taken, name_of};
-use super::{Fault, Follow, From, List, Offer, Repo, Wanted, draw, git};
+use super::link::is_commit;
+use super::{Fault, From, List, Offer, Wanted, disk, git};
 use crate::check::{self as pictures, Weight};
+use crate::cli::draw;
 use crate::fetch::Fetch;
 use crate::job::confine::CONFINES;
-use crate::plugins::{self, Plugin, files, is_hidden, visible, written};
+use crate::plugins::{
+    self, LINK, Plugin, files, is_hidden, read_sample, sample_request, subfolders, visible, written,
+};
 use crate::release::own_version;
-use crate::web::auth::{hex, random};
+use crate::themes;
 
 const PICTURE: (u32, u32) = (800, 480);
-/// For one question about an entry.
+const PICTURE_FILE: &str = "picture.png";
+/// For the files of a plugin that are not part of it.
 const TIME_LIMIT: Duration = Duration::from_secs(60);
 
-/// Whether a commit belongs to a branch or tag of a repository, which only git itself can say: a host
-/// also gives the commits of every fork.
-pub trait Git {
-    fn holds(&self, repo: &Repo, commit: &str) -> Result<bool, String>;
+/// A plugin that the list could have, as far as its files tell without drawing it.
+struct Found {
+    plugin: Plugin,
+    sha256: String,
+    picture: Vec<u8>,
 }
 
-/// Asks the program `git`. It gives the address of a repository.
-pub struct Clone(pub fn(&Repo) -> String);
+/// What `check` has to say: what the plugins may do, and what is wrong with them.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Report {
+    pub lines: Vec<String>,
+    pub wrong: Vec<String>,
+}
 
-impl Git for Clone {
-    fn holds(&self, repo: &Repo, commit: &str) -> Result<bool, String> {
-        let folder = std::env::temp_dir().join(format!("inkberry-{}", hex(&random::<8>())));
-        let git = |args: &[&str]| {
-            let mut git = Command::new("git");
-            let git = git.args(args).env("GIT_TERMINAL_PROMPT", "0");
-            let done = git.stdin(Stdio::null()).stderr(Stdio::null()).output();
-            done.map_err(|error| format!("git: {error}"))
+/// Looks at every folder below `plugins`; with the list `before` only closer at what it does not have.
+/// `program` draws, here and below.
+pub fn check(program: &Path, plugins: &Path, before: Option<&Path>) -> Result<Report, String> {
+    let mut report = Report::default();
+    let old = before
+        .map(read_json::<File>)
+        .transpose()
+        .unwrap_or_else(|error| {
+            let line = format!("{error}\nSo everything is checked as if it were new.");
+            report.lines.push(line);
+            None
+        });
+    let old = old.map(|file| file.plugins);
+    let found = all(plugins)?;
+    for (id, folder, found) in &found {
+        let line = old.iter().flatten().find(|line| line.id == *id);
+        let found = match found {
+            Ok(found) => found,
+            Err(wrong) => {
+                let wrong = wrong.iter().map(|text| format!("{id}: {text}"));
+                report.wrong.extend(wrong);
+                continue;
+            }
         };
-        let place = folder.display().to_string();
-        let from = (self.0)(repo);
-        // Without the files.
-        let clone = ["clone", "--quiet", "--bare", "--filter=blob:none", "--"];
-        let cloned = git(&[&clone[..], &[&from, &place]].concat());
-        let named = git(&["-C", &place, "for-each-ref", "--contains", commit]);
-        let _ = fs::remove_dir_all(&folder); // it is in the folder for temporary files
-        match cloned?.status.success() {
-            true => Ok(!named?.stdout.is_empty()),
-            false => Err("git cannot copy the repository".to_owned()),
+        let manifest = &found.plugin.manifest;
+        if let Some(line) = line.filter(|line| line.sha256 == found.sha256) {
+            if line.picture != name_of(id, &found.picture) {
+                let name = with_version(manifest);
+                let text = format!("{name}: only its picture.png is another one. Look at it");
+                report.lines.push(text);
+            }
+            continue;
+        }
+        let mut wrong = lacks(program, &found.plugin, folder, true);
+        if let Some(line) = line
+            && manifest.version.is_none_or(|new| new <= line.version)
+        {
+            wrong.push(format!(
+                "its files have changed, but its version is not higher than {}",
+                line.version
+            ));
+        }
+        report
+            .wrong
+            .extend(wrong.iter().map(|text| format!("{id}: {text}")));
+        let known = match (line, &old) {
+            (Some(line), _) => format!(", was {}", line.version),
+            (None, Some(_)) => ", not in the list yet".to_owned(),
+            (None, None) => String::new(),
+        };
+        report
+            .lines
+            .push(format!("{}{known}:", with_version(manifest)));
+        let may = may(manifest, line.map(|line| (&line.may, line.key)));
+        report
+            .lines
+            .extend(may.iter().map(|line| format!("  {line}")));
+    }
+    let gone = old.into_iter().flatten().filter(|line| {
+        let mut ids = found.iter().map(|(id, ..)| id);
+        ids.all(|id| *id != line.id)
+    });
+    let gone = gone.map(|line| format!("{} {} is gone", line.id, line.version));
+    report.lines.extend(gone);
+    Ok(report)
+}
+
+/// Makes the list in `out`, where the one from before may be, and gives the lines to print. If
+/// something is wrong nothing is written. `link`: the page of `plugins` at `commit`.
+pub fn make(
+    plugins: &Path,
+    out: &Path,
+    link: &str,
+    commit: &str,
+    withdrawn: Option<&Path>,
+) -> Result<Vec<String>, String> {
+    if !is_commit(commit) {
+        return Err(format!(
+            "`{}` is no whole name of a commit",
+            visible(commit)
+        ));
+    }
+    let withdrawn = withdrawn.map_or_else(|| Ok(Vec::new()), taken_back)?;
+    let mut lines = Vec::new();
+    let list = out.join("plugins.json");
+    let old = match list.exists() {
+        true => read_json::<File>(&list).unwrap_or_else(|error| {
+            lines.push(format!("{error}\nSo every entry is made anew."));
+            File::default()
+        }),
+        false => File::default(),
+    };
+    let (mut wrong, mut entries, mut pictures) = (Vec::new(), Vec::new(), BTreeMap::new());
+    for (id, _, found) in all(plugins)? {
+        let found = match found {
+            Ok(found) => found,
+            Err(texts) => {
+                wrong.extend(texts.iter().map(|text| format!("{id}: {text}")));
+                continue;
+            }
+        };
+        let link = format!("{}/{id}", link.trim_end_matches('/'));
+        let before = old.plugins.iter().find(|line| line.id == id);
+        // Its files are at the old commit too, and boards that have it need not know the new one.
+        let same = before.filter(|old| old.sha256 == found.sha256 && old.link == link);
+        let commit = same.map_or(commit, |old| &old.commit);
+        let picture = name_of(&id, &found.picture);
+        let Some(line) = line(&found.plugin, link, commit, &found.sha256, picture) else {
+            wrong.push(format!(
+                "{id}: it is not ready, `inkberry catalog check` says why"
+            ));
+            continue;
+        };
+        let Some(entry) = catalog::entry(line.clone()) else {
+            wrong.push(format!(
+                "{id}: no board could read `{}`",
+                visible(&line.link)
+            ));
+            continue;
+        };
+        let is_hit = withdrawn.iter().filter_map(catalog::withdrawn).any(|its| {
+            let is_there = its.place.is_some_and(|its| its.is_same(&entry.place));
+            is_there || its.sha256.as_ref() == Some(&entry.sha256)
+        });
+        if is_hit {
+            wrong.push(format!("{id}: it is withdrawn as well. Delete its folder"));
+        }
+        match before {
+            None => lines.push(format!("new: {id} {}", line.version)),
+            Some(old) if same.is_none() => {
+                lines.push(format!(
+                    "changed: {id} {}, was {}",
+                    line.version, old.version
+                ));
+            }
+            Some(_) => {}
+        }
+        pictures.insert(line.picture.clone(), found.picture);
+        entries.push(line);
+    }
+    let gone = old
+        .plugins
+        .iter()
+        .filter(|old| entries.iter().all(|line| line.id != old.id));
+    lines.extend(gone.map(|old| format!("gone: {}", old.id)));
+    let file = File {
+        format: catalog::FORMAT,
+        plugins: entries,
+        withdrawn,
+    };
+    let json = text(&file);
+    if let Err(error) = catalog::read(json.as_bytes(), own_version(), "en") {
+        wrong.push(error);
+    }
+    if !wrong.is_empty() {
+        return Err(wrong.join("\n"));
+    }
+
+    let failed = |error: io::Error| format!("{}: {error}", out.display());
+    let folder = out.join("pictures");
+    fs::create_dir_all(&folder).map_err(failed)?;
+    for (name, picture) in &pictures {
+        fs::write(folder.join(name), picture).map_err(failed)?;
+    }
+    fs::write(&list, json).map_err(failed)?;
+    for picture in fs::read_dir(&folder).map_err(failed)? {
+        let picture = picture.map_err(failed)?;
+        if !pictures.contains_key(&*picture.file_name().to_string_lossy()) {
+            fs::remove_file(picture.path()).map_err(failed)?;
         }
     }
+    lines.push(format!(
+        "{} plugins in {}",
+        file.plugins.len(),
+        list.display()
+    ));
+    Ok(lines)
 }
 
-fn open(catalog: &Path) -> Result<File, String> {
-    let path = catalog.join("plugins.json");
-    let explain = |error: &dyn std::fmt::Display| format!("{}: {error}", path.display());
-    let json = fs::read(&path).map_err(|error| explain(&error))?;
-    serde_json::from_slice(&json).map_err(|error| explain(&error))
-}
-
-fn text(file: &File) -> String {
-    let json = serde_json::to_string_pretty(file);
-    json.expect("an entry becomes JSON") + "\n"
-}
-
-/// Writes the entry of a plugin and its picture, and leaves the files that it took in `taken`. Gives
-/// the lines to print. `program` draws, here and below.
-pub fn add(
+/// Copies the plugin behind a link into `plugins`, and gives the lines to print. If something is wrong
+/// nothing is written.
+pub fn take(
     program: &Path,
     link: &str,
-    catalog: &Path,
-    taken: &Path,
+    plugins: &Path,
     fetch: &dyn Fetch,
 ) -> Result<Vec<String>, String> {
-    let mut file = open(catalog)?;
-    let list = List {
-        withdrawn: taken_back(&file),
-        ..List::default()
-    };
     let link = Wanted::Link(link.to_owned());
-    let done = with(link, list, fetch, |staged| match &staged.offers[..] {
-        [offer] => add_one(program, offer, &mut file, catalog, taken, fetch),
-        offers => {
-            let places = offers.iter();
-            let places = places.map(|offer| visible(&offer.source.from.to_string()));
-            let places = places.collect::<Vec<_>>().join("\n- ");
-            Err(format!("give the link of one of these:\n- {places}"))
+    let done = with(link, List::default(), fetch, |staged| {
+        match &staged.offers[..] {
+            [offer] => take_one(program, offer, plugins, fetch),
+            offers => {
+                let places = offers.iter();
+                let places = places.map(|offer| visible(&offer.source.from.to_string()));
+                let places = places.collect::<Vec<_>>().join("\n- ");
+                Err(format!("give the link of one of these:\n- {places}"))
+            }
         }
     });
     done.map_err(|fault| say(&fault))?
 }
 
-fn taken_back(file: &File) -> Vec<super::Withdrawn> {
-    file.withdrawn
-        .iter()
-        .filter_map(catalog::withdrawn)
-        .collect()
-}
-
-fn add_one(
+fn take_one(
     program: &Path,
     offer: &Offer,
-    file: &mut File,
-    catalog: &Path,
-    taken: &Path,
+    plugins: &Path,
     fetch: &dyn Fetch,
 ) -> Result<Vec<String>, String> {
     let plugin = offer.plugin.as_ref().map_err(say)?;
-    let id = &plugin.manifest.id;
+    let manifest = &plugin.manifest;
     let From::Link { place, commit } = &offer.source.from else {
         unreachable!("it comes from a link");
     };
-    let link = place.link().ok_or(
-        "the list needs the link of the folder, of a branch without a `/` in its name, or of a release",
-    )?;
-    let number = file.plugins.iter().position(|line| line.id == *id);
-    let old = number.map(|number| file.plugins[number].clone());
-    if let Some(old) = &old {
-        let is_same = catalog::place(&old.link).is_some_and(|its| its.is_same(place));
-        if !is_same {
-            return Err(format!(
-                "`{id}` is in the list already, from {}. If it has moved, change that link first",
-                old.link
-            ));
-        }
-        if plugin.manifest.version.is_none_or(|new| new <= old.version) {
-            return Err(format!("the list has version {} already", old.version));
-        }
+    // The script of a stranger, which this computer may not run.
+    let is_left_out = manifest.has_code() && !CONFINES;
+    let mut wrong = lacks(program, plugin, &offer.folder, !is_left_out);
+    wrong.extend(hidden(&offer.folder).map_err(|error| error.to_string())?);
+    let to = plugins.join(&manifest.id);
+    let before = match to.exists() {
+        true => Some(plugins::read_by_others(&to)?),
+        false => None,
+    };
+    let old = before.as_ref().map(|old| &old.manifest);
+    if let Some(version) = old.and_then(|old| old.version)
+        && manifest.version.is_none_or(|new| new <= version)
+    {
+        wrong.push(format!("{} has version {version} already", to.display()));
     }
-    let lacks = lacks(program, plugin, &offer.folder);
-    if !lacks.is_empty() {
-        return Err(format!("it is not ready:\n- {}", lacks.join("\n- ")));
+    if !wrong.is_empty() {
+        return Err(format!("it is not ready:\n- {}", wrong.join("\n- ")));
     }
-    let picture = picture(program, offer)?;
-    let name = name_of(id, &picture);
-    let line = line(plugin, link, commit, &offer.source.sha256, name).ok_or("it is not ready")?;
+    let end = Instant::now() + TIME_LIMIT;
+    let beside = |name| match git::file(place, commit, name, fetch, end) {
+        Ok(content) => Ok(Some(content)),
+        Err(Fault::NoPage { .. }) => Ok(None),
+        Err(fault) => Err(say(&fault)),
+    };
+    let (words, picture) = (beside("README.md")?, beside(PICTURE_FILE)?);
 
-    let failed = |error: io::Error| error.to_string();
-    let taken = taken.join(id);
-    unless_missing(fs::remove_dir_all(&taken)).map_err(failed)?;
-    let now = taken.join("now");
-    copy(&offer.folder, &now).map_err(failed)?;
-    let may = rights(&Rights::of(&plugin.manifest));
-    let mut lines = vec![visible(&format!("{id} {} from {place}", line.version))];
-    let mut compare = None;
-    match &old {
-        None => lines.extend(may),
-        Some(old) => {
-            let before = taken.join("before");
-            let had = pinned(old, Vec::new(), fetch, |offer, plugin| {
-                copy(&offer.folder, &before)?;
-                Ok::<_, io::Error>(rights(&Rights::of(&plugin.manifest)))
-            });
-            match had {
-                Ok(had) => {
-                    let had = had.map_err(failed)?;
-                    let is_new = |line: &String| if had.contains(line) { "" } else { "new: " };
-                    lines.extend(may.iter().map(|line| format!("{}{line}", is_new(line))));
-                    compare = Some(format!("diff -ru {} {}", before.display(), now.display()));
-                }
-                Err(fault) => {
-                    lines.extend(may);
-                    let version = old.version;
-                    lines.push(format!(
-                        "version {version} is not to be had: {}",
-                        say(&fault)
-                    ));
-                }
-            }
-        }
+    let failed = |error: io::Error| format!("{}: {error}", to.display());
+    unless_missing(fs::remove_dir_all(&to)).map_err(failed)?;
+    copy(&offer.folder, &to).map_err(failed)?;
+    let mut lines = vec![visible(&format!(
+        "{} from {place} at {commit}",
+        with_version(manifest)
+    ))];
+    if let Some(old) = old {
+        lines.push(format!(
+            "It takes the place of {}. Is it from the same author?",
+            with_version(old)
+        ));
     }
-    lines.extend(hidden(&now).map_err(failed)?);
-
-    let pictures = catalog.join("pictures");
-    let to = pictures.join(&line.picture);
-    fs::create_dir_all(&pictures).map_err(failed)?;
-    fs::write(&to, picture).map_err(failed)?;
-    if let Some(old) = old.filter(|old| old.picture != line.picture) {
-        unless_missing(fs::remove_file(pictures.join(old.picture))).map_err(failed)?;
+    let known = old.map(|old| (Rights::of(old), Key::of(old)));
+    lines.extend(may(manifest, known.as_ref().map(|(may, key)| (may, *key))));
+    if is_left_out {
+        let text = "its pictures were not checked: nothing shuts its script in on this computer";
+        lines.push(text.to_owned());
     }
-    match number {
-        Some(number) => file.plugins[number] = line,
-        None => file.plugins.push(line),
+    match words {
+        Some(words) => fs::write(to.join("README.md"), words).map_err(failed)?,
+        None => lines.push("it has no README.md".to_owned()),
     }
-    file.plugins.sort_by(|a, b| a.id.cmp(&b.id));
-    fs::write(catalog.join("plugins.json"), text(file)).map_err(failed)?;
-
-    lines.push(format!("its files: {}", now.display()));
-    lines.extend(compare);
-    lines.push(format!("its picture: {}", to.display()));
-    lines.push("Read these files line by line, never the web page: it can show others.".to_owned());
+    match picture.filter(|picture| is_picture(picture)) {
+        Some(picture) => fs::write(to.join(PICTURE_FILE), picture).map_err(failed)?,
+        None => lines.push(format!(
+            "it has no good picture.png. This draws one: inkberry catalog picture {}",
+            to.display()
+        )),
+    }
+    lines.push(format!(
+        "Its files are in {}. Read them line by line.",
+        to.display()
+    ));
     Ok(lines)
 }
 
-/// What keeps a plugin out of the list.
-fn lacks(program: &Path, plugin: &Plugin, folder: &Path) -> Vec<String> {
-    if plugin.script.is_some() && !CONFINES {
-        return vec!["nothing shuts its script in on this computer: use tools/catalog".to_owned()];
+/// Draws the first sample of the plugin in this folder as its `picture.png`.
+pub fn picture(program: &Path, folder: &Path) -> Result<String, String> {
+    let plugin = plugins::read(folder)?;
+    let (name, json) = plugin.samples.first().ok_or("no samples/*.json to draw")?;
+    let sample = read_sample(name, json)?;
+    let looks = plugin.looks();
+    let usual = themes::find(None).name;
+    let look = if looks.contains(&usual) {
+        usual
+    } else {
+        looks[0]
+    };
+    let request = sample_request(&plugin, &sample, look, "en", PICTURE, Palette::Spectra6);
+    let (picture, problems) = draw(program, &plugin, &request)?;
+    let picture = picture.ok_or_else(|| format!("its sample `{name}` shows nothing"))?;
+    if !is_picture(&picture) {
+        let (has, most) = (picture.len() >> 10, LARGEST_PICTURE >> 10);
+        return Err(format!("the picture has {has} KB, and {most} are the most"));
     }
-    let verdict = pictures::check(program, plugin, true).with_lacks(plugin, folder);
+    let path = folder.join(PICTURE_FILE);
+    fs::write(&path, picture).map_err(|error| format!("{}: {error}", path.display()))?;
+    let problems = problems
+        .iter()
+        .map(|problem| format!("\n{}", visible(problem)));
+    Ok(format!(
+        "{}{}",
+        path.display(),
+        problems.collect::<String>()
+    ))
+}
+
+/// The plugins below this folder, by the names of their folders, or what is wrong with each.
+#[expect(clippy::type_complexity, reason = "two loops take it apart at once")]
+fn all(plugins: &Path) -> Result<Vec<(String, PathBuf, Result<Found, Vec<String>>)>, String> {
+    let folders = subfolders(plugins).map_err(|error| format!("{}: {error}", plugins.display()))?;
+    if folders.is_empty() {
+        return Err(format!("{}: there is no plugin", plugins.display()));
+    }
+    let named = folders.into_iter().map(|folder| {
+        let name = folder.file_name().unwrap_or_default().to_string_lossy();
+        (visible(&name), folder.clone(), look(&folder, &name))
+    });
+    Ok(named.collect())
+}
+
+fn look(folder: &Path, name: &str) -> Result<Found, Vec<String>> {
+    let here = format!("{}/", folder.display());
+    let explain = |text: String| vec![visible(&text.replace(&here, ""))];
+    if folder.is_symlink() {
+        // An archive has none, so no board would find the plugin.
+        return Err(explain(LINK.to_owned()));
+    }
+    let plugin = plugins::read_by_others(folder).map_err(explain)?;
+    let sha256 = disk::hash(folder).map_err(|error| explain(error.to_string()))?;
+    let Manifest { id, inkberry, .. } = &*plugin.manifest;
+    let mut wrong = Vec::new();
+    if id != name {
+        wrong.push(format!(
+            "its `id` is `{id}`, and the folder has to be called like that"
+        ));
+    }
+    if plugins::is_built_in(id) {
+        wrong.push("this is the name of a built-in plugin".to_owned());
+    }
+    if let Some(needs) = inkberry.filter(|needs| *needs > own_version()) {
+        wrong.push(format!(
+            "it needs Inkberry {needs}, and this is {}",
+            own_version()
+        ));
+    }
+    match hidden(folder) {
+        Ok(hidden) => wrong.extend(hidden),
+        Err(error) => wrong.push(error.to_string()),
+    }
+    let picture = match plugins::read_bytes(&folder.join(PICTURE_FILE), LARGEST_PICTURE) {
+        Ok(picture) if is_picture(&picture) => picture,
+        _ => {
+            let text = "no picture.png of 800x480 with at most 100 KB: `inkberry catalog picture` draws it";
+            wrong.push(text.to_owned());
+            Vec::new()
+        }
+    };
+    match wrong.is_empty() {
+        true => Ok(Found {
+            plugin,
+            sha256,
+            picture,
+        }),
+        false => Err(wrong),
+    }
+}
+
+/// What keeps a plugin out of the list.
+fn lacks(program: &Path, plugin: &Plugin, folder: &Path, draws: bool) -> Vec<String> {
+    let verdict = pictures::check(program, plugin, draws).with_lacks(plugin, folder);
     let problems = verdict.problems.into_iter().map(|its| match its.picture {
         Some(picture) => format!("{picture}: {}", its.text),
         None => its.text,
@@ -217,28 +426,65 @@ fn lacks(program: &Path, plugin: &Plugin, folder: &Path) -> Vec<String> {
     all.map(|text| visible(&text)).collect()
 }
 
-/// The first sample in English on a panel with colours.
-fn picture(program: &Path, offer: &Offer) -> Result<Vec<u8>, String> {
-    let mut panels = known().into_iter();
-    let panel =
-        panels.find(|its| its.palette == Palette::Spectra6 && (its.width, its.height) == PICTURE);
-    let panel = panel.expect("there is such a panel");
-    let settings = Settings::default();
-    let setup = Setup {
-        panel: panel.panel(settings.rotation),
-        plugins: BTreeMap::new(),
-        settings,
-    };
-    let picture = draw(offer, &setup, panel.colors(), program).map_err(|fault| say(&fault))?;
-    let picture = picture.ok_or("its first sample shows nothing")?;
-    match picture.len() as u64 <= LARGEST_PICTURE {
-        true => Ok(picture.to_vec()),
-        false => Err(format!(
-            "the picture of its first sample has {} KB, and {} are the most",
-            picture.len() >> 10,
-            LARGEST_PICTURE >> 10
-        )),
+/// One line for each thing that it may do. `before`: what it could do until now.
+fn may(manifest: &Manifest, before: Option<(&Rights, Option<Key>)>) -> Vec<String> {
+    let all = Rights::of(manifest);
+    let more = before.map(|(before, _)| all.beyond(before));
+    let more = more.map(|more| match more.is_none() {
+        true => Vec::new(),
+        false => rights(&more),
+    });
+    let is_new = |line: &String| more.as_ref().is_some_and(|more| more.contains(line));
+    let mut lines: Vec<_> = rights(&all)
+        .into_iter()
+        .map(|line| (is_new(&line), line))
+        .collect();
+    let key = Key::of(manifest);
+    let words = key.map(|key| match key {
+        Key::Needed => "needs a key or a password",
+        Key::Optional => "can use a key or a password",
+    });
+    let is_new = before.is_some_and(|(_, old)| old != key);
+    lines.extend(words.map(|words| (is_new, words.to_owned())));
+    let lines = lines.into_iter().map(|(is_new, line)| match is_new {
+        true => format!("new: {line}"),
+        false => line,
+    });
+    lines.map(|line| visible(&line)).collect()
+}
+
+/// Like "rates 1.2.0".
+fn with_version(manifest: &Manifest) -> String {
+    match manifest.version {
+        Some(version) => format!("{} {version}", manifest.id),
+        None => manifest.id.clone(),
     }
+}
+
+fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T, String> {
+    let explain = |error: &dyn std::fmt::Display| format!("{}: {error}", path.display());
+    let json = fs::read(path).map_err(|error| explain(&error))?;
+    serde_json::from_slice(&json).map_err(|error| explain(&error))
+}
+
+/// The warnings that people write into `withdrawn.json`.
+fn taken_back(path: &Path) -> Result<Vec<Taken>, String> {
+    let all: Vec<Taken> = read_json(path)?;
+    match all.iter().find(|its| !is_whole(its)) {
+        None => Ok(all),
+        Some(its) => {
+            let its = serde_json::to_string(its).expect("an entry becomes JSON");
+            Err(format!(
+                "{}: a link or a hash cannot be read, or the reason is no word of ours: {its}",
+                path.display()
+            ))
+        }
+    }
+}
+
+fn text(file: &File) -> String {
+    let json = serde_json::to_string_pretty(file);
+    json.expect("an entry becomes JSON") + "\n"
 }
 
 /// None: it lacks something.
@@ -259,8 +505,6 @@ fn line(
         });
         own.collect::<BTreeMap<_, _>>()
     };
-    let rights = Rights::of(manifest);
-    let whom = rights.sites.into_iter().chain(rights.home);
     Some(Line {
         id: manifest.id.clone(),
         link,
@@ -273,30 +517,10 @@ fn line(
         category: manifest.category?.word().to_owned(),
         name: in_all(&manifest.name),
         about: in_all(manifest.about.as_ref()?),
-        sites: whom.map(|asks| asks.whom).collect(),
-        script: plugin.script.is_some(),
+        may: Rights::of(manifest),
+        key: Key::of(manifest),
         picture,
     })
-}
-
-/// Does something with exactly the files of an entry.
-fn pinned<T>(
-    line: &Line,
-    withdrawn: Vec<super::Withdrawn>,
-    fetch: &dyn Fetch,
-    go: impl FnOnce(&Offer, &Plugin) -> T,
-) -> Result<T, Fault> {
-    let list = List {
-        entries: catalog::entry(line.clone()).into_iter().collect(),
-        withdrawn,
-        ..List::default()
-    };
-    let done = with(Wanted::Listed(line.id.clone()), list, fetch, |staged| {
-        let offer = staged.offers.first().ok_or(Fault::Differs)?;
-        let plugin = offer.plugin.as_ref().map_err(Fault::clone)?;
-        Ok(go(offer, plugin))
-    });
-    done?
 }
 
 fn copy(from: &Path, to: &Path) -> io::Result<()> {
@@ -336,160 +560,6 @@ fn hidden(folder: &Path) -> io::Result<Vec<String>> {
     Ok(found)
 }
 
-/// What is wrong with the list. With the list `before`, only changed entries are fetched.
-pub fn check(
-    program: &Path,
-    catalog: &Path,
-    before: Option<&Path>,
-    fetch: &dyn Fetch,
-    git: &dyn Git,
-) -> Vec<String> {
-    let mut wrong = form(catalog);
-    let Ok(file) = open(catalog) else {
-        return wrong; // `form` says why
-    };
-    // If the list before cannot be read, every entry counts as changed.
-    let before = before.and_then(|path| fs::read(path).ok());
-    let before = before.and_then(|json| serde_json::from_slice::<File>(&json).ok());
-    let before = before.map(|file| file.plugins).unwrap_or_default();
-    for line in &file.plugins {
-        let old = before.iter().find(|old| old.id == line.id);
-        if old == Some(line) {
-            continue;
-        }
-        let mut say_of = |text: &str| wrong.push(format!("{}: {text}", line.id));
-        if let Some(old) = old.filter(|old| old.sha256 != line.sha256)
-            && line.version <= old.version
-        {
-            say_of(&format!("the version is not higher than {}", old.version));
-        }
-        let Some(entry) = catalog::entry(line.clone()) else {
-            continue; // `form` says so
-        };
-        let done = pinned(line, taken_back(&file), fetch, |offer, plugin| {
-            let mut found = differences(line, plugin);
-            found.extend(lacks(program, plugin, &offer.folder));
-            found
-        });
-        match done {
-            Ok(found) => found.iter().for_each(|text| say_of(text)),
-            Err(fault) => say_of(&say(&fault)),
-        }
-        match git.holds(&entry.place.repo, &entry.commit) {
-            Ok(true) => {}
-            Ok(false) => say_of("no branch and no tag of this repository has the commit"),
-            Err(error) => say_of(&error),
-        }
-    }
-    wrong
-}
-
-/// The keys of an entry that are not as in the plugin.
-fn differences(line: &Line, plugin: &Plugin) -> Vec<String> {
-    let own = self::line(
-        plugin,
-        line.link.clone(),
-        &line.commit,
-        &line.sha256,
-        line.picture.clone(),
-    );
-    let Some(own) = own else {
-        return Vec::new(); // what it lacks is said
-    };
-    let [theirs, own] = [line, &own].map(|line| {
-        let line = serde_json::to_value(line).expect("an entry becomes JSON");
-        line.as_object().cloned().unwrap_or_default()
-    });
-    let keys = own
-        .keys()
-        .chain(theirs.keys().filter(|key| !own.contains_key(*key)));
-    let different = keys.filter(|key| own.get(*key) != theirs.get(*key));
-    different
-        .map(|key| format!("`{key}` is not as in the plugin"))
-        .collect()
-}
-
-/// What is wrong with the files of the list, without asking anybody.
-pub fn form(catalog: &Path) -> Vec<String> {
-    let file = match open(catalog) {
-        Ok(file) => file,
-        Err(error) => return vec![error],
-    };
-    let json = fs::read_to_string(catalog.join("plugins.json")).unwrap_or_default();
-    let list = match catalog::read(json.as_bytes(), own_version(), "en") {
-        Ok(list) => list,
-        Err(error) => return vec![error],
-    };
-    let mut wrong = Vec::new();
-    if file.format != catalog::FORMAT {
-        wrong.push(format!("`format` is not {}", catalog::FORMAT));
-    }
-    if json != text(&file) {
-        wrong.push(
-            "plugins.json has a key, an order or spaces that the tool does not write".to_owned(),
-        );
-    }
-    for pair in file.plugins.windows(2) {
-        if pair[0].id >= pair[1].id {
-            wrong.push(format!(
-                "{}: it is there twice, or not in its place",
-                pair[1].id
-            ));
-        }
-    }
-    for line in &file.plugins {
-        let mut say_of = |text: &str| wrong.push(format!("{}: {text}", line.id));
-        if plugins::is_built_in(&line.id) {
-            say_of("this is the name of a built-in plugin");
-        }
-        if Category::of(&line.category).is_none() {
-            say_of("there is no such category");
-        }
-        let Some(entry) = list.entries.iter().find(|entry| entry.id == line.id) else {
-            say_of("no board can read it");
-            continue;
-        };
-        let is_taken = list.withdrawn.iter().any(|its| {
-            let is_there = its
-                .place
-                .as_ref()
-                .is_some_and(|its| its.is_same(&entry.place));
-            is_there || its.sha256.as_ref() == Some(&entry.sha256)
-        });
-        if is_taken {
-            say_of("it is in `withdrawn` as well");
-        }
-        match fs::read(catalog.join("pictures").join(&entry.picture)) {
-            Ok(picture) if name_of(&line.id, &picture) != line.picture => {
-                say_of("the name of the picture has the letters of another one");
-            }
-            Ok(picture) if !is_picture(&picture) => {
-                say_of("the picture is no PNG of 800x480, or it is larger than 100 KB");
-            }
-            Ok(_) => {}
-            Err(error) => say_of(&format!("the picture: {error}")),
-        }
-    }
-    for picture in fs::read_dir(catalog.join("pictures"))
-        .into_iter()
-        .flatten()
-        .flatten()
-    {
-        let name = picture.file_name().to_string_lossy().into_owned();
-        if name != ".gitkeep" && file.plugins.iter().all(|line| line.picture != name) {
-            wrong.push(format!("pictures/{name}: no entry has it"));
-        }
-    }
-    let unread = file.withdrawn.iter().filter(|its| !is_whole(its));
-    wrong.extend(unread.map(|its| {
-        let its = serde_json::to_string(its).expect("an entry becomes JSON");
-        format!(
-            "`withdrawn`: a link or a hash cannot be read, or the reason is no word of ours: {its}"
-        )
-    }));
-    wrong
-}
-
 fn is_whole(taken: &Taken) -> bool {
     let Some(read) = catalog::withdrawn(taken) else {
         return false;
@@ -499,44 +569,16 @@ fn is_whole(taken: &Taken) -> bool {
         && read.why != super::Why::Other
 }
 
+/// Whether every phone can show it. It is read to its end.
 fn is_picture(picture: &[u8]) -> bool {
-    let size = [PICTURE.0, PICTURE.1].map(u32::to_be_bytes).concat();
-    picture.len() as u64 <= LARGEST_PICTURE
-        && picture.starts_with(b"\x89PNG\r\n\x1a\n")
-        && picture.get(16..24) == Some(&size[..])
-}
-
-/// The entries whose place has a higher version, each with its command.
-pub fn newer(catalog: &Path, fetch: &dyn Fetch) -> Result<Vec<String>, String> {
-    let file = open(catalog)?;
-    let mut lines = Vec::new();
-    for line in &file.plugins {
-        let Some(place) = catalog::place(&line.link) else {
-            continue; // `check` says so
-        };
-        if matches!(place.follow, Follow::Tag(_)) {
-            continue; // it stays where it is
-        }
-        let end = Instant::now() + TIME_LIMIT;
-        let manifest =
-            git::commit(&place, fetch, end).and_then(|commit| match commit == line.commit {
-                true => Ok(None),
-                false => git::file(&place, &commit, "plugin.toml", fetch, end).map(Some),
-            });
-        match manifest {
-            Ok(None) => {}
-            Ok(Some(manifest)) => {
-                let head = Head::read(&String::from_utf8_lossy(&manifest)).ok();
-                let version = head.and_then(|head| head.version);
-                if let Some(version) = version.filter(|version| *version > line.version) {
-                    let (id, old, link) = (&line.id, line.version, &line.link);
-                    lines.push(format!(
-                        "{id} {version}, was {old}: tools/catalog add {link}"
-                    ));
-                }
-            }
-            Err(fault) => lines.push(format!("{}: {}", line.id, say(&fault))),
-        }
-    }
-    Ok(lines)
+    let is_whole = || {
+        let mut reader = png::Decoder::new(io::Cursor::new(picture))
+            .read_info()
+            .ok()?;
+        let size = reader.info().size();
+        let mut pixels = vec![0; reader.output_buffer_size().filter(|_| size == PICTURE)?];
+        reader.next_frame(&mut pixels).ok()?;
+        reader.finish().ok()
+    };
+    picture.len() as u64 <= LARGEST_PICTURE && is_whole().is_some()
 }

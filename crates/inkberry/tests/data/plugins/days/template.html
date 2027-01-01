@@ -1,0 +1,8 @@
+<!doctype html>
+<html>
+<head><style>{% include "parts.css" %}</style></head>
+<body>
+<header class="header"><b>{{ t("name") }}</b></header>
+<div class="headline">{{ t("left", count=(day(0)[:4] ~ "-12-31")|days_until) }}</div>
+</body>
+</html>

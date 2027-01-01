@@ -8,7 +8,7 @@
     "bad_one": "un problema",
     "bad_many": "{{count}} de problemas",
     "bad_other": "{{count}} problemas",
-    "steps": "Tres pasos de la configuración"
+    "steps": "Pasos de la configuración"
   },
   "missing": {
     "title": "Esta página no existe",
@@ -41,11 +41,15 @@
   "wrong": {
     "unknown": "Esto no es posible aquí. Elige otra cosa.",
     "too_long": "Es demasiado largo. El máximo son {{count}} caracteres.",
+    "no_address": "Esto no es una dirección completa. Escríbela así: https://example.com/feed",
+    "other_certificate": "El dispositivo muestra ahora un certificado distinto del que has comparado. Abre la página de nuevo y vuelve a comparar.",
+    "no_secret": "Esto no puede ser una clave ni una contraseña. Tiene que ser una sola línea de {{count}} caracteres como máximo.",
     "too_many": "La lista está llena. Elimina antes un plugin.",
     "out_of_range": "Este lugar no está en el mapa.",
     "minutes": "Escribe un número de minutos entre {{from}} y {{to}}.",
+    "millimetres": "Escribe un número entero de milímetros entre 0 y {{most}}.",
     "no_day": "Elige al menos un día.",
-    "no_time": "Esa hora no existe. Escríbela así: 06:30.",
+    "no_time": "Esa hora no existe. Escríbela así: {{example}}.",
     "no_clock": "El panel todavía no sabe qué hora es, así que tampoco sabe qué día es hoy.",
     "first": "El primer botón siempre muestra el siguiente plugin."
   },
@@ -59,12 +63,14 @@
   "things": {
     "language": "Idioma",
     "units": "Unidades",
+    "clock": "Reloj",
     "zone": "Zona horaria",
     "place": "Lugar",
     "look": "Aspecto",
     "panel": "Panel",
     "turn": "Cómo está colgado el panel",
-    "fast": "Actualización más rápida al presionar un botón",
+    "margins": "Espacio para un paspartú",
+    "fast": "Actualización más rápida tras una pulsación",
     "light": "Luz del panel",
     "buttons": "Botones",
     "button": "Botón {{name}}",
@@ -85,6 +91,10 @@
     "metric": "°C y km/h",
     "imperial": "°F y mi/h"
   },
+  "clock": {
+    "12": "12 horas",
+    "24": "24 horas"
+  },
   "looks": {
     "colour": "Campos de color",
     "calendar": "Calendario de hojas",
@@ -97,6 +107,13 @@
     "90": "{{shape}}, girado a la derecha",
     "180": "{{shape}}, boca abajo",
     "270": "{{shape}}, girado a la izquierda"
+  },
+  "sides": {
+    "top": "Arriba",
+    "right": "Derecha",
+    "bottom": "Abajo",
+    "left": "Izquierda",
+    "mm": "mm"
   },
   "roles": {
     "offer": "Lo que ofrece el plugin",
@@ -139,8 +156,10 @@
     "source": "La fuente",
     "title": {
       "took_too_long": "{{names}}: tarda demasiado en dibujar",
+      "slow_data": "{{names}}: tarda demasiado en cargar",
       "too_much_memory": "{{names}}: necesita demasiada memoria",
       "stopped": "{{names}}: error en el plugin",
+      "stopped_data": "{{names}}: la carga se interrumpió",
       "mistake": "{{names}}: error en el plugin",
       "setting": "{{names}}: falta un ajuste",
       "misfit": "{{names}}: un ajuste no es válido",
@@ -150,13 +169,16 @@
       "forbidden": "{{names}}: la fuente niega los datos",
       "unreadable": "{{names}}: la fuente envía algo inesperado",
       "no_answer": "{{names}}: la fuente no responde",
+      "stranger": "{{names}}: un certificado por comparar",
       "plain": "{{names}}: ahora no funciona",
       "calendar": "El calendario “{{name}}” no se abre"
     },
     "what": {
       "took_too_long": "La imagen no estuvo lista a tiempo.",
+      "slow_data": "Los datos no estuvieron listos a tiempo.",
       "too_much_memory": "Quería más memoria de la que puede tener un plugin.",
       "stopped": "El plugin se detuvo y no dibujó ninguna imagen.",
+      "stopped_data": "La carga se detuvo antes de que llegaran los datos.",
       "mistake": "Hay un error en el plugin. Su autor puede corregirlo.",
       "setting": "Sin rellenar o mal rellenado: “{{setting}}”.",
       "misfit": "“{{setting}}” tiene un valor que no puede tener.",
@@ -164,8 +186,11 @@
       "needs_scripts": "La computadora detrás del marco es demasiado antigua para este plugin.",
       "gone": "{{host}} dice que en esta dirección ya no hay nada.",
       "forbidden": "{{host}} no le da acceso al panel.",
+      "wrong_key": "{{host}} no le da acceso al panel. Revisa {{settings}}.",
+      "no_key": "{{host}} no le da acceso al panel. No hay nada escrito en {{settings}}.",
       "unreadable": "{{host}} no envía lo que el plugin necesita.",
       "no_answer": "{{host}} no responde.",
+      "stranger": "{{host}} muestra un certificado que ha creado por sí mismo y en el que nadie ha confiado todavía. Puedes compararlo y confiar en él en la página del plugin.",
       "plain": "Ahora no se pueden cargar sus datos."
     },
     "meanwhile": {
@@ -184,10 +209,25 @@
       "what": "La pequeña computadora detrás del marco funciona, pero el panel no le responde.",
       "meanwhile": "La imagen anterior se queda en la pared, incluso sin corriente. Desenchufa el panel. Comprueba que esté bien encajado en la computadora. Vuelve a enchufarlo."
     },
+    "no_panel": {
+      "title": "No se encuentra el panel",
+      "what": "La pequeña computadora detrás del marco funciona, pero no encuentra el panel.",
+      "meanwhile": "La última imagen se queda en la pared. Desenchufa el panel, encájalo bien en todos sus pines y vuelve a enchufarlo. Mientras tanto, Inkberry lo sigue buscando."
+    },
+    "other_panel": {
+      "title": "Este es otro panel",
+      "what": "El panel de la pequeña computadora no es el elegido, o Inkberry todavía no lo conoce. No se le envía nada.",
+      "meanwhile": "Vuelve a poner el panel anterior. Para usar el nuevo, instala Inkberry otra vez con --panel ask al final de la línea. Los ajustes se conservan."
+    },
+    "taken": {
+      "title": "No se puede acceder al panel",
+      "what": "Otro programa usa el panel, o su conexión está desactivada en la pequeña computadora.",
+      "meanwhile": "Cierra el otro programa, por ejemplo InkyPi. Si no hay ninguno, instala Inkberry otra vez: los ajustes se conservan. Inkberry lo sigue intentando."
+    },
     "clock": {
       "title": "El panel no sabe qué hora es",
       "what": "Normalmente toma la hora de internet, pero no pudo hacerlo después de encenderse.",
-      "meanwhile": "Sin la hora, la programación está parada y los botones solo hacen parpadear la luz."
+      "meanwhile": "Sin la hora, la programación está parada y no se puede mostrar nada nuevo."
     },
     "phone_clock": {
       "title": "La hora viene de un teléfono",
@@ -215,6 +255,7 @@
       "meanwhile": "El panel funciona con lo que queda. Si vuelve a pasar, quizá la tarjeta de memoria esté gastada."
     },
     "author": "Para el autor del plugin",
+    "report": "Lo que informa el programa",
     "act": {
       "show": "Probar ahora",
       "settings": "Abrir sus ajustes",

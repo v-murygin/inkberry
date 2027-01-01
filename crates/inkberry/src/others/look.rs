@@ -31,6 +31,8 @@ struct Looked {
     /// Nobody has answered.
     is_silent: bool,
     is_list_silent: bool,
+    /// The repository that was asked for the list.
+    list: Option<String>,
     /// By the ids of the plugins.
     plugins: BTreeMap<String, Record>,
 }
@@ -55,9 +57,8 @@ pub fn known(around: &Around, folder: &Path) -> News {
 /// Held while somebody is asked: whoever comes then waits for these answers.
 static ASKING: Mutex<()> = Mutex::new(());
 
-/// Asks, unless it is too early for that, and gives all that is known then. Without a `project` there
-/// is no list.
-pub fn look(what: Look, around: &Around, folder: &Path, project: Option<&str>) -> News {
+/// Asks, unless it is too early for that, and gives all that is known then. `repo` has the list.
+pub fn look(what: Look, around: &Around, folder: &Path, repo: Option<&str>) -> News {
     let _asking = ASKING.lock().unwrap_or_else(PoisonError::into_inner);
     let mut looked = read(folder);
     let Some(now) = around.now.wall else {
@@ -65,13 +66,14 @@ pub fn look(what: Look, around: &Around, folder: &Path, project: Option<&str>) -
         let mut news = news(&looked, around, folder);
         match what {
             Look::Daily => {}
-            Look::Now => news.is_silent = project.is_some(),
+            Look::Now => news.is_silent = repo.is_some(),
             Look::One(id) => drop(news.silent.insert(id)),
         }
         return news;
     };
     let is_early = {
         let (at, pause) = match &what {
+            Look::Daily if looked.list.as_deref() != repo => (None, DAY), // an update has moved it
             Look::Daily if looked.is_silent => (looked.at, HOUR),
             Look::Daily => (looked.at, DAY),
             Look::Now => (looked.at, MINUTE),
@@ -91,7 +93,7 @@ pub fn look(what: Look, around: &Around, folder: &Path, project: Option<&str>) -
         .filter_map(|(id, source)| Some((id, source.as_ref()?)))
         .filter(|(id, _)| is_meant(id))
         .collect();
-    let of_list = project.filter(|_| match &what {
+    let of_list = repo.filter(|_| match &what {
         Look::One(_) => sources.iter().any(|(_, source)| source.listed),
         _ => true,
     });
@@ -110,8 +112,8 @@ pub fn look(what: Look, around: &Around, folder: &Path, project: Option<&str>) -
 
     let end = Instant::now() + TIME_LIMIT;
     let mut has_answered = false;
-    if let Some(project) = of_list {
-        let is_there = catalog::update(folder, project, around.program, around.fetch, end);
+    if let Some(repo) = of_list {
+        let is_there = catalog::update(folder, repo, around.program, around.fetch, end);
         looked.is_list_silent = !is_there;
         has_answered |= is_there;
         for (id, source) in sources.iter().filter(|(_, source)| source.listed) {
@@ -142,6 +144,7 @@ pub fn look(what: Look, around: &Around, folder: &Path, project: Option<&str>) -
     }
     if !matches!(what, Look::One(_)) {
         looked.at = Some(now);
+        looked.list = repo.map(str::to_owned);
         looked.is_silent = !has_answered;
     }
     looked

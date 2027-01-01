@@ -1,6 +1,9 @@
+use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 use std::process::{Command, Output};
+
+use inkberry_core::panel::known;
 
 fn inkberry(arg: impl AsRef<OsStr>) -> Output {
     Command::new(env!("CARGO_BIN_EXE_inkberry"))
@@ -12,7 +15,7 @@ fn inkberry(arg: impl AsRef<OsStr>) -> Output {
 #[test]
 fn version_is_printed() {
     let output = inkberry("--version");
-    assert_eq!(String::from_utf8_lossy(&output.stdout), "inkberry 0.1.0\n");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "inkberry 0.2.0\n");
     assert_eq!(output.status.code(), Some(0));
 }
 
@@ -26,7 +29,7 @@ fn every_command_explains_itself() {
     };
     let all = help(&["--help"]);
     assert_eq!(all, help(&["-h"]));
-    for command in ["render", "new", "check", "dev", "run", "panel"] {
+    for command in ["render", "new", "check", "load", "dev", "run", "panel"] {
         let text = help(&[command, "--help"]);
         assert!(
             text.starts_with(&format!("usage: inkberry {command} ")),
@@ -45,7 +48,7 @@ fn every_command_explains_itself() {
 #[test]
 fn an_unknown_command_shows_the_usage() {
     let not_utf8 = OsStr::from_bytes(b"\xff");
-    let incomplete = ["render", "check", "new", "dev", "run", "panel"].map(OsStr::new);
+    let incomplete = ["render", "check", "load", "new", "dev", "run", "panel"].map(OsStr::new);
     for command in [OsStr::new("dance"), not_utf8]
         .into_iter()
         .chain(incomplete)
@@ -83,12 +86,26 @@ fn options_that_do_not_fit_show_the_usage() {
 fn the_known_panels_are_listed() {
     let mut inkberry = Command::new(env!("CARGO_BIN_EXE_inkberry"));
     let output = inkberry.args(["panel", "list"]).output().unwrap();
-    let expected = "\
-inky-impression-7.3-e673: Inky Impression 7.3\", Spectra 6
-waveshare-7.3-e: Waveshare 7.3\" E, Spectra 6 (untested)
-waveshare-7.5-v2: Waveshare 7.5\" V2, black and white (untested)
-";
-    assert_eq!(String::from_utf8_lossy(&output.stdout), expected);
+    let lines = String::from_utf8(output.stdout).unwrap();
+    let lines: Vec<_> = lines.lines().collect();
+    assert_eq!(lines.len(), known().len());
+    assert_eq!(
+        lines[0],
+        "inky-impression-7.3-e673: Inky Impression 7.3\", Spectra 6"
+    );
+    let other = "waveshare-7.5-v2: Waveshare 7.5\" V2, black and white (untested)";
+    assert!(lines.contains(&other));
+    let names = lines
+        .iter()
+        .map(|line| line.split_once(": ").expect("a name").1);
+    // The installer asks for the size, and then for one of the names with it.
+    for name in names.clone() {
+        let (before, _) = name.split_once('"').expect("inches");
+        let (_, size) = before.rsplit_once(' ').unwrap();
+        assert!(size.parse::<f64>().is_ok(), "{name}");
+        assert!(!size.ends_with(".0"), "{name}");
+    }
+    assert_eq!(names.collect::<BTreeSet<_>>().len(), lines.len());
     assert_eq!(output.status.code(), Some(0));
 }
 
@@ -126,4 +143,42 @@ fn a_panel_needs_a_board() {
         assert_eq!(stderr, format!("needs a Raspberry Pi{instead}\n"));
         assert_eq!(output.status.code(), Some(1));
     }
+}
+
+#[test]
+fn load_wants_a_whole_fingerprint() {
+    for (pair, says) in [
+        ("192.168.1.20:8006", "has no `=`"),
+        (
+            "192.168.1.20:8006=AB:CD",
+            "the fingerprint of 192.168.1.20:8006: not 32 pairs",
+        ),
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_inkberry"))
+            .args(["load", "weather", "--trust", pair])
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(1));
+        assert!(stderr.contains(says), "{stderr}");
+    }
+}
+
+/// Whoever looks at the list of processes would read it, and the shell would keep it.
+#[test]
+fn load_takes_no_key_from_the_command_line() {
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/plugins/house");
+    let load = |set: &str| {
+        let output = Command::new(env!("CARGO_BIN_EXE_inkberry"))
+            .args(["load", folder, "--set", set])
+            .output()
+            .unwrap();
+        assert!(!output.status.success(), "{set}");
+        String::from_utf8(output.stderr).unwrap()
+    };
+    let told = load("token=abc-123");
+    assert!(told.contains("INKBERRY_SECRET_TOKEN"), "{told}");
+    assert!(!told.contains("abc-123"), "{told}");
+    let told = load("tokens=1");
+    assert!(told.contains("there is no setting `tokens`"), "{told}");
 }

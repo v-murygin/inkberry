@@ -5,7 +5,7 @@
 {%- set input = form.input if form -%}
 {%- set on_wall = photos and id -%}
 {%- set css = ["form", "parts", "ask", "why", "plugin", "broken"] + ([input.css] if input else []) + ([photos.css] if photos else []) + (["panel"] if on_wall else []) + (["date"] if form and form.fields|selectattr("kind", "eq", "date")|list else []) -%}
-{%- set js = (["form", "hours"] + ([input.js] if input and input.js else []) + ["plugin"]) if form else [] -%}
+{%- set js = (["form", "hours"] + ([input.js] if input and input.js else []) + ["plugin"] + (["trust"] if asks_device else [])) if form else [] -%}
 {%- set leave = form -%}
 {%- set modules = [photos.js] if photos else [] -%}
 {%- set send = t("inputs.text.send") if input and input.kind == "text" else "" -%}
@@ -65,15 +65,30 @@
 </div>{{ complaint(it.field) }}</fieldset>
 {%- endmacro -%}
 
+{#- It is always empty: a secret is shown to nobody. With `off` some browsers fill in a password of
+    their own. No `maxlength`: it would cut a long key without a word. -#}
+{%- macro secret(its) -%}
+{%- set saved = t("plugins.secret.saved") ~ (t("space") ~ t("plugins.secret.moved") if its.has_address else "") -%}
+{%- set note = saved if its.is_there else t("plugins.secret.optional") if its.optional else "" -%}
+<input id="{{ its.field }}" name="{{ its.field }}" type="password" autocomplete="new-password" autocapitalize="off" spellcheck="false"{% if note %} aria-describedby="{{ its.field }}-note"{% endif %}></div>
+{%- if note %}<p class="small quiet gap" id="{{ its.field }}-note">{{ note }}</p>{% endif -%}
+{%- if its.is_lost and not complaint(its.field) %}<p class="wrong">{{ t("plugins.secret.again") }}</p>{% endif -%}
+{%- if its.is_there %}<div class="pick">{{ p.choice("checkbox", its.forget, "on", t("plugins.secret.forget"), false) }}</div>{% endif -%}
+{%- endmacro -%}
+
 {%- macro fields() -%}
 {%- for its in form.fields -%}
 <div class="set"><h2><label for="{{ its.field }}"{{ p.tongue(its.lang) }}>{{ its.label }}</label></h2><div class="field gap">
 {%- if its.options -%}
-<select id="{{ its.field }}" name="{{ its.field }}">{% for option in its.options %}<option value="{{ option.value }}"{% if chosen(its.field, option.value, false) %} selected{% endif %}{{ p.tongue(option.lang) }}>{{ option.name }}</option>{% endfor %}</select>
+<select id="{{ its.field }}" name="{{ its.field }}">{% for option in its.options %}<option value="{{ option.value }}"{% if chosen(its.field, option.value, false) %} selected{% endif %}{{ p.tongue(option.lang) }}>{{ option.name }}</option>{% endfor %}</select></div>
+{%- elif its.kind and its.kind == "secret" -%}
+{{ secret(its) }}
+{%- elif its.kind and its.kind == "url" -%}
+<input id="{{ its.field }}" name="{{ its.field }}" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://" value="{{ value(its.field, '') }}"></div>{% if its.optional %}<p class="small quiet gap">{{ t("plugins.secret.optional") }}</p>{% endif %}
 {%- else -%}
-<input id="{{ its.field }}" name="{{ its.field }}" {% if its.kind %}type="{{ its.kind }}"{% else %}type="text" maxlength="1000"{% endif %} autocomplete="off" value="{{ value(its.field, '') }}">
+<input id="{{ its.field }}" name="{{ its.field }}" {% if its.kind %}type="{{ its.kind }}"{% else %}type="text" maxlength="1000"{% endif %} autocomplete="off" value="{{ value(its.field, '') }}"></div>
 {%- endif -%}
-</div>{% if its.note %}<p class="small quiet gap">{{ its.note }}</p>{% endif %}{{ complaint(its.field) }}</div>
+{% if its.note %}<p class="small quiet gap">{{ its.note }}</p>{% endif %}{{ complaint(its.field) }}</div>
 {%- endfor -%}
 {%- endmacro -%}
 
@@ -87,12 +102,16 @@
 {%- block up %}{{ p.up("/plugins", t("pages.plugins")) }}{% endblock -%}
 {%- block content -%}
 <header>{% if refused %}<h2>{{ title }}</h2>{% else %}<h1>{{ title }}</h1>{% endif %}{% if lead %}<p class="lead">{{ lead }}{% if form and form.is_taken %}{{ t("space") }}<a href="#when">{{ t("plugins.why") }}</a>{% endif %}</p>{% endif %}</header>
+{#- Whoever has just compared one must not find the button for another in its place. -#}
+{% if stranger and not refused %}{% with its = stranger %}{% include "trust.html" %}{% endwith %}
+{% endif -%}
 {% if rest %}<p class="gap"><a href="{{ rest }}">{{ t("others.several.rest") }}</a></p>
 {% endif -%}
 {% if form -%}
 {% if on_wall %}{% include "photos.html" %}
 <section class="part"><h2>{{ t("photos.settings") }}</h2>{% endif -%}
-<form class="duo" id="edit" method="post" action="/change"{% if form.is_open %} data-open{% endif %}>
+{#- The program completes an address without its `https://`, which a browser would refuse. -#}
+<form class="duo" id="edit" method="post" action="/change"{% if form.is_open %} data-open{% endif %}{% if form.fields|selectattr("kind", "eq", "url")|list %} novalidate{% endif %}>
 {{ p.fields(form.hidden) }}
 {#- Enter presses the first button. -#}
 <button class="unseen" tabindex="-1" aria-hidden="true">{{ send or (t("save.save") if id else t("plugins.add")) }}</button>

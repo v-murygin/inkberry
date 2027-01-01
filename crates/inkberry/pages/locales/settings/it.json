@@ -13,6 +13,7 @@
       "lead": "Per tutta la casa. Le impostazioni dei singoli plugin sono in {{link}}.",
       "plugins": "«Plugin»",
       "itself": "il pannello stesso",
+      "clock": "orologio a 12 ore",
       "several": "{{count}}: {{names}}",
       "more": "{{count}}: {{names}} e altri",
       "in_one": "{{count}} dispositivo con accesso",
@@ -22,6 +23,38 @@
       "open": "Apri",
       "let": "Autorizza, rimuovi",
       "solve": "Cosa fare"
+    },
+    "board": {
+      "title": "La scheda",
+      "early": "La scheda si è appena avviata. Potrai spegnerla o riavviarla cinque minuti dopo l’avvio.",
+      "failed": "La scheda non ha reagito. Riprova oppure scrivi questo su un computer: {{command}}",
+      "restart": {
+        "word": "Riavvia la scheda",
+        "title": "Riavviare la scheda?",
+        "text": "Il pannello finisce prima la sua immagine. Tra circa due minuti tutto torna a funzionare.",
+        "doing": "La scheda si sta riavviando",
+        "wait": "Ci vogliono circa due minuti. Questa pagina torna da sola. Se non torna, aprila di nuovo."
+      },
+      "off": {
+        "word": "Spegni la scheda",
+        "title": "Spegnere la scheda?",
+        "text": "L’immagine resta sul pannello, ma non cambia più, e queste pagine non si possono aprire. Per riaccendere la scheda, qualcuno deve staccare la spina e reinserirla.",
+        "doing": "La scheda si sta spegnendo",
+        "wait": "Aspetta che la luce verde sulla scheda resti spenta, oppure due minuti. Poi puoi staccare la spina. Per riaccendere la scheda, reinseriscila."
+      },
+      "update": {
+        "word": "Aggiorna",
+        "title": "Aggiornare Inkberry?",
+        "text": "La scheda scarica la versione più recente e riavvia Inkberry. Ci vogliono circa cinque minuti. Le impostazioni, le foto e i telefoni con accesso restano. Se la nuova versione smette di funzionare, quella di prima torna da sola.",
+        "doing": "Inkberry si sta aggiornando",
+        "wait": "Ci vogliono circa cinque minuti. Puoi lasciare questa pagina, ma non staccare la spina. Questa pagina torna da sola. Se non torna, aprila di nuovo.",
+        "computer": "Per aggiornare da un computer, collegati alla scheda come per l’installazione e incolla questa riga. Le tue impostazioni restano.",
+        "network": "La scheda non è riuscita a scaricare l’aggiornamento. Non è cambiato nulla. Controlla che a casa internet funzioni, poi riprova.",
+        "terminal": "Questa versione va installata una volta da un computer. Non è cambiato nulla.",
+        "failed": "L’aggiornamento non è riuscito. Inkberry continua come prima.",
+        "back": "La nuova versione ha smesso di funzionare. È tornata quella di prima, con le tue impostazioni.",
+        "panel": "Per aggiornare, il pannello deve prima tornare a funzionare. Che cosa fare è scritto in {{link}}."
+      }
     },
     "problems": {
       "one": "Uno solo. Tutto il resto funziona.",
@@ -109,7 +142,8 @@
     },
     "language": {
       "lead": "Per il pannello e per queste pagine.",
-      "units": "Temperatura e vento"
+      "units": "Temperatura e vento",
+      "clock": "{{hours}}, per esempio {{time}}"
     },
     "panel": {
       "picture": "Ecco come sarà appeso il pannello",
@@ -127,6 +161,10 @@
         "270": "Ruotato a sinistra"
       },
       "turn": "Gira tu la cornice sulla parete, poi indica qui come è appesa.",
+      "mat": "Spazio per un passe-partout",
+      "with_mat": "spazio per un passe-partout",
+      "mat_note": "Se un passe-partout copre il bordo dell’immagine, indica quanti millimetri copre su ogni lato. L’immagine di questo pannello misura circa {{width}} × {{height}} mm.",
+      "mat_edge": "Il bordo resta bianco. Se dopo il salvataggio il passe-partout copre ancora qualcosa, indica lì un millimetro in più.",
       "press": "Dopo aver premuto",
       "fast": "Disegna più in fretta",
       "fast_note": "Circa {{fast}} secondi invece di {{normal}}. Il produttore definisce questo metodo sperimentale e non ne conosce gli effetti negli anni.",

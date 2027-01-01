@@ -3,7 +3,7 @@
 #[path = "common/site.rs"]
 mod common;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
@@ -19,9 +19,9 @@ use inkberry::web::pages::words::problem as in_words;
 use inkberry_core::app::{Feed, Setup};
 use inkberry_core::change::{Change, Refusal};
 use inkberry_core::data::Place;
-use inkberry_core::settings::{Role, Turn};
+use inkberry_core::settings::{Margins, Role, Turn};
 
-use common::{Call, World, setup};
+use common::{Call, World, lose_panel, setup, with_system};
 
 /// The rows of Settings without a problem, in their order.
 const ROWS: [&str; 7] = [
@@ -203,7 +203,11 @@ fn settings_are_about_the_device() {
             ">Agenda<",
         ),
         ("place", "Berlin", "<time>08:15</time>"),
-        ("language", "English, °C and km/h", "/samples/weather"),
+        (
+            "language",
+            "English, °C and km/h Change",
+            "/samples/weather",
+        ),
         ("panel", "Buttons below", "data-turn=\"0\""),
         ("problems", "None", "Everything works"),
         (
@@ -221,6 +225,7 @@ fn settings_are_about_the_device() {
         let settings = &mut state.setup.settings;
         settings.lang = Some("ru".to_owned());
         settings.imperial = true;
+        settings.twelve_hours = true;
         settings.rotation = Turn::Right;
         settings.place = Some(Place {
             time_zone: "America/New_York".to_owned(),
@@ -229,9 +234,13 @@ fn settings_are_about_the_device() {
     }
     let list = page(&world, "");
     for (name, says, shows) in [
-        ("place", "Hamburg", "<time>02:15</time>"),
+        ("place", "Hamburg", "<time>2:15\u{202f}AM</time>"),
         ("place", "Hamburg", "view night"),
-        ("language", "Русский, °F и мили в час", "/samples/weather"),
+        (
+            "language",
+            "Русский, °F и мили в час, 12-часовой формат",
+            "/samples/weather",
+        ),
         ("panel", "Кнопки слева", "data-turn=\"90\""),
     ] {
         let (picture, text) = row(&list, name);
@@ -253,6 +262,148 @@ fn settings_are_about_the_device() {
         text.contains("None") && !picture.contains("<time>"),
         "{text}"
     );
+}
+
+#[test]
+fn the_board_can_be_switched_off() {
+    let world = world();
+    let list = page(&world, "");
+    assert!(!list.contains("/system") && !words(main(&list)).contains("The board"));
+
+    with_system(&world);
+    for lang in common::langs() {
+        world.state.lock().unwrap().setup.settings.lang = Some(lang.to_owned());
+        let list = page(&world, "");
+        for wish in ["restart", "off"] {
+            let id = format!("ask-{wish}");
+            assert_eq!(list.matches(&format!(" popovertarget=\"{id}\"")).count(), 2);
+            let question = part(&list, &format!("id=\"{id}\""), "</form>");
+            assert!(question.contains("action=\"/system\""), "{question}");
+            let button = format!("<button class=\"do off\" name=\"do\" value=\"{wish}\">");
+            assert!(question.contains(&button), "{question}");
+        }
+    }
+    world.state.lock().unwrap().setup.settings.lang = None;
+    let list = page(&world, "");
+    let text = words(main(&list));
+    for says in [
+        "The board Restart the board Switch the board off",
+        "Restart the board? The panel finishes its picture first.",
+        "Switch the board off? The picture stays on the panel",
+        "pull out its plug and put it in again.",
+    ] {
+        assert!(text.contains(says), "{says}: {text}");
+    }
+}
+
+#[test]
+fn a_board_that_goes_off_says_so() {
+    let world = world();
+    let both = || ["", "about"].map(|name| page(&world, name));
+    for (wish, title, says) in [
+        (
+            "restart",
+            "The board is restarting",
+            "This page comes back by itself.",
+        ),
+        (
+            "off",
+            "The board is switching off",
+            "Then you can pull out the plug.",
+        ),
+    ] {
+        let (wishes, word) = with_system(&world);
+        world.post("/system", &format!("do={wish}"));
+        // Until the script has the wish, it can still say no.
+        for page in both() {
+            assert!(page.contains(&format!("<h1>{title}</h1>")), "{page}");
+            assert!(page.contains("data-again"), "{page}");
+            assert!(page.contains("content=\"2;url=/settings\""), "{page}");
+        }
+        fs::write(&word, wish).unwrap();
+        fs::remove_file(wishes.join(wish)).unwrap();
+        for page in both() {
+            let text = words(main(&page));
+            assert!(text.contains(title) && text.contains(says), "{text}");
+            // The last page before the end has to stay.
+            assert_eq!(page.contains("data-again"), wish == "restart", "{page}");
+            assert_eq!(page.contains("http-equiv"), wish == "restart", "{page}");
+        }
+        assert!(words(&page(&world, "language")).contains("Language and units"));
+    }
+}
+
+/// That is just when somebody needs it.
+#[test]
+fn a_board_without_its_panel_can_be_switched_off() {
+    let world = world();
+    lose_panel(&world, Kind::NotFound);
+    for (wish, title) in [
+        ("restart", "The board is restarting"),
+        ("off", "The board is switching off"),
+    ] {
+        let (wishes, _) = with_system(&world);
+        let list = page(&world, "");
+        assert!(list.contains(&format!("popovertarget=\"ask-{wish}\"")));
+        let answer = world.post("/system", &format!("do={wish}"));
+        assert_eq!(answer.header(LOCATION), "/settings");
+        assert!(wishes.join(wish).exists());
+        assert!(page(&world, "").contains(&format!("<h1>{title}</h1>")));
+    }
+}
+
+#[test]
+fn a_missing_panel_is_a_problem_without_a_button() {
+    let world = world();
+    lose_panel(&world, Kind::Taken);
+    let html = page(&world, "problems");
+    let text = words(main(&html));
+    for says in [
+        "The panel cannot be reached",
+        "Another program uses the panel",
+        "What the program reports pin 8 is in use",
+    ] {
+        assert!(text.contains(says), "{says}: {text}");
+    }
+    assert!(!text.contains("author") && !main(&html).contains("<form"));
+}
+
+#[test]
+fn a_board_that_stays_on_says_why() {
+    let world = world();
+    for (wish, word, says) in [
+        (
+            "off",
+            "failed-off",
+            "or type this at a computer: sudo poweroff",
+        ),
+        (
+            "restart",
+            "failed-restart",
+            "or type this at a computer: sudo reboot",
+        ),
+        (
+            "off",
+            "early",
+            "You can switch it off or restart it five minutes after its start.",
+        ),
+    ] {
+        let (wishes, its_word) = with_system(&world);
+        world.post("/system", &format!("do={wish}"));
+        fs::write(&its_word, word).unwrap();
+        fs::remove_file(wishes.join(wish)).unwrap();
+        let list = page(&world, "");
+        let text = words(main(&list));
+        assert!(text.contains(says), "{word}: {text}");
+        let reason = part(&list, "role=\"alert\" tabindex=\"-1\"", ">");
+        assert!(reason.contains("autofocus"), "it stands far down");
+        assert!(
+            list.contains("popovertarget=\"ask-off\""),
+            "one can try again"
+        );
+        let about = words(main(&page(&world, "about")));
+        assert!(about.contains("Version") && !about.contains("The board"));
+    }
 }
 
 #[test]
@@ -342,18 +493,21 @@ fn a_form_shows_what_is_set() {
         let settings = &mut setup.settings;
         settings.lang = Some("ru".to_owned());
         settings.imperial = true;
+        settings.twelve_hours = true;
         settings.rotation = Turn::Left;
         (settings.fast, settings.light, settings.labels) = (false, true, false);
     });
     let language = Change::Language {
         lang: "ru".to_owned(),
         imperial: Some(true),
+        twelve_hours: Some(true),
     };
     assert_eq!(change(&world, &page(&world, "language")), language);
     let panel = Change::Panel {
         rotation: Turn::Left,
         fast: Some(false),
         light: Some(true),
+        margins: Some(Margins::default()),
     };
     assert_eq!(change(&world, &page(&world, "panel")), panel);
 
@@ -474,8 +628,10 @@ fn a_refused_form_is_there_again() {
     for refusal in [Refusal::Changed, Refusal::NotSaved(String::new())] {
         *world.saved.lock().unwrap() = Err(refusal);
         for form in [
-            "change=language&seen=7&lang=ru&units=imperial".to_owned(),
-            "change=panel&seen=7&rotation=270&light=on".to_owned(),
+            "change=language&seen=7&lang=ru&units=imperial&clock=12".to_owned(),
+            "change=panel&seen=7&rotation=270&fast=&light=&light=on\
+                &margin.top=3&margin.right=12&margin.bottom=5&margin.left=10"
+                .to_owned(),
             "change=buttons&seen=7&buttons.B=refresh&buttons.C=screen.two&buttons.D=nothing"
                 .to_owned(),
             format!("change=place&seen=7&place={found}"),
@@ -492,6 +648,107 @@ fn a_refused_form_is_there_again() {
     }
 }
 
+const MARGINS: Margins = Margins {
+    top: 3,
+    right: 12,
+    bottom: 5,
+    left: 10,
+};
+
+#[test]
+fn space_for_a_mat() {
+    let mat = |world: &World| {
+        let list = page(world, "");
+        words(&list).contains("Buttons below, space for a mat")
+    };
+    let fields = |page: &str| {
+        let fields = page.split("<input").filter(|its| its.contains("\"margin."));
+        let fields = fields.map(|its| (values(its, "name")[0], values(its, "value")[0]));
+        let fields = fields.map(|(name, value)| format!("{name}={value}"));
+        fields.collect::<Vec<_>>().join(" ")
+    };
+    let world = world();
+    let none = "margin.top=0 margin.right=0 margin.bottom=0 margin.left=0";
+    let html = page(&world, "panel");
+    assert_eq!(fields(&html), none);
+    assert!(
+        !html.contains("class=\"clock\""),
+        "form.js would make 03:00 of 3"
+    );
+    assert!(!mat(&world));
+
+    // What the file has above the limit is shown as far as it counts, so it can be saved.
+    let world = with(|setup| {
+        setup.settings.margins = Margins {
+            left: 99,
+            ..MARGINS
+        };
+        setup.panel = setup.panel.with_margins(&setup.settings.margins);
+    });
+    let html = page(&world, "panel");
+    let set = "margin.top=3 margin.right=12 margin.bottom=5 margin.left=15";
+    assert_eq!(fields(&html), set);
+    assert!(mat(&world));
+
+    for (typed, field) in [("x", "top"), ("-1", "right"), ("1.5", "bottom")] {
+        let form = format!("change=panel&rotation=0&margin.{field}={typed}");
+        let rest = ["top", "right", "bottom", "left"].into_iter();
+        let rest = rest.filter(|side| *side != field);
+        let rest: String = rest.map(|side| format!("&margin.{side}=7")).collect();
+        let answer = world.post("/change", &(form + &rest));
+        assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY);
+        let html = answer.text();
+        let own = format!("margin.{field}={typed}");
+        assert!(fields(&html).contains(&own), "{html}");
+        assert_eq!(fields(&html).matches("=7").count(), 3, "{html}");
+        let wrong = part(&html, &format!("name=\"margin.{field}\""), ">");
+        assert!(wrong.contains("aria-invalid"), "{wrong}");
+        assert_eq!(html.matches("aria-invalid").count(), 1);
+        let sentence = "Enter a whole number of millimetres from 0 to 15.";
+        assert!(words(&html).contains(sentence), "{html}");
+        assert_eq!(world.calls().len(), 0);
+    }
+
+    // On a small panel the code to sign in would not fit any more.
+    let small = with(|setup| setup.panel.most_margin = 0);
+    let html = page(&small, "panel");
+    assert!(!html.contains("margin.") && !html.contains("Space for a mat"));
+}
+
+#[test]
+fn each_clock_shows_what_it_does_to_a_time() {
+    for (lang, examples) in [
+        (
+            "en",
+            [
+                "24 hours, for example 18:30",
+                "12 hours, for example 6:30 PM",
+            ],
+        ),
+        ("tr", ["24 saat, örneğin 18:30", "12 saat, örneğin ÖS 6:30"]),
+    ] {
+        let world = with(|setup| setup.settings.lang = Some(lang.to_owned()));
+        let page = page(&world, "language").replace('\u{202f}', " ");
+        let mut shown = page.split("type=\"radio\" name=\"clock\"").skip(1);
+        for example in examples {
+            assert!(shown.next().unwrap().contains(example), "{example}: {page}");
+        }
+    }
+}
+
+/// Another phone has chosen the other clock since the page was made.
+#[test]
+fn a_late_form_shows_both_clocks() {
+    let world = world();
+    *world.saved.lock().unwrap() = Err(Refusal::Changed);
+    let form = "change=language&seen=7&lang=en&units=metric&clock=12";
+    let page = world.post("/change", form).text();
+    let text = words(main(&page));
+    for clock in ["Clock 12 hours", "Clock 24 hours"] {
+        assert!(text.contains(clock), "{clock}: {text}");
+    }
+}
+
 #[test]
 fn turned_pictures() {
     for turn in [Turn::None, Turn::Right, Turn::Half, Turn::Left] {
@@ -499,9 +756,13 @@ fn turned_pictures() {
             let panel = &mut setup.panel;
             (panel.width, panel.height) = turn.size(panel.width, panel.height);
             setup.settings.rotation = turn;
+            setup.settings.margins = MARGINS;
+            setup.panel = setup.panel.with_margins(&MARGINS);
         });
         let page = page(&world, "panel");
         assert!(page.contains("800 × 480"), "it is the same panel: {page}");
+        let (width, height) = turn.size(159, 96);
+        assert!(page.contains(&format!("{width} × {height} mm")), "{page}");
         let pictures = part(&page, "<div class=\"glass\">", "</div>");
         let pictures: Vec<_> = pictures.split("<img").skip(1).collect();
         assert_eq!(pictures.len(), 4);
@@ -522,7 +783,9 @@ fn turned_pictures() {
             let [Call::Draw { settings, .. }] = &world.calls()[..] else {
                 panic!("no picture")
             };
-            let rotation = settings.as_ref().unwrap().rotation;
+            let settings = settings.as_ref().unwrap();
+            assert_eq!(settings.margins, MARGINS);
+            let rotation = settings.rotation;
             assert_eq!(serde_json::json!(rotation), degrees);
         }
         for (degrees, keys) in [
@@ -559,6 +822,7 @@ fn all_problems() -> Vec<Problem> {
         Kind::Forbidden,
         Kind::Unreadable,
         Kind::NoAnswer,
+        Kind::Stranger,
         Kind::Setting,
         Kind::Plain,
     ];
@@ -927,7 +1191,6 @@ fn about_says_if_there_is_more() {
     assert!(latest.contains("The latest version") && !latest.contains("releases"));
     let more = ask(Some(newer), Some(project));
     let link = format!("href=\"{project}/releases/latest\"");
-    assert_eq!(more.matches("releases").count(), 1);
     assert!(more.contains(&link), "{more}");
     let number = format!("{}.{}.{}", newer.major, newer.minor, newer.patch);
     assert!(more.contains(&format!("There is a new version {number}")));
@@ -937,6 +1200,143 @@ fn about_says_if_there_is_more() {
     // Until the project has an address nothing is said about it.
     let nameless = ask(Some(newer), None);
     assert!(!nameless.contains("github.com/example") && !nameless.contains("new version"));
+}
+
+const PROJECT: &str = "https://github.com/example/inkberry";
+const LINE: &str =
+    "curl -fsSL https://github.com/example/inkberry/releases/latest/download/install.sh | sudo sh";
+
+/// The page About of a program that knows its project, when version 9.8.7 is out.
+fn about_newer(world: &World) -> String {
+    let mut visit = world.visit("settings/about");
+    visit.newest = Some("9.8.7".parse().unwrap());
+    visit.about(Some(PROJECT)).replace("&#x2f;", "/")
+}
+
+#[test]
+fn about_offers_the_update() {
+    let world = world();
+    // Nobody is there who could install it.
+    let page = about_newer(&world);
+    assert!(!page.contains("/system") && !page.contains("popovertarget"));
+    assert!(page.contains(LINE), "{page}");
+
+    with_system(&world);
+    for lang in common::langs() {
+        world.state.lock().unwrap().setup.settings.lang = Some(lang.to_owned());
+        let page = about_newer(&world);
+        assert!(page.contains(LINE), "{lang}");
+        let button = "<button class=\"do main\" type=\"button\" popovertarget=\"ask-update\">";
+        assert!(main(&page).contains(button), "{lang}: {page}");
+        let question = part(&page, "id=\"ask-update\"", "</form>");
+        for holds in [
+            "action=\"/system\"",
+            "<input type=\"hidden\" name=\"version\" value=\"9.8.7\">",
+            "name=\"do\" value=\"update\"",
+        ] {
+            assert!(question.contains(holds), "{lang}: {question}");
+        }
+        let mut visit = world.visit("settings/about");
+        for (newest, project) in [
+            (None, Some(PROJECT)),
+            (env!("CARGO_PKG_VERSION").parse().ok(), Some(PROJECT)),
+            ("9.8.7".parse().ok(), None),
+        ] {
+            visit.newest = newest;
+            let page = visit.about(project);
+            assert!(!page.contains("ask-update") && !page.contains("curl"));
+        }
+    }
+    world.state.lock().unwrap().setup.settings.lang = None;
+    let text = words(&about_newer(&world));
+    assert!(text.contains("Update Inkberry? The board fetches the newest version"));
+    assert!(text.contains("the one before comes back by itself."));
+    // It is another way, and no second step after the button.
+    assert!(text.contains("Update To update at a computer, connect to the board"));
+}
+
+#[test]
+fn the_panel_comes_before_the_update() {
+    let world = world();
+    with_system(&world);
+    lose_panel(&world, Kind::NotFound);
+    let page = about_newer(&world);
+    assert!(!page.contains("ask-update") && !page.contains("curl"));
+    assert!(main(&page).contains("href=\"/settings/problems\""));
+    let text = words(main(&page));
+    let says =
+        "An update has to wait until the panel works again. What to do stands under Problems";
+    assert!(text.contains(says), "{text}");
+}
+
+#[test]
+fn an_update_takes_the_place_of_the_settings() {
+    let world = world();
+    let (wishes, word) = with_system(&world);
+    world.post("/system", "do=update&version=9.8.7");
+    for step in ["asked", "taken"] {
+        for name in ["", "about"] {
+            let page = page(&world, name);
+            assert!(page.contains("<h1>Inkberry is being updated</h1>"));
+            assert!(page.contains("data-again") && page.contains(";url=/settings/about\""));
+            assert!(words(main(&page)).contains("do not pull out the plug."));
+        }
+        if step == "asked" {
+            fs::write(&word, "update").unwrap();
+            fs::remove_file(wishes.join("update")).unwrap();
+        }
+    }
+    assert!(words(&page(&world, "language")).contains("Language and units"));
+}
+
+#[test]
+fn about_says_what_has_become_of_the_update() {
+    let world = world();
+    let (_, word) = with_system(&world);
+    let of = |lang: &str| {
+        world.state.lock().unwrap().setup.settings.lang = Some(lang.to_owned());
+        about_newer(&world)
+    };
+    for lang in common::langs() {
+        let endings = ["network", "terminal", "back", "failed-update"].map(|its| {
+            fs::write(&word, its).unwrap();
+            let page = of(lang);
+            assert!(
+                page.contains("popovertarget=\"ask-update\""),
+                "one can try again"
+            );
+            assert!(page.contains(LINE), "{lang}");
+            words(part(&page, "role=\"alert\"", "</p>"))
+        });
+        let all: BTreeSet<_> = endings.iter().collect();
+        assert_eq!(all.len(), endings.len(), "{lang}");
+    }
+    for (its, says) in [
+        ("network", "The board could not fetch the update."),
+        (
+            "terminal",
+            "This version has to be installed at a computer once.",
+        ),
+        (
+            "back",
+            "The new version did not keep running. The one before is back",
+        ),
+        (
+            "failed-update",
+            "The update did not work. Inkberry goes on as before.",
+        ),
+    ] {
+        fs::write(&word, its).unwrap();
+        let text = words(main(&of("en")));
+        assert!(text.contains(says), "{text}");
+        // Here it is not about the board.
+        let list = page(&world, "");
+        assert!(!words(main(&list)).contains(says) && !list.contains("role=\"alert\""));
+    }
+    for its in ["early", "failed-off", "off"] {
+        fs::write(&word, its).unwrap();
+        assert!(!of("en").contains("role=\"alert\""), "{its}");
+    }
 }
 
 #[test]

@@ -1,6 +1,7 @@
 name: base
 
-# Changes go to `develop`. Only `develop` itself goes to `main`, for a release.
+# Changes go to `develop`. Only `develop` itself goes to `main`, for a release. Plugins go to a
+# repository of their own, https://github.com/v-murygin/inkberry-plugins.
 on:
   pull_request:
     types: [opened, synchronize, reopened, edited]
@@ -8,11 +9,35 @@ on:
 permissions: {}
 
 jobs:
+  # Runs nothing of the pull request and prints nothing that its author has written.
   base:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 5
+    permissions:
+      pull-requests: read
     steps:
-      - if: github.base_ref == 'main' && (github.head_ref != 'develop' || github.event.pull_request.head.repo.full_name != github.repository)
+      - name: No new plugin
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILES: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files?per_page=100
+          # Only a branch of this repository can bring a new built-in plugin.
+          OURS: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+        run: |
+          gh api --paginate "$FILES" >"$RUNNER_TEMP/files.json"
+          new=$(jq --slurp --argjson ours "$OURS" '
+            [ .[][]
+              | select(.status == "added" or .status == "renamed" or .status == "copied")
+              | .filename | split("/")
+              | select(.[-1] == "plugin.toml")
+              | select((.[0] == "crates" and .[2:4] == ["tests", "data"]) | not)
+              | select((.[:3] == ["crates", "inkberry", "own"] or .[:3] == ["crates", "inkberry", "starter"]) | not)
+              | select(($ours and .[0] == "plugins" and length == 3) | not)
+            ] | length' "$RUNNER_TEMP/files.json")
+          if [ "$new" != 0 ]; then
+            echo "::error::Thank you for the plugin! Plugins live in a repository of their own. Please bring it there, by a pull request or only by its link: https://github.com/v-murygin/inkberry-plugins/blob/main/CONTRIBUTING.md"
+            exit 1
+          fi
+      - if: ${{ !cancelled() && github.base_ref == 'main' && (github.head_ref != 'develop' || github.event.pull_request.head.repo.full_name != github.repository) }}
         run: |
           echo "::error::Please choose develop as the base of this pull request: press Edit beside its title."
           exit 1

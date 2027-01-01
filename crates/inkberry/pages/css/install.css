@@ -42,13 +42,16 @@ html:not(.js) .take :is(.do, .drop) { display: none; }
 .kinds ul { display: flex; gap: .5rem; padding: 2px 3rem .5rem 2px; overflow-x: auto; } .kinds li { flex: none; }
 .kinds a { display: flex; align-items: center; gap: .4rem; min-height: 2.75rem; padding: 0 .9rem; border: 1.5px solid var(--edge); border-radius: .35rem; color: var(--ink); font-weight: 600; text-decoration: none; }
 .kinds a:hover { border-color: var(--berry); } .kinds [aria-current] { border-color: var(--berry); background: var(--berry); color: var(--on-berry); } .kinds [aria-current] small { color: inherit; }
+/* What a plugin of the list may do, in one paragraph. */
+.can { margin: .5rem 0 0; padding: 0; list-style: none; font-size: .9375rem; line-height: 1.4; } .can li { display: inline; overflow-wrap: anywhere; } .can li:not(:last-child)::after { content: "\a0· "; color: var(--quiet); } .can .key { font-weight: 650; }
 .pages { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem; margin-top: 2rem; }
 .sees .first { margin-top: 0; }
 @media (min-width: 45em) { .kinds { mask: none; } .kinds ul { flex-wrap: wrap; padding-right: 0; } }
 
-/* While a plugin is on its way: a bar that runs, and lines where its rights will stand. */
+/* While a plugin is on its way or the board restarts: a bar that runs, and lines where its rights will stand. */
 .load p { overflow-wrap: anywhere; } .load p > b { display: block; font: 700 1.375rem/1.25 var(--sign); }
 .bar { display: block; height: .5rem; margin-top: .9rem; background: var(--line); border-radius: .25rem; overflow: hidden; }
+header .bar { max-width: 36rem; }
 .bar::before { content: ""; display: block; width: 35%; height: 100%; background: var(--berry); border-radius: inherit; }
 .soon { margin-top: 2.25rem; } .soon h2 { font-size: 1.625rem; color: var(--quiet); }
 .soon i { display: block; height: 1.1rem; margin-top: 1.1rem; background: var(--line); border-radius: .2rem; } .soon i:nth-of-type(2) { width: 80%; } .soon i:nth-of-type(3) { width: 55%; }

@@ -14,7 +14,7 @@
     "list": {
       "title": "Weitere Plugins",
       "find": "Weitere Plugins finden",
-      "lead": "Die Macher von Inkberry haben diese Plugins durchgesehen. Bevor du eines installierst, siehst du, was es darf.",
+      "lead": "Die Macher von Inkberry haben diese Plugins durchgesehen. Bei jedem steht, was es darf.",
       "install": "Installieren",
       "all_one": "Das Plugin zeigen",
       "all_other": "Alle {{count}} Plugins zeigen",
@@ -70,7 +70,8 @@
     "reading": {
       "title": "Das Plugin wird geladen",
       "from": "Von {{host}}",
-      "stay": "Du kannst diese Seite verlassen. 10 Minuten lang führt unter „Per Link oder Datei“ ein Weg zurück."
+      "stay": "Du kannst diese Seite verlassen. 10 Minuten lang führt unter „Per Link oder Datei“ ein Weg zurück.",
+      "at_once": "Es wird installiert, sobald es da ist. Du kannst diese Seite verlassen: Danach steht es unter „{{more}}“."
     },
     "several": {
       "title": "Welches Plugin?",
@@ -104,6 +105,8 @@
     },
     "may": {
       "asks": "Ruft {{host}} auf",
+      "asks_all": "Ruft {{hosts}} auf",
+      "asks_below": "Ruft alle Websites auf, die auf .{{host}} enden",
       "asks_any": "Ruft eine Adresse auf, die du eingibst",
       "home": "Greift auf ein Gerät bei dir zu Hause zu",
       "home_which": "{{address}}, {{every}}.",
@@ -115,6 +118,11 @@
       "every_hours_other": "alle {{count}} Stunden",
       "learns": "Das geschieht {{every}}. Die Website sieht dabei die Internetadresse deines Zuhauses.",
       "learns_more": "Das geschieht {{every}}. Die Website sieht dabei die Internetadresse deines Zuhauses, außerdem {{things}}.",
+      "by_script": "Die Abfrage macht das eigene Programm des Plugins.",
+      "tells": "Kann Angaben zum Panel senden",
+      "tells_note": "Überall, wo sein eigenes Programm anfragt, kann es Sprache, Einheiten, Land, Zeitzone und Größe des Panels hinschicken.",
+      "sends": "Kann deine Angaben weitergeben",
+      "sends_note": "Überall, wo sein eigenes Programm anfragt, kann es deine Angaben unter {{labels}} hinschicken, außerdem Sprache, Einheiten, Land, Zeitzone und Größe des Panels.",
       "entered": "deine Angaben unter {{labels}}",
       "language": "die Sprache des Panels",
       "units": "die Einheiten des Panels",
@@ -128,7 +136,9 @@
       "script_note": "Es läuft abgeschottet und wird gestoppt, wenn es zu lange braucht.",
       "script_open": "Es wird gestoppt, wenn es zu lange braucht.",
       "nothing": "Zeichnet nur sein Bild",
-      "nothing_note": "Es ruft keine Adresse auf."
+      "nothing_note": "Es ruft keine Adresse auf.",
+      "key": "Braucht einen Schlüssel oder ein Passwort",
+      "key_optional": "Kann einen Schlüssel oder ein Passwort nutzen"
     },
     "allow": {
       "device": "Dieses Plugin darf bei mir zu Hause {{address}} aufrufen",

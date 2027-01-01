@@ -9,7 +9,7 @@
     "bad_few": "{{count}} problemy",
     "bad_many": "{{count}} problemów",
     "bad_other": "{{count}} problemu",
-    "steps": "Trzy kroki konfiguracji"
+    "steps": "Kroki konfiguracji"
   },
   "missing": {
     "title": "Nie ma takiej strony",
@@ -42,11 +42,15 @@
   "wrong": {
     "unknown": "Tutaj to niemożliwe. Wybierz coś innego.",
     "too_long": "Za długie. Limit znaków: {{count}}.",
+    "no_address": "To nie jest pełny adres. Zapisz go tak: https://example.com/feed",
+    "other_certificate": "Urządzenie pokazuje teraz inny certyfikat niż ten, który został porównany. Otwórz stronę ponownie i porównaj jeszcze raz.",
+    "no_secret": "To nie może być klucz ani hasło. Musi to być jeden wiersz. Limit znaków: {{count}}.",
     "too_many": "Lista jest pełna. Najpierw usuń jakąś wtyczkę.",
     "out_of_range": "Tego miejsca nie ma na mapie.",
     "minutes": "Wpisz liczbę minut od {{from}} do {{to}}.",
+    "millimetres": "Wpisz całkowitą liczbę milimetrów od 0 do {{most}}.",
     "no_day": "Wybierz co najmniej jeden dzień.",
-    "no_time": "Nie ma takiej godziny. Zapisz ją tak: 06:30.",
+    "no_time": "Nie ma takiej godziny. Zapisz ją tak: {{example}}.",
     "no_clock": "Panel nie zna jeszcze godziny, więc nie wie, jaki dziś dzień.",
     "first": "Pierwszy przycisk zawsze pokazuje następną wtyczkę."
   },
@@ -60,12 +64,14 @@
   "things": {
     "language": "Język",
     "units": "Jednostki",
+    "clock": "Zegar",
     "zone": "Strefa czasowa",
     "place": "Miejsce",
     "look": "Wygląd",
     "panel": "Panel",
     "turn": "Jak wisi panel",
-    "fast": "Szybsze odświeżanie po naciśnięciu przycisku",
+    "margins": "Miejsce na passe-partout",
+    "fast": "Szybsze odświeżanie po naciśnięciu",
     "light": "Lampka na panelu",
     "buttons": "Przyciski",
     "button": "Przycisk {{name}}",
@@ -86,6 +92,10 @@
     "metric": "°C i km/godz.",
     "imperial": "°F i mile/h"
   },
+  "clock": {
+    "12": "12 godzin",
+    "24": "24 godziny"
+  },
   "looks": {
     "colour": "Kolorowe pola",
     "calendar": "Kalendarz zdzierak",
@@ -98,6 +108,13 @@
     "90": "{{shape}}, obrót w prawo",
     "180": "{{shape}}, do góry nogami",
     "270": "{{shape}}, obrót w lewo"
+  },
+  "sides": {
+    "top": "Góra",
+    "right": "Prawa",
+    "bottom": "Dół",
+    "left": "Lewa",
+    "mm": "mm"
   },
   "roles": {
     "offer": "Co oferuje wtyczka",
@@ -142,8 +159,10 @@
     "source": "Źródło",
     "title": {
       "took_too_long": "{{names}}: rysowanie trwa za długo",
+      "slow_data": "{{names}}: wczytywanie trwa za długo",
       "too_much_memory": "{{names}}: za mało pamięci",
       "stopped": "{{names}}: błąd we wtyczce",
+      "stopped_data": "{{names}}: wczytywanie przerwane",
       "mistake": "{{names}}: błąd we wtyczce",
       "setting": "{{names}}: brakuje ustawienia",
       "misfit": "{{names}}: ustawienie nie pasuje",
@@ -153,13 +172,16 @@
       "forbidden": "{{names}}: źródło odmawia danych",
       "unreadable": "{{names}}: źródło przysyła coś nieoczekiwanego",
       "no_answer": "{{names}}: źródło nie odpowiada",
+      "stranger": "{{names}}: certyfikat do porównania",
       "plain": "{{names}}: teraz nie działa",
       "calendar": "Kalendarz „{{name}}” się nie otwiera"
     },
     "what": {
       "took_too_long": "Obraz nie był gotowy na czas.",
+      "slow_data": "Dane nie były gotowe na czas.",
       "too_much_memory": "Wtyczka potrzebuje więcej pamięci, niż jej wolno użyć.",
       "stopped": "Wtyczka zatrzymała się i nie narysowała obrazu.",
+      "stopped_data": "Wczytywanie zatrzymało się, zanim dotarły dane.",
       "mistake": "We wtyczce jest błąd. Może go poprawić jej autor.",
       "setting": "Puste lub źle wypełnione: „{{setting}}”.",
       "misfit": "„{{setting}}” ma niedozwoloną wartość.",
@@ -167,8 +189,11 @@
       "needs_scripts": "Komputer za ramką jest za stary na tę wtyczkę.",
       "gone": "{{host}} odpowiada, że pod tym adresem nic już nie ma.",
       "forbidden": "{{host}} nie daje panelowi dostępu.",
+      "wrong_key": "{{host}} nie daje panelowi dostępu. Sprawdź {{settings}}.",
+      "no_key": "{{host}} nie daje panelowi dostępu. Nic nie wpisano w {{settings}}.",
       "unreadable": "{{host}} przysyła coś innego, niż potrzebuje wtyczka.",
       "no_answer": "{{host}} nie odpowiada.",
+      "stranger": "{{host}} pokazuje certyfikat, który samo utworzyło i któremu nikt jeszcze nie zaufał. Możesz go porównać i zaufać mu na stronie wtyczki.",
       "plain": "Nie można teraz wczytać jej danych."
     },
     "meanwhile": {
@@ -187,10 +212,25 @@
       "what": "Mały komputer za ramką działa, ale panel mu nie odpowiada.",
       "meanwhile": "Na ścianie zostaje stary obraz, nawet bez prądu. Odłącz panel od prądu. Sprawdź, czy mocno siedzi na komputerze. Podłącz go ponownie."
     },
+    "no_panel": {
+      "title": "Nie znaleziono panelu",
+      "what": "Mały komputer za ramką działa, ale nie znajduje panelu.",
+      "meanwhile": "Na ścianie zostaje ostatni obraz. Odłącz panel od prądu, dociśnij go mocno na wszystkich pinach i podłącz ponownie. Do tego czasu Inkberry sam szuka go dalej."
+    },
+    "other_panel": {
+      "title": "To jest inny panel",
+      "what": "Panel na małym komputerze nie jest tym, który wybrano, albo Inkberry jeszcze go nie zna. Nic nie jest do niego wysyłane.",
+      "meanwhile": "Załóż z powrotem stary panel. Aby używać nowego, zainstaluj Inkberry jeszcze raz z --panel ask na końcu wiersza. Ustawienia zostają."
+    },
+    "taken": {
+      "title": "Brak połączenia z panelem",
+      "what": "Inny program używa panelu albo jego złącze jest wyłączone na małym komputerze.",
+      "meanwhile": "Zatrzymaj ten program, na przykład InkyPi. Jeśli żadnego nie ma, zainstaluj Inkberry jeszcze raz: ustawienia zostają. Inkberry sam próbuje dalej."
+    },
     "clock": {
       "title": "Panel nie wie, która godzina",
       "what": "Zwykle pobiera czas z internetu, ale po włączeniu to się nie udało.",
-      "meanwhile": "Bez godziny plan stoi, a po naciśnięciu przycisku tylko mruga lampka."
+      "meanwhile": "Bez godziny plan stoi i nie można pokazać nic nowego."
     },
     "phone_clock": {
       "title": "Godzina pochodzi z telefonu",
@@ -218,6 +258,7 @@
       "meanwhile": "Panel działa z tym, co zostało. Jeśli to się powtórzy, karta pamięci może być zużyta."
     },
     "author": "Dla autora wtyczki",
+    "report": "Co zgłasza program",
     "act": {
       "show": "Spróbuj teraz",
       "settings": "Otwórz jej ustawienia",

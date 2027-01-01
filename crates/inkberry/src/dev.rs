@@ -2,30 +2,34 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
-use std::fs;
 use std::net::{Ipv4Addr, TcpListener};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
+use std::{env, fs};
 
+use axum::body::Bytes;
 use inkberry_core::Map;
 use inkberry_core::app::{Feed, Meaning, Now, Setup};
 use inkberry_core::buttons::{Press, meaning};
 use inkberry_core::data::{Place, Sample};
 use inkberry_core::image::Palette;
-use inkberry_core::manifest::InputKind;
+use inkberry_core::load::PICTURE;
+use inkberry_core::manifest::{InputKind, Manifest};
 use inkberry_core::panel::{Panel, known};
-use inkberry_core::settings::{Calendar, Link, Role, Screen, Settings, Turn, look};
+use inkberry_core::settings::{Calendar, Link, Role, Screen, Secret, Settings, Turn, look};
 use jiff::{SignedDuration, Timestamp};
 use serde_json::Value;
 
 use crate::fetch::{self, Reach, TIME_LIMIT};
 use crate::job::{confine::CONFINES, own_program};
+use crate::photos::MOST_PIXELS;
+use crate::pictures::{self, Kept};
 use crate::plugins::{self, Plugin, Plugins, open_beside, read_sample, title};
 use crate::problems::{Cause, Kind};
-use crate::run::{Delivery, Message, Outside, Report, Supply, screen_title};
+use crate::run::{Delivery, Message, Outside, Report, Supply, Workshop, screen_title};
 use crate::themes::{self, THEMES};
 use crate::watch::Watch;
 use crate::web::auth::Auth;
@@ -34,7 +38,7 @@ use crate::web::live::{self, Live, VirtualPanel, lock};
 use crate::web::{Limits, for_this_computer, serve};
 
 /// Has the place for the live data of a single plugin.
-const STARTER: &str = include_str!("../starter/list.toml");
+pub(crate) const STARTER: &str = include_str!("../starter/list.toml");
 /// How often to look for changed files.
 const LOOK: Duration = Duration::from_millis(250);
 const LOG_LINES: usize = 100;
@@ -50,7 +54,7 @@ pub fn run(name: &str, port: u16) -> Result<(), String> {
     let address = format!("localhost:{port}");
 
     let mut plugins = files.plugins.values().map(|opened| &opened.plugin);
-    let is_open = !CONFINES && plugins.any(|plugin| !plugin.is_ours && plugin.script.is_some());
+    let is_open = !CONFINES && plugins.any(|plugin| !plugin.is_ours && plugin.manifest.has_code());
     let dev = Dev::start(files, address.clone());
     let page = dev.page.clone();
     let (sender, inputs) = channel();
@@ -88,6 +92,8 @@ struct Opened {
 struct Recording {
     sample: Sample,
     place: Place,
+    /// All that the samples of its plugin name.
+    pictures: Vec<(String, Bytes)>,
 }
 
 /// The chosen recording of each plugin that has it.
@@ -240,6 +246,14 @@ impl Files {
                 settings.screens[0].settings.clone_from(&sample.settings);
             }
         }
+        for screen in &mut settings.screens {
+            let Some(opened) = self.plugins.get(&screen.plugin) else {
+                continue;
+            };
+            let mut secrets = secrets(&opened.plugin.manifest);
+            secrets.append(&mut screen.secrets); // what the list says comes first
+            screen.secrets = secrets;
+        }
         let plugins = self.plugins.iter();
         Setup {
             settings,
@@ -276,7 +290,10 @@ fn open(folder: &Path, id: &str, is_own: bool) -> Result<Opened, String> {
     }?;
     let samples = plugin.samples.iter();
     let recordings = samples.map(|(name, json)| {
-        let recording = read_recording(name, json);
+        let recording = read_recording(name, json).map(|recording| Recording {
+            pictures: plugin.pictures.clone(),
+            ..recording
+        });
         let recording = recording.map_err(|error| format!("{id}: {error}"))?;
         Ok((name.clone(), recording))
     });
@@ -296,7 +313,11 @@ fn read_recording(name: &str, json: &str) -> Result<Recording, String> {
             time_zone: sample.time_zone.clone(),
         },
     };
-    Ok(Recording { sample, place })
+    Ok(Recording {
+        sample,
+        place,
+        pictures: Vec::new(),
+    })
 }
 
 /// The recording that decides about the place and the time.
@@ -400,6 +421,8 @@ impl Dev {
                 auth: Arc::new(Mutex::new(Auth::new(Vec::new()))),
                 name: "inkberry".to_owned(),
                 address: Box::new(move || Some(address.clone())),
+                tells: false,
+                told: None,
                 data: None,
                 colors: colors(),
                 check: true,
@@ -556,7 +579,7 @@ impl Dev {
 
 /// Those of the panel that the page imitates.
 fn colors() -> Vec<[u8; 3]> {
-    let mut panels = known().into_iter();
+    let mut panels = known().iter();
     let panel = panels.find(|panel| panel.palette == Palette::Spectra6);
     panel.map_or_else(Vec::new, |panel| panel.colors().to_vec())
 }
@@ -627,7 +650,8 @@ fn show(report: Report, page: &Page, shared: &Shared) {
         | Report::List { .. }
         | Report::Entered { .. }
         | Report::Photos(_)
-        | Report::Due(_) => {}
+        | Report::Due(_)
+        | Report::Told(_) => {}
     }
     status.error = mistakes.text();
 }
@@ -640,13 +664,60 @@ fn log(status: &mut Status, line: String) {
 
 /// Recorded data if there are any, otherwise live ones.
 fn supply(recorded: Arc<Mutex<Option<Recordings>>>) -> Supply {
-    let live = crate::run::live(Arc::new(fetch::Live::new(Reach::Home, TIME_LIMIT)));
+    let fetch = Arc::new(fetch::Live::new(Reach::Home, TIME_LIMIT));
+    let live = crate::run::live(fetch, workshop());
     Arc::new(move |feed, setup, now| {
-        let found = lock(&recorded)
-            .as_ref()
-            .map(|recorded| Delivery::of(feed, find(recorded, feed, setup)));
+        let found = lock(&recorded).as_ref().map(|recorded| Delivery {
+            pictures: pictures(recorded, feed, setup),
+            ..Delivery::of(feed, find(recorded, feed, setup))
+        });
         found.unwrap_or_else(|| live(feed, setup, now))
     })
+}
+
+/// For the scripts of plugins at their author's.
+pub(crate) fn workshop() -> Workshop {
+    Workshop {
+        program: own_program(),
+        folder: env::temp_dir(),
+        pixels: MOST_PIXELS,
+    }
+}
+
+/// The keys for a plugin at its author's. They come from the environment, so that they are in no file
+/// that others get: `INKBERRY_SECRET_API_KEY` for the setting `api-key`.
+pub(crate) fn secrets(manifest: &Manifest) -> BTreeMap<String, Secret> {
+    let secrets = manifest.secrets().filter_map(|setting| {
+        let typed = env::var(secret_name(&setting.key)).ok()?;
+        Some((setting.key.clone(), Secret::new(&typed).ok()?))
+    });
+    secrets.collect()
+}
+
+pub(crate) fn secret_name(key: &str) -> String {
+    let key = key.to_uppercase().replace('-', "_");
+    format!("INKBERRY_SECRET_{key}")
+}
+
+/// Those that the recorded data of a source name.
+fn pictures(recorded: &Recordings, feed: &Feed, setup: &Setup) -> Vec<Kept> {
+    let Feed::Source { screen, name } = feed else {
+        return Vec::new();
+    };
+    let mut screens = setup.settings.screens.iter();
+    let recording = screens
+        .find(|its| its.id == *screen)
+        .and_then(|screen| recorded.get(&screen.plugin));
+    let Some(recording) = recording else {
+        return Vec::new();
+    };
+    let names = recording.sample.data.get(name).map(pictures::names);
+    let kept = names.into_iter().flatten().filter_map(|name| {
+        let mut files = recording.pictures.iter();
+        let (_, file) = files.find(|(its, _)| *its == name[PICTURE.len()..])?;
+        Kept::of(name, file, &env::temp_dir()).ok()
+    });
+    kept.collect()
 }
 
 fn recorded_for(recorded: &Recordings, screen: &Screen, name: &str) -> Option<Value> {

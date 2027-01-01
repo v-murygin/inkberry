@@ -1,0 +1,89 @@
+# Pins, commands and values: Waveshare's epd5in79.py and epdconfig.py in
+# github.com/waveshareteam/e-Paper, RaspberryPi_JetsonNano/python/lib/waveshare_epd, revision
+# d28b3c4cfc78eef1c6cd6e6e3013654e449d2864 (text of the MIT licence in the file).
+id = "waveshare-5.79"
+name = 'Waveshare 5.79", black and white'
+family = "ssd"
+tested = false
+width = 792
+height = 272
+inches = 5.79
+palette = "Mono"
+# Waveshare's manuals: at least 180 s.
+min_interval_s = 180
+
+[pins]
+cs = 8
+dc = 25
+reset = 17
+busy = 24
+power = 18
+spi_hz = 4_000_000
+
+[refresh]
+closing = ["ready", [0x10, 0x03]]
+
+[refresh.normal]
+seconds = 3.5
+start = [
+  { pause_ms = 200 },
+  { reset_ms = [1, 200] },
+  "ready",
+  [0x12],
+  "ready",
+  [0x11, 0x01],
+  [0x44, 0x00, 0x31],
+  [0x45, 0x0F, 0x01, 0x00, 0x00],
+  [0x4E, 0x00],
+  [0x4F, 0x0F, 0x01],
+  "ready",
+  [0x91, 0x00],
+  [0xC4, 0x31, 0x00],
+  [0xC5, 0x0F, 0x01, 0x00, 0x00],
+  [0xCE, 0x31],
+  [0xCF, 0x0F, 0x01],
+  "ready",
+  { picture = 0x24, bits = 1, values = [0, 1], columns = [0, 400] },
+  { picture = 0x26, bits = 1, values = [0, 0], columns = [0, 400] },
+  { picture = 0xA4, bits = 1, values = [0, 1], columns = [392, 792] },
+  { picture = 0xA6, bits = 1, values = [0, 0], columns = [0, 400] },
+  [0x22, 0xF7],
+]
+powered = [[0x20], "refreshed"]
+
+[refresh.fast]
+# The maker does not say. No longer than a normal one.
+seconds = 3.5
+start = [
+  { pause_ms = 200 },
+  { reset_ms = [1, 200] },
+  "ready",
+  [0x12],
+  "ready",
+  [0x18, 0x80],
+  [0x22, 0xB1],
+  [0x20],
+  "ready",
+  [0x1A, 0x64, 0x00],
+  [0x22, 0x91],
+  [0x20],
+  "ready",
+  [0x11, 0x01],
+  [0x44, 0x00, 0x31],
+  [0x45, 0x0F, 0x01, 0x00, 0x00],
+  [0x4E, 0x00],
+  [0x4F, 0x0F, 0x01],
+  "ready",
+  [0x91, 0x00],
+  [0xC4, 0x31, 0x00],
+  [0xC5, 0x0F, 0x01, 0x00, 0x00],
+  [0xCE, 0x31],
+  [0xCF, 0x0F, 0x01],
+  "ready",
+  { picture = 0x24, bits = 1, values = [0, 1], columns = [0, 400] },
+  { picture = 0x26, bits = 1, values = [0, 0], columns = [0, 400] },
+  { picture = 0xA4, bits = 1, values = [0, 1], columns = [392, 792] },
+  { picture = 0xA6, bits = 1, values = [0, 0], columns = [0, 400] },
+  [0x22, 0xC7],
+]
+powered = [[0x20], "refreshed"]

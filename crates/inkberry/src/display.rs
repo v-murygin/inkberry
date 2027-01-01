@@ -4,7 +4,7 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use inkberry_core::image::Frame;
-use inkberry_core::panel::{Description, Op, Panel, Plan};
+use inkberry_core::panel::{Chips, Description, Op, Panel, Plan};
 use inkberry_core::settings::Turn;
 use takumi::prelude::{Bitmap, OutputFormat};
 
@@ -23,14 +23,15 @@ pub fn png(frame: &Frame) -> Vec<u8> {
     png
 }
 
-/// Takes a command and its data.
-pub type SendCommand = Box<dyn FnMut(u8, &[u8]) -> Result<(), String> + Send>;
+/// Takes a command and its data, and which controllers they are for.
+pub type SendCommand = Box<dyn FnMut(Chips, u8, &[u8]) -> Result<(), String> + Send>;
 
 /// The wires to a panel. Functions instead of a third trait, so that tests can fake BUSY.
 pub struct Wires {
     /// True: held in reset.
     pub reset: Box<dyn FnMut(bool) -> Result<(), String> + Send>,
     pub send: SendCommand,
+    /// True: busy, whatever level of the wire that is.
     pub busy: Box<dyn FnMut() -> Result<bool, String> + Send>,
     pub sleep: Box<dyn FnMut(Duration) + Send>,
 }
@@ -61,9 +62,21 @@ impl Display for Absent {
     }
 }
 
+/// Stands for a real panel that is missing.
+pub struct Unplugged;
+
+/// What `Unplugged` says to every picture.
+pub const UNPLUGGED: &str = "it is missing";
+
+impl Display for Unplugged {
+    fn show(&mut self, _: &Frame, _: Turn, _: bool) -> Result<(), String> {
+        Err(UNPLUGGED.to_owned())
+    }
+}
+
 /// With times that show a refresh, but do not make someone wait who only looks at a page.
 pub fn hurried(mut description: Description) -> Description {
-    description.refresh.normal_s = 3.0;
+    description.refresh.normal.seconds = 3.0;
     if let Some(fast) = &mut description.refresh.fast {
         fast.seconds = 1.5;
     }
@@ -90,6 +103,7 @@ pub fn carry_out(plan: &Plan, wires: &mut Wires) -> Result<Times, String> {
         wires,
         start: Instant::now(),
         times: Times::default(),
+        is_stuck: false,
     };
     for op in &plan.start {
         run.step(op)?;
@@ -104,10 +118,10 @@ pub fn carry_out(plan: &Plan, wires: &mut Wires) -> Result<Times, String> {
     for op in &plan.closing {
         closed = closed.and(run.step(op));
     }
-    if closed.is_err() {
+    if closed.is_err() || run.is_stuck {
         // The high voltage may still be on. A controller held in reset switches it off, by the
         // datasheet of the UC8179. The reset for the next picture ends this one.
-        let _ = (run.wires.reset)(true); // `closed` is the error to tell
+        let _ = (run.wires.reset)(true); // there is an error to tell already
     }
     result.and(closed).map(|()| run.times)
 }
@@ -116,6 +130,8 @@ struct Run<'a> {
     wires: &'a mut Wires,
     start: Instant,
     times: Times,
+    /// Whether it was still busy at the end of the last wait.
+    is_stuck: bool,
 }
 
 /// What BUSY said while someone waited for the panel.
@@ -137,7 +153,7 @@ impl Run<'_> {
                 (self.wires.sleep)(*high);
                 Ok(())
             }
-            Op::Send { command, data } => (self.wires.send)(*command, data),
+            Op::Send { to, command, data } => (self.wires.send)(*to, *command, data),
             Op::Pause(time) => {
                 (self.wires.sleep)(*time);
                 Ok(())
@@ -179,12 +195,16 @@ impl Run<'_> {
     /// Until the panel has been busy and is ready, or has said nothing for as long as `quiet`.
     /// Also gives the time that this took.
     fn listen(&mut self, quiet: Duration, limit: Duration) -> (Heard, Duration) {
+        self.is_stuck = false;
         let mut waited = Duration::ZERO;
         let mut was_busy = false;
         loop {
             match (self.wires.busy)() {
                 Err(error) => return (Heard::Unreadable(error), waited),
-                Ok(true) if waited >= limit => return (Heard::StillBusy, waited),
+                Ok(true) if waited >= limit => {
+                    self.is_stuck = true;
+                    return (Heard::StillBusy, waited);
+                }
                 Ok(true) => was_busy = true,
                 Ok(false) if was_busy => return (Heard::Ready, waited),
                 Ok(false) if waited >= quiet => return (Heard::Nothing, waited),

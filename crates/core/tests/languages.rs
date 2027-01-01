@@ -161,13 +161,10 @@ fn own_folders() -> Vec<PathBuf> {
     folders
 }
 
-/// Of the built-in plugins and of our examples.
+/// Of the built-in plugins.
 fn plugin_folders() -> Vec<PathBuf> {
-    let plugins = ["plugins", "examples"].map(|folder| {
-        let names = names(&root().join(folder)).into_iter();
-        names.map(move |name| Path::new(folder).join(name).join("locales"))
-    });
-    let folders = plugins.into_iter().flatten();
+    let names = names(&root().join("plugins")).into_iter();
+    let folders = names.map(|name| Path::new("plugins").join(name).join("locales"));
     folders
         .filter(|folder| root().join(folder).is_dir())
         .collect()

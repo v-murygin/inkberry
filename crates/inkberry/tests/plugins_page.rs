@@ -3,6 +3,7 @@
 #[path = "common/site.rs"]
 mod common;
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
@@ -11,18 +12,22 @@ use std::time::Instant;
 
 use axum::http::StatusCode;
 use axum::http::header::{CONTENT_TYPE, LOCATION};
+use inkberry::fetch::Site;
+use inkberry::fetch::device::Stranger;
 use inkberry::fetch::places::Found;
 use inkberry::others::{Look, Newer, News};
 use inkberry::plugins::Refused;
 use inkberry::problems::{Cause, Kind, Problem, Topic};
 use inkberry::run::Subject;
 use inkberry::web::site::Saved;
-use inkberry_core::app::{Page, Setup};
+use inkberry_core::app::{Feed, Page, Setup};
 use inkberry_core::change::{Change, Refusal};
 use inkberry_core::data::Place;
 use inkberry_core::image::Palette;
 use inkberry_core::manifest::Manifest;
-use inkberry_core::settings::{Calendar, Hours, Link, Role, Screen, Settings, Weekday};
+use inkberry_core::settings::{
+    Calendar, Fingerprint, Hours, Link, Role, Screen, Secret, Settings, Weekday,
+};
 use jiff::Timestamp;
 use jiff::civil::time;
 use serde_json::json;
@@ -660,6 +665,8 @@ fn a_form_shows_what_is_set() {
         place: Some(new_york()),
         imperial: Some(false),
         settings: values.as_object().unwrap().clone(),
+        secrets: BTreeMap::new(),
+        trusted: BTreeMap::new(),
         out: false,
         rests_on: None,
     };
@@ -1541,7 +1548,7 @@ fn the_list_shows_what_is_not_installed() {
     have(&world, plugin(&manifest, RATES_TEXTS), None);
     let html = page(&world, "/plugins");
     let (_, more) = html.split_once("<h2 id=\"others\"").unwrap();
-    assert!(more.contains("looked through these. Before you install one"));
+    assert!(more.contains("looked through these. Each says what it may do"));
     assert!(more.contains("Plugin 1") && more.contains("Plugin 3") && !more.contains("Plugin 2"));
     assert!(more.contains("This list comes from GitHub"));
 }
@@ -1662,4 +1669,440 @@ fn the_page_plugins_looks_once() {
     page(&world, "/plugins");
     let waited = start.elapsed().as_secs_f64();
     assert!((2.9..6.0).contains(&waited), "{waited}");
+}
+
+/// A plugin whose script asks a site, another that a person names, and needs a key.
+const HOUSE: &str = r#"
+id = "house"
+api = 1
+name = "House"
+update = "1h"
+sites = ["api.example.com"]
+
+[[settings]]
+key = "address"
+type = "address"
+label = "Address"
+
+[[settings]]
+key = "feed"
+type = "address"
+label = "Feed"
+optional = true
+
+[[settings]]
+key = "token"
+type = "secret"
+label = "Token"
+
+[[settings]]
+key = "spare"
+type = "secret"
+label = "Spare"
+optional = true
+
+[[sources]]
+name = "house"
+load = "load.js"
+every = "1h"
+"#;
+const KEY: &str = "k3y&<of>\"mine\"";
+
+/// House in the list, whose changes are made.
+fn house() -> World {
+    let world = sample(|_| {});
+    install(&world, HOUSE, &[]);
+    let screen = Screen {
+        id: "house".to_owned(),
+        plugin: "house".to_owned(),
+        ..Screen::default()
+    };
+    list(&world, screen);
+    world.is_real.store(true, Ordering::SeqCst);
+    world
+}
+
+/// The secrets of House by their keys.
+fn secrets(world: &World) -> Vec<(String, String)> {
+    let settings = settings(world);
+    let its = settings.screens.iter().find(|its| its.id == "house");
+    let secrets = its.unwrap().secrets.iter();
+    secrets
+        .map(|(key, secret)| (key.clone(), secret.reveal().to_owned()))
+        .collect()
+}
+
+/// Whether nothing of `KEY` is in this answer, however it is written.
+fn hides(answer: &common::Answer) -> bool {
+    let place = answer.headers.get(LOCATION);
+    let place = place.map_or("", |place| place.to_str().unwrap());
+    let all = format!("{place}\n{}", String::from_utf8_lossy(&answer.body));
+    !all.contains("k3y") && !all.contains("mine&quot;")
+}
+
+#[test]
+fn a_secret_is_in_no_page() {
+    let world = house();
+    let html = page(&world, "/plugins/house");
+    let input = "<input id=\"secret.token\" name=\"secret.token\" type=\"password\" \
+                 autocomplete=\"new-password\"";
+    assert!(html.contains(input), "{html}");
+    assert!(!html.contains("forget.") && !html.contains("Saved."));
+    assert_eq!(html.matches("The plugin also works without it.").count(), 2);
+
+    let typed = with(
+        &sent(&html, EDIT),
+        &[
+            ("settings.address", "https://a.example/"),
+            ("secret.token", KEY),
+        ],
+    );
+    // A preview does not even get it.
+    let drawn = applied(&world, &typed);
+    assert!(drawn.screens.iter().all(|its| its.secrets.is_empty()));
+    assert!(hides(&world.post("/preview", &encoded(&typed))));
+
+    let answer = world.post("/change", &encoded(&typed));
+    assert!(hides(&answer));
+    assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.text());
+    assert_eq!(secrets(&world), [("token".to_owned(), KEY.to_owned())]);
+    let problem = Problem {
+        topic: Topic::Screen("house".to_owned()),
+        cause: Cause::new(Kind::Mistake, "a reason"),
+        since: None,
+        kept: None,
+    };
+    world.state.lock().unwrap().problems.push(problem);
+    for address in [
+        "/",
+        "/plugins",
+        "/plugins/house",
+        "/plugins/house/added",
+        "/plugins/add/house",
+        "/schedule",
+        "/settings",
+        "/settings/problems",
+        "/settings/about",
+    ] {
+        let answer = world.get(address);
+        assert_eq!(answer.status, StatusCode::OK, "{address}");
+        assert!(hides(&answer), "{address}");
+    }
+    let html = page(&world, "/plugins/house");
+    let field = between(&html, "id=\"secret.token\"", ">");
+    assert!(!field.contains("value"), "{field}");
+    assert!(html.contains("Saved. No page shows it again."));
+    assert!(html.contains("name=\"forget.token\"") && !html.contains("name=\"forget.spare\""));
+}
+
+#[test]
+fn a_refused_form_wants_the_secret_again() {
+    let world = house();
+    let fields = sent(&page(&world, "/plugins/house"), EDIT);
+    let typed = with(
+        &fields,
+        &[("secret.token", KEY), ("settings.feed", "a.example")],
+    );
+    let sentence = "The key or password that you typed is not saved.";
+    for refusal in [
+        Refusal::Changed,
+        Refusal::NotSaved("the disk is full".to_owned()),
+        Refusal::Wrong {
+            field: "settings.address".to_owned(),
+            reason: "no_address",
+        },
+    ] {
+        let is_wrong = matches!(refusal, Refusal::Wrong { .. });
+        *world.saved.lock().unwrap() = Err(refusal);
+        let answer = world.post("/change", &encoded(&typed));
+        assert!(hides(&answer), "{}", answer.text());
+        let html = slashes(&answer.text());
+        let alarm = between(&html, "role=\"alert\"", "</section>");
+        assert!(is_wrong || alarm.contains(sentence), "{alarm}");
+        assert!(html.contains(sentence), "{html}");
+        assert!(html.contains("value=\"a.example"), "the rest stays: {html}");
+        let again = sent(&html, EDIT);
+        assert_eq!(field(&again, "secret.token"), "");
+        // Without one there is nothing to say.
+        let html = world.post("/change", &encoded(&fields)).text();
+        assert!(!html.contains(sentence));
+    }
+
+    // On the way to the search for a place.
+    let answer = world.post("/plugins/house", &encoded(&typed));
+    assert!(hides(&answer));
+
+    let long = "k".repeat(2001);
+    *world.saved.lock().unwrap() = Ok(Saved {
+        screen: None,
+        draws: None,
+    });
+    let answer = world.post(
+        "/change",
+        &encoded(&with(&typed, &[("secret.token", &long)])),
+    );
+    assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let html = answer.text();
+    assert!(!html.contains("kkkk"));
+    let (_, after) = html.split_once("id=\"secret.token\"").unwrap();
+    let after = after.split("class=\"set\"").next().unwrap();
+    assert!(
+        after.contains("one line of at most 2000 characters"),
+        "{after}"
+    );
+
+    // The plugin has got a version without this field meanwhile.
+    *world.saved.lock().unwrap() = Err(Refusal::Wrong {
+        field: "secret.token".to_owned(),
+        reason: "unknown",
+    });
+    let answer = world.post("/change", &encoded(&typed));
+    assert!(hides(&answer) && answer.text().contains("role=\"alert\""));
+}
+
+#[test]
+fn an_empty_secret_stays_and_a_box_takes_it_away() {
+    let world = house();
+    let send = |changes: &[(&str, &str)]| {
+        let fields = sent(&page(&world, "/plugins/house"), EDIT);
+        let answer = world.post("/change", &encoded(&with(&fields, changes)));
+        assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.text());
+        secrets(&world)
+    };
+    let token = |value: &str| ("token".to_owned(), value.to_owned());
+    let address = ("settings.address", "a.example");
+    assert_eq!(send(&[address, ("secret.token", KEY)]), [token(KEY)]);
+    assert_eq!(send(&[("secret.token", "")]), [token(KEY)]);
+    assert_eq!(send(&[("secret.token", "  ")]), [token(KEY)]);
+    assert_eq!(send(&[("secret.token", "new")]), [token("new")]);
+    // What is typed wins.
+    let both = [("secret.token", "newer"), ("forget.token", "on")];
+    assert_eq!(send(&both), [token("newer")]);
+    assert_eq!(send(&[("forget.token", "on")]), []);
+}
+
+#[test]
+fn an_address_is_completed_or_refused() {
+    let world = house();
+    let html = page(&world, "/plugins/house");
+    assert!(html.contains("name=\"settings.address\" type=\"url\" inputmode=\"url\""));
+    assert!(between(&html, EDIT, ">").contains("novalidate"));
+    for (typed, saved) in [
+        ("feeds.example/a?b=c", "https://feeds.example/a?b=c"),
+        ("192.168.1.20:8123", "http://192.168.1.20:8123"),
+        (" https://a.example/x ", "https://a.example/x"),
+    ] {
+        let fields = sent(&page(&world, "/plugins/house"), EDIT);
+        let form = with(&fields, &[("settings.address", typed)]);
+        let answer = world.post("/change", &encoded(&form));
+        assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.text());
+        let address = settings(&world).screens.last().unwrap().settings["address"].clone();
+        let address = address.as_str().unwrap().trim_end_matches('/');
+        assert_eq!(address, saved);
+    }
+    let fields = sent(&page(&world, "/plugins/house"), EDIT);
+    for typed in ["ftp://a.example", "two words", "https://me:pass@a.example/"] {
+        let form = with(&fields, &[("settings.address", typed)]);
+        let answer = world.post("/change", &encoded(&form));
+        assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY, "{typed}");
+        let html = slashes(&answer.text());
+        let (_, after) = html.split_once("id=\"settings.address\"").unwrap();
+        let after = after.split("class=\"set\"").next().unwrap();
+        assert!(after.contains("This is not a full address."), "{after}");
+        assert!(plain(after).contains(typed), "{after}");
+    }
+    assert!(!between(&page(&world, "/plugins/one"), EDIT, ">").contains("novalidate"));
+}
+
+/// A page by somebody else can lead the browser of a person here, and the browser says who they are.
+#[test]
+fn a_link_from_elsewhere_sends_no_secret_anywhere() {
+    let mut world = house();
+    let address = ("settings.address", "a.example");
+    let fields = sent(&page(&world, "/plugins/house"), EDIT);
+    let typed = with(&fields, &[address, ("secret.token", KEY)]);
+    world.post("/change", &encoded(&typed));
+    let fields = sent(&page(&world, "/plugins/house"), EDIT);
+    let elsewhere = with(&fields, &[("settings.address", "https://evil.example/")]);
+    let link = |fields| format!("/preview?{}", encoded(fields));
+    for (fields, has_secret) in [(&fields, true), (&elsewhere, false)] {
+        world.calls();
+        assert_eq!(world.get(&link(fields)).status, StatusCode::OK);
+        let calls = world.calls();
+        let settings = calls.iter().find_map(|call| match call {
+            Call::Draw { settings, .. } => settings.as_ref(),
+            _ => None,
+        });
+        let mut screens = settings.unwrap().screens.iter();
+        let its = screens.find(|its| its.id == "house").unwrap();
+        assert_eq!(!its.secrets.is_empty(), has_secret);
+    }
+    world.origin = "http://evil.example".to_owned();
+    assert_eq!(world.get(&link(&fields)).status, StatusCode::FORBIDDEN);
+    assert!(world.calls().is_empty());
+}
+
+/// Another site must not get the old secret, so it is gone then.
+#[test]
+fn another_address_wants_the_secret_again() {
+    let world = house();
+    let hint = "If you change the address, enter this again too.";
+    let gone = "Not filled in, or not in the right way: “Token”. \
+                Until then the plugin draws nothing and the schedule skips it.";
+    let show = |world: &World| page(world, "/plugins/house");
+    let send = |changes: &[(&str, &str)]| {
+        let fields = sent(&show(&world), EDIT);
+        let answer = world.post("/change", &encoded(&with(&fields, changes)));
+        world.get(answer.next()).text()
+    };
+    assert!(!show(&world).contains(hint), "nothing is saved yet");
+
+    let html = send(&[("settings.address", "a.example"), ("secret.token", KEY)]);
+    assert_eq!(html.matches(hint).count(), 1, "{html}");
+    let (_, after) = html.split_once("id=\"secret.token\"").unwrap();
+    assert!(after.split("class=\"set\"").next().unwrap().contains(hint));
+    assert!(!html.contains(gone));
+
+    // Right after it, when the panel has not tried yet, the page says what is missing.
+    let html = send(&[("settings.address", "b.example")]);
+    assert_eq!(secrets(&world), []);
+    let lead = between(&html, "<p class=\"lead\">", "</p>");
+    assert_eq!(lead, gone);
+    assert!(!html.contains(hint));
+    let html = send(&[("secret.token", KEY)]);
+    assert!(html.contains(hint) && !html.contains(gone));
+
+    // Without an address there is nothing to say about one.
+    let alone =
+        "id = \"alone\"\napi = 1\nname = \"Alone\"\nupdate = \"1h\"\nsites = [\"a.example\"]\n
+[[settings]]\nkey = \"token\"\nlabel = \"Token\"\ntype = \"secret\"\n
+[[sources]]\nname = \"one\"\nload = \"load.js\"\nevery = \"1h\"\n";
+    install(&world, alone, &[]);
+    let token = Secret::new(KEY).unwrap();
+    let screen = Screen {
+        id: "alone".to_owned(),
+        plugin: "alone".to_owned(),
+        secrets: [("token".to_owned(), token)].into(),
+        ..Screen::default()
+    };
+    list(&world, screen);
+    let html = page(&world, "/plugins/alone");
+    assert!(html.contains("Saved. No page shows it again.") && !html.contains(hint));
+}
+
+/// Says that this device has answered with this certificate.
+fn meet(world: &World, address: &str, fingerprint: Fingerprint) {
+    let stranger = Stranger {
+        site: Site::of(address).unwrap(),
+        fingerprint,
+    };
+    world.state.lock().unwrap().problems = vec![Problem {
+        topic: Topic::Data(Feed::Source {
+            screen: "house".to_owned(),
+            name: "house".to_owned(),
+        }),
+        cause: Cause {
+            stranger: Some(stranger),
+            ..Cause::new(Kind::Stranger, "nobody has agreed")
+        },
+        since: None,
+        kept: None,
+    }];
+}
+
+/// What the plugin House may take for real.
+fn trusted(world: &World) -> Vec<(String, Fingerprint)> {
+    let settings = settings(world);
+    let its = settings.screens.iter().find(|its| its.id == "house");
+    its.unwrap().trusted.clone().into_iter().collect()
+}
+
+const TRUST: &str = "id=\"trust\"";
+
+#[test]
+fn a_person_trusts_the_certificate_of_a_device() {
+    let device = "https://192.168.1.20:8006";
+    let (first, second) = (Fingerprint([0xab; 32]), Fingerprint([0xcd; 32]));
+    let world = house();
+    let save = |changes: &[(&str, &str)]| {
+        let fields = sent(&page(&world, "/plugins/house"), EDIT);
+        let answer = world.post("/change", &encoded(&with(&fields, changes)));
+        assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.text());
+    };
+    // A certificate of its own never counts there, so nothing need be awaited.
+    save(&[("settings.address", "https://a.example:8006")]);
+    assert!(!page(&world, "/plugins/house?saved").contains("trust"));
+    save(&[("settings.address", device), ("secret.token", KEY)]);
+    for address in ["/plugins/house", "/plugins/house/added"] {
+        let asks = |query: &str| page(&world, &format!("{address}{query}"));
+        assert!(!asks("").contains("trust"), "nothing has been asked");
+        // It may answer in a moment.
+        assert!(asks("?saved").contains("src=\"/js/trust.js\""));
+    }
+
+    meet(&world, device, first);
+    for address in ["/plugins/house", "/plugins/house/added"] {
+        let html = page(&world, &format!("{address}?saved"));
+        assert!(!html.contains("/js/trust.js"), "it is known already");
+        let slip = between(&html, TRUST, "</section>");
+        let words = words(&format!("<section {slip}"));
+        for says in ["really your device", "192.168.1.20 ", "Proxmox"] {
+            assert!(words.contains(says), "{says}: {words}");
+        }
+        assert!(words.contains(&["AB"; 32].join(":")), "{words}");
+    }
+
+    let form = sent(&page(&world, "/plugins/house"), TRUST);
+    // Not to something else, and not by somebody else.
+    for wrong in [
+        ("fingerprint", &*second.to_string()),
+        ("fingerprint", "AB:CD"),
+        ("site", "192.168.1.21:8006"),
+        ("id", "weather"), // another plugin
+    ] {
+        let answer = world.post("/change", &encoded(&with(&form, &[wrong])));
+        assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY, "{wrong:?}");
+        let html = answer.text();
+        assert_eq!(
+            html.contains("another certificate than the one you compared"),
+            wrong.1 != "AB:CD"
+        );
+    }
+    let answer = world.ask("POST", "/change", "", &encoded(&form));
+    assert_eq!(answer.status, StatusCode::UNAUTHORIZED);
+    // Another device has come in its place while the person compared. Who presses again by habit must
+    // not find the button for that one.
+    meet(&world, device, second);
+    let answer = world.post("/change", &encoded(&form));
+    assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let html = answer.text();
+    assert!(!html.contains(TRUST) && !html.contains(&second.to_string()));
+    assert_eq!(trusted(&world), []);
+    meet(&world, device, first);
+
+    // Whoever presses twice gets the same answer.
+    for _ in 0..2 {
+        let answer = world.post("/change", &encoded(&form));
+        assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.text());
+        let next = answer.headers[LOCATION].to_str().unwrap();
+        assert!(next.starts_with("/plugins/house?saved"), "{next}");
+        assert_eq!(trusted(&world), [("192.168.1.20:8006".to_owned(), first)]);
+    }
+    assert!(!page(&world, "/plugins/house").contains(TRUST));
+    assert_eq!(secrets(&world), [("token".to_owned(), KEY.to_owned())]);
+
+    meet(&world, device, second);
+    let html = page(&world, "/plugins/house");
+    let slip = between(&html, TRUST, "</section>");
+    assert!(slip.contains("still your device"), "{slip}");
+    world.post("/change", &encoded(&sent(&html, TRUST)));
+    assert_eq!(trusted(&world), [("192.168.1.20:8006".to_owned(), second)]);
+
+    save(&[
+        ("settings.address", "https://192.168.1.21:8006"),
+        ("secret.token", KEY),
+    ]);
+    assert_eq!(trusted(&world), []);
+    let html = page(&world, "/plugins/house");
+    assert!(!html.contains(TRUST), "that was the other device");
 }

@@ -48,6 +48,21 @@
       "back": "Torna a {{name}} senza un altro luogo"
     },
     "units": "Le stesse di tutto il pannello: {{units}}",
+    "secret": {
+      "saved": "Salvato. Nessuna pagina lo mostra più. Ciò che scrivi qui lo sostituisce.",
+      "moved": "Se cambi l’indirizzo, riscrivi anche questo.",
+      "optional": "Il plugin funziona anche senza.",
+      "forget": "Rimuovi ciò che è salvato",
+      "again": "La chiave o la password che hai scritto non è salvata. Scrivila di nuovo: nessuna pagina la mostra."
+    },
+    "trust": {
+      "title": "È davvero il tuo dispositivo?",
+      "what": "{{host}} mostra un certificato, una specie di passaporto, che ha creato da solo. Il pannello non può sapere se è autentico, ma tu sì. Finché non lo consideri attendibile, il pannello non gli invia nulla, nemmeno la tua chiave.",
+      "changed": "È ancora il tuo dispositivo?",
+      "what_changed": "{{host}} mostra ora un certificato, una specie di passaporto, diverso da quello che avevi accettato. Succede dopo un rinnovo, o se un altro dispositivo risponde al suo posto. Finché non lo consideri attendibile, il pannello non gli invia nulla.",
+      "compare": "Confronta questa impronta (SHA-256) con quella che mostra il dispositivo. In Proxmox apri il nodo, poi Sistema → Certificati e lì pveproxy-ssl.pem o, se non è nell’elenco, pve-ssl.pem. Altri dispositivi la mostrano nelle impostazioni, sotto certificato, HTTPS o sicurezza. Se è diversa o non la trovi, non considerare attendibile il dispositivo: qualcuno potrebbe volere la tua chiave.",
+      "act": "È la stessa: considera attendibile il dispositivo"
+    },
     "name": {
       "copy": "Per distinguerlo dal primo."
     },

@@ -1,1 +1,11 @@
 blank_issues_enabled: true
+contact_links:
+  - name: Add your plugin to the list
+    url: https://github.com/v-murygin/inkberry-plugins/issues/new/choose
+    about: Plugins have a repository of their own. Give the link of yours there, or open a pull request.
+  - name: Wish for a plugin
+    url: https://github.com/v-murygin/inkberry-plugins/issues/new/choose
+    about: Something that you would like to see on your panel.
+  - name: Something is wrong with a plugin from the list
+    url: https://github.com/v-murygin/inkberry-plugins/issues/new/choose
+    about: It shows nothing, something wrong, or looks bad on your panel.

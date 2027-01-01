@@ -6,7 +6,7 @@
     "schedule": "时间表",
     "settings": "设置",
     "bad_other": "{{count}}个问题",
-    "steps": "初始设置的三个步骤"
+    "steps": "初始设置的步骤"
   },
   "missing": {
     "title": "没有这个页面",
@@ -39,11 +39,15 @@
   "wrong": {
     "unknown": "这里不能这样选。换一个选项。",
     "too_long": "内容太长，最多{{count}}个字符。",
+    "no_address": "这不是完整的地址。像这样写：https://example.com/feed",
+    "other_certificate": "设备现在出示的证书与你比较过的不同。请重新打开页面，再比较一次。",
+    "no_secret": "这不可能是密钥或密码。它必须是一行，最多{{count}}个字符。",
     "too_many": "列表已满。先删除一个插件。",
     "out_of_range": "地图上没有这个地点。",
     "minutes": "输入{{from}}到{{to}}之间的分钟数。",
+    "millimetres": "输入0到{{most}}之间的整毫米数。",
     "no_day": "至少选择一天。",
-    "no_time": "没有这个时间。像这样写：06:30。",
+    "no_time": "没有这个时间。像这样写：{{example}}。",
     "no_clock": "看板还不知道现在的时间，所以也不知道今天是哪一天。",
     "first": "第一个按钮始终用来显示下一个插件。"
   },
@@ -57,12 +61,14 @@
   "things": {
     "language": "语言",
     "units": "单位",
+    "clock": "时钟",
     "zone": "时区",
     "place": "地点",
     "look": "样式",
     "panel": "看板",
     "turn": "看板的悬挂方向",
-    "fast": "按下按钮后更快刷新",
+    "margins": "为卡纸留边",
+    "fast": "按下后更快刷新",
     "light": "看板的指示灯",
     "buttons": "按钮",
     "button": "按钮{{name}}",
@@ -83,6 +89,10 @@
     "metric": "°C和km/h",
     "imperial": "°F和mi/h"
   },
+  "clock": {
+    "12": "12小时制",
+    "24": "24小时制"
+  },
   "looks": {
     "colour": "色块",
     "calendar": "手撕日历",
@@ -95,6 +105,13 @@
     "90": "{{shape}}，向右转",
     "180": "{{shape}}，上下颠倒",
     "270": "{{shape}}，向左转"
+  },
+  "sides": {
+    "top": "上",
+    "right": "右",
+    "bottom": "下",
+    "left": "左",
+    "mm": "毫米"
   },
   "roles": {
     "offer": "由插件决定",
@@ -133,8 +150,10 @@
     "source": "数据来源",
     "title": {
       "took_too_long": "{{names}}：绘制时间太长",
+      "slow_data": "{{names}}：载入时间太长",
       "too_much_memory": "{{names}}：需要的内存太多",
       "stopped": "{{names}}：插件出错",
+      "stopped_data": "{{names}}：载入中断",
       "mistake": "{{names}}：插件出错",
       "setting": "{{names}}：缺少一项设置",
       "misfit": "{{names}}：有一项设置不合适",
@@ -144,13 +163,16 @@
       "forbidden": "{{names}}：来源拒绝提供数据",
       "unreadable": "{{names}}：来源发来的内容不对",
       "no_answer": "{{names}}：来源没有响应",
+      "stranger": "{{names}}：有证书需要比较",
       "plain": "{{names}}：暂时无法使用",
       "calendar": "日历“{{name}}”打不开"
     },
     "what": {
       "took_too_long": "画面没有及时绘制好。",
+      "slow_data": "数据没有及时准备好。",
       "too_much_memory": "它需要的内存超过了插件的上限。",
       "stopped": "插件中途停止，没有绘制出画面。",
+      "stopped_data": "数据到达之前，载入就停止了。",
       "mistake": "插件里有错误，可以由插件作者改正。",
       "setting": "没有填写，或填写方式不对：“{{setting}}”。",
       "misfit": "“{{setting}}”的值无效。",
@@ -158,8 +180,11 @@
       "needs_scripts": "边框后面的小电脑太旧，运行不了这个插件。",
       "gone": "{{host}}表示这个地址已经没有内容。",
       "forbidden": "{{host}}不允许看板访问。",
+      "wrong_key": "{{host}}不允许看板访问。检查{{settings}}。",
+      "no_key": "{{host}}不允许看板访问。{{settings}}没有填写。",
       "unreadable": "{{host}}发来的内容不是插件需要的。",
       "no_answer": "{{host}}没有响应。",
+      "stranger": "{{host}}的证书是它自己生成的，还没有人信任它。你可以在插件的页面上比较并信任它。",
       "plain": "现在无法载入它的数据。"
     },
     "meanwhile": {
@@ -178,10 +203,25 @@
       "what": "边框后面的小电脑在工作，但看板没有响应它。",
       "meanwhile": "旧画面会留在墙上，断电也不会消失。拔掉看板的电源，检查它是否牢固地插在小电脑上，然后重新接通电源。"
     },
+    "no_panel": {
+      "title": "找不到看板",
+      "what": "边框后面的小电脑在工作，但找不到看板。",
+      "meanwhile": "最后的画面会留在墙上。断开电源，把看板牢固地插到所有针脚上，然后重新接通电源。在此之前，Inkberry会自动继续查找。"
+    },
+    "other_panel": {
+      "title": "这是另一块看板",
+      "what": "小电脑上的看板不是所选的那一块，或者Inkberry还不认识它。不会向它发送任何内容。",
+      "meanwhile": "请装回原来的看板。要使用新看板，请重新安装Inkberry，并在命令末尾加上--panel ask。设置会保留。"
+    },
+    "taken": {
+      "title": "无法连接看板",
+      "what": "另一个程序正在使用看板，或者看板的接口在小电脑上已关闭。",
+      "meanwhile": "请停止那个程序，例如InkyPi。如果没有这样的程序，请重新安装Inkberry：设置会保留。Inkberry会自动继续尝试。"
+    },
     "clock": {
       "title": "看板不知道现在几点",
       "what": "它通常从互联网获取时间，但这次开机后没有成功。",
-      "meanwhile": "没有时间，时间表就停在原处，按下按钮也只会让指示灯闪烁。"
+      "meanwhile": "没有时间，时间表就停在原处，也无法显示新的内容。"
     },
     "phone_clock": {
       "title": "时间来自手机",
@@ -209,6 +249,7 @@
       "meanwhile": "看板用剩下的内容继续工作。如果再次发生，可能是存储卡老化了。"
     },
     "author": "给插件作者",
+    "report": "程序报告的内容",
     "act": {
       "show": "马上试试",
       "settings": "打开它的设置",

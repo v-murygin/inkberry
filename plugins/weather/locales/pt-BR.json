@@ -12,6 +12,12 @@
   "credit": "Dados do clima: {{name}}",
   "feels_like": "Sensação",
   "wind": "Vento",
+  "speed": {
+    "units": "km/h com °C, mph com °F",
+    "kmh": "km/h",
+    "mph": "mph",
+    "ms": "m/s"
+  },
   "humidity": "Umidade",
   "sunrise": "Nascer do sol",
   "sunset": "Pôr do sol",

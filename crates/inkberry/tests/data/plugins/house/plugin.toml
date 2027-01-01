@@ -1,0 +1,26 @@
+id = "house"
+api = 1
+inkberry = "0.2.0"
+version = "1.0.0"
+name = "t:name"
+about = "t:about"
+author = "Inkberry contributors"
+licence = "MIT"
+category = "home"
+looks = ["calendar"]
+update = "1h"
+
+[[settings]]
+key = "address"
+label = "t:address"
+type = "address"
+
+[[settings]]
+key = "token"
+label = "t:token"
+type = "secret"
+
+[[sources]]
+name = "house"
+load = "load.js"
+every = "1h"

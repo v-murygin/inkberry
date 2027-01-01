@@ -8,7 +8,7 @@
     "bad_one": "{{count}} problème",
     "bad_many": "{{count}} de problèmes",
     "bad_other": "{{count}} problèmes",
-    "steps": "Les trois étapes de la configuration"
+    "steps": "Les étapes de la configuration"
   },
   "missing": {
     "title": "Cette page n’existe pas",
@@ -41,11 +41,15 @@
   "wrong": {
     "unknown": "Ce n’est pas possible ici. Choisissez autre chose.",
     "too_long": "C’est trop long. Le maximum est de {{count}} caractères.",
+    "no_address": "Ce n’est pas une adresse complète. Écrivez-la ainsi : https://example.com/feed",
+    "other_certificate": "L’appareil présente maintenant un autre certificat que celui que vous avez comparé. Rouvrez la page et comparez à nouveau.",
+    "no_secret": "Ce ne peut pas être une clé ni un mot de passe. Il faut une seule ligne de {{count}} caractères au maximum.",
     "too_many": "La liste est pleine. Supprimez d’abord un plugin.",
     "out_of_range": "Ce lieu n’est pas sur la carte.",
     "minutes": "Indiquez un nombre de minutes entre {{from}} et {{to}}.",
+    "millimetres": "Indiquez un nombre entier de millimètres entre 0 et {{most}}.",
     "no_day": "Choisissez au moins un jour.",
-    "no_time": "Cette heure n’existe pas. Écrivez-la ainsi : 06:30.",
+    "no_time": "Cette heure n’existe pas. Écrivez-la ainsi : {{example}}.",
     "no_clock": "Le panneau ne connaît pas encore l’heure et ne sait donc pas quel jour nous sommes.",
     "first": "Le premier bouton affiche toujours le plugin suivant."
   },
@@ -59,11 +63,13 @@
   "things": {
     "language": "Langue",
     "units": "Unités",
+    "clock": "Horloge",
     "zone": "Fuseau horaire",
     "place": "Lieu",
     "look": "Style",
     "panel": "Panneau",
     "turn": "Position du panneau",
+    "margins": "Place pour un passe-partout",
     "fast": "Affichage plus rapide après un appui",
     "light": "Voyant du panneau",
     "buttons": "Boutons",
@@ -85,6 +91,10 @@
     "metric": "°C et km/h",
     "imperial": "°F et mi/h"
   },
+  "clock": {
+    "12": "12 heures",
+    "24": "24 heures"
+  },
   "looks": {
     "colour": "Aplats de couleur",
     "calendar": "Éphéméride",
@@ -97,6 +107,13 @@
     "90": "{{shape}}, tourné vers la droite",
     "180": "{{shape}}, à l’envers",
     "270": "{{shape}}, tourné vers la gauche"
+  },
+  "sides": {
+    "top": "Haut",
+    "right": "Droite",
+    "bottom": "Bas",
+    "left": "Gauche",
+    "mm": "mm"
   },
   "roles": {
     "offer": "Ce que le plugin propose",
@@ -139,8 +156,10 @@
     "source": "La source",
     "title": {
       "took_too_long": "{{names}} : trop lent à dessiner",
+      "slow_data": "{{names}} : trop lent à charger",
       "too_much_memory": "{{names}} : besoin de trop de mémoire",
       "stopped": "{{names}} : une erreur dans le plugin",
+      "stopped_data": "{{names}} : chargement interrompu",
       "mistake": "{{names}} : une erreur dans le plugin",
       "setting": "{{names}} : il manque un réglage",
       "misfit": "{{names}} : un réglage ne convient pas",
@@ -150,13 +169,16 @@
       "forbidden": "{{names}} : la source refuse les données",
       "unreadable": "{{names}} : la source envoie autre chose",
       "no_answer": "{{names}} : la source ne répond pas",
+      "stranger": "{{names}} : un certificat à comparer",
       "plain": "{{names}} : ne fonctionne pas pour l’instant",
       "calendar": "Le calendrier « {{name}} » ne s’ouvre pas"
     },
     "what": {
       "took_too_long": "L’image n’était pas prête à temps.",
+      "slow_data": "Les données n’étaient pas prêtes à temps.",
       "too_much_memory": "Il lui fallait plus de mémoire qu’un plugin ne peut en avoir.",
       "stopped": "Le plugin s’est arrêté et n’a pas dessiné d’image.",
+      "stopped_data": "Le chargement s’est arrêté avant l’arrivée des données.",
       "mistake": "Il y a une erreur dans le plugin. Son auteur peut la corriger.",
       "setting": "Non rempli, ou mal rempli : « {{setting}} ».",
       "misfit": "« {{setting}} » a une valeur impossible.",
@@ -164,8 +186,11 @@
       "needs_scripts": "L’ordinateur derrière le cadre est trop ancien pour ce plugin.",
       "gone": "{{host}} répond qu’il n’y a plus rien à cette adresse.",
       "forbidden": "{{host}} refuse l’accès au panneau.",
+      "wrong_key": "{{host}} refuse l’accès au panneau. Vérifiez {{settings}}.",
+      "no_key": "{{host}} refuse l’accès au panneau. Rien n’est indiqué sous {{settings}}.",
       "unreadable": "{{host}} envoie autre chose que ce dont le plugin a besoin.",
       "no_answer": "{{host}} ne répond pas.",
+      "stranger": "{{host}} présente un certificat qu’il a créé lui-même et auquel personne n’a encore fait confiance. Vous pouvez le comparer et l’accepter sur la page du plugin.",
       "plain": "Impossible de charger ses données pour l’instant."
     },
     "meanwhile": {
@@ -184,10 +209,25 @@
       "what": "Le petit ordinateur derrière le cadre fonctionne, mais le panneau ne lui répond pas.",
       "meanwhile": "L’ancienne image reste au mur, même sans courant. Débranchez le panneau. Vérifiez qu’il est bien enfoncé sur l’ordinateur. Rebranchez-le."
     },
+    "no_panel": {
+      "title": "Le panneau est introuvable",
+      "what": "Le petit ordinateur derrière le cadre fonctionne, mais il ne trouve pas le panneau.",
+      "meanwhile": "La dernière image reste au mur. Débranchez le panneau, enfoncez-le bien sur toutes ses broches, puis rebranchez-le. D’ici là, Inkberry continue de le chercher."
+    },
+    "other_panel": {
+      "title": "C’est un autre panneau",
+      "what": "Le panneau branché sur le petit ordinateur n’est pas celui qui a été choisi, ou Inkberry ne le connaît pas encore. Rien ne lui est envoyé.",
+      "meanwhile": "Remettez l’ancien panneau. Pour utiliser le nouveau, réinstallez Inkberry avec --panel ask à la fin de la ligne. Les réglages sont conservés."
+    },
+    "taken": {
+      "title": "Le panneau est inaccessible",
+      "what": "Un autre programme utilise le panneau, ou sa connexion est désactivée sur le petit ordinateur.",
+      "meanwhile": "Arrêtez l’autre programme, par exemple InkyPi. S’il n’y en a pas, réinstallez Inkberry : les réglages sont conservés. Inkberry continue d’essayer."
+    },
     "clock": {
       "title": "Le panneau ne connaît pas l’heure",
       "what": "D’habitude, il la prend sur internet, mais il n’a pas pu le faire après sa mise en marche.",
-      "meanwhile": "Sans l’heure, le programme est arrêté et les boutons font seulement clignoter le voyant."
+      "meanwhile": "Sans l’heure, le programme est arrêté et rien de nouveau ne peut s’afficher."
     },
     "phone_clock": {
       "title": "L’heure vient d’un téléphone",
@@ -215,6 +255,7 @@
       "meanwhile": "Le panneau fonctionne avec ce qui reste. Si cela se reproduit, la carte mémoire est peut-être usée."
     },
     "author": "Pour l’auteur du plugin",
+    "report": "Ce que signale le programme",
     "act": {
       "show": "Réessayer maintenant",
       "settings": "Ouvrir ses réglages",

@@ -14,7 +14,7 @@
     "list": {
       "title": "Mais plugins",
       "find": "Encontrar mais plugins",
-      "lead": "Os criadores do Inkberry examinaram estes plugins. Antes de instalar um, você vê o que ele pode fazer.",
+      "lead": "Os criadores do Inkberry examinaram estes plugins. Cada um diz o que pode fazer.",
       "install": "Instalar",
       "all_one": "Ver {{count}} plugin",
       "all_many": "Ver todos os {{count}} de plugins",
@@ -71,7 +71,8 @@
     "reading": {
       "title": "Carregando o plugin",
       "from": "De {{host}}",
-      "stay": "Você pode sair desta página. Durante 10 minutos, o caminho de volta fica em “De um link ou arquivo”."
+      "stay": "Você pode sair desta página. Durante 10 minutos, o caminho de volta fica em “De um link ou arquivo”.",
+      "at_once": "Ele é instalado assim que chega. Você pode sair desta página: depois ele fica em “{{more}}”."
     },
     "several": {
       "title": "Qual plugin?",
@@ -105,6 +106,8 @@
     },
     "may": {
       "asks": "Consultar {{host}}",
+      "asks_all": "Consultar {{hosts}}",
+      "asks_below": "Consultar todos os sites que terminam em .{{host}}",
       "asks_any": "Consultar um endereço que você informa",
       "home": "Acessar um dispositivo da sua casa",
       "home_which": "{{address}}, {{every}}.",
@@ -118,6 +121,11 @@
       "every_hours_other": "a cada {{count}} horas",
       "learns": "Isso acontece {{every}}. O site vê o endereço de internet da sua casa.",
       "learns_more": "Isso acontece {{every}}. O site vê o endereço de internet da sua casa e também {{things}}.",
+      "by_script": "Quem faz a consulta é o programa do próprio plugin.",
+      "tells": "Enviar dados do painel",
+      "tells_note": "A tudo o que o programa dele consulta, ele pode enviar o idioma, as unidades, o país, o fuso horário e o tamanho do painel.",
+      "sends": "Enviar o que você informa",
+      "sends_note": "A tudo o que o programa dele consulta, ele pode enviar o que você informa em {{labels}}, e também o idioma, as unidades, o país, o fuso horário e o tamanho do painel.",
       "entered": "o que você informa em {{labels}}",
       "language": "o idioma do painel",
       "units": "as unidades do painel",
@@ -131,7 +139,9 @@
       "script_note": "Ele funciona isolado do resto e é interrompido se demorar demais.",
       "script_open": "Ele é interrompido se demorar demais.",
       "nothing": "Só desenhar a própria imagem",
-      "nothing_note": "Ele não consulta ninguém."
+      "nothing_note": "Ele não consulta ninguém.",
+      "key": "Precisa de uma chave ou senha",
+      "key_optional": "Pode usar uma chave ou senha"
     },
     "allow": {
       "device": "Este plugin pode consultar {{address}} na minha casa",

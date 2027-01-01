@@ -1,6 +1,6 @@
 # Reference
 
-Everything that a plugin can say and use. For a start, [write your first plugin](first-plugin.md) instead.
+Everything that a plugin can say and use. For a start, [write your first plugin](https://github.com/v-murygin/inkberry-plugins/blob/main/docs/first-plugin.md) instead.
 
 This page describes format 1, `api = 1`. What comes later does not break a plugin that follows it, and [Not there yet](#not-there-yet) lists what is missing.
 
@@ -14,6 +14,7 @@ This page describes format 1, `api = 1`. What comes later does not break a plugi
 - [Themes and sizes](#themes-and-sizes)
 - [What the drawing engine can do](#what-the-drawing-engine-can-do)
 - [Scripts](#scripts)
+- [Scripts that ask](#scripts-that-ask)
 - [Not there yet](#not-there-yet)
 
 ## The files
@@ -26,9 +27,10 @@ This page describes format 1, `api = 1`. What comes later does not break a plugi
 | `locales/en.json`, `locales/ru.json`, … | texts, one file for each language; English is the one that the others fall back to |
 | `themes/colour.html`, `themes/calendar.html`, `themes/board.html` | take the place of `template.html` in one theme |
 | `summary.txt` | one or two lines for Home, the overview, see [themes.md](themes.md#a-line-on-home). `dev` notices a change of it only when you save another file too |
-| `main.js` | a script, if the manifest names it |
+| `main.js` or `main.py` | a script that calculates or remembers, if the manifest names it as `script` |
+| `load.js` or `load.py` | a script that asks a web service, if a source names it as `load` |
 
-Other files are not read, and the page cannot show a picture that lies in the folder. A file that is a link to another one is refused.
+Other files are not read, apart from the pictures that a sample names, and the page cannot show a picture that lies in the folder. A file that is a link to another one is refused.
 
 | At most | |
 |---|---|
@@ -53,7 +55,7 @@ version = "1.0.0"       # three numbers; others are offered only a higher one
 author = "Mila Brandt"  # one line, shown up to 40 letters
 licence = "MIT"         # the short name from spdx.org, at most 40 letters
 homepage = "https://example.com/rates"  # only if it has a better page than its repository
-inkberry = "0.1.0"      # the oldest Inkberry that can use it; needed only with keys that came later
+inkberry = "0.2.0"      # the oldest Inkberry that can use it; needed only with keys that came later
 looks = ["calendar", "board"]   # the themes that it is made for
 update = "1h"           # how often the page is drawn again
 uses = ["weather"]      # shared data: "weather", "calendars", "place", "photos"
@@ -61,6 +63,7 @@ labels = false          # no line with the names of the buttons, for a page that
 views = ["days", "hours"]
 later = { view = "hours", from = "18:00" }   # from then until midnight, this view comes first
 script = "main.js"      # leave it out if there is no script
+sites = ["api.example.com"]  # whom the scripts of the sources may ask; only with `load`
 
 [credit]                # whom the licence of the data wants to be named
 name = "Example"
@@ -74,7 +77,9 @@ licence_url = "https://creativecommons.org/licenses/by/4.0/"
 `update` counts from midnight: a page with `6h` changes at 0, 6, 12 and 18 o'clock. New data waits for the next such moment, except the first time and after "Refresh". So `update` need not be shorter than the `every` of your sources. A new day always draws the page again, so more than `1d` changes nothing.
 
 - **`category`:** one of these words, so that people find the plugin in the list: `calendar`, `weather`, `news`, `work`, `finance`, `travel`, `sport`, `entertainment`, `photos`, `home` for a smart home, and `other`. Without the line it is `other`. The pages show the word in the language of the phone.
-- **`version`, `author`, `licence`, `homepage`, `inkberry`** are for a plugin that you [give to others](share.md#give-it-to-others).
+- **`version`, `author`, `licence`, `homepage`, `inkberry`** are for a plugin that you [give to others](https://github.com/v-murygin/inkberry-plugins/blob/main/docs/share.md#make-it-ready-for-others).
+- **`inkberry`:** `sites`, `load` and the settings `secret` and `address` need `"0.2.0"`. `inkberry check --publish` says so if you forget it.
+- **`sites`:** at most 20 hosts, without `https://` and without a path. `*.example.com` stands for every host below `example.com`, but not for `example.com` itself. Another port than 443 stands behind the host: `api.example.com:8443`. A device at home cannot stand here, see [Scripts that ask](#scripts-that-ask).
 - **`looks`:** the user can choose only among these, and a new plugin starts with `calendar` if it is there, otherwise with the first. Name all three, `["calendar", "colour", "board"]`, if the page is made of the shared [parts](#themes-and-sizes). Without the line it is always drawn in `calendar`, and an empty list says that this is meant so.
 - **`later`:** `setting = "evening"` in it makes it count only while the box `evening`, a setting of the type `bool`, is ticked.
 
@@ -111,9 +116,24 @@ default = ""
 key = "calendar"
 type = "calendar"         # some of the user's calendars, see Data
 default = []              # always empty, which means all; needs uses = ["calendars"]
+
+[[settings]]
+key = "token"
+type = "secret"           # a key, a token or a password; no default
+optional = true           # only if the plugin has something to show without it
+
+[[settings]]
+key = "feed"
+type = "address"          # a whole address that the user types; no default, may be optional too
 ```
 
-`default` is required, and is never translated. There is no type for numbers: offer a choice, or take a text and turn it into a number in the page with `settings.count|int`, which stops the page if someone types a word. A value that does not fit its type is replaced by the default. A date has a calendar on the phone; the page counts to it with `settings.day|days_until`.
+`default` is required except for a `secret` and an `address`, and is never translated. There is no type for numbers: offer a choice, or take a text and turn it into a number in the page with `settings.count|int`, which stops the page if someone types a word. A value that does not fit its type is replaced by the default. A date has a calendar on the phone; the page counts to it with `settings.day|days_until`.
+
+**A `secret`** goes only to the service. It stands in the address of a source, `https://api.example.com/latest?key={{token}}`, but never in its host, or a script [that asks](#scripts-that-ask) gets it. The page, `run`, `summary.txt` and the pages on the phone do not have it: the phone shows only whether there is one, and the user can replace or remove it. It has 1 to 2000 letters on one line. If the user changes the scheme, host or port of an address that they have typed for the plugin, its secrets are removed and have to be entered again: they belong to the old site.
+
+**An `address`** is only for a script that asks. The user can type `https://` or, for a device at home, `http://`; without either, a device at home gets `http://` and everything else `https://`. It has at most 1000 visible letters of ASCII and no name or password in front of the host. Everybody who is signed in can read it, so what is secret in it is not hidden. The page sees it as `settings.feed`.
+
+As long as a secret or an address is empty and not `optional`, the plugin is left out, and its page leads the user to that setting. An optional one is then an empty text. Neither can have `needs`.
 
 ### Sources
 
@@ -125,11 +145,18 @@ name = "rates"            # not weather, calendars, photos or place
 url = "https://api.example.com/latest?in={{city}}"
 format = "json"           # or "text", or "calendar" for an iCal file
 every = "6h"
+
+[[sources]]
+name = "news"
+load = "load.js"          # a script that asks, in the place of url and format
+every = "1h"
 ```
+
+Take a `url` if one plain GET brings the data, and `load` for everything else. [Data](#data) has the rules for the first, [Scripts that ask](#scripts-that-ask) those for the second, and [Ask a web service](https://github.com/v-murygin/inkberry-plugins/blob/main/docs/web.md) examples. [Which language](https://github.com/v-murygin/inkberry-plugins/blob/main/docs/web.md#which-language) to take for a script stands there too. A plugin can have both kinds.
 
 ### Actions
 
-What a button does while the page is on the panel, the most important first. A plugin never names a button, because panels have different ones.
+What a button does while the page is on the panel, the most important first. A plugin never names a button, because panels have different ones. Many have none at all, so the page has to make sense without its actions.
 
 ```toml
 [[action]]
@@ -212,7 +239,7 @@ The setting `profile` says how all photos of the plugin look on a panel with col
 
 Give the setting `pictures = true`, so that its page shows the person's own photo in each, and `needs = "color"`: a black and white panel has one way for all.
 
-On the pages, in `dev` and in what `render` writes, photos have the colours of the panel's inks. Everything else has the pure colours in `dev` and `render`.
+On the pages, in `dev` and in what `render` writes, photos and pictures from the network have the colours of the panel's inks. Everything else has the pure colours in `dev` and `render`.
 
 `data.photos` is the photo that is due: `name`, `number` of `count`, `width` and `height` in pixels, `fit`, and `frame`. The page shows it with `<img src="photo">`, and nothing else on the page is dithered.
 
@@ -239,6 +266,7 @@ You write no page for the phone. Inkberry makes one from the manifest, the same 
 | `looks`, two or more | "How it looks", with a picture for each |
 | `views`, two or more | "What to show first". The names are the texts `first.<name>`, or `views.<name>` if there are none |
 | a setting | a field, a date, a box, a choice in words or, with `pictures`, in pictures. `label` stands above it |
+| a setting of the type `secret` | a field that never shows what is in it, and a way to remove it |
 | a setting of the type `calendar` | the user's calendars, and the way to connect one |
 | `[[input]]` | a field for a text, or a list to write, order and tick off |
 | `uses` with `"photos"` | the photos, and the way to add some |
@@ -256,20 +284,20 @@ A name is cut after 40 letters and `about` after 160.
 |---|---|
 | the page or the script fails, takes too long or needs too much memory | keeps the old picture, tries again, and after three failures in a row skips the plugin for half an hour |
 | a source does not answer, refuses, or sends something else | keeps the last good data. Before the first answer it skips the plugin |
-| a setting that stands in an address is empty | skips the plugin and leads the user to that setting |
-| no calendar is connected, or no place is chosen for the weather. For a plugin that uses both, one is enough | leaves the plugin out of the day. Its page says so and shows your sample |
+| a setting that stands in an address is empty, or a secret or an address that is not `optional` | skips the plugin and leads the user to that setting |
+| no calendar is connected, or no place is chosen. For a plugin that uses both, one is enough | leaves the plugin out of the day. Its page says so and shows your sample |
 | the folder of the plugin has a mistake | leaves the plugin out |
 
 ## Data
 
 **Sources**
 
-- A plugin has at most eight sources.
+- A plugin has at most eight sources. What follows is for those with a `url`.
 - The address begins with `https://`. `http://` is only for devices in the home network: a private address such as `192.168.1.20`, a name without a dot, or one that ends in `.local`, `.lan`, `.home`, `.home.arpa` or `.internal`. The computer on which Inkberry runs is refused, and so is an `https://` site whose name leads to a device at home, unless a person has entered this host.
 - An address has at most 300 letters, all of them visible ones of ASCII: people see it as you have written it. Write others with `%`, like `%C3%A9` for é.
 - `{{key}}` in an address stands for a setting, and `{{panel.language}}` and `{{panel.units}}` for [those of the panel](#the-settings-of-the-panel). After the host, signs like `,` or a space are escaped for you. A setting of the type `calendar` cannot stand in an address.
 - A host is written out, or it is one setting as a whole, with or without a port: `http://{{host}}/status`, `http://{{host}}:8080/status`. This setting is a `text` with an empty `default` and without `needs`, because only the person at home may name a device. Put an example into its label.
-- Inkberry sends a plain GET. You cannot add headers or a body, so a service works only if it needs no key or takes the key in the address.
+- Inkberry sends a plain GET, without headers or a body of yours. A service that wants more, such as its key in a header, needs a [script that asks](#scripts-that-ask).
 - The answer is at most 1 MiB, comes within 20 seconds and says a type that fits: JSON or `text/plain` for `json`, text or JSON for `text`. The answers to all sources of a plugin have at most 30,000 values together. An object counts as ten, and a text once more for every 64 letters. A redirect may only lead to a site that is also the site of one of your sources, and never from `https` to `http`.
 - Before the first answer the page is not drawn. If the first fetch fails, the plugin is skipped until one succeeds. Later the last good data stays, and a line at the bottom says from when it is once it is older than two intervals.
 - A plugin that was added twice has data of its own each time, because the settings can differ.
@@ -289,7 +317,7 @@ A name is cut after 40 letters and `about` after 160.
 
 Conditions always have `time`, `code`, `is_day` and `temperature`. They can have `feels_like`, `humidity`, `wind_kmh`, `wind_from`, `rain_chance` and `rain_mm`, but the hours mostly have only the last two. A day always has `date`, `code`, `high` and `low`, and can have `rain_chance`, `rain_mm`, `sunrise` and `sunset`. What is missing is `none`. `code` is a WMO weather code: [themes.md](themes.md#the-sky-in-words) lists the filters for it.
 
-`data.place` has `name`, `latitude`, `longitude` and `time_zone`. It cannot be used in the address of a source.
+`data.place` has `name`, `latitude`, `longitude` and `time_zone`. It cannot be used in the address of a source, and a script that asks does not get it: let the user type a town, as in [this example](https://github.com/v-murygin/inkberry-plugins/blob/main/docs/web.md#several-requests-in-a-row).
 
 ### Calendars
 
@@ -329,7 +357,9 @@ Samples have the same shape as the real data:
 | `photo` | optional, with `uses = ["photos"]`: the name of a picture in the same folder |
 | `words` | optional: texts of `data` and `state` in other languages, like `{ "ru": { "Dentist": "Стоматолог" } }` |
 
-To record one, set **Data** to **Live** on the `dev` page and copy what stands under **Data**. Make several: an ordinary one, the longest texts, an empty list, missing values. Take out what is private, because samples are published with the plugin.
+With `load`, a picture in `data` is the name of a JPEG or PNG in the same folder: `"picture:sunset.jpg"`.
+
+To record one, let [`inkberry load`](https://github.com/v-murygin/inkberry-plugins/blob/main/docs/web.md#try-it) write it with `--sample day`, or set **Data** to **Live** on the `dev` page and copy what stands under **Data**. Make several: an ordinary one, the longest texts, an empty list, missing values. Take out what is private, because samples are published with the plugin.
 
 Users see them too: under "You can add", and on the page of the plugin as long as it has no data, for example before a calendar is connected. The picture of each choice is then made from the sample whose settings are most like it. So give each option that changes the page much a sample with data that suit it.
 
@@ -362,19 +392,19 @@ These filters write values in the language of the page, and in the time zone and
 
 | Filter | For example |
 |---|---|
-| `now\|time` | 10:15 |
+| `now\|time` | 10:15, or 10:15 AM for a user of 12 hours, and 6 PM for a full hour |
 | `now\|date("full")` | Wednesday 30 December; also `"long"`, `"short"`, `"day_month"`, `"month_year"`, `"long_year"`, `"weekday"`, `"weekday_long"`, `"day"`, `"month"`, `"iso"` |
 | `"2027-06-19"\|days_until` | 171, the days from today; 0 is today, below 0 is over, and `none` stands for a missing or empty date |
 | `1.0674\|number(2)` | 1.07, or 1,07 in Russian |
 | `7.4\|degrees` | 7°, from Celsius; 45° for a user of °F |
-| `19\|speed` | 19 km/h, from km/h; or 12 mph |
+| `19\|speed` | 19 km/h, from km/h; 12 mph for a user of °F. `speed("ms")` always writes 5 m/s, and `"kmh"` and `"mph"` the two others |
 | `259\|compass` | W, from degrees |
 | `["A", "B"]\|listed` | A, B |
 | `"diş"\|upper` | DİŞ in Turkish, DIŞ elsewhere; also `lower` and `capitalize` |
 
 Choose the style of a date for what it says and leave its parts together: Chinese and German order them in another way. `date("day")` and `date("month")` are for a page that sets the parts in different sizes.
 
-`time` wants a text with a zone, like `2026-12-30T09:15:00Z` or `…+01:00`; `date` also takes `2026-12-30`. Many services leave the zone out. If their time is UTC, add it: `(value ~ "Z")|time`. If it is already the local time, cut it out: `value[11:16]`. A number in quotation marks has to become one first: `value|float|number(2)`. Only a script can read seconds since 1970, or add days to a date other than today.
+`time` wants a text with a zone, like `2026-12-30T09:15:00Z` or `…+01:00`; `date` also takes `2026-12-30`. Many services leave the zone out. If their time is UTC, add it: `(value ~ "Z")|time`. If it is already the local time, cut it out: `value[11:16]`, which always has 24 hours. A number in quotation marks has to become one first: `value|float|number(2)`. Only a script can read seconds since 1970, or add days to a date other than today.
 
 What is different from Jinja2 in Python:
 
@@ -427,15 +457,66 @@ The user says once where the panel hangs and how it counts. Templates, `summary.
 | `panel.language` | the language of the panel, such as `"en"`, `"pt-BR"` or `"zh-Hans"` |
 | `panel.page_language` | the language in which this plugin appears |
 | `panel.units` | `"metric"` or `"imperial"` |
+| `panel.clock` | 12 or 24, the hours of the clock that the user has chosen |
 | `panel.place` | `name`, `latitude`, `longitude`, `time_zone`; only with `"place"` or `"weather"` in `uses`, and empty as long as nobody has chosen a place |
 | `panel.region` | the country as `"DE"`, if it is known |
 | `panel.time_zone` | such as `"Europe/Berlin"` |
 | `panel.first_weekday` | 1 for Monday to 7 for Sunday, by the region |
-| `panel.width`, `panel.height`, `panel.color` | the page, as above; `summary.txt` has no page and does not see them |
+| `panel.width`, `panel.height`, `panel.color` | the page, as above, without the edge that a mat covers; `summary.txt` has no page and does not see them |
 
-If a copy of the plugin has a place or units of its own, `panel` has those. The clock always has 24 hours: there is no setting for it. Nothing else is handed out: no links of calendars, and nothing of other plugins.
+If a copy of the plugin has a place or units of its own, `panel` has those. Nothing else is handed out: no links of calendars, and nothing of other plugins.
 
-You rarely need this, because the filters follow it by themselves. It is for a service that has texts or units of its own. An address may contain `{{panel.language}}` and `{{panel.units}}`; the data are then fetched again when the user chooses others. The place goes to nobody but the weather service.
+You rarely need this, because the filters follow it by themselves. It is for a service that has texts or units of its own. An address may contain `{{panel.language}}` and `{{panel.units}}`; the data are then fetched again when the user chooses others. `panel.clock` is only for the page: it cannot stand in an address, and a script that asks does not know it. The place goes to nobody but the weather service.
+
+### Follow what the user has chosen
+
+Make no setting for what the panel already knows. The user has chosen it once, and your plugin follows by itself:
+
+| For | Write | Not |
+|---|---|---|
+| a time | `event.time\|time` | `event.time[11:16]`, a pattern of your own, or "AM" in a text |
+| a temperature, a wind | `7\|degrees`, `19\|speed`, from °C and km/h | a setting for the units |
+| a date, a number | `\|date("long")`, `\|number(1)` | the order of day and month in the page |
+| a week | `month(0)`, or `panel.first_weekday` | Monday as the first day |
+| a text or a unit that the service writes itself | `{{panel.language}}`, `{{panel.units}}` in the address, or `ctx.panel` in a script that asks | a setting for the language |
+
+**What the filters do not cover,** such as a distance, asks `panel.units`. Keep the words in `locales/`:
+
+```jinja
+{% if panel.units == "imperial" %}{{ t("miles", value=(km * 0.621)|number(1)) }}{% else %}{{ t("km", value=km|number(1)) }}{% endif %}
+```
+
+**A choice that goes beyond the panel** starts with what the panel has, so that nobody has to set it. Weather does this for the wind, because many want m/s with °C:
+
+```toml
+[[settings]]
+key = "wind"
+label = "t:wind_in"
+type = "choice"
+options = ["units", "kmh", "mph", "ms"]   # `units`: as the panel has it
+default = "units"
+```
+
+```jinja
+{{ data.weather.now.wind_kmh|speed(settings.wind) }}
+```
+
+`speed` knows the word `units`. For a choice of another kind, take an option like `panel` as the default and ask for it: `{% set units = panel.units if settings.units == "panel" else settings.units %}`.
+
+**A local time without a zone,** like `2026-12-30T18:30`, can follow the clock too, if it is meant in the time zone of the user: a script makes `new Date(text).toISOString()` of it, and the page writes that with `time`.
+
+**Look at it with the other choices.** `check` and `render` always draw with 24 hours, °C and km/h. Put these lines at the top of a [list](https://github.com/v-murygin/inkberry-plugins/blob/main/docs/share.md#several-plugins-on-your-computer) and run `inkberry dev list.toml`:
+
+```toml
+twelve_hours = true
+imperial = true
+
+[[screens]]
+id = "mine"
+plugin = "mine"       # its folder lies beside the list
+```
+
+A time is then up to twice as long, "10:45 PM" instead of "22:45", and longer still in Spanish. Give it `white-space: nowrap; text-fit: shrink`, and no width that only five signs fit into.
 
 ## Themes and sizes
 
@@ -463,9 +544,10 @@ Build the page from the shared **parts**, such as `header`, `number`, `headline`
 **Every page has to work at 800×480 and 480×800**, in colour and in black and white; `check` also draws 1600×1200. The line at the bottom with the labels of the buttons takes a sixteenth of the shorter side.
 
 - Measure in `rem`. One rem is 10 px on the two small sizes and grows with the panel.
-- `panel.height > panel.width` tells a template that it stands upright. In CSS it is `@media (max-aspect-ratio: 1/1)`.
-- Let rows share the height, `.row { flex: 1; max-height: 9rem; }`, and choose how many you show: `items[:9 if panel.height > panel.width else 7]`.
-- A row cuts a long text in its `span` and ends it with "…". For several lines use `display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden`.
+- A page can have any size between these. Whoever frames the panel with a mat sets how much it covers, and the page gets what is left: `panel.width`, `panel.height`, `rem` and `vh` already count that way. Never write the size of a panel into the page.
+- `panel.height >= panel.width` tells a template that it stands upright, and counts a square panel as upright too. In CSS it is `@media (max-aspect-ratio: 1/1)`.
+- Let rows share the height, `.row { flex: 1; max-height: 9rem; }`, and choose how many you show: `items[:9 if panel.height >= panel.width else 7]`.
+- A row cuts a long text in its `span` and ends it with "…". For several lines use `display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-height: 1.3; overflow: hidden`; without the `line-height` the lower part of g and y is cut off.
 - For a long word or an address, `overflow-wrap: anywhere`. For one line that has to fit, `white-space: nowrap; text-fit: shrink`.
 - `panel.color` is false on a panel in black and white. The colours of the parts follow by themselves.
 
@@ -479,7 +561,7 @@ There is no browser. [Takumi](https://github.com/kane50613/takumi) lays the page
 | variables, `calc()`, `clamp()`, `min()`, `@media`, nesting, `:has()`, `:nth-child()`, `::before` | `:hover` and all else that needs a visitor |
 | borders, rounded corners, linear, repeating and conic gradients, `transform`, `clip-path` | animations and transitions: a page is one still picture |
 | SVG inside the page, with `var()`, patterns, gradients, `<use>` and `<text>` | HTML inside SVG with `foreignObject` |
-| PNG, JPEG and SVG written into the page as `data:` addresses | pictures from the network or from the folder |
+| PNG, JPEG and SVG written into the page as `data:` addresses, and [what a script has fetched](#pictures) | the address of a picture in the network, or a file from the folder |
 | Inter and the fonts of the three themes, for Latin, Cyrillic and Greek; a font for simplified Chinese | other fonts, `@font-face`, emoji, Japanese, Korean, Arabic, Hebrew |
 | | `<script>`, stylesheets by `<link>`, frames, automatic hyphens |
 
@@ -492,7 +574,7 @@ There is no browser. [Takumi](https://github.com/kane50613/takumi) lays the page
 
 ## Scripts
 
-Most plugins need none. Take a script to calculate with more than the days until a date, to sort or join data in a way that the template cannot, or to remember something. This one remembers when each plant got water.
+Most plugins need none. This is the script that draws; one that [asks a web service](#scripts-that-ask) is a thing of its own. Take a script to calculate with more than the days until a date, to sort or join data in a way that the template cannot, or to remember something. This one remembers when each plant got water.
 
 **`plants/plugin.toml`**
 
@@ -617,7 +699,8 @@ It returns an object. All three parts are optional:
 
 **Limits**
 
-- Plain JavaScript on [QuickJS-ng](https://github.com/quickjs-ng/quickjs). There is no `fetch`, `require`, `import`, `console`, `setTimeout`, `Intl`, `URL` and no file. `run` cannot be `async`. Data comes only from the sources in the manifest.
+- `script = "main.py"` takes one in Python, with `def run(event, ctx)`, where both are dicts and it returns a dict. What Python has is said [below](#in-python), but without `fetch`, and nobody sees what `print` writes.
+- Otherwise plain JavaScript on [QuickJS-ng](https://github.com/quickjs-ng/quickjs). There is no `fetch`, `require`, `import`, `console`, `setTimeout`, `Intl`, `URL` and no file. `run` cannot be `async`. Data comes only from the sources in the manifest, and no secret is in `settings`.
 - To look at a value while you work, put it into `state`, which the `dev` page shows, or `throw new Error(value)`.
 - The clock stands still at `ctx.now`, in the time zone of the user. `Math.random()` gives the same numbers for the same time, so that a picture can be repeated.
 - `toLocaleString()` always writes the American way. Give numbers and times to the page as they are and format them there.
@@ -628,7 +711,131 @@ It returns an object. All three parts are optional:
 
 `check` runs the script only to draw. Press the actions on the `dev` page.
 
+## Scripts that ask
+
+A source with `load` has a script that gets its data from web services. The ending of its name tells the language, `.js` or `.py`. What follows is written for JavaScript and holds for both; [In Python](#in-python) says what is different. [Ask a web service](https://github.com/v-murygin/inkberry-plugins/blob/main/docs/web.md) has examples and says how to try them.
+
+```toml
+sites = ["api.example.com"]
+
+[[sources]]
+name = "news"
+load = "load.js"
+every = "1h"
+```
+
+```js
+export async function load(ctx) {
+  const answer = await fetch("https://api.example.com/latest", {
+    headers: { authorization: `Bearer ${ctx.settings.token}` },
+  });
+  if (!answer.ok) throw new Error(`the service answered ${answer.status}`);
+  return answer.json();
+}
+```
+
+The file is a module that exports `load(ctx)`. What it returns is `data.news` in the page and in `run`: anything that JSON can hold. Return only what the page needs. If it throws, the last good data stay, and the program tries again, as with a `url`. Several sources can name the same file, and `ctx.source` says which one it is for. The same file can also be the `script`, with `run` beside `load`.
+
+| `ctx` | |
+|---|---|
+| `source` | the name of the source |
+| `now` | the time as text, as in the page |
+| `settings` | the settings with their secrets and addresses, without those of the type `calendar` |
+| `panel` | `width`, `height`, `color`, `language`, `units`, `region`, `time_zone` and `first_weekday`, as in [the settings of the panel](#the-settings-of-the-panel) |
+
+It does not get what could tell a site more than the service needs: the place, calendars, photos, `state` and what people have written.
+
+**How it runs.** No script waits for the network. As soon as it can go no further without an answer, it is ended, and the program sends its requests. Then the script runs again from the start, with all answers so far, until `load` returns. A request that has its answer is not sent again. So
+
+- a script must ask the same each time. The clock stands still and `Math.random()` repeats itself, as in `run`, so this comes by itself,
+- nothing can be kept between two runs, and `console.log` counts only from the last one,
+- `Promise.all` for requests that do not depend on each other saves runs; Python has nothing like it, and runs once more for each request. They are still sent one after the other. If one gets no answer, the rest are sent only if the script goes on, as with `Promise.allSettled`.
+
+### Requests
+
+`fetch(url, { method, headers, body })` takes every method but `CONNECT` and `TRACE`. A `body` is a text, bytes or `URLSearchParams`; for JSON write `JSON.stringify(…)` and the header `content-type`. The program itself sets `Host`, `Content-Length`, `Connection`, `Keep-Alive`, `Transfer-Encoding`, `TE`, `Trailer`, `Upgrade`, `Expect`, `Accept-Encoding`, `Via` and all that begin with `Proxy-`, and refuses a request that has one of them.
+
+| The answer has | |
+|---|---|
+| `ok`, `status` | a status such as 404 is an answer and no error: look at `ok` |
+| `url` | the address after all redirects |
+| `headers` | `get`, `has`, `forEach`, `entries` |
+| `await text()`, `json()` | the text in UTF-8, or in Latin-1 if the answer says so |
+| `await arrayBuffer()`, `bytes()` | what is not text |
+| `await picture()` | a JPEG or PNG, see [Pictures](#pictures) |
+
+If nobody answers, or the plugin may not ask this site, `fetch` throws an error, which the script can catch.
+
+Beside `fetch` there are `Headers`, `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder`, `btoa`, `atob` and `console`, as far as a plugin needs them. There is no `import`, `require`, `setTimeout`, `Intl`, `crypto`, `DOMParser`, `FormData` or `AbortController`, and no cookies are kept.
+
+### In Python
+
+```python
+def load(ctx):
+    answer = fetch("https://api.example.com/search", json={"limit": 5}, headers={"x-key": ctx["settings"]["token"]})
+    if not answer.ok:
+        raise ValueError(f"the service answered {answer.status}")
+    return answer.json()
+```
+
+`fetch(url, method=, headers=, params=, json=, data=)` waits by itself. `params` is a dict for the address. `json` is sent as JSON, a dict in `data` as a form, and a text or bytes in `data` as they are; with one of them it is a POST, unless `method` says otherwise. An answer has `status`, `ok`, `url`, `text`, `content` for the bytes, `headers`, which is read like a dict in any case of letters, and the functions `json()` and `picture()`. If nobody answers, `fetch` raises an `OSError`.
+
+| | |
+|---|---|
+| the language | functions, classes, generators, `match`, f-strings, decorators, `with`, `try`, `@dataclass` |
+| modules | among others `base64`, `collections`, `csv`, `datetime`, `decimal`, `functools`, `hashlib`, `hmac`, `html.parser`, `itertools`, `json`, `math`, `random`, `re`, `statistics`, `time`, and of `urllib` only `urllib.parse` |
+| not there | `requests` and every other package, `abc`, `calendar`, `contextlib`, `email`, `enum`, `secrets`, `uuid`, `xml`, `zoneinfo`, `dataclasses.asdict`; files, processes and environment variables |
+| not possible | `async def load`, exception classes of your own, and `fetch`, `.text` or `.json()` of an answer within a `key=` or a generator for `sum`, `any`, `join` and the like: put them into a list first |
+
+- `datetime.now()` is the local time of the panel, without a zone. For the page write `datetime.now(timezone.utc).isoformat()`: its filters want a time with a zone, and a `datetime` itself cannot be returned.
+- The interpreter is [Monty](https://github.com/pydantic/monty) and not the usual Python, and is still a beta. So try a script with `inkberry load`, not with `python`.
+- Lines below `if __name__ == "__main__":` do not run here, so they can stay in the file.
+- Return a long number that is a name, such as an id, as a text: from 2⁶⁴ on it loses its last digits.
+
+### Whom it may ask
+
+- The hosts of `sites`, only with `https`, and none at home.
+- The host and port of each setting of the type `address`, with any path. It can be at home, and only there `http` is possible: another site is then asked with `https`, or refused if the address names a port. The board itself is refused.
+- A device at home may have a certificate that it has made itself, if its address is a private one or a name for home, such as `nas` or `nas.local`. The user compares its fingerprint on the page of the plugin and trusts it there; until then your script does not go on, and the device gets nothing. `inkberry load` tells the fingerprint and takes it with `--trust 192.168.1.20:8006=AB:CD:…`. Say in the label that such an address begins with `https://`.
+- A redirect leads only to the same ones. From an address that the user has typed, it also leads to the same host with or without `www.`, and from `http` to `https`. When the host or port changes, only `accept`, `accept-language`, `content-type` and `user-agent` of your headers go along, so a key does not. A body never goes along: a 307 or 308 to another host is refused then. After a 301, 302 or 303 a POST goes on as a GET without its body, as in a browser.
+
+People see the whole list before they install the plugin, and that each site may learn all of the settings. So name the hosts one by one and avoid `*.` where you can.
+
+### Pictures
+
+```js
+const file = await fetch(day.url);
+return { title: day.title, picture: await file.picture() };
+```
+
+```html
+<img src="{{ data.news.picture }}">
+```
+
+`picture()` gives a name, like `picture:0f3a…`. Put it into the data and into `<img src>`; the picture itself stays with the program. It is turned upright and made smaller, and drawn in the colours of the panel like a [photo](#photos), while text beside it and over it stays sharp. For a page that is one picture, give `body` the `height: 100vh` and `img` a `min-height: 0`.
+
+- Only JPEG and PNG, whatever the type in the answer says. A picture has only `picture()`, not `text()` or `bytes()`.
+- All pictures of a plugin have 2 million pixels together, in equal parts for each source with `load` and each of its pictures. Larger ones are made smaller. Two kinds cannot be, and are refused: a large PNG that is interlaced, and a progressive JPEG with more than about 6 megapixels, or 3 if it stores its colours in full (4:4:4). Take the smaller version if the service has several.
+- Those that are not in what `load` returns are thrown away.
+
+### Limits
+
+| At most | |
+|---|---|
+| requests in one `load` | 20, 60 seconds together, 20 for each |
+| an answer | 1 MiB, and 4 MiB for all together |
+| a picture | 10 MiB, and 20 MiB for all together, also those that the page does not show |
+| a request | 8 KB for the address, 16 KB for all headers, 64 KB for the body |
+| what `load` returns | 1 MiB, and 30,000 values together with the other sources of the plugin |
+| each run of the script | 5 seconds, 15 for all runs together, and 16 MiB of memory. Waiting for answers does not count |
+| what it prints with `console.log` or `print` | 100 lines of 1000 letters; the rest is left out |
+
+### Secrets
+
+Some services repeat a key in their answer. So the program takes the secrets out of all that a source brings, of what a script prints and of its errors, and writes "…" in their place. In the data it finds them only whole, as they are or as they are written in an address, a form or JSON, also as a number; in messages also the beginning of one. Secrets with fewer than 6 letters are not searched for. So do not return or print a key, whole or in parts.
+
 ## Not there yet
 
-- A place or a date in the address of a source, and headers for a service that wants its key there.
+- A date in the `url` of a source, for which a script is needed, and the place of the user for a script that asks.
+- Signing in to a service on its own page, as with OAuth. A plugin can only use a key that the user can copy.
 - Links to other hosts and to private repositories. Such a plugin goes to the board as a file.

@@ -4,13 +4,13 @@
 //! breaks a page. Only the addresses of sources stand there whole: the manifest takes no long ones and
 //! none with a letter that nobody sees.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use inkberry_core::data::Shared;
 use inkberry_core::i18n::{by_letters, lower};
 use inkberry_core::manifest::Category;
-use inkberry_core::rights::{Asks, Rights};
+use inkberry_core::rights::{Asks, Key, Rights};
 use jiff::civil::Date;
 use minijinja::value::Value;
 use minijinja::{HtmlEscape, context};
@@ -20,7 +20,8 @@ use super::form::Form;
 use super::plugins::sample;
 use super::{Visit, text};
 use crate::fetch::escape_all;
-use crate::languages::{base, formats};
+use crate::job::confine::CONFINES;
+use crate::languages::base;
 use crate::others::{
     Entry, Fault, Follow, From, Host, MINUTES, Offer, Place, Seen, Source, Staged, Why,
 };
@@ -47,7 +48,7 @@ pub(super) const SELDOM: &[(&str, &str)] = &[
 
 /// The entries of the list on the page "Plugins", and on a page of the whole list.
 const FEW: usize = 6;
-const MANY: usize = 12;
+const MANY: usize = 30;
 /// The most letters that a search reads.
 const LONGEST_SEARCH: usize = 100;
 /// The most letters of a mistake in a plugin.
@@ -69,7 +70,12 @@ pub struct Check {
 #[derive(Clone)]
 pub(crate) enum Own {
     /// An entry of the list. `back`: the page on which it stood.
-    Listed { id: String, back: String },
+    Listed {
+        id: String,
+        back: String,
+        /// The files that the card was about.
+        sha256: String,
+    },
     /// What the place of this installed plugin has now.
     Newer(String),
 }
@@ -210,8 +216,15 @@ pub(crate) fn give(visit: &Visit, given: &Given) -> String {
 }
 
 /// While the panel loads a plugin. Of one from the list or an installed one it shows what is known
-/// already. `from`: where it comes from, if it is no file.
-pub(crate) fn reading(visit: &Visit, own: Option<&Own>, from: &str, address: &str) -> String {
+/// already. `from`: where it comes from, if it is no file. `is_last`: no page follows before it is
+/// installed.
+pub(crate) fn reading(
+    visit: &Visit,
+    own: Option<&Own>,
+    from: &str,
+    address: &str,
+    is_last: bool,
+) -> String {
     let news = &visit.state.news;
     let known = match own {
         Some(Own::Listed { id, .. }) => {
@@ -233,8 +246,9 @@ pub(crate) fn reading(visit: &Visit, own: Option<&Own>, from: &str, address: &st
         up,
         up_name => visit.up_name(up),
         from => (!from.is_empty()).then(|| rich(&visit.text_with("others.reading.from", host))),
+        is_last,
         reload => format!("3;url={address}"),
-        ..known.unwrap_or_default()
+        its => known,
     };
     visit.render("reading.html", page)
 }
@@ -285,11 +299,13 @@ pub(crate) fn several(visit: &Visit, check: &Check, staged: &Staged) -> String {
 pub(crate) fn stopped(visit: &Visit, own: &Own, from: &str, fault: &Fault) -> String {
     let news = &visit.state.news;
     let (name, address, fields) = match own {
-        Own::Listed { id, back } => {
+        Own::Listed { id, back, sha256 } => {
             let entry = news.list.entries.iter().find(|entry| entry.id == *id);
             let name = entry.map(|entry| visit.entry_name(entry).0);
-            let fields = vec![("id", id.clone()), ("back", back.clone())];
-            (name, "/install/listed".to_owned(), fields)
+            // Not those of the entry now: this page does not say what they may do.
+            let fields = [("id", id), ("back", back), ("sha256", sha256)];
+            let fields = fields.map(|(name, value)| (name, value.clone()));
+            (name, "/install/listed".to_owned(), fields.to_vec())
         }
         Own::Newer(id) => (
             Some(name(visit, id)),
@@ -360,8 +376,8 @@ pub fn before(visit: &Visit, its: &Before) -> String {
         is_update,
         is_more,
         rights => visit.rights(plugin, &rights, its.confines),
-        new => visit.may(plugin, &new, its.confines),
-        same => visit.may(plugin, &same_as_before, its.confines),
+        new => visit.may(Some(plugin), &new, its.confines),
+        same => visit.may(Some(plugin), &same_as_before, its.confines),
         is_known => before.is_some(),
         origin => visit.origin_lines(plugin, Some(&offer.source)),
         follow => visit.follow(Some(&offer.source)),
@@ -519,8 +535,9 @@ pub(crate) fn catalog(visit: &Visit) -> String {
     visit.render("catalog.html", page)
 }
 
-/// Those that have every word in their name, sentence, author or category, in this language or in
-/// English, whether in capitals or not. In the order of the names that people see.
+/// Those that have every word in their name, sentence, author, category or id or in the address of
+/// whom they ask, in this language or in English, whether in capitals or not. In the order of the names
+/// that people see, but first those that have the words there.
 pub fn find<'a>(
     entries: &'a [Entry],
     words: &str,
@@ -528,20 +545,36 @@ pub fn find<'a>(
     lang: &str,
 ) -> Vec<&'a Entry> {
     let words: Vec<_> = words.split_whitespace().collect();
-    let fits = |entry: &&Entry| {
-        let texts = [lang, "en"].map(|lang| {
-            let kind = category_name(entry.category, lang);
-            let name = |texts| written_in(texts, lang).map_or("", |(_, text)| text);
-            let all = [name(&entry.name), name(&entry.about), &entry.author, &kind];
-            (lang, lower(&all.join("\n"), lang))
-        });
+    let has_words = |texts: [String; 2]| {
+        let texts = [lang, "en"].into_iter().zip(texts);
+        let texts: Vec<_> = texts
+            .map(|(lang, text)| (lang, lower(&text, lang)))
+            .collect();
         let has = |word: &&str| {
             let mut texts = texts.iter();
             texts.any(|(lang, text)| text.contains(&lower(word, lang)))
         };
-        category.is_none_or(|category| entry.category == category) && words.iter().all(has)
+        words.iter().all(has)
     };
-    by_name(entries.iter().filter(fits), lang)
+    fn text<'a>(texts: &'a BTreeMap<String, String>, lang: &str) -> &'a str {
+        written_in(texts, lang).map_or("", |(_, text)| text)
+    }
+    let fits = |entry: &&Entry| {
+        let asks = entry.may.sites.iter().chain(&entry.may.home);
+        let whom: Vec<_> = asks.map(|asks| &*asks.whom).collect();
+        let whom = whom.join("\n");
+        let texts = [lang, "en"].map(|lang| {
+            let kind = category_name(entry.category, lang);
+            let (name, about) = (text(&entry.name, lang), text(&entry.about, lang));
+            [name, about, &entry.author, &kind, &entry.id, &whom].join("\n")
+        });
+        category.is_none_or(|category| entry.category == category) && has_words(texts)
+    };
+    let mut found = by_name(entries.iter().filter(fits), lang);
+    found.sort_by_key(|entry| {
+        !has_words([lang, "en"].map(|lang| text(&entry.name, lang).to_owned()))
+    });
+    found
 }
 
 fn by_name<'a>(entries: impl Iterator<Item = &'a Entry>, lang: &str) -> Vec<&'a Entry> {
@@ -552,6 +585,21 @@ fn by_name<'a>(entries: impl Iterator<Item = &'a Entry>, lang: &str) -> Vec<&'a 
         (by_letters(&name, lang), &entry.id)
     });
     entries
+}
+
+/// The first of every category, then the second ones, as long as there is room. In the same order as
+/// before.
+fn some_of_each<'a>(entries: &[&'a Entry]) -> Vec<&'a Entry> {
+    let place = |number: usize| {
+        let kind = entries[number].category;
+        let before = entries[..number].iter();
+        before.filter(|its| its.category == kind).count()
+    };
+    let mut numbers: Vec<_> = (0..entries.len()).collect();
+    numbers.sort_by_key(|&number| place(number));
+    numbers.truncate(FEW);
+    numbers.sort_unstable();
+    numbers.into_iter().map(|number| entries[number]).collect()
 }
 
 /// A text of an entry and its language: this one, else English, else any.
@@ -573,9 +621,9 @@ fn https(address: &str) -> Option<&str> {
         .filter(|rest| !rest.is_empty())
 }
 
-/// Of a device whose address a person types with `https`: it can be anywhere.
+/// Of an address that a person types whole, or with `https`: it can be anywhere.
 fn is_anywhere(asks: &Asks) -> bool {
-    asks.host_from.is_some() && https(&asks.whom).is_some()
+    asks.host_from.is_some() && (asks.by_script || https(&asks.whom).is_some())
 }
 
 impl Visit {
@@ -707,7 +755,7 @@ impl Visit {
             Fault::Pause { host, until } => {
                 let zone = self.state.setup.zone();
                 let time = until.map(|until| zone.to_datetime(until));
-                let time = time.map(|time| time.strftime("%H:%M").to_string());
+                let time = time.map(|time| self.time_of_day(time.time()));
                 let text = if time.is_some() { "text" } else { "text_any" };
                 (
                     "pause",
@@ -822,12 +870,12 @@ impl Visit {
     }
 
     fn date(&self, date: Date) -> String {
-        formats(&self.lang).date_with_year(date)
+        self.formats().date_with_year(date)
     }
 
     /// Its address, or why there is none.
     fn picture(&self, plugin: &Plugin, its: &Before) -> Value {
-        let reason = if plugin.manifest.script.is_some() && !its.confines {
+        let reason = if plugin.manifest.has_code() && !its.confines {
             "others.see.no_picture"
         } else if plugin.samples.is_empty() {
             "others.see.no_sample"
@@ -843,7 +891,8 @@ impl Visit {
     fn rights(&self, plugin: &Plugin, rights: &Rights, confines: bool) -> Value {
         let uses = |shared| rights.uses.contains(&shared);
         let asks_sites = !rights.sites.is_empty() || rights.home.iter().any(is_anywhere);
-        let has_device = rights.home.iter().any(|its| !is_anywhere(its));
+        let mut home = rights.home.iter();
+        let has_device = home.any(|its| its.by_script || !is_anywhere(its));
         let has_place = uses(Shared::Place) || uses(Shared::Weather);
         let closed = [
             (!uses(Shared::Calendars), "calendars"),
@@ -855,9 +904,9 @@ impl Visit {
         ];
         let closed = closed.into_iter().filter(|(is_closed, _)| *is_closed);
         let closed = closed.map(|(_, key)| self.text(&format!("others.closed.{key}")));
-        let list = formats(&self.lang).list_with_and(&closed.collect::<Vec<_>>());
+        let list = self.formats().list_with_and(&closed.collect::<Vec<_>>());
         context! {
-            may => self.may(plugin, rights, confines),
+            may => self.may(Some(plugin), rights, confines),
             closed => match confines {
                 true => self.text_with("others.see.closed", json!({ "list": list })),
                 false => self.text("others.see.open"),
@@ -866,16 +915,34 @@ impl Visit {
         }
     }
 
-    /// A line and perhaps a note for each thing that it may do.
-    fn may(&self, plugin: &Plugin, rights: &Rights, confines: bool) -> Vec<Value> {
-        let line = |key: &str, note: Option<String>| {
-            context! { title => self.text(&format!("others.may.{key}")), note }
-        };
-        let note = |key: &str| Some(self.text(&format!("others.may.{key}")));
+    /// A line and perhaps a note for each thing that it may do. Without the plugin, of which the list
+    /// has only the rights, there are no notes, no line twice, and one line for all sites.
+    fn may(&self, plugin: Option<&Plugin>, rights: &Rights, confines: bool) -> Vec<Value> {
+        let mut titles = BTreeSet::new();
         let mut may = Vec::new();
-        for asks in &rights.sites {
-            let title = self.text_with("others.may.asks", json!({ "host": &asks.whom }));
-            may.push(context! { title, note => self.learns(plugin, asks) });
+        let mut add = |title: String, note: Option<String>| {
+            if titles.insert(title.clone()) || plugin.is_some() {
+                may.push(context! { title, note });
+            }
+        };
+        let say = |key: &str| self.text(&format!("others.may.{key}"));
+        let is_site = |asks: &&Asks| !asks.whom.starts_with("*.");
+        let hosts = rights.sites.iter().filter(is_site);
+        let hosts: Vec<_> = hosts.map(|asks| asks.whom.clone()).collect();
+        let is_one_line = plugin.is_none() && hosts.len() > 1;
+        if is_one_line {
+            let hosts = self.formats().list_with_and(&hosts);
+            let title = self.text_with("others.may.asks_all", json!({ "hosts": hosts }));
+            add(title, None);
+        }
+        let sites = rights.sites.iter();
+        for asks in sites.filter(|asks| !is_one_line || !is_site(asks)) {
+            let (key, host) = match asks.whom.strip_prefix("*.") {
+                Some(host) => ("asks_below", host),
+                None => ("asks", &*asks.whom),
+            };
+            let title = self.text_with(&format!("others.may.{key}"), json!({ "host": host }));
+            add(title, plugin.map(|plugin| self.learns(plugin, asks)));
         }
         for asks in &rights.home {
             let key = if is_anywhere(asks) {
@@ -883,22 +950,32 @@ impl Visit {
             } else {
                 "home"
             };
-            may.push(line(key, Some(self.reaches(plugin, asks))));
+            add(say(key), plugin.map(|plugin| self.reaches(plugin, asks)));
         }
+        let mut by_script = rights.sites.iter().chain(&rights.home);
+        if let Some(asks) = by_script.find(|its| its.by_script) {
+            let key = if asks.settings.is_empty() {
+                "tells"
+            } else {
+                "sends"
+            };
+            add(say(key), plugin.map(|plugin| self.sends(plugin, asks)));
+        }
+        let note = |key: &str| plugin.map(|_| say(key));
         let uses = |shared| rights.uses.contains(&shared);
         if uses(Shared::Calendars) {
-            may.push(line("calendars", note("calendars_note")));
+            add(say("calendars"), note("calendars_note"));
         }
         if uses(Shared::Weather) {
-            may.push(line("weather", None));
+            add(say("weather"), None);
         } else if uses(Shared::Place) {
-            may.push(line("place", None));
+            add(say("place"), None);
         }
         if uses(Shared::Photos) {
-            may.push(line("photos", None));
+            add(say("photos"), None);
         }
         if rights.writes {
-            may.push(line("writes", None));
+            add(say("writes"), None);
         }
         if rights.script {
             let key = if confines {
@@ -906,10 +983,10 @@ impl Visit {
             } else {
                 "script_open"
             };
-            may.push(line("script", note(key)));
+            add(say("script"), note(key));
         }
-        if may.is_empty() {
-            may.push(line("nothing", note("nothing_note")));
+        if rights.is_none() {
+            add(say("nothing"), note("nothing_note"));
         }
         may
     }
@@ -917,6 +994,10 @@ impl Visit {
     /// How often it asks a site, and what the site sees.
     fn learns(&self, plugin: &Plugin, asks: &Asks) -> String {
         let every = self.every(asks.every_minutes);
+        if asks.by_script {
+            let learns = self.text_with("others.may.learns", json!({ "every": every }));
+            return self.sentences(&learns, &self.text("others.may.by_script"));
+        }
         let mut things = Vec::new();
         if !asks.settings.is_empty() {
             let labels = json!({ "labels": self.labels(plugin, &asks.settings) });
@@ -931,7 +1012,7 @@ impl Visit {
         if things.is_empty() {
             return self.text_with("others.may.learns", json!({ "every": every }));
         }
-        let things = formats(&self.lang).list_with_and(&things);
+        let things = self.formats().list_with_and(&things);
         let vars = json!({ "every": every, "things": things });
         self.text_with("others.may.learns_more", vars)
     }
@@ -952,6 +1033,9 @@ impl Visit {
                 self.text_with("others.may.home_which", vars)
             }
         };
+        if asks.by_script {
+            return self.sentences(&which, &self.text("others.may.by_script"));
+        }
         let rest = asks.settings.iter();
         let rest: Vec<_> = rest
             .filter(|key| asks.host_from.as_ref() != Some(key))
@@ -961,6 +1045,15 @@ impl Visit {
         }
         let labels = json!({ "labels": self.labels(plugin, rest) });
         self.sentences(&which, &self.text_with("others.may.home_learns", labels))
+    }
+
+    /// What a script can send to all whom it asks.
+    fn sends(&self, plugin: &Plugin, asks: &Asks) -> String {
+        if asks.settings.is_empty() {
+            return self.text("others.may.tells_note");
+        }
+        let labels = json!({ "labels": self.labels(plugin, &asks.settings) });
+        self.text_with("others.may.sends_note", labels)
     }
 
     fn every(&self, minutes: u32) -> String {
@@ -980,7 +1073,7 @@ impl Visit {
             self.quoted(label.as_ref().unwrap_or(key))
         };
         let labels: Vec<_> = keys.into_iter().map(label).collect();
-        formats(&self.lang).list_with_and(&labels)
+        self.formats().list_with_and(&labels)
     }
 
     /// What has to be ticked: one sentence for each device.
@@ -1075,7 +1168,7 @@ impl Visit {
             [one] => context! { title, back, ..self.removal(one) },
             _ => {
                 let names = copies.iter().map(|id| self.quoted(&self.title(id)));
-                let names = formats(&self.lang).list_with_and(&names.collect::<Vec<_>>());
+                let names = self.formats().list_with_and(&names.collect::<Vec<_>>());
                 let lines = [
                     Some(self.text_with("others.delete.several", json!({ "names": names }))),
                     (copies.iter().any(|id| self.lost_photos(id).is_some()))
@@ -1117,12 +1210,25 @@ impl Visit {
             return None;
         }
         let open = entries.iter().filter(|entry| !self.has(entry));
-        let open = by_name(open, &self.lang).into_iter().take(FEW);
-        let open: Vec<_> = open.map(|entry| self.entry(entry)).collect();
+        let open = some_of_each(&by_name(open, &self.lang));
+        let open: Vec<_> = open.into_iter().map(|entry| self.entry(entry)).collect();
         let count = entries.len();
         let has_more = count > FEW || open.is_empty() && count > 0;
         let all = || self.text_with("others.list.all", json!({ "count": count }));
-        Some(context! { state, entries => open, all => has_more.then(all) })
+        let kinds = || {
+            let kinds = Category::ALL.into_iter().map(|kind| {
+                let count = entries.iter().filter(|its| its.category == kind).count();
+                let address = format!("/catalog?category={}", kind.word());
+                (count > 0).then(|| context! { name => self.category(kind), address, count })
+            });
+            kinds.flatten().collect::<Vec<_>>()
+        };
+        Some(context! {
+            state,
+            entries => open,
+            all => has_more.then(all),
+            kinds => has_more.then(kinds),
+        })
     }
 
     fn has(&self, entry: &Entry) -> bool {
@@ -1156,6 +1262,12 @@ impl Visit {
             about,
             about_lang => about_lang.flatten(),
             src => format!("/catalog/{}", escape_all(&entry.picture)),
+            sha256 => &entry.sha256,
+            key => entry.key.map(|key| match key {
+                Key::Needed => self.text("others.may.key"),
+                Key::Optional => self.text("others.may.key_optional"),
+            }),
+            may => self.may(None, &entry.may, CONFINES),
             is_installed => self.has(entry),
         }
     }

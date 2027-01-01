@@ -4,7 +4,7 @@
   "another": "工作日",
   "label": {
     "calendar": "日历",
-    "evening": "18:00以后显示明天"
+    "evening": "晚上就显示明天"
   },
   "views": {
     "today": "今天",

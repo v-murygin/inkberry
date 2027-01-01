@@ -9,8 +9,9 @@ use inkberry_core::manifest::Manifest;
 use inkberry_core::settings::Screen;
 use jiff::Timestamp;
 
+use crate::fetch::device::Stranger;
 use crate::fetch::ical::{Broken, Fault};
-use crate::fetch::{ErrorKind, FetchError, Site, for_source, open_meteo, unfilled};
+use crate::fetch::{ErrorKind, FetchError, Site, for_script, for_source, open_meteo, unfilled};
 use crate::plugins::cut;
 
 /// What a problem is about. There is at most one problem for each.
@@ -61,6 +62,14 @@ pub enum Kind {
     /// Not what was expected, or too large.
     Unreadable,
     NoAnswer,
+    /// A device at home has a certificate that nobody has agreed to, see `Cause::stranger`.
+    Stranger,
+    /// The panel says nothing about itself.
+    NotFound,
+    /// The panel is not the one that was chosen, or nobody knows it yet.
+    OtherPanel,
+    /// Something else has the pins of the panel, or they are switched off.
+    Taken,
     /// The topic says it all.
     Plain,
 }
@@ -70,6 +79,8 @@ pub struct Cause {
     pub kind: Kind,
     /// In English, for the plugin's author.
     pub text: String,
+    /// For `Kind::Stranger`: the device.
+    pub stranger: Option<Stranger>,
 }
 
 /// The most letters of a cause: a script can throw any text, and every page gets all problems.
@@ -78,7 +89,12 @@ const LONGEST_CAUSE: usize = 500;
 impl Cause {
     pub fn new(kind: Kind, text: impl Into<String>) -> Cause {
         let text = cut(&text.into(), LONGEST_CAUSE);
-        Cause { kind, text }
+        let stranger = None;
+        Cause {
+            kind,
+            text,
+            stranger,
+        }
     }
 }
 
@@ -99,16 +115,21 @@ impl From<&JobError> for Cause {
 impl From<FetchError> for Cause {
     fn from(error: FetchError) -> Cause {
         let kind = match error.kind {
+            _ if error.stranger.is_some() => Kind::Stranger,
             ErrorKind::Status(404 | 410) => Kind::Gone,
             ErrorKind::Status(401 | 403) => Kind::Forbidden,
             ErrorKind::OtherType | ErrorKind::OtherSite | ErrorKind::TooLarge => Kind::Unreadable,
+            ErrorKind::Refused => Kind::Mistake,
             ErrorKind::Status(_)
             | ErrorKind::BeforeTheEnd
             | ErrorKind::TooSlow
             | ErrorKind::NotSaved
             | ErrorKind::NoAnswer => Kind::NoAnswer,
         };
-        Cause::new(kind, error.text)
+        Cause {
+            stranger: error.stranger,
+            ..Cause::new(kind, error.text)
+        }
     }
 }
 
@@ -151,6 +172,14 @@ pub struct Problem {
     pub since: Option<Timestamp>,
     /// When those data were fetched that are still there, for `Topic::Data`.
     pub kept: Option<Timestamp>,
+}
+
+impl Problem {
+    /// Whether the program runs without its panel. One that only fails to draw is there.
+    pub fn lacks_panel(&self) -> bool {
+        let kinds = [Kind::NotFound, Kind::OtherPanel, Kind::Taken];
+        self.topic == Topic::Panel && kinds.contains(&self.cause.kind)
+    }
 }
 
 /// Takes over what `Report::Trouble` says. A problem that stays keeps its first time.
@@ -220,14 +249,20 @@ pub fn remedy(problem: &Problem, setup: &Setup) -> Option<Remedy> {
         Topic::Screen(id) if kind == Kind::Setting => Remedy::Settings(id.clone()),
         Topic::Screen(_) if kind == Kind::NotConfined => return None,
         Topic::Screen(id) => Remedy::Show(id.clone()),
-        Topic::Data(_) if kind == Kind::Setting => {
+        Topic::Data(_)
+            if [Kind::Setting, Kind::Stranger].contains(&kind)
+                || keys(problem, setup).is_some() =>
+        {
             Remedy::Settings(touches(problem, setup).into_iter().next()?)
         }
+        Topic::Data(_) if kind == Kind::NotConfined => return None,
         Topic::Data(_) | Topic::Network | Topic::Saving => Remedy::CheckAgain,
         Topic::Calendar(name) => Remedy::Calendar(name.clone()),
         Topic::Plugin(id) if kind == Kind::Withdrawn => Remedy::Origin(id.clone()),
         Topic::Plugin(_) if kind == Kind::NeedsScripts => return None,
         Topic::Plugin(_) => Remedy::ReadAgain,
+        // The program looks for it by itself.
+        Topic::Panel if problem.lacks_panel() => return None,
         Topic::Panel => Remedy::DrawAgain,
         Topic::Clock | Topic::PhoneClock => Remedy::TakeTime,
         Topic::Settings | Topic::States => return None,
@@ -253,12 +288,49 @@ pub(crate) fn setting(problem: &Problem, setup: &Setup) -> Option<(String, Strin
         Topic::Data(Feed::Source { screen, name }) => {
             let (its, manifest) = setup.screen(screen)?;
             let locale = setup.settings.locale_of(its, manifest);
-            (screen, unfilled(manifest, name, &its.settings, &locale)?)
+            (screen, unfilled(manifest, name, its, &locale)?)
         }
         _ => return None,
     };
     let (screen, _) = setup.screen(screen)?;
     Some((screen.plugin.clone(), key))
+}
+
+/// Which secrets a person can look at if a source refuses its data. Those that are missing come alone.
+pub(crate) struct Keys {
+    pub plugin: String,
+    /// Of the settings.
+    pub keys: Vec<String>,
+    pub are_missing: bool,
+}
+
+/// None: the source has not refused them, or gets no secret.
+pub(crate) fn keys(problem: &Problem, setup: &Setup) -> Option<Keys> {
+    let Topic::Data(Feed::Source { screen, name }) = &problem.topic else {
+        return None;
+    };
+    let (screen, manifest) = setup.screen(screen)?;
+    let source = manifest.sources.iter().find(|its| its.name == *name)?;
+    let gets = |key: &str| match source.address() {
+        Some(address) => address.keys().any(|its| its == key),
+        None => true, // a script gets all
+    };
+    let secrets = manifest.secrets().filter(|its| gets(&its.key));
+    let (there, missing): (Vec<_>, Vec<_>) =
+        secrets.partition(|its| screen.secrets.contains_key(&its.key));
+    // It works without an optional one, so one that is there is more likely wrong.
+    let are_missing = there.is_empty() || missing.iter().any(|its| !its.optional);
+    let mut keys = if are_missing { missing } else { there };
+    if are_missing && keys.iter().any(|its| !its.optional) {
+        keys.retain(|its| !its.optional);
+    }
+    let keys: Vec<_> = keys.iter().map(|its| its.key.clone()).collect();
+    let is_refused = problem.cause.kind == Kind::Forbidden && !keys.is_empty();
+    is_refused.then(|| Keys {
+        plugin: screen.plugin.clone(),
+        keys,
+        are_missing,
+    })
 }
 
 /// Whether nothing comes from the internet: the list needs something from there, and nobody has
@@ -286,9 +358,41 @@ pub fn is_offline(problems: &[Problem], setup: &Setup) -> bool {
     far.peek().is_some() && far.all(is_silent)
 }
 
-/// The site that was asked. The rest of its address can hold a secret.
+/// The site that was asked. The rest of its address can hold a secret. None also if a script can ask
+/// several: nobody knows which one it was.
 pub(crate) fn host(problem: &Problem, setup: &Setup) -> Option<String> {
+    if let Some(stranger) = &problem.cause.stranger {
+        return Some(stranger.site.host.clone());
+    }
+    if let Topic::Data(Feed::Source { screen, name }) = &problem.topic {
+        let (screen, manifest) = setup.screen(screen)?;
+        let mut sources = manifest.sources.iter();
+        let is_script = sources.any(|its| its.name == *name && its.load().is_some());
+        let whom = for_script(manifest, screen);
+        let is_one = whom.named.len() + whom.typed.len() == 1
+            && !whom
+                .named
+                .iter()
+                .any(|site| site.to_string().starts_with("*."));
+        if is_script && !is_one {
+            return None;
+        }
+    }
     Some(Site::of(&url(&problem.topic, setup)?).ok()?.host)
+}
+
+/// Of all that a script may ask one in the internet, and else one at home.
+fn of_script(manifest: &Manifest, screen: &Screen) -> Option<String> {
+    let whom = for_script(manifest, screen);
+    let named = whom.named.first().map(|site| {
+        let site = site.to_string();
+        format!("https://{}/", site.trim_start_matches("*."))
+    });
+    let typed = whom.typed.first().map(|site| {
+        let scheme = if site.https { "https" } else { "http" };
+        format!("{scheme}://{}/", site.host)
+    });
+    named.or(typed)
 }
 
 /// The address of these data. None: there are none, or it lacks a setting.
@@ -305,9 +409,11 @@ fn url(topic: &Topic, setup: &Setup) -> Option<String> {
         Topic::Data(Feed::Source { screen, name }) => {
             let (screen, manifest) = setup.screen(screen)?;
             let locale = setup.settings.locale_of(screen, manifest);
-            for_source(manifest, name, &screen.settings, &locale)
-                .ok()?
-                .url
+            let source = manifest.sources.iter().find(|its| its.name == *name)?;
+            if source.load().is_some() {
+                return of_script(manifest, screen);
+            }
+            for_source(manifest, name, screen, &locale).ok()?.url
         }
         Topic::Calendar(name) => {
             let mut calendars = setup.settings.calendars.iter();

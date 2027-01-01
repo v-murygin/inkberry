@@ -2,6 +2,7 @@
 
 mod data;
 mod drafts;
+mod load;
 mod photos;
 mod request;
 
@@ -23,6 +24,7 @@ use inkberry_core::data::Calendars;
 use inkberry_core::image::Frame;
 use inkberry_core::input::Entry;
 use inkberry_core::job::{JobError, JobReply, JobRequest, Part};
+use inkberry_core::load::Secrets;
 use inkberry_core::manifest::Format;
 use inkberry_core::schedule::Step;
 use inkberry_core::settings::{Settings, Turn};
@@ -31,9 +33,10 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::display::Display;
-use crate::fetch::{Fetch, for_source, ical, open_meteo};
-use crate::job::{self, Photo};
+use crate::fetch::{Fetch, for_source, ical, open_meteo, spellings};
+use crate::job::{self, Shown};
 use crate::photos::{Held, Refusal as PhotoRefusal};
+use crate::pictures::Kept;
 use crate::plugins::{self, Plugin, Plugins};
 use crate::problems::{Cause, Kind, Topic, misfit};
 use crate::web::auth::Auth;
@@ -42,6 +45,8 @@ use crate::web::site::Answer;
 use data::{Data, MOST_VALUES, OBJECT, step};
 pub(crate) use drafts::png;
 use drafts::{Drafts, Tile, fingerprint};
+pub use load::Workshop;
+pub(crate) use load::load;
 use photos::{Album, Upload};
 pub(crate) use request::{of_sample, screen_title};
 
@@ -256,6 +261,8 @@ pub enum Report<'a> {
     Photos(&'a BTreeMap<String, Vec<String>>),
     /// What `App::photo` says now of every screen, if it is something new.
     Due(&'a BTreeMap<String, String>),
+    /// The panel is about to show this address. Only if `Outside::tells`.
+    Told(&'a str),
 }
 
 /// What comes of a fetch. One calendar can fail beside the events of the others.
@@ -263,6 +270,8 @@ pub enum Report<'a> {
 pub struct Delivery {
     /// None if nothing came.
     pub value: Option<Value>,
+    /// Those from the network that `value` names.
+    pub pictures: Vec<Kept>,
     /// What did not come.
     pub problems: Vec<(Topic, Cause)>,
 }
@@ -276,7 +285,11 @@ impl Delivery {
             Err(cause) => (None, Some((topic(), cause))),
         };
         let problems = problem.into_iter().collect();
-        Delivery { value, problems }
+        Delivery {
+            value,
+            pictures: Vec::new(),
+            problems,
+        }
     }
 }
 
@@ -298,6 +311,10 @@ pub struct Outside {
     pub name: String,
     /// Where a phone reaches the pages now, with the port.
     pub address: Box<dyn FnMut() -> Option<String> + Send>,
+    /// Whether Home opens by itself for a new address, because nobody can ask for it at the panel.
+    pub tells: bool,
+    /// The one that the panel has shown last since the board was switched on.
+    pub told: Option<String>,
     /// The folder with the photos of the screens. None: a screen has the pictures of its plugin.
     pub data: Option<PathBuf>,
     /// What the colours of the panel look like in photos, in the order of its palette.
@@ -344,6 +361,10 @@ pub fn run(
             host: outside.name,
             address: None,
             find_address: outside.address,
+            tells: outside.tells,
+            is_untold: false,
+            showing: None,
+            told: outside.told,
             program: outside.program,
             supply: outside.supply,
             clock: outside.clock,
@@ -351,6 +372,9 @@ pub fn run(
             check: outside.check,
             sender,
         };
+        if main.told.is_some() {
+            main.app.has_told((main.clock)());
+        }
         // A screen whose photos `App` does not know yet would count as empty.
         let effects = main.renew_photos();
         main.carry_out(effects);
@@ -417,6 +441,14 @@ struct Loop {
     /// As it was at the last look.
     address: Option<String>,
     find_address: Box<dyn FnMut() -> Option<String> + Send>,
+    /// See `Outside`.
+    tells: bool,
+    /// Whether `App` knows that the panel has not shown the address yet.
+    is_untold: bool,
+    /// The address in the picture that the panel is drawing. Only if it `tells`.
+    showing: Option<String>,
+    /// The last one that it has shown.
+    told: Option<String>,
     program: PathBuf,
     supply: Supply,
     clock: Box<dyn FnMut() -> Now + Send>,
@@ -431,7 +463,7 @@ struct PanelJob {
     /// None for Home and notices.
     step: Option<Step>,
     request: Arc<JobRequest>,
-    photo: Option<Photo>,
+    shown: Option<Shown>,
 }
 
 impl Loop {
@@ -602,8 +634,12 @@ impl Loop {
 
     fn look_for_address(&mut self) {
         let address = (self.find_address)();
-        if mem::replace(&mut self.address, address) != self.address {
-            self.tell(Event::Door);
+        let is_told = address == self.told || address == self.showing;
+        let tell = self.tells && address.is_some() && !is_told;
+        let is_new = mem::replace(&mut self.address, address) != self.address;
+        let was_untold = mem::replace(&mut self.is_untold, tell);
+        if is_new || tell && !was_untold {
+            self.tell(Event::Door { tell });
         }
     }
 
@@ -617,6 +653,16 @@ impl Loop {
                 Effect::Show { fast } => {
                     if let Some(frame) = self.frame.take() {
                         self.is_busy = true;
+                        let is_own = self
+                            .app
+                            .on_panel()
+                            .is_some_and(|page| page.screen().is_none());
+                        let tells = self.tells && is_own;
+                        self.showing = self.address.clone().filter(|_| tells);
+                        if let Some(address) = &self.showing {
+                            // Not afterwards: what ends the program meanwhile could do so each time.
+                            (self.report)(Report::Told(address));
+                        }
                         (self.report)(Report::Showing { fast });
                         let turn = self.app.setup().settings.rotation;
                         let _ = self.frames.send((frame, turn, fast)); // its thread lives as long as the loop
@@ -659,7 +705,7 @@ impl Loop {
         let screen = page.screen().and_then(|id| setup.screen(id));
         let step = screen.map(|(screen, manifest)| step(setup, screen, manifest, job.now));
         let name = job.photo.clone().unwrap_or_default();
-        let (request, photo) = match self.request(job) {
+        let (request, shown) = match self.request(job) {
             Ok(request) => request,
             Err(error) => return self.photo_failed(&page, &name, &error),
         };
@@ -667,7 +713,7 @@ impl Loop {
             page,
             step,
             request: Arc::new(request),
-            photo,
+            shown,
         };
         if let Some(answer) = self.asker.take() {
             let print = fingerprint(&job.request, step);
@@ -687,7 +733,7 @@ impl Loop {
             page,
             step,
             request,
-            photo,
+            shown,
         } = job;
         let program = self.program.clone();
         let screen = page.name().to_owned();
@@ -707,7 +753,7 @@ impl Loop {
             move |sender| {
                 let alone = job::alone();
                 let start = Instant::now();
-                let result = catch_unwind(AssertUnwindSafe(|| draw(&program, &request, photo)));
+                let result = catch_unwind(AssertUnwindSafe(|| draw(&program, &request, shown)));
                 let result = result.unwrap_or(Err(JobError::Crashed));
                 let took = start.elapsed();
                 drop(alone);
@@ -744,11 +790,14 @@ impl Loop {
         for problem in &reply.problems {
             (self.report)(Report::Problem(format!("{name}: {problem}")));
         }
-        self.frame = (!pixels.is_empty()).then_some(Frame {
-            width: reply.width,
-            height: reply.height,
-            palette: request.surface.palette,
-            pixels,
+        self.frame = (!pixels.is_empty()).then(|| {
+            let page = Frame {
+                width: reply.width,
+                height: reply.height,
+                palette: request.surface.palette,
+                pixels,
+            };
+            page.with_edge(request.edge)
         });
         if self.frame.is_none() {
             (self.report)(Report::Empty(format!("{name}: nothing to show")));
@@ -810,6 +859,9 @@ impl Loop {
             let page = self.app.on_panel();
             let has_code = page.is_some_and(|page| page.screen().is_none());
             lock(&self.auth).on_panel(has_code);
+            if self.showing.is_some() {
+                self.told = self.showing.take();
+            }
         } else {
             self.shown = None;
         }
@@ -911,9 +963,10 @@ impl Loop {
         let now = (self.clock)().wall;
         let Delivery {
             value,
+            pictures,
             mut problems,
         } = delivery;
-        let kept = value.map(|value| self.data.keep(&feed, value, now));
+        let kept = value.map(|value| self.data.keep_with(&feed, value, pictures, now));
         let ok = matches!(kept, Some(Ok(())));
         if ok && feed == Feed::Calendars {
             self.report_calendars();
@@ -1002,9 +1055,9 @@ fn start_display<'scope>(
 fn draw(
     program: &Path,
     request: &JobRequest,
-    photo: Option<Photo>,
+    shown: Option<Shown>,
 ) -> Result<(JobReply, Vec<u8>), JobError> {
-    let result = job::run(program, request, photo);
+    let result = job::run(program, request, shown);
     let Err(error) = &result else {
         return result;
     };
@@ -1082,8 +1135,8 @@ const NO_CLOCK: &str = "the clock is not set";
 /// and a plugin can ask all of its sources at once.
 static READING: Mutex<()> = Mutex::new(());
 
-/// Data from the network.
-pub fn live(fetch: Arc<dyn Fetch>) -> Supply {
+/// Data from the network. Scripts of plugins ask in the `workshop`.
+pub fn live(fetch: Arc<dyn Fetch>, workshop: Workshop) -> Supply {
     Arc::new(move |feed, setup, now| match (feed, now) {
         (Feed::Calendars, Some(now)) => {
             let calendars = &setup.settings.calendars;
@@ -1091,17 +1144,40 @@ pub fn live(fetch: Arc<dyn Fetch>) -> Supply {
             let problems = broken.into_iter();
             Delivery {
                 value: calendars.map(|calendars| json(&calendars)),
+                pictures: Vec::new(),
                 problems: problems
                     .map(|(name, broken)| (Topic::Calendar(name), broken.into()))
                     .collect(),
             }
         }
+        (Feed::Source { screen, name }, Some(now)) if is_script(setup, screen, name) => {
+            let silent = &mut |_: &str| ();
+            let loaded = load(&*fetch, &workshop, setup, (screen, name), now, silent);
+            let (loaded, pictures) = match loaded {
+                Ok(loaded) => (Ok(loaded.value), loaded.pictures),
+                Err(cause) => (Err(cause), Vec::new()),
+            };
+            Delivery {
+                pictures,
+                ..Delivery::of(feed, loaded)
+            }
+        }
+        (Feed::Source { screen, name }, None) if is_script(setup, screen, name) => {
+            Delivery::of(feed, Err(Cause::new(Kind::Plain, NO_CLOCK)))
+        }
         _ => Delivery::of(feed, ask(&*fetch, feed, setup, now)),
     })
 }
 
+/// Whether the source of this screen is a function `load`.
+fn is_script(setup: &Setup, screen: &str, name: &str) -> bool {
+    let sources = setup.screen(screen).map(|(_, manifest)| &manifest.sources);
+    let source = sources.and_then(|sources| sources.iter().find(|its| its.name == name));
+    source.is_some_and(|source| source.load().is_some())
+}
+
 /// What comes as a whole or not at all.
-fn ask(
+pub(crate) fn ask(
     fetch: &dyn Fetch,
     feed: &Feed,
     setup: &Setup,
@@ -1127,22 +1203,35 @@ fn ask(
             let gone = || Cause::new(Kind::Plain, "its screen is not in the list");
             let (screen, manifest) = setup.screen(screen).ok_or_else(gone)?;
             let locale = setup.settings.locale_of(screen, manifest);
-            let request = for_source(manifest, name, &screen.settings, &locale)?;
-            let reply = fetch.fetch(&request)?;
-            let _alone = lock(&READING);
-            match request.format {
-                Format::Json if count_values(&reply) > MOST_VALUES => {
-                    Err(unreadable(data::too_large()))
+            let secrets = Secrets::of(screen, spellings);
+            let read = || {
+                let request = for_source(manifest, name, screen, &locale)?;
+                let reply = fetch.fetch(&request)?;
+                let _alone = lock(&READING);
+                match request.format {
+                    Format::Json if count_values(&reply) > MOST_VALUES => {
+                        Err(unreadable(data::too_large()))
+                    }
+                    Format::Json => serde_json::from_slice(&reply)
+                        .map_err(|error| unreadable(format!("no JSON: {error}"))),
+                    Format::Text => Ok(String::from_utf8_lossy(&reply).into()),
+                    Format::Calendar => {
+                        let zone = setup.zone_of(screen, manifest);
+                        let now = now.ok_or_else(no_clock)?;
+                        let events = ical::coming(&reply, name, &zone, now).map_err(unreadable)?;
+                        Ok(json(&events))
+                    }
                 }
-                Format::Json => serde_json::from_slice(&reply)
-                    .map_err(|error| unreadable(format!("no JSON: {error}"))),
-                Format::Text => Ok(String::from_utf8_lossy(&reply).into()),
-                Format::Calendar => {
-                    let zone = setup.zone_of(screen, manifest);
-                    let now = now.ok_or_else(no_clock)?;
-                    let events = ical::coming(&reply, name, &zone, now).map_err(unreadable)?;
-                    Ok(json(&events))
+            };
+            match read() {
+                Ok(mut value) => {
+                    secrets.hide_in(&mut value);
+                    Ok(value)
                 }
+                Err(cause) => Err(Cause {
+                    text: secrets.hide(cause.text),
+                    ..cause
+                }),
             }
         }
     }
@@ -1171,7 +1260,7 @@ mod tests {
     use std::process::Command;
 
     use inkberry_core::data::{Place, Shared};
-    use inkberry_core::image::Palette;
+    use inkberry_core::image::{Edge, Palette};
     use inkberry_core::panel::Panel;
     use inkberry_core::settings::{Calendar, Link};
     use serde_json::json;
@@ -1199,6 +1288,9 @@ mod tests {
             panel: Panel {
                 width: 800,
                 height: 480,
+                edge: Edge::default(),
+                dot_um: 199,
+                most_margin: 15,
                 palette: Palette::Mono,
                 buttons: Vec::new(),
                 normal: Duration::ZERO,
@@ -1239,6 +1331,10 @@ mod tests {
             host: "inkberry".to_owned(),
             address: None,
             find_address: Box::new(|| None),
+            tells: false,
+            is_untold: false,
+            showing: None,
+            told: None,
             program: PathBuf::from("no such program"),
             supply: Arc::new(|feed, _, _| {
                 let value = match feed {
@@ -1396,6 +1492,7 @@ mod tests {
                 setup: 0,
                 delivery: Delivery {
                     value: value.map(|value| json!(value)),
+                    pictures: Vec::new(),
                     problems: failed.map(|topic| (topic, cause())).collect(),
                 },
             });

@@ -1,5 +1,6 @@
 //! `inkberry check`: draws every picture of a plugin and lists what is wrong.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
@@ -7,14 +8,19 @@ use inkberry_core::data::Sample;
 use inkberry_core::i18n::missing_forms;
 use inkberry_core::image::Palette;
 use inkberry_core::job::Part;
+use inkberry_core::load::{LoadRequest, Secrets};
 use inkberry_core::manifest::{Action, Category, LATER, Manifest, Ready, came_later};
+use inkberry_core::rights::Rights;
+use jiff::Timestamp;
 use serde::Serialize;
+use serde_json::Value;
 
-use crate::job::{run_job, summary};
+use crate::fetch::Site;
+use crate::job::{self, run_job, summary};
 use crate::languages::{self, LOCALES, base};
 use crate::plugins::{
     LONGEST_ABOUT, LONGEST_NAME, Plugin, SIZES, draw_sample, find_text, is_built_in, langs_of, own,
-    read_sample, sample_request, sample_requests, view_name, written,
+    read_sample, sample_data, sample_request, sample_requests, sample_state, view_name, written,
 };
 use crate::themes;
 
@@ -104,7 +110,6 @@ pub fn for_others(plugin: &Plugin, folder: &Path) -> Vec<Lack> {
         licence,
         category,
         about,
-        sources,
         credit,
         ..
     } = &*plugin.manifest;
@@ -174,7 +179,7 @@ pub fn for_others(plugin: &Plugin, folder: &Path) -> Vec<Lack> {
         "no file LICENSE: it has the text of the licence",
     );
     lack(
-        credit.is_none() && !sources.is_empty(),
+        credit.is_none() && asks_somebody(&plugin.manifest),
         Weight::ForTheList,
         "no `[credit]`: whom its data are from",
     );
@@ -183,10 +188,15 @@ pub fn for_others(plugin: &Plugin, folder: &Path) -> Vec<Lack> {
         Weight::Hint,
         &format!(
             "`{id}` is the name of an example. People can have only one plugin with a name, so \
-             take a longer one that nobody else will take"
+             take one that says what yours shows, such as `exchange-rates`"
         ),
     );
     lacks
+}
+
+/// Whether its author has chosen a site. The others belong to whoever types their addresses.
+fn asks_somebody(manifest: &Manifest) -> bool {
+    !Rights::of(manifest).sites.is_empty()
 }
 
 /// By exactly this name, as an archive needs it. A Mac would also open `license`.
@@ -208,6 +218,11 @@ pub fn check(program: &Path, plugin: &Plugin, draws: bool) -> Verdict {
         .chain(wrong_settings(plugin))
     {
         add(&mut problems, None, text);
+    }
+    if draws {
+        for text in wrong_loads(program, plugin) {
+            add(&mut problems, None, text);
+        }
     }
     let mut requests = sample_requests(plugin, &plugin.looks()).unwrap_or_else(|error| {
         add(&mut problems, None, error);
@@ -275,6 +290,51 @@ fn wrong_settings(plugin: &Plugin) -> Vec<String> {
     defaults.chain(samples).collect()
 }
 
+/// Scripts that cannot be read or have no function `load`. None of them asks anything here.
+fn wrong_loads(program: &Path, plugin: &Plugin) -> Vec<String> {
+    let mut files = BTreeSet::new();
+    let loads = plugin.manifest.loads();
+    let loads = loads.filter(|load| files.insert(&load.file));
+    let errors = loads.filter_map(|load| {
+        let request = LoadRequest {
+            file: load.file.clone(),
+            code: load.code.to_string(),
+            now: Timestamp::UNIX_EPOCH,
+            context: Value::Null,
+            answers: Vec::new(),
+            secrets: Secrets::default(),
+            only_looks: true,
+        };
+        let (_, step) = job::load::run(program, &request, &[]);
+        Some(step.err()?.to_string()) // it names the file
+    });
+    errors.collect()
+}
+
+/// Sites that a script writes out and `sites` does not name. It could be a link in a comment.
+fn unnamed_sites(manifest: &Manifest) -> BTreeSet<String> {
+    let mut unnamed = BTreeSet::new();
+    for load in manifest.loads() {
+        for (start, _) in load.code.match_indices("https://") {
+            let rest = &load.code[start..];
+            let end = rest.find(|letter: char| {
+                letter.is_whitespace() || matches!(letter, '"' | '\'' | '`' | '$' | '{' | ')' | '<')
+            });
+            let Ok(site) = Site::of(&rest[..end.unwrap_or(rest.len())]) else {
+                continue;
+            };
+            if !manifest
+                .sites
+                .iter()
+                .any(|its| its.covers(&site.host, site.port))
+            {
+                unnamed.insert(site.host);
+            }
+        }
+    }
+    unnamed
+}
+
 /// Without those that cannot be read: they are named already.
 fn read_samples(plugin: &Plugin) -> impl Iterator<Item = (&String, Sample)> {
     let samples = plugin.samples.iter();
@@ -289,7 +349,6 @@ fn hints(plugin: &Plugin) -> Vec<String> {
         another,
         looks,
         credit,
-        sources,
         ..
     } = &*plugin.manifest;
     let lacks = [
@@ -299,7 +358,7 @@ fn hints(plugin: &Plugin) -> Vec<String> {
             "no `looks`: it is always drawn in `calendar`; an empty list says that it is meant so",
         ),
         (
-            credit.is_none() && !sources.is_empty(),
+            credit.is_none() && asks_somebody(&plugin.manifest),
             "no `credit`: nobody reads whom its data are from",
         ),
     ];
@@ -328,7 +387,11 @@ fn hints(plugin: &Plugin) -> Vec<String> {
             format!("locales/{lang}.json: `{key}` lacks the plural forms {forms}")
         })
     });
-    lacks.chain(long).chain(forms).collect()
+    let sites = unnamed_sites(&plugin.manifest).into_iter();
+    let sites = sites.map(|site| {
+        format!("a script names {site}, and `sites` does not: `fetch` cannot reach it")
+    });
+    lacks.chain(long).chain(forms).chain(sites).collect()
 }
 
 /// Draws Home with the plugin's screen, once for each sample and language, and adds what is wrong
@@ -355,8 +418,8 @@ fn check_summary(program: &Path, plugin: &Plugin, problems: &mut Vec<Problem>) -
                 summary: Some(summary.clone()),
                 texts,
                 settings: plugin.manifest.settings_with(&sample.settings),
-                state: sample.state.clone(),
-                data: sample.data.clone(),
+                state: sample_state(&sample, lang),
+                data: sample_data(plugin, &sample, lang, SIZES[0]),
                 time_zone: None,
                 imperial: None,
                 place: None,

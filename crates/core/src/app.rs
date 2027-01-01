@@ -18,7 +18,7 @@ use crate::data::Shared;
 use crate::i18n;
 use crate::input::{self, Entry, FITS, Note};
 use crate::job::{JobError, PluginEvent};
-use crate::manifest::{Action, Format, Input, InputKind, Manifest, Ready, Source};
+use crate::manifest::{Action, Address, Input, InputKind, Manifest, Ready, Source};
 use crate::panel::Panel;
 use crate::schedule::{Fetching, MINUTE, Step, part_of_days};
 use crate::settings::{FIRST_LOOK, Screen, Settings, look};
@@ -39,6 +39,8 @@ const NO_CLOCK: Duration = Duration::from_secs(3 * 60);
 /// How long Home stays, and how long if a phone needs its code.
 const HOME: Duration = MINUTE;
 const HOME_FOR_CODE: Duration = Duration::from_secs(10 * 60);
+/// How long Home at least does not open by itself again.
+const TELL_AGAIN: Duration = Duration::from_secs(60 * 60);
 /// How far ahead a message may have been sent, because the clock has been corrected since.
 const CORRECTED: SignedDuration = SignedDuration::from_mins(5);
 
@@ -175,7 +177,10 @@ pub enum Event {
     /// A phone has used the code on the panel.
     SignedIn,
     /// The address of the board has changed.
-    Door,
+    Door {
+        /// Nobody has seen it yet, nor can ask for it at the panel: Home opens by itself.
+        tell: bool,
+    },
     /// Someone wants these data fetched now. The panel need not refresh for it.
     Renew(Feed),
     /// Somebody has typed or chosen something.
@@ -340,6 +345,14 @@ pub struct App {
     home: Option<Home>,
     /// The next picture of Home or a notice needs another code.
     new_code: bool,
+    /// Home has to open by itself for the address.
+    untold: bool,
+    /// It has, but the panel has not shown it yet.
+    telling: bool,
+    /// When it may do so again.
+    tells_again: Duration,
+    /// The address has changed since the last picture was made.
+    moved: bool,
     /// When a notice may say that the clock is not set.
     clock_waits: Duration,
     /// Set until the choice by hand has given a picture or an error.
@@ -616,14 +629,15 @@ pub fn lacks_data(feeds: &[Feed], has_failed: impl Fn(&Feed) -> bool) -> bool {
 /// What a screen waits for before it has anything to show.
 pub fn missing(settings: &Settings, screen: &Screen, manifest: &Manifest) -> Missing {
     let uses = |shared| manifest.uses.contains(&shared);
+    let needs_place = uses(Shared::Weather) || uses(Shared::Place);
     let missing = Missing {
-        place: uses(Shared::Weather) && settings.place_of(screen).is_none(),
+        place: needs_place && settings.place_of(screen).is_none(),
         calendars: uses(Shared::Calendars) && settings.calendars.is_empty(),
     };
-    let feeds = feeds(settings, screen, manifest).into_iter();
-    let feeds: Vec<_> = feeds.map(|(feed, _)| feed).collect();
-    let is_missing = |feed: &Feed| missing.place && matches!(feed, Feed::Weather(_));
-    let waits = missing.calendars && feeds.is_empty() || lacks_data(&feeds, is_missing);
+    let waits = match missing.place {
+        true => missing.calendars || !uses(Shared::Calendars),
+        false => missing.calendars && feeds(settings, screen, manifest).is_empty(),
+    };
     if waits { missing } else { Missing::default() }
 }
 
@@ -643,8 +657,18 @@ pub fn same_data(feed: &Feed, old: &Setup, new: &Setup) -> bool {
             both.is_some_and(|((before, its), (screen, manifest))| {
                 // The days of its events are those of a zone.
                 let source = manifest.sources.iter().find(|its| its.name == *name);
-                let is_calendar = source.is_some_and(|its| its.format == Format::Calendar);
+                let is_calendar = source.is_some_and(Source::is_calendar);
+                let is_script = source.is_some_and(|its| its.load().is_some());
+                let reads_panel = source
+                    .and_then(Source::address)
+                    .is_some_and(Address::reads_panel);
                 let is_same_zone = || old.zone_of(before, its) == new.zone_of(screen, manifest);
+                // What only scripts know.
+                let of_script = |setup: &Setup| {
+                    let panel = &setup.panel;
+                    let region = setup.settings.region.clone();
+                    (panel.width, panel.height, panel.palette, region)
+                };
                 let of_panel = |setup: &Setup, screen, manifest| {
                     let locale = setup.settings.locale_of(screen, manifest);
                     (locale.lang, locale.imperial)
@@ -652,9 +676,12 @@ pub fn same_data(feed: &Feed, old: &Setup, new: &Setup) -> bool {
                 let is_same_panel =
                     || of_panel(old, before, its) == of_panel(new, screen, manifest);
                 before.plugin == screen.plugin
-                    && (!is_calendar || is_same_zone())
-                    && (!source.is_some_and(Source::reads_panel) || is_same_panel())
-                    && its.sources == manifest.sources
+                    && (!(is_calendar || is_script) || is_same_zone())
+                    && (!(reads_panel || is_script) || is_same_panel())
+                    && (!is_script || of_script(old) == of_script(new))
+                    && (&its.sources, &its.sites) == (&manifest.sources, &manifest.sites)
+                    && before.secrets == screen.secrets
+                    && before.trusted == screen.trusted
                     && its.settings_with(&before.settings)
                         == manifest.settings_with(&screen.settings)
             })
@@ -682,6 +709,10 @@ impl App {
             by_hand: None,
             home: None,
             new_code: false,
+            untold: false,
+            telling: false,
+            tells_again: Duration::ZERO,
+            moved: false,
             clock_waits: NO_CLOCK,
             attempt: None,
             listed: None,
@@ -707,6 +738,12 @@ impl App {
         };
         app.renew(setup, Some(states));
         app
+    }
+
+    /// The program has run before since the board was switched on: Home may have opened by itself
+    /// just now.
+    pub fn has_told(&mut self, now: Now) {
+        self.tells_again = now.steady + TELL_AGAIN;
     }
 
     pub fn setup(&self) -> &Setup {
@@ -831,7 +868,11 @@ impl App {
             Event::SignedIn => {
                 self.home.take_if(|home| home.for_code);
             }
-            Event::Door => self.renew_address(),
+            Event::Door { tell } => {
+                self.untold = tell;
+                self.moved = true;
+                self.renew_address();
+            }
             Event::Entry {
                 number,
                 screen,
@@ -852,6 +893,7 @@ impl App {
         }
         self.home
             .take_if(|home| home.end().is_some_and(|end| end <= now.steady));
+        self.tell_address();
         self.answer_entries();
         self.start();
         self.answer()
@@ -884,6 +926,7 @@ impl App {
             self.rested,
             self.listed_since + every,
             self.own.retry,
+            self.tells_again,
             self.clock_waits,
         ]
         .into_iter()
@@ -1129,6 +1172,43 @@ impl App {
             for_code,
             shown: None,
         });
+    }
+
+    /// Opens Home by itself if the address is a new one. Presses go first.
+    fn tell_address(&mut self) {
+        // What is made before the first picture can wait.
+        let is_free = self.running.is_none() || self.picture.is_none();
+        let has_failed = self.picture.is_some() && self.shown.is_none();
+        let from = self.rested.max(self.own.retry).max(self.tells_again);
+        if !self.untold
+            || self.now.wall.is_none()
+            || self.home.is_some()
+            || self.notice().is_some()
+            || self.asked
+            || self.drawing.is_some()
+            || !is_free
+            || has_failed
+            || from > self.now.steady
+        {
+            return;
+        }
+        if let Some(job) = &mut self.running {
+            job.old = true;
+        }
+        self.telling = true;
+        self.open_home(false, false);
+    }
+
+    /// Home and notices have the address.
+    fn note_told(&mut self) {
+        if self.on_panel().is_none_or(|page| page.screen().is_some()) {
+            return;
+        }
+        if mem::take(&mut self.telling) {
+            self.tells_again = self.now.steady + TELL_AGAIN;
+        }
+        // Then only the next picture has the new one.
+        self.untold &= self.moved;
     }
 
     /// Whether a code is on the panel or on its way there.
@@ -1403,10 +1483,11 @@ impl App {
     /// until a new setup.
     pub fn rests(&self, screen: &str) -> bool {
         let known = self.setup.screen(screen).zip(self.memories.get(screen));
-        let Some(((_, manifest), memory)) = known else {
+        let Some(((its, manifest), memory)) = known else {
             return true;
         };
-        memory.empty.is_some()
+        missing(&self.setup.settings, its, manifest).any()
+            || memory.empty.is_some()
             || manifest.uses.contains(&Shared::Photos)
                 && self.photos.get(screen).is_none_or(Vec::is_empty)
             || memory.failures >= PATIENCE && self.now.steady < memory.retry
@@ -2064,6 +2145,7 @@ impl App {
             outdated: job.outdated,
         });
         self.renewed = false;
+        self.moved = false;
         let asked = mem::take(&mut self.asked);
         if self.shown != picture {
             self.shown = picture;
@@ -2071,6 +2153,7 @@ impl App {
             let fast = asked && self.setup.settings.fast && self.setup.panel.fast.is_some();
             self.effects.push(Effect::Show { fast });
         } else {
+            self.note_told();
             self.begin_home();
         }
     }
@@ -2119,7 +2202,9 @@ impl App {
         }
         self.rested = self.now.steady + self.setup.panel.min_interval;
         self.begin_home();
-        if !ok {
+        if ok {
+            self.note_told();
+        } else {
             self.shown = None;
             if let Some(picture) = &mut self.picture {
                 picture.outdated = true;

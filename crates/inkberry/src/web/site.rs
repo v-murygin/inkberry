@@ -9,8 +9,8 @@ use std::time::Duration;
 use axum::body::Bytes;
 use axum::extract::{ConnectInfo, Path, RawQuery, Request, State as Of};
 use axum::http::header::{
-    ACCEPT, ACCEPT_LANGUAGE, CACHE_CONTROL, CONTENT_TYPE, COOKIE, HeaderMap, HeaderValue,
-    SET_COOKIE,
+    ACCEPT, ACCEPT_LANGUAGE, CACHE_CONTROL, CONTENT_TYPE, COOKIE, HOST, HeaderMap, HeaderValue,
+    REFERER, SET_COOKIE,
 };
 use axum::http::{StatusCode, Uri};
 use axum::middleware::{Next, from_fn, from_fn_with_state};
@@ -27,7 +27,7 @@ use jiff::Timestamp;
 use jiff::civil::Date;
 use serde_json::json;
 use tokio::sync::{Semaphore, oneshot};
-use tokio::time::timeout;
+use tokio::time::{sleep, timeout};
 
 use super::auth::{Auth, Phone};
 use super::live::{self, Inks, Input, Live, lock, soften};
@@ -36,14 +36,17 @@ use super::pages::calendars::Trials;
 use super::pages::form::{self, Form};
 use super::pages::{self, Visit};
 use super::{Connection, others, uploads, whole};
+use crate::fetch::device::Stranger;
+use crate::fetch::for_script;
 use crate::fetch::ical::{Fault, Trial};
 use crate::fetch::places::Found;
 use crate::others::{Fault as NoPlugin, Look, News, Seen, Source, Staged, Wanted};
 use crate::photos::{self, Held};
 use crate::plugins::{Plugins, Refused};
 use crate::problems::{Kind, Problem, Topic};
-use crate::release::Version;
+use crate::release::{Version, own_version};
 use crate::run::{Draft, Subject};
+use crate::system::{PATIENCE, System, Wish};
 
 /// Pairs of address and content, as they stand below `pages`.
 macro_rules! files {
@@ -57,12 +60,12 @@ const FILES: &[(&str, &[u8])] = files![
     "css/site.css" "css/form.css" "css/parts.css" "css/shelf.css" "css/ask.css" "css/why.css"
     "css/still.css" "css/places.css" "css/refused.css" "css/panel.css" "css/keys.css"
     "css/home.css" "css/in.css" "css/plugin.css" "css/calendar.css" "css/broken.css"
-    "css/schedule.css" "css/settings.css" "css/glance.css"
-    "css/date.css" "css/note.css" "css/tasks.css" "css/photos.css" "css/place.css"
+    "css/schedule.css" "css/week.css" "css/settings.css" "css/glance.css"
+    "css/date.css" "css/ways.css" "css/note.css" "css/tasks.css" "css/photos.css" "css/place.css"
     "css/install.css"
     "js/room.js" "js/site.js" "js/day.js" "js/form.js" "js/hours.js" "js/sheets.js" "js/panel.js"
     "js/panel-parts.js" "js/fly.js" "js/in.js" "js/plugin.js" "js/schedule.js" "js/buttons.js" "js/link.js"
-    "js/language.js" "js/tasks.js" "js/photos.js" "js/place.js" "js/install.js" "photo.js"
+    "js/language.js" "js/tasks.js" "js/photos.js" "js/place.js" "js/install.js" "js/trust.js" "photo.js"
     "live.js" "fonts/onest.woff2" "fonts/sofia.woff2" "img/plaster.webp" "img/sun.svg"
     "img/gold.svg" "img/moon.svg" "img/icon.svg" "img/code.svg"
 ];
@@ -121,9 +124,31 @@ pub struct State {
     pub taken_over: Option<(String, Timestamp)>,
     /// The folder with the photos, for `Photos::new`.
     pub data: PathBuf,
+    /// If the board can be switched off from here.
+    pub system: Option<System>,
 }
 
 impl State {
+    /// Whether the program runs without its panel, see `Problem::lacks_panel`.
+    pub fn lacks_panel(&self) -> bool {
+        self.problems.iter().any(Problem::lacks_panel)
+    }
+
+    /// The device that a plugin asks and whose certificate, as it is now, nobody has agreed to.
+    pub fn stranger(&self, id: &str) -> Option<&Stranger> {
+        let (screen, manifest) = self.setup.screen(id)?;
+        let whom = for_script(manifest, screen);
+        let problems = self.problems.iter().filter(|problem| {
+            matches!(&problem.topic, Topic::Data(Feed::Source { screen, .. }) if screen == id)
+        });
+        let mut strangers = problems.filter_map(|problem| problem.cause.stranger.as_ref());
+        strangers.find(|its| {
+            // The address can be another one since the problem came up.
+            let trusted = screen.trusted.get(&its.site.name());
+            whom.has_typed(&its.site) && trusted != Some(&its.fingerprint)
+        })
+    }
+
     /// Whether a plugin has a picture now. If not, the loop need not be asked for one.
     pub fn draws(&self, id: &str) -> bool {
         let its = self.setup.screen(id);
@@ -276,6 +301,7 @@ pub fn router(
         .route("/problems/again", post(check_again))
         .route("/phones/remove", post(remove_phone))
         .route("/phones/remove-others", post(remove_other_phones))
+        .route("/system", post(ask_system))
         .merge(pages::routes())
         .merge(uploads::routes())
         .merge(others::routes())
@@ -366,7 +392,9 @@ async fn posted(
     }
     let is_plugin = path.starts_with("plugins/");
     let mut visit = site.visit(Some(phone), &headers, &uri, path);
-    visit.carried = Some(Form::parse(&body));
+    let mut carried = Form::parse(&body);
+    carried.drop_secrets();
+    visit.carried = Some(carried);
     if !is_plugin && !visit.locates() {
         return StatusCode::METHOD_NOT_ALLOWED.into_response();
     }
@@ -444,12 +472,18 @@ pub(super) fn status(refusal: &Refusal) -> StatusCode {
 async fn preview(
     Of(site): Of<Arc<Site>>,
     RawQuery(query): RawQuery,
+    headers: HeaderMap,
     body: Bytes,
 ) -> Result<Response, StatusCode> {
     let form = match query.filter(|_| body.is_empty()) {
         Some(query) => Form::parse(query.as_bytes()),
         None => Form::parse(&body),
     };
+    // A link on a page by somebody else could have the board ask an address of their choice. Our own
+    // pages always say where they come from, see `protect`.
+    if body.is_empty() && form.has_settings() && !comes_from_us(&headers) {
+        return Err(StatusCode::FORBIDDEN);
+    }
     let on_panel = lock(&site.live).status.screen.clone();
     let today = site.today();
     let wrong = |_| StatusCode::UNPROCESSABLE_ENTITY;
@@ -483,6 +517,13 @@ async fn preview(
     .await
 }
 
+fn comes_from_us(headers: &HeaderMap) -> bool {
+    let header = |name| headers.get(name)?.to_str().ok();
+    let place = header(REFERER).and_then(|from| from.strip_prefix("http://"));
+    let host = place.map(|place| place.split('/').next().unwrap_or_default());
+    host.is_some() && host == header(HOST)
+}
+
 async fn tile(Of(site): Of<Arc<Site>>, Path(screen): Path<String>) -> Result<Response, StatusCode> {
     {
         let state = lock(&site.state);
@@ -496,8 +537,8 @@ async fn tile(Of(site): Of<Arc<Site>>, Path(screen): Path<String>) -> Result<Res
     site.image(Subject::Screen(screen), None, None).await
 }
 
-/// A plugin by its first sample, whether or not it is in the list. `?lang=de&units=imperial` shows it
-/// with another language and other units than the panel has.
+/// A plugin by its first sample, whether or not it is in the list. `?lang=de&units=imperial&clock=12`
+/// shows it with another language, other units and another clock than the panel has.
 async fn sample(
     Of(site): Of<Arc<Site>>,
     Path(plugin): Path<String>,
@@ -514,6 +555,7 @@ async fn sample(
             let mut settings = Box::new(state.setup.settings.clone());
             settings.lang = Some(lang.to_owned());
             settings.imperial = query.get("units") == Some("imperial");
+            settings.twelve_hours = query.get("clock") == Some("12");
             settings
         })
     };
@@ -592,13 +634,52 @@ async fn remove_other_phones(
     Redirect::to(pages::PHONES)
 }
 
+/// `do`: the name of a `Wish`. `version`: the one that the page About has offered.
+async fn ask_system(Of(site): Of<Arc<Site>>, body: Bytes) -> Response {
+    let form = Form::parse(&body);
+    let now = (site.links.now)().steady;
+    let wish = form.get("do").and_then(Wish::named);
+    let state = &mut *lock(&site.state);
+    let lacks_panel = state.lacks_panel();
+    let (Some(wish), Some(system)) = (wish, &mut state.system) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let is_update = wish == Wish::Update;
+    // The page can be older than the last update, or than the trouble with the panel.
+    let version = form.get("version").and_then(|its| its.parse().ok());
+    let is_newer = version.is_some_and(|its: Version| its > own_version());
+    if !is_update || (is_newer && !lacks_panel) {
+        system.ask(wish, now);
+        tokio::spawn(take_back(site.clone()));
+    }
+    Redirect::to(if is_update {
+        "/settings/about"
+    } else {
+        "/settings"
+    })
+    .into_response()
+}
+
+/// Has a wish end when nobody waits for it any more, also if no phone looks.
+async fn take_back(site: Arc<Site>) {
+    sleep(PATIENCE).await;
+    let now = (site.links.now)().steady;
+    if let Some(system) = &mut lock(&site.state).system {
+        system.take_back(now);
+    }
+}
+
 impl Site {
     pub async fn save(&self, edit: Edit) -> Result<Saved, Refusal> {
         let (answer, answered) = oneshot::channel();
         let answer = Box::new(|result| drop(answer.send(result))); // the phone may have gone
         (self.links.change)((edit, answer));
         let nobody = Refusal::NotSaved("nobody has answered".to_owned());
-        answered.await.unwrap_or(Err(nobody))
+        let mut saved = answered.await.unwrap_or(Err(nobody))?;
+        if lock(&self.state).lacks_panel() {
+            saved.draws = Some(false);
+        }
+        Ok(saved)
     }
 
     /// Changes what a form says, and sends what was typed into its plugin. A mistake in one of the
@@ -673,7 +754,8 @@ impl Site {
         let answer = Box::new(|result| drop(answer.send(result))); // the phone may have gone
         (self.links.enter)((screen, entry, answer));
         let nobody = Refusal::NotSaved("nobody has answered".to_owned());
-        answered.await.unwrap_or(Err(nobody))
+        let draws = answered.await.unwrap_or(Err(nobody))?;
+        Ok(draws && !lock(&self.state).lacks_panel())
     }
 
     /// Looks for places first, if the page wants some.
@@ -690,7 +772,7 @@ impl Site {
             (self.links.find)((text, visit.lang.clone(), answer));
             visit.found = Some(found.await.unwrap_or_else(|_| nobody()));
         }
-        if visit.path == ABOUT {
+        if visit.path == ABOUT && visit.under_way().is_none() {
             let (answer, version) = oneshot::channel();
             (self.links.newest)(Box::new(|version| {
                 let _ = answer.send(version); // it may be too late
@@ -821,8 +903,9 @@ fn is_untouched(entry: &Entry, note: &Note) -> bool {
 
 /// A sheet with nothing on it.
 pub(super) fn blank(state: &State) -> Response {
-    let mut blank = live::blank(&state.setup.panel);
-    soften(&mut blank, state.setup.panel.palette);
+    let panel = &state.setup.panel;
+    let mut blank = live::blank((panel.width, panel.height), panel.palette);
+    soften(&mut blank, panel.palette);
     ([(CONTENT_TYPE, "image/png")], blank).into_response()
 }
 

@@ -2,7 +2,7 @@
   "name": "Message",
   "open": "Ou ouvrez",
   "code": "Code",
-  "offline": "Il n’est pas connecté au réseau de la maison : vérifiez le routeur.",
+  "offline": "Il n’est pas connecté au réseau de la maison. Le routeur est-il allumé ? Si le Wi-Fi est nouveau, donnez-lui l’ancien nom et l’ancien mot de passe.",
   "setup": {
     "title": "Configurez le panneau",
     "text": "Visez le code avec l’appareil photo d’un téléphone."
@@ -17,7 +17,7 @@
   },
   "no_data": {
     "title": "Aucune donnée n’est encore arrivée",
-    "text": "Vérifiez qu’internet fonctionne à la maison ; le panneau reprendra de lui-même."
+    "text": "Si elles tardent, ouvrez le panneau sur un téléphone pour savoir pourquoi."
   },
   "no_place": {
     "title": "Le panneau n’a pas encore de lieu",

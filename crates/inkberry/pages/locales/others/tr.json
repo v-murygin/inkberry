@@ -14,7 +14,7 @@
     "list": {
       "title": "Diğer eklentiler",
       "find": "Başka eklentiler bul",
-      "lead": "Inkberry geliştiricileri bu eklentileri gözden geçirdi. Birini yüklemeden önce neler yapabileceğini görürsünüz.",
+      "lead": "Inkberry geliştiricileri bu eklentileri gözden geçirdi. Her birinde neler yapabileceği yazar.",
       "install": "Yükle",
       "all_one": "Eklentiyi göster",
       "all_other": "{{count}} eklentinin tümünü göster",
@@ -70,7 +70,8 @@
     "reading": {
       "title": "Eklenti yükleniyor",
       "from": "Kaynak: {{host}}",
-      "stay": "Bu sayfadan ayrılabilirsiniz. 10 dakika boyunca “Bağlantıdan veya dosyadan” bölümünden geri dönebilirsiniz."
+      "stay": "Bu sayfadan ayrılabilirsiniz. 10 dakika boyunca “Bağlantıdan veya dosyadan” bölümünden geri dönebilirsiniz.",
+      "at_once": "Gelir gelmez yüklenir. Bu sayfadan ayrılabilirsiniz: Sonra onu “{{more}}” bölümünde bulursunuz."
     },
     "several": {
       "title": "Hangi eklenti?",
@@ -104,6 +105,8 @@
     },
     "may": {
       "asks": "{{host}} sitesine bağlanır",
+      "asks_all": "{{hosts}} sitelerine bağlanır",
+      "asks_below": "Adresi .{{host}} ile biten bütün sitelere bağlanır",
       "asks_any": "Girdiğiniz bir adrese bağlanır",
       "home": "Evinizdeki bir cihaza bağlanır",
       "home_which": "{{address}}, {{every}}.",
@@ -115,6 +118,11 @@
       "every_hours_other": "{{count}} saatte bir",
       "learns": "Bunu {{every}} yapar. Site evinizin internet adresini görür.",
       "learns_more": "Bunu {{every}} yapar. Site evinizin internet adresini ve şunları görür: {{things}}.",
+      "by_script": "Bağlantıyı eklentinin kendi yazılımı kurar.",
+      "tells": "Panelin bilgilerini gönderebilir",
+      "tells_note": "Eklentinin yazılımı, bağlandığı her yere panelin dilini, birimlerini, ülkesini, saat dilimini ve boyutunu gönderebilir.",
+      "sends": "Girdiklerinizi gönderebilir",
+      "sends_note": "Eklentinin yazılımı, bağlandığı her yere şunları gönderebilir: {{labels}} için girdikleriniz, ayrıca panelin dili, birimleri, ülkesi, saat dilimi ve boyutu.",
       "entered": "{{labels}} için girdikleriniz",
       "language": "panelin dili",
       "units": "panelin birimleri",
@@ -128,7 +136,9 @@
       "script_note": "Bu yazılım yalıtılmış olarak çalışır ve çok uzun sürerse durdurulur.",
       "script_open": "Bu yazılım çok uzun sürerse durdurulur.",
       "nothing": "Yalnızca kendi resmini çizer",
-      "nothing_note": "Hiçbir yere bağlanmaz."
+      "nothing_note": "Hiçbir yere bağlanmaz.",
+      "key": "Anahtar veya parola gerektirir",
+      "key_optional": "Anahtar veya parola kullanabilir"
     },
     "allow": {
       "device": "Bu eklentinin evimdeki {{address}} adresine bağlanmasına izin veriyorum",

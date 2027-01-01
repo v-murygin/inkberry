@@ -22,18 +22,30 @@ BUILDS = {
     "arm64": ("aarch64-unknown-linux-gnu", []),
     "armv6": ("arm-unknown-linux-gnueabihf", ["--no-default-features"]),
 }
+# What lies beside the program as it is in packaging/.
+PARTS = ["inkberry.service", "inkberry-system.path", "inkberry-system.service", "system.sh"]
 # What may be part of the program. Another licence is a question for a person.
 KNOWN_LICENCES = {
-    "0BSD", "Apache-2.0", "BSD-3-Clause", "BSL-1.0", "CDLA-Permissive-2.0", "ISC", "MIT",
-    "MPL-2.0", "Unicode-3.0", "Unlicense", "Zlib",
+    "0BSD", "Apache-2.0", "BlueOak-1.0.0", "BSD-2-Clause", "BSD-3-Clause", "BSL-1.0",
+    "CDLA-Permissive-2.0", "ISC", "MIT", "MPL-2.0", "Python-2.0.1", "Unicode-3.0",
+    "Unicode-DFS-2016", "Unlicense", "Zlib",
 }
 LICENCE_FILE = re.compile(r"(licen[cs]e|copying|notice|patents|unlicense)([-_.].*)?", re.IGNORECASE)
 CODE = {".rs", ".c", ".h", ".js", ".py"}
 # Crates without a file of their own share the one of their project.
 SUPPLIED = {
     "gpiocdev-uapi": "gpiocdev",
+    "monty-types": "monty",
     "rquickjs-core": "rquickjs",
     "rquickjs-sys": "rquickjs",
+    "ruff_python_ast": "ruff",
+    "ruff_python_codegen": "ruff",
+    "ruff_python_literal": "ruff",
+    "ruff_python_parser": "ruff",
+    "ruff_python_stdlib": "ruff",
+    "ruff_python_trivia": "ruff",
+    "ruff_source_file": "ruff",
+    "ruff_text_size": "ruff",
 }
 # What does not come as a crate: its line in the list, and the file with its licence.
 OTHERS = {
@@ -52,6 +64,8 @@ OTHERS = {
         "packaging/licences/inky.txt",
     "Waveshare e-Paper, commands and values for its panels | MIT | https://github.com/waveshareteam/e-Paper":
         "packaging/licences/waveshare.txt",
+    "Waveshare e-Paper E, commands and values for its panels of 7.09, 7.5 and 8.14 inches | Apache-2.0 | https://github.com/waveshareteam":
+        "packaging/licences/waveshare-apache.txt",
     "epaper-dithering, measured colours of a panel | MIT | https://github.com/OpenDisplay/epaper-dithering":
         "packaging/licences/epaper-dithering.txt",
     "esp32-photoframe, measured colours of a panel | MIT | https://github.com/aitjcize/esp32-photoframe":
@@ -66,6 +80,8 @@ OTHERS = {
         None,
     "Open-Meteo, the recorded weather | CC-BY-4.0 | https://open-meteo.com/": None,
 }
+# Where the program looks for its list of plugins.
+PLUGINS = "https://github.com/v-murygin/inkberry-plugins"
 LINE = "=" * 100
 
 
@@ -77,7 +93,8 @@ def build():
     """Rust writes the paths of the sources into a program. Those of this computer are private."""
     cargo = os.environ.get("CARGO_HOME") or Path.home() / ".cargo"
     flags = f"--remap-path-prefix={cargo}=/cargo --remap-path-prefix={ROOT}=/inkberry"
-    subprocess.run([ROOT / "tools/build"], check=True, env={**os.environ, "RUSTFLAGS": flags})
+    env = {"INKBERRY_PLUGINS": PLUGINS, **os.environ, "RUSTFLAGS": flags}
+    subprocess.run([ROOT / "tools/build"], check=True, env=env)
     programs = {name: (ROOT / f"target/{target}/release/inkberry").read_bytes()
                 for name, (target, _) in BUILDS.items()}
     for name, program in programs.items():
@@ -172,7 +189,7 @@ def main():
     for name, (target, features) in BUILDS.items():
         pack(OUTPUT / f"inkberry-{name}.tar.gz", {
             "inkberry": (programs[name], 0o755),
-            "inkberry.service": ((ROOT / "packaging/inkberry.service").read_bytes(), 0o644),
+            **{file: ((ROOT / "packaging" / file).read_bytes(), 0o644) for file in PARTS},
             "LICENSE": ((ROOT / "LICENSE").read_bytes(), 0o644),
             "THIRD-PARTY.txt": (notices(target, features).encode(), 0o644),
             "RUST-LIBRARY.html": (rust_library.read_bytes(), 0o644),

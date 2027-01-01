@@ -8,7 +8,8 @@
 .looks :checked + .print { outline: 4px solid var(--berry); outline-offset: 3px; }
 .looks :focus-visible + .print { outline: 4px dashed var(--berry); outline-offset: 3px; }
 .never { max-width: 36rem; margin-top: 1rem; } #when:not(:has([value=always]:checked)) .never { display: none; }
-[data-tell]:not(:empty) { font-weight: 600; } .code { padding: .7rem .9rem; background: var(--paper); font: 500 .9375rem/1.45 ui-monospace, Menlo, Consolas, monospace; max-width: 44rem; }
+[data-tell]:not(:empty) { font-weight: 600; } .code { padding: .7rem .9rem; background: var(--paper); font: 500 .9375rem/1.45 ui-monospace, Menlo, Consolas, monospace; max-width: 44rem; overflow-wrap: anywhere; }
+#trust { margin-top: 1.5rem; } .duo > #trust { grid-column: 1 / -1; margin: 0; }
 /* The print goes from its nail to the shelf, while the page changes. */
 #edit .hung .print, .placed .print { view-transition-name: print; }
 .placed .shelf, .cannot .shelf { grid-template-columns: 1fr; max-width: 34rem; } .placed .stand, .cannot .stand { padding-inline: 9%; } :is(.placed, .cannot) .stand::after { margin-inline: -10.9%; } .cannot .print img { opacity: .4; }
@@ -18,16 +19,11 @@
 .offers { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2rem 3rem; margin-top: 1.75rem; } .offers li { display: flex; flex-wrap: wrap; gap: 1.1rem; align-items: start; }
 .pic { position: relative; flex: 0 1 7.5rem; } .pic .bang { top: -1.1rem; right: -1.1rem; } .pic .print { padding: 4px; } .offers .what { flex: 1 1 8.5rem; min-width: 0; padding: 0; } .offers h3 { font-size: 1.375rem; } .offers .has { color: var(--quiet); font-weight: 600; } .offers .do { margin-top: .5rem; }
 
-.shelf.big { grid-template-columns: minmax(0, 1fr); row-gap: 2.5rem; }
-.big .print { padding: 2.2%; } .big .stand { padding-inline: 5%; } .big .stand::after { margin-inline: -5.6%; height: 1.25rem; }
 .what { padding: .5rem 5% 0; } .what h3 { font-size: 1.625rem; } .what h3 a { overflow-wrap: anywhere; display: inline-flex; align-items: center; min-height: 2.75rem; }
 .what p { margin-top: .25rem; } .what .gap { margin-top: .8rem; } .what .when { font-weight: 600; margin-top: 0; }
-@media (min-width: 45em) { .shelf.big { grid-template-columns: repeat(2, minmax(0, 1fr)); } .offers { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+@media (min-width: 45em) { .offers { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 @media (min-width: 56em) {
   .offers { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .shelf.big { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 3.5rem; }
-  .shelf.big:has(> :last-child:nth-child(3n + 1)) { grid-template-columns: repeat(4, 1fr); }
-  .shelf.big:has(> :last-child:is(:nth-child(1), :nth-child(2))) { grid-template-columns: repeat(2, 1fr); }
 }
 .mark { display: table; margin-bottom: .2rem; padding: 0 .5rem; background: var(--flag); color: #1a2024; font-weight: 600; font-size: .9375rem; }
 

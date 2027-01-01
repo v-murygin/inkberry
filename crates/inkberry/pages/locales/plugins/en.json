@@ -46,6 +46,21 @@
       "back": "Back to {{name}} without another place"
     },
     "units": "The same as the whole panel: {{units}}",
+    "secret": {
+      "saved": "Saved. No page shows it again. What you enter here takes its place.",
+      "moved": "If you change the address, enter this again too.",
+      "optional": "The plugin also works without it.",
+      "forget": "Remove what is saved",
+      "again": "The key or password that you typed is not saved. Enter it again: no page shows it."
+    },
+    "trust": {
+      "title": "Is this really your device?",
+      "what": "{{host}} shows a certificate, a kind of passport, that it has made itself. The panel cannot tell whether it is real, but you can. Until you trust it, the panel sends it nothing, not even your key.",
+      "changed": "Is this still your device?",
+      "what_changed": "A certificate is a kind of passport. {{host}} now shows a different one than the one you trusted. That is so after a renewal, or if another device answers in its place. Until you trust it, the panel sends it nothing.",
+      "compare": "Compare this fingerprint (SHA-256) with the one the device shows. In Proxmox, open the node, then System → Certificates, and there pveproxy-ssl.pem or, if it is not in the list, pve-ssl.pem. Other devices show it in their settings, under certificate, HTTPS or security. If it is another one or you do not find it, do not trust the device: somebody could be after your key.",
+      "act": "It is the same: trust this device"
+    },
     "name": {
       "copy": "So that you can tell it from the first one."
     },

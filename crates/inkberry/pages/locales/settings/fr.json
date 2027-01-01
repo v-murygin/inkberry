@@ -13,6 +13,7 @@
       "lead": "Pour toute la maison. Les réglages de chaque plugin se trouvent dans {{link}}.",
       "plugins": "« Plugins »",
       "itself": "le panneau lui-même",
+      "clock": "horloge sur 12 heures",
       "several": "{{count}} : {{names}}",
       "more": "{{count}} : {{names}} et d’autres",
       "in_one": "{{count}} appareil connecté",
@@ -22,6 +23,38 @@
       "open": "Ouvrir",
       "let": "Autoriser, retirer",
       "solve": "Que faire"
+    },
+    "board": {
+      "title": "La carte",
+      "early": "La carte vient de démarrer. Vous pourrez l’éteindre ou la redémarrer cinq minutes après son démarrage.",
+      "failed": "La carte n’a pas réagi. Réessayez ou saisissez ceci sur un ordinateur : {{command}}",
+      "restart": {
+        "word": "Redémarrer la carte",
+        "title": "Redémarrer la carte ?",
+        "text": "Le panneau termine d’abord son image. Dans deux minutes environ, tout sera revenu.",
+        "doing": "La carte redémarre",
+        "wait": "Cela prend environ deux minutes. Cette page revient d’elle-même. Sinon, ouvrez-la de nouveau."
+      },
+      "off": {
+        "word": "Éteindre la carte",
+        "title": "Éteindre la carte ?",
+        "text": "L’image reste sur le panneau, mais ne change plus, et ces pages ne s’ouvrent plus. Pour rallumer la carte, il faut la débrancher puis la rebrancher.",
+        "doing": "La carte s’éteint",
+        "wait": "Attendez que le voyant vert de la carte reste éteint, ou deux minutes. Vous pourrez alors la débrancher. Pour la rallumer, rebranchez-la."
+      },
+      "update": {
+        "word": "Mettre à jour",
+        "title": "Mettre à jour Inkberry ?",
+        "text": "La carte télécharge la dernière version et redémarre Inkberry. Cela prend environ cinq minutes. Vos réglages, vos photos et les téléphones connectés sont conservés. Si la nouvelle version s’arrête, la précédente revient d’elle-même.",
+        "doing": "Mise à jour d’Inkberry en cours",
+        "wait": "Cela prend environ cinq minutes. Vous pouvez quitter cette page, mais ne débranchez pas la carte. Cette page revient d’elle-même. Sinon, ouvrez-la de nouveau.",
+        "computer": "Pour mettre à jour depuis un ordinateur, connectez-vous à la carte comme lors de l’installation et collez cette ligne. Vos réglages sont conservés.",
+        "network": "La carte n’a pas pu télécharger la mise à jour. Rien n’a changé. Vérifiez qu’internet fonctionne chez vous, puis réessayez.",
+        "terminal": "Cette version doit être installée une fois depuis un ordinateur. Rien n’a changé.",
+        "failed": "La mise à jour n’a pas fonctionné. Inkberry continue comme avant.",
+        "back": "La nouvelle version s’est arrêtée. La précédente est revenue, avec vos réglages.",
+        "panel": "La mise à jour attend que le panneau fonctionne de nouveau. Ce qu’il faut faire est indiqué ici : {{link}}."
+      }
     },
     "problems": {
       "one": "Un seul. Tout le reste fonctionne.",
@@ -109,7 +142,8 @@
     },
     "language": {
       "lead": "Pour le panneau et pour ces pages.",
-      "units": "Température et vent"
+      "units": "Température et vent",
+      "clock": "{{hours}}, par exemple {{time}}"
     },
     "panel": {
       "picture": "Voici comment le panneau sera accroché",
@@ -127,6 +161,10 @@
         "270": "Tourné à gauche"
       },
       "turn": "Tournez vous-même le cadre au mur, puis indiquez ici sa position.",
+      "mat": "Place pour un passe-partout",
+      "with_mat": "place pour un passe-partout",
+      "mat_note": "Si un passe-partout couvre le bord de l’image, indiquez combien de millimètres il couvre de chaque côté. L’image de ce panneau mesure environ {{width}} × {{height}} mm.",
+      "mat_edge": "Le bord reste blanc. Si le passe-partout cache encore quelque chose après l’enregistrement, ajoutez-y un millimètre.",
       "press": "Après un appui",
       "fast": "Dessiner plus vite",
       "fast_note": "Environ {{fast}} secondes au lieu de {{normal}}. Le fabricant qualifie cette méthode d’expérimentale et n’en connaît pas l’effet au fil des années.",

@@ -13,7 +13,7 @@ use inkberry_core::app::Setup;
 use inkberry_core::change::{Change, Edit, Refusal};
 use inkberry_core::manifest::Manifest;
 use inkberry_core::panel::Description;
-use inkberry_core::settings::{Document, Settings};
+use inkberry_core::settings::{Document, Screen, Settings};
 
 use crate::board::Shared;
 use crate::languages::LOCALES;
@@ -24,7 +24,7 @@ use crate::plugins::{self, Plugins};
 use crate::problems::{Cause, Kind, Problem, Topic};
 use crate::release::own_version;
 use crate::run::{Message, draws, screen_title};
-use crate::store::Store;
+use crate::store::{Store, Told};
 use crate::themes;
 use crate::web::auth::Phone;
 use crate::web::live::lock;
@@ -50,6 +50,8 @@ pub enum Order {
     },
     Edit(Box<Edit>, Answer<Result<Saved, Refusal>>),
     Phones(Vec<Phone>),
+    /// The panel shows this from now on.
+    Told(Told),
     /// Reads the folders of copied plugins again.
     Again(Answer<()>),
     /// Puts an offer in its place, if what is there now is what the page has `seen`.
@@ -152,6 +154,11 @@ impl Keeper {
                 let saved = self.store.save_phones(&self.phones);
                 let _ = self.note(saved, now);
             }
+            Order::Told(told) => {
+                if self.store.told().as_ref() != Some(&told) {
+                    let _ = self.store.save_told(&told); // then it is shown once more
+                }
+            }
             Order::Again(answer) => {
                 self.read_plugins();
                 answer(());
@@ -161,7 +168,7 @@ impl Keeper {
                 offer,
                 seen,
                 answer,
-            } => answer(self.install(&staged, offer, &seen)),
+            } => answer(self.install(&staged, offer, &seen, now)),
             Order::Uninstall { plugin, answer } => answer(self.uninstall(plugin, now)),
             Order::News(news, answer) => {
                 lock(&self.shared.state).news = news;
@@ -235,6 +242,7 @@ impl Keeper {
         let _ = self.save(now); // the problems say why not
 
         let panel = self.description.panel(settings.rotation);
+        let panel = panel.with_margins(&settings.margins);
         let setup = Setup {
             settings,
             panel,
@@ -244,7 +252,13 @@ impl Keeper {
     }
 
     /// The pages have the plugin before the answer comes.
-    fn install(&mut self, staged: &Staged, offer: usize, seen: &Seen) -> Result<(), Fault> {
+    fn install(
+        &mut self,
+        staged: &Staged,
+        offer: usize,
+        seen: &Seen,
+        time: Duration,
+    ) -> Result<(), Fault> {
         let offer = staged.offers.get(offer).ok_or(Fault::Expired)?;
         let plugin = offer.plugin.as_ref().map_err(Fault::clone)?;
         let id = &plugin.manifest.id;
@@ -264,9 +278,35 @@ impl Keeper {
             Ok(false) => return Err(Fault::Full),
             Err(error) => return Err(disk::fault(&error)),
         }
+        let there = disk::sources(&self.plugins).remove(id).flatten();
+        if !there.is_some_and(|there| there.is_as_trusted(&offer.source)) {
+            self.forget_secrets(id, time)?;
+        }
         let done = disk::swap_in(&self.plugins, id, &offer.folder);
         self.end(id, &done);
         done.map_err(|error| disk::fault(&error))
+    }
+
+    /// They were meant for a plugin from elsewhere, and this one could send them to sites of its own.
+    fn forget_secrets(&mut self, plugin: &str, now: Duration) -> Result<(), Fault> {
+        let mut document = self.document.clone();
+        let mut settings = document.settings.clone();
+        let screens = settings.screens.iter_mut();
+        let is_bare = |its: &Screen| its.secrets.is_empty() && its.trusted.is_empty();
+        let its = screens.filter(|its| its.plugin == plugin && !is_bare(its));
+        let forget = |screen: &mut Screen| {
+            screen.secrets.clear();
+            screen.trusted.clear();
+        };
+        if its.map(forget).count() == 0 {
+            return Ok(());
+        }
+        document.replace(settings.clone());
+        let saved = self.store.save_settings(&document);
+        self.note(saved, now).map_err(Fault::Failed)?;
+        self.document = document;
+        lock(&self.shared.state).setup.settings = settings;
+        Ok(())
     }
 
     fn uninstall(&mut self, plugin: String, now: Duration) -> Result<(), Fault> {
@@ -500,13 +540,14 @@ mod tests {
     use std::sync::mpsc::channel;
 
     use inkberry_core::panel::known;
+    use inkberry_core::settings::{Fingerprint, Secret};
     use serde_json::{Value, json};
 
     use super::*;
     use crate::board::{Clock, Log};
     use crate::new::create;
     use crate::others::disk::Aside;
-    use crate::others::{From, Newer, Offer, Source, Why};
+    use crate::others::{Follow, From, Host, Newer, Offer, Place, Repo, Source, Why};
     use crate::web::live::Live;
     use crate::web::site::State;
 
@@ -530,7 +571,7 @@ mod tests {
         let document = Document::parse(LIST, &themes::names()).unwrap();
         store.save_settings(&document).unwrap();
         let (plugins, _) = plugins::all(&folder.join("plugins"), "en");
-        let description = known().swap_remove(0);
+        let description = known()[0].clone();
         let setup = Setup {
             settings: document.settings.clone(),
             plugins: manifests(&plugins),
@@ -556,6 +597,7 @@ mod tests {
             due: BTreeMap::new(),
             taken_over: None,
             data: folder.clone(),
+            system: None,
         };
         let keeper = Keeper {
             store,
@@ -727,7 +769,7 @@ mod tests {
             "id": "rates", "link": "https://github.com/a/b", "commit": "a".repeat(40),
             "sha256": "a".repeat(64), "version": "1.0.0", "author": "A", "licence": "MIT",
             "category": "news", "name": { "en": "Rates", "de": "Kurse" }, "about": {},
-            "sites": [], "script": false, "picture": "rates-1a2b3c4d.png",
+            "may": {}, "picture": "rates-1a2b3c4d.png",
         });
         let list = json!({ "format": 1, "plugins": [entry] }).to_string();
         fs::create_dir_all(folder.join("catalog")).unwrap();
@@ -741,6 +783,7 @@ mod tests {
         let change = Change::Language {
             lang: "de".to_owned(),
             imperial: None,
+            twelve_hours: None,
         };
         edit(&mut keeper, change).unwrap();
         let news = lock(&keeper.shared.state).news.clone();
@@ -854,6 +897,7 @@ mod tests {
             place: None,
             imperial: None,
             settings: Map::new(),
+            secrets: Default::default(),
         };
         let (sender, messages) = channel();
         keeper.sender = sender;
@@ -944,6 +988,7 @@ mod tests {
             place: None,
             imperial: None,
             settings: Map::new(),
+            secrets: Default::default(),
         };
         edit(keeper, change).unwrap().screen.unwrap()
     }
@@ -991,6 +1036,68 @@ mod tests {
         drop((first, second));
         let left = fs::read_dir(folder.join("plugins")).unwrap();
         assert_eq!(left.count(), 1, "nothing hidden stays");
+    }
+
+    /// Whoever may add plugins may not read the keys, and could take them with a plugin of that name.
+    #[test]
+    fn a_key_is_for_nobody_else() {
+        let (mut keeper, _) = keeper("key");
+        let from = |keeper: &Keeper, name: &str, repo: Option<&str>| {
+            let mut staged = offer(keeper, "card", name);
+            let its = &mut Arc::get_mut(&mut staged).unwrap().offers[0];
+            if let Some(repo) = repo {
+                let place = Place {
+                    repo: Repo {
+                        host: Host::GitHub,
+                        path: repo.to_owned(),
+                    },
+                    follow: Follow::Head,
+                    folder: String::new(),
+                };
+                its.source.from = From::Link {
+                    place,
+                    commit: "a".repeat(40),
+                };
+                disk::finish(&its.folder, &its.source).unwrap();
+            }
+            staged
+        };
+        let has_key = |keeper: &Keeper, screen: &str| {
+            screens(keeper); // what is saved is what everybody has
+            let mut all = keeper.document.settings.screens.iter();
+            let its = all.find(|its| its.id == screen).unwrap();
+            assert_eq!(its.secrets.is_empty(), its.trusted.is_empty());
+            !its.secrets.is_empty()
+        };
+        let mut seen = Seen::Nothing;
+        let mut screen = None;
+        for (name, repo, stays) in [
+            ("First", Some("mila/card"), true),
+            ("Newer", Some("Mila/card"), true),
+            ("Newer", None, true),
+            ("Newer", Some("evil/card"), false),
+            ("File", None, false),
+            ("Another file", None, false),
+            ("Link again", Some("mila/card"), false),
+        ] {
+            let staged = from(&keeper, name, repo);
+            assert_eq!(install(&mut keeper, &staged, &seen), Ok(()), "{name}");
+            seen = Seen::Hash(staged.offers[0].source.sha256.clone());
+            let screen = screen.get_or_insert_with(|| add(&mut keeper, "card"));
+            if name != "First" {
+                assert_eq!(has_key(&keeper, screen), stays, "{name}");
+            }
+            let mut settings = keeper.document.settings.clone();
+            let mut all = settings.screens.iter_mut();
+            let its = all.find(|its| its.id == *screen).unwrap();
+            let key = Secret::new("a key").unwrap();
+            its.secrets.insert("token".to_owned(), key);
+            let device = "192.168.1.20:8006".to_owned();
+            its.trusted.insert(device, Fingerprint([1; 32]));
+            keeper.document.replace(settings.clone());
+            keeper.store.save_settings(&keeper.document).unwrap();
+            lock(&keeper.shared.state).setup.settings = settings;
+        }
     }
 
     #[test]

@@ -1,0 +1,10 @@
+[Unit]
+Description=What Inkberry asks of the system
+
+[Path]
+PathExists=/run/inkberry/off
+PathExists=/run/inkberry/restart
+PathExists=/run/inkberry/update
+
+[Install]
+WantedBy=multi-user.target

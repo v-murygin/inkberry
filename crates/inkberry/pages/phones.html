@@ -14,11 +14,16 @@
 </ul>
 {%- if phones|length > 1 %}<p class="gap2">{{ p.asks("ask-others", t("settings.phones.others")) }}</p>{% endif -%}
 </div>
-<div class="rest part"><h2>{{ t("settings.phones.another") }}</h2>{{ p.print("/img/code.svg", t("settings.phones.drawing")) }}
+<div class="rest part"><h2>{{ t("settings.phones.another") }}</h2>
+{%- if lacks_panel -%}
+<p>{{ t("sign_in.no_panel") }}</p></div></div>
+{%- else -%}
+{{ p.print("/img/code.svg", t("settings.phones.drawing")) }}
 <div><form method="post" action="/code"><button class="do main">{{ t("settings.phones.show") }}</button></form></div>
 <p>{{ t("settings.phones.camera") }}{{ t("space") }}{% if address %}{{ p.bold(t("settings.phones.open"), {"name": name, "address": address}) }}{% else %}{{ t("settings.phones.unknown") }}{% endif %}</p>
 {%- if buttons %}<p>{{ t("settings.phones.hold" if buttons|length > 1 else "settings.phones.press", name=buttons[0]) }}</p>{% endif -%}
 <p class="small quiet">{{ t("settings.phones.plain") }}</p></div></div>
+{%- endif -%}
 {%- endblock -%}
 {%- block popovers -%}
 {%- for its in phones -%}

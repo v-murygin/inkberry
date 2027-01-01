@@ -3,7 +3,7 @@ use inkberry_core::i18n::{
     Formats, Locale, Texts, by_letters, first_weekday, lower, missing_forms, upper,
 };
 use jiff::Timestamp;
-use jiff::civil::{Weekday, date};
+use jiff::civil::{Weekday, date, time};
 use serde_json::{Value, json};
 
 const EN: &str = include_str!("../../../locales/en.json");
@@ -32,6 +32,7 @@ fn locale(lang: &str, imperial: bool) -> Locale {
         region: None,
         time_zone: "Europe/Berlin".to_owned(),
         imperial,
+        twelve_hours: false,
         place: None,
     }
 }
@@ -292,7 +293,66 @@ fn dates_and_lists_in_every_language() {
         assert_eq!(formats.month_year(day), month);
         assert_eq!(formats.list_with_and(&words), list);
         assert_eq!(formats.list_with_and(&words[..1]), "1");
-        assert_eq!(formats.speed(30.6), speed);
+        assert_eq!(formats.speed(30.6, "units").unwrap(), speed);
+    }
+}
+
+#[test]
+fn a_clock_counts_to_12_or_to_24() {
+    let times = [
+        (0, 0),
+        (0, 5),
+        (6, 0),
+        (12, 0),
+        (12, 30),
+        (18, 30),
+        (23, 59),
+    ];
+    let times = times.map(|(hour, minute)| time(hour, minute, 0, 0));
+    let am_pm = "12 AM|12:05 AM|6 AM|12 PM|12:30 PM|6:30 PM|11:59 PM";
+    for (lang, expected) in [
+        ("en", am_pm),
+        ("de", am_pm),
+        (
+            "es",
+            "12 a. m.|12:05 a. m.|6 a. m.|12 p. m.|12:30 p. m.|6:30 p. m.|11:59 p. m.",
+        ),
+        ("fr", am_pm),
+        ("it", am_pm),
+        (
+            "nl",
+            "12 a.m.|12:05 a.m.|6 a.m.|12 p.m.|12:30 p.m.|6:30 p.m.|11:59 p.m.",
+        ),
+        ("pl", am_pm),
+        ("pt-BR", am_pm),
+        ("ru", am_pm),
+        ("tr", "ÖÖ 12|ÖÖ 12:05|ÖÖ 6|ÖS 12|ÖS 12:30|ÖS 6:30|ÖS 11:59"),
+        (
+            "zh-Hans",
+            "上午12时|上午12:05|上午6时|下午12时|下午12:30|下午6:30|下午11:59",
+        ),
+    ] {
+        let path = format!(
+            "{}/../../locales/cldr/{lang}.json",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let json = std::fs::read_to_string(path).unwrap();
+        let written = |twelve_hours| {
+            let locale = Locale {
+                twelve_hours,
+                ..locale(lang, false)
+            };
+            let formats = Formats::new(&layers(&[(lang, &json)]), &locale).unwrap();
+            times.map(|time| formats.clock(time)).join("|")
+        };
+        assert_eq!(
+            written(false),
+            "00:00|00:05|06:00|12:00|12:30|18:30|23:59",
+            "{lang}"
+        );
+        let twelve = written(true);
+        assert!(!twelve.contains(' '), "a line would break in {twelve}");
+        assert_eq!(twelve.replace('\u{202f}', " "), expected, "{lang}");
     }
 }
 
@@ -319,9 +379,19 @@ fn numbers_and_units() {
     assert_eq!(imperial.degrees(6.3), "43°");
     assert_eq!(imperial.degrees(-38.0), "\u{2212}36°");
 
-    assert_eq!(en.speed(19.1), "19 km/h");
-    assert_eq!(ru.speed(19.1), "19 км/ч");
-    assert_eq!(imperial.speed(19.1), "12 mph");
+    for (formats, unit, expected) in [
+        (&en, "units", "19 km/h"),
+        (&ru, "units", "19 км/ч"),
+        (&imperial, "units", "12 mph"),
+        (&en, "mph", "12 mph"),
+        (&imperial, "kmh", "19 km/h"),
+        (&en, "ms", "5 m/s"),
+        (&imperial, "ms", "5 m/s"),
+        (&ru, "ms", "5 м/с"),
+    ] {
+        assert_eq!(formats.speed(19.1, unit).as_deref(), Some(expected));
+    }
+    assert_eq!(en.speed(19.1, "knots"), None);
 
     assert_eq!(en.number(1234.5, 1), "1234.5");
     assert_eq!(ru.number(1234.5, 1), "1234,5");

@@ -27,9 +27,9 @@ use axum::Router;
 use inkberry_core::Map;
 use inkberry_core::app::{Now, Page};
 use inkberry_core::change::{Change, Refusal};
-use inkberry_core::i18n::{Texts, zone};
+use inkberry_core::i18n::{Formats, Texts, zone};
 use inkberry_core::settings::Settings;
-use jiff::civil::Date;
+use jiff::civil::{Date, Time};
 use minijinja::value::{Kwargs, Serde, Value};
 use minijinja::{Environment, Error, ErrorKind, HtmlEscape, UndefinedBehavior, context};
 
@@ -41,7 +41,7 @@ use super::live::Status;
 use super::site::{Search, Site, State};
 use crate::fetch::places::Found;
 use crate::job::template::json;
-use crate::languages::{CLDR, LOCALES, base, texts};
+use crate::languages::{CLDR, LOCALES, base, formats, texts};
 use crate::memory;
 use crate::plugins::own_text;
 use crate::release::Version;
@@ -208,6 +208,16 @@ impl Visit {
         Some(self.state.setup.zone().to_datetime(self.now.wall?).date())
     }
 
+    /// Dates and lists, in the language of the page.
+    fn formats(&self) -> Formats {
+        formats(&self.lang, self.state.setup.settings.twelve_hours)
+    }
+
+    /// The time of day as the panel writes it.
+    fn time_of_day(&self, time: Time) -> String {
+        time_of_day(time, &self.state.setup.settings, &self.lang)
+    }
+
     /// The fields that no one sees, for `hidden.html`. The change has only to be of the right kind,
     /// with its `id` and with those options that the form shows.
     pub fn hidden(&self, change: &Change) -> Vec<(String, String)> {
@@ -266,6 +276,8 @@ impl Visit {
             lang => &self.lang,
             is_signed_in => self.phone.is_some(),
             clock => self.state.clock,
+            lacks_panel => self.state.lacks_panel(),
+            twelve_hours => self.state.setup.settings.twelve_hours,
             panel_minute => self.panel_minute(),
             here => &self.address,
             nav => self.nav(),
@@ -352,7 +364,7 @@ impl Visit {
             name => &found.place.name,
             detail => &found.detail,
             zone => &found.place.time_zone,
-            time => time.map(|time| time.strftime("%H:%M").to_string()),
+            time => time.map(|time| self.time_of_day(time.time())),
             sky,
         }
     }
@@ -457,7 +469,21 @@ pub(super) fn languages() -> Vec<(&'static str, String)> {
 pub(super) fn text(key: &str, vars: &Map, lang: &str) -> Option<String> {
     let ready = ready();
     let texts = ready.texts.get(lang)?.get_or_init(|| texts_in(lang));
-    texts.get(key, vars)
+    // After "6 p. m." a sentence has no point of its own. `insert` in site.js does the same.
+    let ends = vars.values().filter_map(|value| value.as_str());
+    let ends = ends.filter(|value| value.ends_with('.'));
+    let text = texts.get(key, vars)?;
+    Some(ends.fold(text, |text, end| text.replace(&format!("{end}."), end)))
+}
+
+/// Without a visit, for the words of a problem.
+fn time_of_day(time: Time, settings: &Settings, lang: &str) -> String {
+    let ready = ready();
+    let texts = ready.texts.get(lang);
+    let texts = texts.map(|texts| texts.get_or_init(|| texts_in(lang)));
+    texts.map_or_else(String::new, |texts| {
+        texts.clock(time, settings.twelve_hours)
+    })
 }
 
 /// Whole parts of the texts, with their variables, for a script.

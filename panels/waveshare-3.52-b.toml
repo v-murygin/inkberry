@@ -1,0 +1,51 @@
+# Pins, commands and values: Waveshare's epd3in52b.py and epdconfig.py in
+# github.com/waveshareteam/e-Paper,
+# E-paper_Separate_Program/3in52_e-Paper_B/RaspberryPi_JetsonNano/python/lib/waveshare_epd, revision
+# d28b3c4cfc78eef1c6cd6e6e3013654e449d2864 (text of the MIT licence in the file).
+id = "waveshare-3.52-b"
+name = 'Waveshare 3.52" B, black, white and red'
+family = "uc"
+tested = false
+width = 360
+height = 240
+inches = 3.52
+turn = 90
+palette = "Bwr"
+# Waveshare's manuals: at least 180 s.
+min_interval_s = 180
+
+[pins]
+cs = 8
+dc = 25
+reset = 17
+busy = 24
+power = 18
+spi_hz = 4_000_000
+
+[refresh]
+closing = [[0x02, 0x00], "ready", { pause_ms = 200 }, [0x07, 0xA5]]
+
+[refresh.normal]
+seconds = 16.0
+start = [{ reset_ms = [2, 20] }, "ready", { pause_ms = 230 }]
+powered = [
+  [0x04],
+  "ready",
+  { pause_ms = 200 },
+  [0x50, 0x87],
+  [0x00, 0x03, 0x0D],
+  [0x61, 0xF0, 0x01, 0x68],
+  [0x06, 0x2F, 0x2F, 0x2F],
+  "ready",
+  { pause_ms = 200 },
+  { picture = 0x10, bits = 1, values = [1, 0, 0] },
+  { picture = 0x13, bits = 1, values = [0, 0, 1] },
+  [0x04],
+  "ready",
+  { pause_ms = 200 },
+  [0x06, 0x6F, 0x1F, 0x17, 0x27],
+  { pause_ms = 200 },
+  [0x12, 0x00],
+  "refreshed",
+  { pause_ms = 200 },
+]

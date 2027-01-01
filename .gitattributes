@@ -1,3 +1,3 @@
-# GitHub packs the whole repository for whoever installs a plugin from `examples/`.
+# Boards with Inkberry 0.1.0 look here for their plugins, and GitHub packs the whole repository for that.
 /tests/pictures export-ignore
 /docs/images export-ignore

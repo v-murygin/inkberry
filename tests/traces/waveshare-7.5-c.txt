@@ -1,0 +1,30 @@
+# Recorded by record.py from Waveshare's epd7in5bc.py: init(), display and sleep.
+# RaspberryPi_JetsonNano/python/lib/waveshare_epd/epd7in5bc.py
+# in github.com/waveshareteam/e-Paper, revision d28b3c4cfc78eef1c6cd6e6e3013654e449d2864
+# (text of the MIT licence in the file)
+pins RST 17 DC 25 CS 8 BUSY 24 PWR 18
+spi 4000000
+power on
+pause 200
+reset 5 200
+01 37 00
+00 cf 08
+30 3a
+82 28
+06 c7 cc 15
+50 77
+60 22
+65 00
+61 02 80 01 80
+e5 03
+10 <122880 bytes, crc32 64404490>
+04
+ready high
+12
+pause 100
+ready high
+02
+ready high
+07 a5
+pause 2000
+power off

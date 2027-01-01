@@ -2,7 +2,7 @@
 
 use inkberry_core::data::Shared;
 use inkberry_core::manifest::Manifest;
-use inkberry_core::rights::{Asks, Rights};
+use inkberry_core::rights::{Asks, Key, Rights};
 
 const MANIFEST: &str = r#"
 id = "rates"
@@ -69,6 +69,7 @@ fn asks(whom: &str, every_minutes: u32) -> Asks {
         settings: Vec::new(),
         language: false,
         units: false,
+        by_script: false,
         every_minutes,
     }
 }
@@ -238,4 +239,90 @@ fn what_is_new_is_told_apart() {
     let new = moved.beyond(&all);
     assert_eq!(new.home, [asks("http://192.168.1.20/relay", 5)]);
     assert_eq!((new.sites, new.uses), (vec![], vec![]));
+}
+
+#[test]
+fn a_script_that_asks_shows_all_that_it_can_send() {
+    let text = r#"
+id = "news"
+api = 1
+name = "News"
+update = "1h"
+sites = ["api.example.com", "*.example.org"]
+
+[[settings]]
+key = "key"
+type = "secret"
+
+[[settings]]
+key = "feed"
+type = "address"
+
+[[sources]]
+name = "news"
+load = "load.js"
+every = "6h"
+
+[[sources]]
+name = "more"
+load = "load.js"
+every = "1h"
+"#;
+    let of_script = |whom: &str, host_from: Option<&str>| Asks {
+        host_from: host_from.map(str::to_owned),
+        settings: vec!["key".to_owned(), "feed".to_owned()],
+        language: true,
+        units: true,
+        by_script: true,
+        ..asks(whom, 60)
+    };
+    let expected = Rights {
+        sites: vec![
+            of_script("api.example.com", None),
+            of_script("*.example.org", None),
+        ],
+        home: vec![of_script("{{feed}}", Some("feed"))],
+        uses: Vec::new(),
+        writes: false,
+        script: true,
+    };
+    let all = rights(text);
+    assert_eq!(all, expected);
+
+    // One more site is a new right, and so is a script where only an address was.
+    let fewer = rights(&text.replace(", \"*.example.org\"", ""));
+    assert_eq!(all.beyond(&fewer).sites, [of_script("*.example.org", None)]);
+    assert!(fewer.beyond(&all).is_none());
+}
+
+/// So they stand in the list of plugins, where a card shows them.
+#[test]
+fn rights_go_through_json() {
+    let all = rights(MANIFEST);
+    let json = serde_json::to_string(&all).unwrap();
+    assert_eq!(serde_json::from_str::<Rights>(&json).unwrap(), all);
+    let site = of_source("https://api.example.com/");
+    let json = r#"{"sites":[{"whom":"api.example.com","every_minutes":60}]}"#;
+    assert_eq!(serde_json::to_string(&site).unwrap(), json);
+    assert_eq!(serde_json::to_string(&Rights::default()).unwrap(), "{}");
+}
+
+#[test]
+fn a_plugin_needs_a_key_if_one_of_its_secrets_is_not_optional() {
+    let secret = |key: &str, more: &str| {
+        format!("\n[[settings]]\nkey = \"{key}\"\nlabel = \"Key\"\ntype = \"secret\"\n{more}")
+    };
+    let (needed, optional) = (secret("one", ""), secret("two", "optional = true"));
+    let load = "\n[[sources]]\nname = \"rates\"\nload = \"load.js\"\nevery = \"1h\"\n";
+    for (secrets, expected) in [
+        (String::new(), None),
+        (optional.clone(), Some(Key::Optional)),
+        (format!("{optional}{needed}"), Some(Key::Needed)),
+    ] {
+        let text = format!(
+            "id = \"rates\"\napi = 1\nname = \"Rates\"\nupdate = \"1h\"\n\
+             sites = [\"api.example.com\"]\n{secrets}{load}"
+        );
+        assert_eq!(Key::of(&Manifest::parse(&text).unwrap()), expected);
+    }
 }

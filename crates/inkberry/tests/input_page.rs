@@ -262,6 +262,12 @@ fn a_message_is_sent() {
     world.now.lock().unwrap().wall = Some("2027-01-02T07:15:00Z".parse().unwrap());
     let html = page(&world, "/plugins/note");
     assert!(html.contains(">Sent on 29 December at 08:15.<"), "{html}");
+    let twelve = |is| world.state.lock().unwrap().setup.settings.twelve_hours = is;
+    twelve(true);
+    let sent_at = page(&world, "/plugins/note");
+    let expected = ">Sent on 29 December at 8:15\u{202f}AM.<";
+    assert!(sent_at.contains(expected), "{sent_at}");
+    twelve(false);
 
     let erased = with(&sent(&html), &[("input.erase", "on")]);
     assert!(html.contains("name=\"input.erase\""));

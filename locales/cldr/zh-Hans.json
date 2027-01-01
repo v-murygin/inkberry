@@ -76,9 +76,16 @@
     "6": "周六",
     "7": "周日"
   },
+  "time_12": "{{period}}{{hour}}:{{minute}}",
+  "hour_12": "{{period}}{{hour}}时",
+  "periods": {
+    "am": "上午",
+    "pm": "下午"
+  },
   "decimal": ".",
   "speed_metric": "{{value}} km/h",
   "speed_imperial": "{{value}} mi/h",
+  "speed_ms": "{{value}} m/s",
   "list": "、",
   "list_end": "和"
 }

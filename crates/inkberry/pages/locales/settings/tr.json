@@ -13,6 +13,7 @@
       "lead": "Bütün ev için. Tek bir eklentinin ayarları {{link}} sayfasındadır.",
       "plugins": "“Eklentiler”",
       "itself": "panelin kendisi",
+      "clock": "12 saatlik düzen",
       "several": "{{count}}: {{names}}",
       "more": "{{count}}: {{names}} ve diğerleri",
       "in_one": "{{count}} cihazda giriş yapıldı",
@@ -21,6 +22,38 @@
       "open": "Aç",
       "let": "İzin ver, kaldır",
       "solve": "Ne yapmalı"
+    },
+    "board": {
+      "title": "Kart",
+      "early": "Kart daha yeni başladı. Başladıktan beş dakika sonra kapatabilir veya yeniden başlatabilirsiniz.",
+      "failed": "Kart tepki vermedi. Yeniden deneyin veya bir bilgisayarda şunu yazın: {{command}}",
+      "restart": {
+        "word": "Kartı yeniden başlat",
+        "title": "Kart yeniden başlatılsın mı?",
+        "text": "Panel önce resmini bitirir. Yaklaşık iki dakika içinde her şey geri gelir.",
+        "doing": "Kart yeniden başlıyor",
+        "wait": "Bu yaklaşık iki dakika sürer. Bu sayfa kendiliğinden geri gelir. Gelmezse yeniden açın."
+      },
+      "off": {
+        "word": "Kartı kapat",
+        "title": "Kart kapatılsın mı?",
+        "text": "Resim panelde kalır ama artık değişmez ve bu sayfalar açılmaz. Kartı yeniden açmak için birinin fişi çekip tekrar takması gerekir.",
+        "doing": "Kart kapanıyor",
+        "wait": "Karttaki yeşil ışık tamamen sönene kadar veya iki dakika bekleyin. Sonra fişi çekebilirsiniz. Kartı yeniden açmak için fişi tekrar takın."
+      },
+      "update": {
+        "word": "Güncelle",
+        "title": "Inkberry güncellensin mi?",
+        "text": "Kart en yeni sürümü indirir ve Inkberry’yi yeniden başlatır. Bu yaklaşık beş dakika sürer. Ayarlarınız, fotoğraflarınız ve giriş yapmış telefonlar kalır. Yeni sürüm çalışmayı sürdüremezse önceki sürüm kendiliğinden geri gelir.",
+        "doing": "Inkberry güncelleniyor",
+        "wait": "Bu yaklaşık beş dakika sürer. Bu sayfadan ayrılabilirsiniz ama fişi çekmeyin. Bu sayfa kendiliğinden geri gelir. Gelmezse yeniden açın.",
+        "computer": "Bilgisayardan güncellemek için karta kurulumdaki gibi bağlanın ve bu satırı yapıştırın. Ayarlarınız kalır.",
+        "network": "Kart güncellemeyi indiremedi. Hiçbir şey değişmedi. Evde internetin çalıştığını kontrol edip yeniden deneyin.",
+        "terminal": "Bu sürümün bir kez bilgisayardan kurulması gerekiyor. Hiçbir şey değişmedi.",
+        "failed": "Güncelleme olmadı. Inkberry eskisi gibi çalışmaya devam ediyor.",
+        "back": "Yeni sürüm çalışmayı sürdüremedi. Önceki sürüm, ayarlarınızla birlikte geri geldi.",
+        "panel": "Güncelleme için önce panelin yeniden çalışması gerekiyor. Ne yapılacağı burada yazıyor: {{link}}."
+      }
     },
     "problems": {
       "one": "Bir tane. Geri kalan her şey çalışıyor.",
@@ -108,7 +141,8 @@
     },
     "language": {
       "lead": "Panel ve bu sayfalar için.",
-      "units": "Sıcaklık ve rüzgâr"
+      "units": "Sıcaklık ve rüzgâr",
+      "clock": "{{hours}}, örneğin {{time}}"
     },
     "panel": {
       "picture": "Panel böyle asılı duracak",
@@ -126,6 +160,10 @@
         "270": "Sola dönük"
       },
       "turn": "Çerçeveyi duvarda kendiniz çevirin, sonra burada nasıl asılı olduğunu belirtin.",
+      "mat": "Paspartu payı",
+      "with_mat": "paspartu payı",
+      "mat_note": "Bir paspartu görüntünün kenarını örtüyorsa her kenarda kaç milimetre örttüğünü girin. Bu panelin görüntüsü yaklaşık {{width}} × {{height}} mm.",
+      "mat_edge": "Kenar beyaz kalır. Kaydettikten sonra paspartu hâlâ bir şeyi örtüyorsa o kenara bir milimetre fazla girin.",
       "press": "Düğmeye basınca",
       "fast": "Daha hızlı çiz",
       "fast_note": "{{normal}} saniye yerine yaklaşık {{fast}} saniye. Üretici bu yönteme deneysel diyor ve yıllar içindeki etkisini bilmiyor.",

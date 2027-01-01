@@ -12,12 +12,14 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use axum::http::StatusCode;
+use inkberry::job::confine::CONFINES;
 use inkberry::others::disk::Aside;
 use inkberry::others::{Fault, Follow, From, Look, Newer, News, Offer, Seen, Source, Staged, Why};
 use inkberry::plugins::Refused;
 use inkberry::problems::{Cause, Kind, Problem, Topic};
 use inkberry::web::pages::others::{Before, Check, before, origin};
 use inkberry_core::manifest::Manifest;
+use inkberry_core::rights::{Key, Rights};
 use inkberry_core::settings::Screen;
 
 use common::{
@@ -271,6 +273,11 @@ fn loading_shows_what_the_list_knows() {
     assert!(html.contains(&format!("/catalog/{}", entry.picture)));
     assert!(html.contains("href=\"/catalog?page=2\""));
     assert!(html.contains("data-again"));
+    // Its name is English, and the page is not.
+    world.state.lock().unwrap().setup.settings.lang = Some("ru".to_owned());
+    let html = page(&world.get(&address));
+    assert!(html.contains("<html lang=\"ru\">") && html.contains("Плагин загружается"));
+    assert!(html.contains(&format!("<h1 lang=\"en\">{}</h1>", entry.name["en"])));
 }
 
 #[test]
@@ -475,14 +482,14 @@ fn every_fault_has_its_sentence() {
                 name: "Rates".to_owned(),
                 needs: version,
             },
-            "“Rates” needs a newer InkberryIt needs at least version 0.3.0, and the panel has 0.1.0.",
+            "“Rates” needs a newer InkberryIt needs at least version 0.3.0, and the panel has 0.2.0.",
         ),
         (
             Fault::Newer {
                 name: "Rates".to_owned(),
                 needs: None,
             },
-            "It is made for a later version than 0.1.0.",
+            "It is made for a later version than 0.2.0.",
         ),
         (
             Fault::BuiltIn {
@@ -563,6 +570,12 @@ fn every_fault_has_its_sentence() {
     }
     let (_, html) = follow(&world, &paste(&world, LINK));
     assert!(html.contains("role=\"alert\""));
+
+    world.state.lock().unwrap().setup.settings.twelve_hours = true;
+    let (host, until) = (host(), at);
+    fails(&world, Fault::Pause { host, until });
+    let (_, html) = follow(&world, &paste(&world, LINK));
+    assert!(html.contains("Try again after 3:40\u{202f}PM."), "{html}");
 }
 
 /// A manifest without anything that may do something, and with these lines.
@@ -1594,20 +1607,176 @@ fn a_broken_upload_gives_the_place_back() {
     assert_eq!(world.calls(), [Call::Check(LINK.to_owned())]);
 }
 
-#[test]
-fn the_list_installs_an_entry() {
-    let world = world();
-    news(&world, |news| news.list.entries = common::listed(2));
-    let answer = world.post("/install/listed", "id=plugin-2");
-    assert_eq!(world.calls(), [Call::Check("listed plugin-2".to_owned())]);
-    let mut source = from_link("github.com/ana-example/plugin-2", "a2");
+/// Gives the list an entry for this plugin, and the board its files. Gives what a press on the card
+/// sends.
+fn listed(world: &World, manifest: &str) -> String {
+    let place = "github.com/ana-example/plugin-2";
+    let mut source = from_link(place, "a2");
     source.listed = true;
-    offers(&world, vec![offer(RATES, source)]);
-    let address = answer.next().to_owned();
-    assert!(page(&world.get(&format!("{address}/0"))).contains("<a href=\"/plugins\">Plugins</a>"));
-    let (_, html) = follow(&world, world.post("/install/listed", "id=plugin-2").next());
-    assert!(html.contains("The makers of Inkberry have looked through this plugin."));
+    offers(world, vec![offer(manifest, source)]);
+    let mut entries = common::listed(2);
+    entries[1].id = "rates".to_owned();
+    let read = Manifest::parse(manifest).unwrap();
+    (entries[1].may, entries[1].key) = (Rights::of(&read), Key::of(&read));
+    news(world, |news| news.list.entries = entries);
+    let html = page(&world.get("/catalog"));
+    let form = html.split("action=\"/install/listed\">").last().unwrap();
+    let hash = between(form, "name=\"sha256\" value=\"", "\"");
+    encoded(&[("id", "rates"), ("sha256", hash), ("back", "/catalog")])
+}
+
+fn as_rates(lines: &str) -> String {
+    made(lines).replace("\"made\"", "\"rates\"")
+}
+
+const ADDS: &str = "/plugins/add/rates?installed";
+
+#[test]
+fn one_press_installs_an_entry() {
+    let world = world();
+    let form = listed(&world, RATES);
+    world.calls();
+    world.is_slow.store(true, Ordering::SeqCst);
+    let address = world.post("/install/listed", &form).next().to_owned();
+    assert_eq!(world.calls(), [Call::Check("listed rates".to_owned())]);
+    let html = page(&world.get(&address));
+    assert!(html.contains("data-again"), "{html}");
+    // Nobody sees another page before it is there, so this one says what it may do.
+    for part in [
+        "It is installed as soon as it has come",
+        "Asks api.frankfurter.dev",
+    ] {
+        assert!(words(&html).contains(part), "{part}: {html}");
+    }
+    // The same press again waits for the same.
+    assert_eq!(world.post("/install/listed", &form).next(), address);
+    assert_eq!(world.calls(), []);
+
+    answer_late(&world);
+    assert_eq!(
+        world.calls(),
+        [Call::Install("rates".to_owned(), Seen::Nothing)]
+    );
+    for _ in 0..2 {
+        assert_eq!(world.get(&address).next(), ADDS);
+    }
+    let html = words(&page(&world.get(ADDS)));
+    assert!(
+        html.contains("It is installed. Choose how it looks"),
+        "{html}"
+    );
+    // Neither the button on an old page nor the forms lead to it again.
+    assert_eq!(world.post("/install/listed", &form).next(), ADDS);
+    assert!(!page(&world.get("/install")).contains(&address));
+    assert_eq!(world.calls(), []);
     assert_eq!(world.post("/install/listed", "id=nobody").next(), LIST);
+}
+
+/// Only a press installs, and only what the card has shown.
+#[test]
+fn whatever_the_card_has_not_said_has_its_page_before() {
+    let typed = as_rates(TYPED_SOURCE);
+    let device = format!("{RATES}{DEVICE}");
+    for (case, manifest) in [
+        ("no hash", RATES),
+        ("another hash", RATES),
+        ("other rights", RATES),
+        ("another word on the key", RATES),
+        ("not listed", RATES),
+        ("other files", RATES),
+        ("there by hand", RATES),
+        ("a typed address", &*typed),
+        ("a device", &device),
+    ] {
+        let world = world();
+        let mut form = listed(&world, manifest);
+        match case {
+            "no hash" => form = "id=rates".to_owned(),
+            "another hash" => form = "id=rates&sha256=a1".to_owned(),
+            "other rights" => news(&world, |news| news.list.entries[1].may = Rights::default()),
+            "another word on the key" => {
+                news(&world, |news| news.list.entries[1].key = Some(Key::Needed));
+            }
+            "not listed" => offers(&world, vec![offer(RATES, from_link(RATES_PLACE, "a2"))]),
+            "other files" => {
+                let mut source = from_link(RATES_PLACE, "a3");
+                source.listed = true;
+                offers(&world, vec![offer(RATES, source)]);
+            }
+            "there by hand" => have(&world, plugin(RATES, RATES_TEXTS), None),
+            _ => {}
+        }
+        world.calls();
+        let (address, html) = follow(&world, world.post("/install/listed", &form).next());
+        assert!(address.ends_with("/0"), "{case}: {address}");
+        assert!(
+            html.contains(&format!("method=\"post\" action=\"{address}\"")),
+            "{case}"
+        );
+        let calls = world.calls();
+        let is_install = |call: &Call| matches!(call, Call::Install(..));
+        assert!(!calls.iter().any(is_install), "{case}: {calls:?}");
+    }
+}
+
+/// Where nothing shuts a script in, people read that before they install it.
+#[test]
+fn a_script_is_installed_at_once_only_where_it_is_shut_in() {
+    let world = world();
+    let form = listed(&world, &as_rates(FEEDS));
+    world.is_slow.store(true, Ordering::SeqCst);
+    let html = page(&world.get(world.post("/install/listed", &form).next()));
+    assert_eq!(html.contains("It is installed as soon as"), CONFINES);
+    answer_late(&world);
+    world.is_slow.store(false, Ordering::SeqCst);
+    let (address, html) = follow(&world, world.post("/install/listed", &form).next());
+    match CONFINES {
+        true => assert_eq!(address, ADDS),
+        false => assert!(
+            words(&html).contains("This computer does not shut plugins in."),
+            "{html}"
+        ),
+    }
+}
+
+#[test]
+fn what_cannot_be_installed_at_once_can_be_tried_again() {
+    let world = world();
+    let form = listed(&world, RATES);
+    *world.installed.lock().unwrap() = Err(Fault::CardFull);
+    let (_, html) = follow(&world, world.post("/install/listed", &form).next());
+    let again = between(&html, "action=\"/install/listed\">", "</form>");
+    assert!(again.contains("name=\"sha256\" value=\"a2\""), "{again}");
+    *world.installed.lock().unwrap() = Ok(());
+    let (address, _) = follow(&world, world.post("/install/listed", &form).next());
+    assert_eq!(address, ADDS);
+}
+
+/// The list can change between the press and its failure, and no card has shown the new files.
+#[test]
+fn trying_again_means_the_files_of_the_card() {
+    let world = world();
+    let form = listed(&world, RATES);
+    *world.installed.lock().unwrap() = Err(Fault::CardFull);
+    let address = world.post("/install/listed", &form).next().to_owned();
+    news(&world, |news| news.list.entries[1].sha256 = "a3".to_owned());
+    let (_, html) = follow(&world, &address);
+    let again = between(&html, "action=\"/install/listed\">", "</form>");
+    assert!(again.contains("name=\"sha256\" value=\"a2\""), "{again}");
+}
+
+/// The board has given up on it, or another check has its place: nobody waits for it any more.
+#[test]
+fn what_nobody_waits_for_is_not_installed() {
+    let world = world();
+    let form = listed(&world, RATES);
+    world.is_slow.store(true, Ordering::SeqCst);
+    let address = world.post("/install/listed", &form).next().to_owned();
+    pass(&world, 361);
+    assert!(!page(&world.get("/install")).contains(&address));
+    world.calls();
+    answer_late(&world);
+    assert_eq!(world.calls(), []);
 }
 
 /// There is no link to paste, and nothing to look for in the forms.
@@ -1700,4 +1869,129 @@ fn the_script_stops_only_an_empty_field() {
     let link = "git@github.com:mila-example/inkberry-rates.git";
     let (_, html) = follow(&world, &paste(&world, link));
     assert!(html.contains("<h1>Install “Rates”?</h1>"));
+}
+
+/// Its script asks a site and all below another, and knows a key.
+const DEVICE: &str = "\n[[sources]]\nname = \"meter\"\nurl = \"http://192.168.1.20/now\"\n\
+                      format = \"json\"\nevery = \"1h\"\n";
+const TYPED_SOURCE: &str = "\n[[settings]]\nkey = \"feed\"\nlabel = \"Feed\"\ntype = \"address\"\n\n\
+                            [[sources]]\nname = \"feeds\"\nload = \"load.js\"\nevery = \"1h\"\n";
+const FEEDS: &str = "script = \"main.js\"\nsites = [\"api.example.com\", \"*.example.org\"]\n
+[[settings]]\nkey = \"token\"\nlabel = \"Token\"\ntype = \"secret\"\n
+[[sources]]\nname = \"feeds\"\nload = \"load.js\"\nevery = \"1h\"\n";
+const TYPED: &str = "\n[[settings]]\nkey = \"feed\"\nlabel = \"Feed\"\ntype = \"address\"\n";
+
+#[test]
+fn the_page_says_whom_a_script_asks() {
+    let world = world();
+    let say = |lines: &str| {
+        let html = seen_before(
+            &world,
+            offer(&made(lines), from_link(RATES_PLACE, "1a")),
+            true,
+        );
+        (words(&html), html)
+    };
+    let (said, html) = say(FEEDS);
+    for part in [
+        "Asks api.example.com",
+        "Asks every site that ends in .example.org",
+        "This happens every hour. The site sees the internet address of your home. \
+         The plugin’s own program asks there.",
+        "Can send on what you enter",
+        "it can send what you enter under “Token”, and also the language, units, country, \
+         time zone and size of the panel.",
+        "Has a small program of its own",
+        "your calendars, your photos, your place, devices in your home and every other site.",
+    ] {
+        assert!(said.contains(part), "{part} in {said}");
+    }
+    assert_eq!(said.matches("Can send on what you enter").count(), 1);
+    assert!(!said.contains("*.") && !html.contains("name=\"home\""));
+
+    // An address that a person types can be at home, and needs the tick.
+    let (said, html) = say(&format!("{FEEDS}{TYPED}"));
+    for part in [
+        "Asks an address that you enter",
+        "Only the one that you enter under “Feed”, every hour. The plugin’s own program asks there.",
+        "This plugin may ask the address that I enter under “Feed”, also in my home",
+        "what you enter under “Token” and “Feed”,",
+        "your calendars, your photos, your place and every other site.",
+    ] {
+        assert!(said.contains(part), "{part} in {said}");
+    }
+    assert!(!said.contains("{{") && !said.contains("devices in your home and"));
+    assert_eq!(html.matches("name=\"home\"").count(), 1);
+
+    // Without settings it can still say something about the panel.
+    let bare = "sites = [\"api.example.com\"]\n
+[[sources]]\nname = \"feeds\"\nload = \"load.js\"\nevery = \"1h\"\n";
+    let (said, _) = say(bare);
+    assert!(said.contains("Can send details of the panel"), "{said}");
+    assert!(!said.contains("what you enter"), "{said}");
+}
+
+#[test]
+fn a_script_is_named_in_every_language() {
+    let world = world();
+    let lines = format!("{FEEDS}{TYPED}");
+    let offers = vec![offer(&made(&lines), from_link(RATES_PLACE, "1a"))];
+    let found = check(&world, offers);
+    for lang in common::langs() {
+        let mut visit = world.visit("install/0a/0");
+        visit.lang = lang.to_owned();
+        let its = Before {
+            check: &found,
+            offer: 0,
+            drawn: Ok(true),
+            refused: None,
+            confines: true,
+        };
+        let said = words(&before(&visit, &its));
+        for part in ["api.example.com", ".example.org", "Token", "Feed"] {
+            assert!(said.contains(part), "{lang}: {part} in {said}");
+        }
+        for part in ["{{", "others.may", "*."] {
+            assert!(!said.contains(part), "{lang}: {part} in {said}");
+        }
+    }
+}
+
+#[test]
+fn a_new_site_of_a_script_stands_first() {
+    let world = world();
+    let old = from_link(RATES_PLACE, "1a");
+    let next = |lines: &str| {
+        let html = seen_before(
+            &world,
+            offer(&made(lines), from_link(RATES_PLACE, "2b")),
+            true,
+        );
+        (words(&html), html)
+    };
+    have(&world, plugin(&made(FEEDS), &[]), Some(old.clone()));
+    let more = FEEDS.replace("sites = [", "sites = [\"news.example.net\", ");
+    let (said, _) = next(&more);
+    assert!(said.contains("“Made” wants to do more"), "{said}");
+    let (new, before) = said.split_once("As before").unwrap();
+    assert!(new.contains("Asks news.example.net") && !new.contains("api.example.com"));
+    assert!(before.contains("Asks api.example.com") && before.contains("ends in .example.org"));
+
+    // So does an address that a person types, with its tick.
+    let (said, html) = next(&format!("{FEEDS}{TYPED}"));
+    let (new, _) = said.split_once("As before").unwrap();
+    assert!(new.contains("Asks an address that you enter"), "{said}");
+    assert!(html.contains("name=\"home\""));
+
+    // The same again is nothing new.
+    let (said, _) = next(FEEDS);
+    assert!(said.contains("The same as before:"), "{said}");
+
+    // The page of the installed one says it, too, and has no key.
+    let visit = world.visit("origin/made");
+    let said = words(&origin(&visit, "made", None, true).unwrap());
+    assert!(
+        said.contains("Asks every site that ends in .example.org"),
+        "{said}"
+    );
 }

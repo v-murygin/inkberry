@@ -1,6 +1,0 @@
-#!/bin/sh
-# Keeps the list of plugins in catalog/, see "Add a plugin to the list" in CONTRIBUTING.md. It runs
-# on Linux, where a script by somebody else is shut in and all pictures are drawn alike.
-set -eu
-cd "$(dirname "$0")/.."
-exec tools/linux cargo run --quiet -p inkberry --example catalog --locked -- "$@"

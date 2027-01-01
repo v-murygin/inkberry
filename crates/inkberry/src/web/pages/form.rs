@@ -1,10 +1,11 @@
 //! Reads what a form sends. Every form has the hidden fields `change`, its kind, and `seen`; those
 //! of the setup have `setup` as well. Its other fields:
 //!
-//! - `language`: `lang`; `units`, `metric` or `imperial`, if it shows them
+//! - `language`: `lang`; `units`, `metric` or `imperial`, and `clock`, `12` or `24`, if it shows them
 //! - `zone`: `time_zone`
 //! - `place`: `place`, as `place` gives it
-//! - `panel`: `rotation` in degrees; the boxes `fast` and `light` if the panel has them
+//! - `panel`: `rotation` in degrees; if the form shows them the boxes `fast` and `light`, each also
+//!   once empty, so that one that is off is not missing
 //! - `buttons`: `buttons.B` and so on, as `role` gives it, or `offer` for what the screen offers; the
 //!   box `labels`
 //! - `schedule`: `order` for each screen, in order; for each of them `when.ID`, `always`, `chosen` or
@@ -13,9 +14,10 @@
 //!   `down`, which move the screen that they name, `instead`, which moves it above the one that leaves
 //!   it no time, and `give`, which gives it hours of its own as well
 //! - `screen`: `id` unless it is a new one; `plugin`; `settings.key` for each setting that the panel
-//!   can use, for each calendar again, and once empty so that none can be chosen; if the form shows
-//!   them `when`, `day`, `from` and `to` as above, `theme`, `view`, `name`, which may be empty,
-//!   `place`, `panel` or `own`, with `town`, as `place` gives it, and `units`, `home`, `metric` or
+//!   can use, for each calendar again, and once empty so that none can be chosen; `secret.key` for
+//!   each secret, empty if it stays, and the box `forget.key`, which takes it away: neither ever
+//!   comes back to a page; if the form shows them `when`, `day`, `from` and `to` as above, `theme`,
+//!   `view`, `name`, which may be empty, `place`, `panel` or `own`, with `town`, as `place` gives it, and `units`, `home`, `metric` or
 //!   `imperial`
 //!
 //!   What people type into a plugin is in the same form, and `read_entry` reads it. For a text:
@@ -26,6 +28,7 @@
 //!   buttons `input.up`, `input.down` and `input.delete` with an id
 //! - `now`: one of the buttons `rest`, for today, `wake`, `out` and `back`, each with the id of a
 //!   screen
+//! - `trust`: `id`; `site`, the host and port of a device, and its `fingerprint`, as the page shows them
 //! - `remove`: `id`
 //! - `calendar-name`: `name`, `to` and, for the way back, `from`, the id of a plugin
 //! - `calendar-remove`: `name` and `from`
@@ -41,14 +44,17 @@ use std::collections::BTreeMap;
 use inkberry_core::Map;
 use inkberry_core::change::{Change, Edit, Refusal, offered};
 use inkberry_core::data::Place;
+use inkberry_core::home::whole;
 use inkberry_core::input::{Entry, LineButton, Seen, SentLine};
-use inkberry_core::manifest::{InputKind, Manifest, SettingKind};
+use inkberry_core::manifest::{InputKind, Manifest, Setting, SettingKind};
 use inkberry_core::schedule::hidden_by;
-use inkberry_core::settings::{Hours, Role, Settings, Turn};
+use inkberry_core::settings::{Hours, Margins, Role, Secret, Settings, Turn};
 use jiff::civil::{Date, Time};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
+use super::day::USUAL;
+use super::time_of_day;
 use super::words::WEEK;
 use crate::fetch::escape_all;
 use crate::fetch::places::Found;
@@ -60,6 +66,11 @@ use crate::web::site::{Saved, State};
 const ARROWS: [&str; 4] = ["up", "down", "give", "instead"];
 /// Those of `now`.
 const NOW: [&str; 4] = ["rest", "wake", "out", "back"];
+
+/// How the fields with secrets begin.
+const SECRET: &str = "secret.";
+/// And those that say that one was typed and has to be typed again.
+pub(super) const AGAIN: &str = "again.";
 
 /// The fields of a form or an address, in order. A name can come more than once.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -106,6 +117,23 @@ impl Form {
         fields.cloned().collect()
     }
 
+    /// Whether it says how a plugin is set.
+    pub(in crate::web) fn has_settings(&self) -> bool {
+        self.0.iter().any(|(name, _)| name.starts_with("settings."))
+    }
+
+    /// Nobody may read a secret from a page or from a preview. What is left says that one was typed.
+    pub(in crate::web) fn drop_secrets(&mut self) {
+        for (name, value) in &mut self.0 {
+            if let Some(key) = name.strip_prefix(SECRET)
+                && !value.trim().is_empty()
+            {
+                (*name, *value) = (format!("{AGAIN}{key}"), "on".to_owned());
+            }
+        }
+        self.0.retain(|(name, _)| !name.starts_with(SECRET));
+    }
+
     /// Before it comes again: the person has now seen how things are, and arrows have done their
     /// work. A list gets the screens that have come meanwhile, and loses those that have gone.
     /// Without the new time of a message its text would be refused for ever.
@@ -119,6 +147,7 @@ impl Form {
             let new: Vec<_> = new.map(|screen| screen.id.clone()).collect();
             self.set("order", order.into_iter().chain(new));
         }
+        self.drop_secrets();
         if let Ok(edit) = read(self, state, today) {
             let seen = edit.change.seen(&state.setup.settings);
             self.set("seen", [seen.to_string()]);
@@ -178,6 +207,7 @@ impl Form {
         if self.get("setup").is_some() {
             return match kind {
                 "language" => "setup/language",
+                "panel" => "setup/hangs",
                 "start" => "setup/ready",
                 _ => "setup/place",
             }
@@ -193,7 +223,7 @@ impl Form {
                 let plugin = self.get("plugin").unwrap_or_default();
                 format!("plugins/add/{}", escape_all(plugin))
             }
-            "screen" | "remove" => format!("plugins/{}", id()),
+            "screen" | "trust" | "remove" => format!("plugins/{}", id()),
             "photo" => {
                 let photo = self.get("photo").unwrap_or_default();
                 format!("plugins/{}/photos/{}", id(), escape_all(photo))
@@ -217,6 +247,7 @@ impl Form {
         let is_setup = self.get("setup").is_some();
         let page = match (change, &saved.screen) {
             (Change::Start, _) => return "/setup/done".to_owned(),
+            (Change::Panel { .. }, _) if is_setup => return "/setup/ready".to_owned(),
             // It knows the next step.
             _ if is_setup => return "/setup".to_owned(),
             (Change::Screen { id: None, .. }, Some(id)) => {
@@ -269,9 +300,10 @@ impl Form {
         }
         let has_hours = |id: &&str| self.get(&format!("when.{id}")) == Some("chosen");
         if let Some(id) = self.get("give").filter(|id| !has_hours(id)) {
-            let fields = [("when", "chosen"), ("from", "12:00"), ("to", "14:00")];
-            for (name, value) in fields {
-                form.set(&format!("{name}.{id}"), [value.to_owned()]);
+            let settings = &state.setup.settings;
+            let [from, to] = USUAL.map(|time| time_of_day(time, settings, settings.language()));
+            for (name, value) in [("when", "chosen".to_owned()), ("from", from), ("to", to)] {
+                form.set(&format!("{name}.{id}"), [value]);
             }
             let week = WEEK.map(|day| json!(day).as_str().unwrap_or_default().to_owned());
             form.set(&format!("day.{id}"), week);
@@ -293,12 +325,13 @@ impl Form {
     /// The schedule as the form has it now, but for hours and numbers that cannot be read.
     pub(super) fn draw(&self, settings: &Settings) -> Settings {
         let mut settings = settings.clone();
+        let lang = settings.language().to_owned();
         let place = |id: &str| self.all("order").position(|other| other == id);
         settings
             .screens
             .sort_by_key(|screen| place(&screen.id).unwrap_or(usize::MAX));
         for screen in &mut settings.screens {
-            if let Ok(Some(when)) = hours(self, &format!(".{}", screen.id)) {
+            if let Ok(Some(when)) = hours(self, &format!(".{}", screen.id), &lang) {
                 screen.when = when;
             }
         }
@@ -326,6 +359,46 @@ impl Form {
     fn has(&self, name: &str) -> bool {
         self.get(name).is_some()
     }
+
+    /// Whether a box is on. None: the form does not show it.
+    fn shown(&self, name: &str) -> Option<bool> {
+        self.has(name)
+            .then(|| self.all(name).any(|value| value == "on"))
+    }
+}
+
+/// As the names of the fields and of the texts have them, in the order of CSS.
+pub(super) const SIDES: [&str; 4] = ["top", "right", "bottom", "left"];
+
+/// In the order of `SIDES`.
+pub(super) fn margins(its: &Margins) -> [u32; 4] {
+    [its.top, its.right, its.bottom, its.left]
+}
+
+/// None: the form does not show them. An empty field is 0.
+fn read_margins(form: &Form) -> Result<Option<Margins>, Refusal> {
+    let mut sides = [0; 4];
+    for (name, side) in SIDES.iter().zip(&mut sides) {
+        let field = format!("margin.{name}");
+        let Some(typed) = form.get(&field) else {
+            return Ok(None);
+        };
+        let typed = typed.trim();
+        if !typed.is_empty() {
+            let wrong = |_| Refusal::Wrong {
+                field,
+                reason: "millimetres",
+            };
+            *side = typed.parse().map_err(wrong)?;
+        }
+    }
+    let [top, right, bottom, left] = sides;
+    Ok(Some(Margins {
+        top,
+        right,
+        bottom,
+        left,
+    }))
 }
 
 /// What a form wants to change. `Edit::apply` checks the rest. `today` is the day of the board; none
@@ -342,10 +415,12 @@ pub fn read(form: &Form, state: &State, today: Option<Date>) -> Result<Edit, Ref
             })
     };
     let panel = &state.setup.panel;
+    let lang = state.setup.settings.language();
     let change = match form.get("change").unwrap_or_default() {
         "language" => Change::Language {
             lang: text("lang")?,
             imperial: form.get("units").map(|units| units == "imperial"),
+            twelve_hours: form.get("clock").map(|clock| clock == "12"),
         },
         "zone" => Change::Zone(text("time_zone")?),
         "place" => {
@@ -354,8 +429,12 @@ pub fn read(form: &Form, state: &State, today: Option<Date>) -> Result<Edit, Ref
         }
         "panel" => Change::Panel {
             rotation: form.read("rotation", |turn| from_json(&turn.parse::<i64>().ok()?))?,
-            fast: panel.fast.map(|_| form.has("fast")),
-            light: panel.light.then(|| form.has("light")),
+            fast: panel.fast.and_then(|_| form.shown("fast")),
+            light: form.shown("light").filter(|_| panel.light),
+            margins: match panel.most_margin {
+                0 => None,
+                _ => read_margins(form)?,
+            },
         },
         "buttons" => Change::Buttons {
             roles: roles(form)?,
@@ -366,7 +445,7 @@ pub fn read(form: &Form, state: &State, today: Option<Date>) -> Result<Edit, Ref
             let order: Vec<_> = form.all("order").map(str::to_owned).collect();
             let mut when = BTreeMap::new();
             for id in &order {
-                let hours = hours(&form, &format!(".{id}"))?;
+                let hours = hours(&form, &format!(".{id}"), lang)?;
                 when.extend(hours.map(|hours| (id.clone(), hours)));
             }
             let turns = form.read("turns", |turns| match turns {
@@ -392,12 +471,33 @@ pub fn read(form: &Form, state: &State, today: Option<Date>) -> Result<Edit, Ref
                 name: form.get("name").map(str::to_owned),
                 view: form.get("view").map(str::to_owned),
                 out: form.get("when").map(|when| when == "off"),
-                when: hours(form, "")?,
+                when: hours(form, "", lang)?,
                 theme: form.get("theme").map(str::to_owned),
                 place: own_place(form)?,
                 imperial: own_units(form)?,
                 settings: settings(form, &plugin, state),
+                secrets: secrets(form, &plugin, state)?,
                 plugin,
+            }
+        }
+        "trust" => {
+            let (id, site) = (text("id")?, text("site")?);
+            let fingerprint = form.read("fingerprint", |text| text.parse().ok())?;
+            let (screen, _) = state.setup.screen(&id).ok_or(Refusal::Changed)?;
+            // Only what the panel has met itself. Who presses twice has agreed already.
+            let met = state.stranger(&id);
+            let is_met =
+                met.is_some_and(|its| its.site.name() == site && its.fingerprint == fingerprint);
+            if !is_met && screen.trusted.get(&site) != Some(&fingerprint) {
+                return Err(Refusal::Wrong {
+                    field: "fingerprint".to_owned(),
+                    reason: "other_certificate",
+                });
+            }
+            Change::Trust {
+                id,
+                site,
+                fingerprint,
             }
         }
         "remove" => Change::Remove { id: text("id")? },
@@ -515,8 +615,8 @@ fn from_json<T: DeserializeOwned>(value: &(impl Clone + Into<Value>)) -> Option<
     serde_json::from_value(value.clone().into()).ok()
 }
 
-/// `end` follows the names of the fields, like `.weather`. None: they stay.
-fn hours(form: &Form, end: &str) -> Result<Option<Option<Hours>>, Refusal> {
+/// `end` follows the names of the fields, like `.weather`. `lang` is that of the page. None: they stay.
+fn hours(form: &Form, end: &str, lang: &str) -> Result<Option<Option<Hours>>, Refusal> {
     let name = |field: &str| format!("{field}{end}");
     let when = name("when");
     if !form.has(&when) {
@@ -536,7 +636,7 @@ fn hours(form: &Form, end: &str) -> Result<Option<Option<Hours>>, Refusal> {
             let days = form.all(&days).filter_map(|day| from_json(&day)).collect();
             let time = |field: &str| {
                 let field = name(field);
-                let time = form.get(&field).and_then(time_of);
+                let time = form.get(&field).and_then(|text| time_of(text, lang));
                 time.ok_or(Refusal::Wrong {
                     field,
                     reason: "no_time",
@@ -548,21 +648,46 @@ fn hours(form: &Form, end: &str) -> Result<Option<Option<Hours>>, Refusal> {
     }
 }
 
-/// As people type it: 6, 06, 630, 0630, 6:30, 6.30, 6,30 or 6 30. 24:00 is midnight.
-fn time_of(text: &str) -> Option<Time> {
-    let text = text.trim();
-    let (hour, minute) = match text.split_once([':', '.', ',', ' ']) {
+/// As people type it: 6, 06, 630, 0630, 6:30, 6.30, 6,30 or 6 30, also as 6:30 PM, 6.30pm, 6p or with
+/// the words of the page. Without such a word it has 24 hours, and 24:00 is midnight. `minutes` in
+/// form.js reads the same.
+fn time_of(text: &str, lang: &str) -> Option<Time> {
+    let is_digit = |letter: char| letter.is_ascii_digit();
+    let (first, last) = (text.find(is_digit)?, text.rfind(is_digit)?);
+    let (number, after) = text[first..].split_at(last + 1 - first);
+    let (hour, minute) = match number.split_once([':', '：', '.', ',', ' ']) {
         Some(parts) => parts,
-        None if text.len() > 2 => text.split_at_checked(text.len() - 2)?,
-        None => (text, "00"),
+        None if number.len() > 2 => number.split_at_checked(number.len() - 2)?,
+        None => (number, "00"),
     };
-    let is_number = |digits: &str| digits.bytes().all(|byte| byte.is_ascii_digit());
+    let is_number = |digits: &str| digits.chars().all(is_digit);
     if hour.len() > 2 || minute.len() != 2 || !is_number(hour) || !is_number(minute) {
         return None;
     }
     let (hour, minute) = (hour.parse().ok()?, minute.parse().ok()?);
-    let hour = if (hour, minute) == (24, 0) { 0 } else { hour };
-    Time::new(hour, minute, 0, 0).ok()
+
+    let plain = |text: &str| {
+        let letters = text.to_lowercase();
+        let letters = letters.chars();
+        let letters = letters.filter(|letter| !letter.is_whitespace() && *letter != '.');
+        letters.collect::<String>()
+    };
+    let none = ["hour", "period"].map(|name| (name.to_owned(), "".into()));
+    let none = Map::from_iter(none);
+    let own = |key: &str| plain(&super::text(key, &none, lang).unwrap_or_default());
+    // Chinese has a sign for the hour.
+    let word = plain(&[&text[..first], after].concat()).replace(&own("hour_12"), "");
+    let noon = match &*word {
+        "" if (hour, minute) == (24, 0) => return Some(Time::midnight()),
+        "" => return Time::new(hour, minute, 0, 0).ok(),
+        "a" | "am" => 0,
+        "p" | "pm" => 12,
+        _ if word == own("periods.am") => 0,
+        _ if word == own("periods.pm") => 12,
+        _ => return None,
+    };
+    let is_there = (1..=12).contains(&hour);
+    is_there.then(|| Time::new(hour % 12 + noon, minute, 0, 0).ok())?
 }
 
 /// None: the form does not show it.
@@ -631,6 +756,11 @@ fn settings(form: &Form, plugin: &str, state: &State) -> Map {
         let value = match setting.kind {
             SettingKind::Bool => value.is_some().into(),
             SettingKind::Text | SettingKind::Date | SettingKind::Choice => value?.into(),
+            SettingKind::Address => match value?.trim() {
+                "" => "".into(),
+                typed => whole(typed).unwrap_or_else(|| typed.to_owned()).into(),
+            },
+            SettingKind::Secret => return None, // see `secrets`
             SettingKind::Calendar => {
                 value?;
                 let names = form.all(&name).filter(|name| !name.is_empty());
@@ -640,6 +770,32 @@ fn settings(form: &Form, plugin: &str, state: &State) -> Map {
         Some((setting.key.clone(), value))
     });
     settings.collect()
+}
+
+/// The secrets that somebody has typed or taken away.
+fn secrets(
+    form: &Form,
+    plugin: &str,
+    state: &State,
+) -> Result<BTreeMap<String, Option<Secret>>, Refusal> {
+    let Some(manifest) = state.setup.plugins.get(plugin) else {
+        return Ok(BTreeMap::new());
+    };
+    let mut secrets = BTreeMap::new();
+    for Setting { key, .. } in manifest.secrets() {
+        let field = format!("{SECRET}{key}");
+        let typed = form.get(&field).map(str::trim).unwrap_or_default();
+        if !typed.is_empty() {
+            let secret = Secret::new(typed).map_err(|_| Refusal::Wrong {
+                field,
+                reason: "no_secret",
+            })?;
+            secrets.insert(key.clone(), Some(secret));
+        } else if form.has(&format!("forget.{key}")) {
+            secrets.insert(key.clone(), None);
+        }
+    }
+    Ok(secrets)
 }
 
 /// What a setting becomes with these names: all calendars are none, so that later ones are shown,
@@ -690,6 +846,7 @@ pub fn place(found: &Found) -> String {
 
 /// The hidden fields of a form on the page at `path`.
 pub(super) fn hidden(change: &Change, settings: &Settings, path: &str) -> Vec<(String, String)> {
+    let print;
     let own: &[(&str, &String)] = match change {
         Change::Screen {
             id: Some(id),
@@ -697,6 +854,14 @@ pub(super) fn hidden(change: &Change, settings: &Settings, path: &str) -> Vec<(S
             ..
         } => &[("id", id), ("plugin", plugin)],
         Change::Screen { plugin, .. } => &[("plugin", plugin)],
+        Change::Trust {
+            id,
+            site,
+            fingerprint,
+        } => {
+            print = fingerprint.to_string();
+            &[("id", id), ("site", site), ("fingerprint", &print)]
+        }
         Change::Remove { id } => &[("id", id)],
         Change::RenameCalendar { name, .. } | Change::RemoveCalendar { name } => &[("name", name)],
         _ => &[],
@@ -710,6 +875,7 @@ pub(super) fn hidden(change: &Change, settings: &Settings, path: &str) -> Vec<(S
         Change::Schedule { .. } => "schedule",
         Change::Rest { .. } | Change::Out { .. } => "now",
         Change::Screen { .. } => "screen",
+        Change::Trust { .. } => "trust",
         Change::Remove { .. } => "remove",
         Change::Start => "start",
         Change::Calendar { .. } => "calendar",
@@ -752,6 +918,9 @@ pub(in crate::web) fn propose(
     today: Option<Date>,
     on_panel: Option<String>,
 ) -> Result<(Settings, Option<String>), Refusal> {
+    let mut form = form.clone();
+    form.drop_secrets(); // half a key would be tried on its site with every letter
+    let form = &form;
     let settings = apply(form, state, today)?;
     let mut ids = settings.screens.iter().map(|screen| &screen.id);
     let old = &state.setup.settings.screens;

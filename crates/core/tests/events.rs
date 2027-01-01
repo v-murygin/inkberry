@@ -11,12 +11,13 @@ const FR_CLDR: &str = include_str!("../../../locales/cldr/fr.json");
 /// A Tuesday.
 const TODAY: Date = date(2026, 12, 29);
 
-fn formats(lang: &str) -> Formats {
+fn formats(lang: &str, twelve_hours: bool) -> Formats {
     let locale = Locale {
         lang: lang.to_owned(),
         region: None,
         time_zone: "Europe/Berlin".to_owned(),
         imperial: false,
+        twelve_hours,
         place: None,
     };
     let layers = match lang {
@@ -66,7 +67,7 @@ fn events_have_a_day() {
         (days(32 + 14, 32 + 14), "Fri 15 Jan", "Пт, 15 янв."),
     ] {
         for (lang, expected) in [("en", en), ("ru", ru)] {
-            let day = formats(lang).event_day(&event, TODAY);
+            let day = formats(lang, false).event_day(&event, TODAY);
             assert_eq!(day.replace('\u{a0}', " "), expected, "{event:?}");
         }
     }
@@ -111,13 +112,13 @@ fn events_have_a_time() {
         (days(27, 29), "all day", "весь день"),
     ] {
         for (lang, expected) in [("en", en), ("ru", ru)] {
-            let time = formats(lang).event_time(&event, TODAY);
+            let time = formats(lang, false).event_time(&event, TODAY);
             assert_eq!(time.replace('\u{a0}', " "), expected, "{event:?}");
         }
     }
     // Some languages say it in another way before a day than before a time.
     let time = |event: &CalendarEvent| {
-        formats("fr")
+        formats("fr", false)
             .event_time(event, TODAY)
             .replace('\u{a0}', " ")
     };
@@ -125,5 +126,19 @@ fn events_have_a_time() {
     assert_eq!(time(&days(27, 33)), "jusqu’au 2 janv.");
     let mut endless = times(30, "09:00", 30, "10:00");
     endless.end = None;
-    assert_eq!(formats("en").event_time(&endless, TODAY), "09:00");
+    assert_eq!(formats("en", false).event_time(&endless, TODAY), "09:00");
+}
+
+#[test]
+fn both_ends_say_which_half_of_the_day_it_is() {
+    for (event, expected) in [
+        (times(29, "09:00", 29, "10:30"), "9 AM–10:30 AM"),
+        (times(31, "20:00", 32, "02:30"), "8 PM–2:30 AM"),
+        (times(28, "22:00", 29, "14:00"), "until 2 PM"),
+        (times(29, "10:00", 30, "10:00"), "10 AM–30 Dec"),
+        (days(29, 29), "all day"),
+    ] {
+        let time = formats("en", true).event_time(&event, TODAY);
+        assert_eq!(time.replace(['\u{a0}', '\u{202f}'], " "), expected);
+    }
 }

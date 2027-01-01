@@ -19,6 +19,13 @@ fn scripted(source: &str) -> JobRequest {
     request
 }
 
+/// The same in Python.
+fn python(source: &str) -> JobRequest {
+    let mut request = scripted(source);
+    request.plugin.script_file = Some("main.py".to_owned());
+    request
+}
+
 fn run(request: &JobRequest) -> Result<JobReply, JobError> {
     let program = Path::new(env!("CARGO_BIN_EXE_inkberry"));
     run_job(program, request).map(|(reply, _)| reply)
@@ -108,7 +115,7 @@ mod with_scripts {
             "now": "2026-12-29T05:15:00Z",
             "panel": {
                 "language": "en", "page_language": "en", "units": "metric", "place": null,
-                "region": null, "time_zone": "Europe/Berlin", "first_weekday": 1,
+                "region": null, "time_zone": "Europe/Berlin", "first_weekday": 1, "clock": 24,
                 "width": 200, "height": 100, "color": true,
             },
             "view": null,
@@ -358,32 +365,116 @@ mod with_scripts {
     }
 }
 
-#[cfg(not(feature = "scripts"))]
+#[cfg(feature = "python")]
+mod in_python {
+    use inkberry_core::job::PluginEvent;
+    use serde_json::Value;
+
+    use super::*;
+
+    /// Runs a script whose function `run` has these lines.
+    fn run_lines(lines: &str) -> Result<JobReply, JobError> {
+        let lines = lines.replace('\n', "\n    ");
+        run(&python(&format!("def run(event, ctx):\n    {lines}")))
+    }
+
+    #[test]
+    fn a_script_returns_view_state_and_items() {
+        let mut request = python(
+            "
+from datetime import datetime
+
+def run(event, ctx):
+    print('nobody reads it')
+    state = {'n': ctx['state']['n'] + 1, 'event': event, 'hour': datetime.now().hour}
+    return {'view': {'sky': ctx['data']['sky']}, 'state': state, 'items': {'done': ctx['panel']['width']}}
+",
+        );
+        request.event = PluginEvent::Action {
+            id: "done".to_owned(),
+            item: None,
+        };
+        request.data.insert("sky".to_owned(), json!("clear"));
+        request.plugin.template = "{{ t(result.sky) }}".to_owned();
+        let reply = run(&request).unwrap();
+        assert_eq!(reply.problems, ["missing text: clear"]);
+        let event = json!({ "type": "action", "id": "done", "item": null });
+        let state = json!({ "n": 2, "event": event, "hour": 6 });
+        assert_eq!(Value::Object(reply.state), state);
+        assert_eq!(Value::Object(reply.items), json!({ "done": 200 }));
+
+        let reply = run_lines("return {'view': {}}").unwrap();
+        assert_eq!(Value::Object(reply.state), json!({ "n": 1 }));
+    }
+
+    #[test]
+    fn a_failing_script_says_where() {
+        for (lines, expected) in [
+            (
+                "raise ValueError('no\\nrates')",
+                "ValueError: no, rates, main.py, line 2",
+            ),
+            ("a = 1\nreturn a.b", ", main.py, line 3"),
+            ("return {", ", main.py, line 2"),
+            // Only a script that is there for it can ask.
+            ("fetch('https://example.com/')", "NameError"),
+            ("return 5", "`run` must return an object"),
+            ("return {'state': 5}", "`state` must be an object"),
+        ] {
+            let Err(JobError::Failed(message)) = run_lines(lines) else {
+                panic!("{lines}");
+            };
+            assert!(message.contains(expected), "{lines}: {message}");
+        }
+        let missing = run(&python("def load(ctx): pass"));
+        let expected = "main.py has no function called `run`".to_owned();
+        assert_eq!(missing, Err(JobError::Failed(expected)));
+    }
+
+    #[test]
+    fn a_script_that_goes_too_far_is_stopped() {
+        let greedy = "all = []\nwhile True: all.append([1] * 1000)";
+        assert_eq!(run_lines(greedy), Err(JobError::TooMuchMemory));
+    }
+}
+
+#[cfg(not(all(feature = "scripts", feature = "python")))]
 #[test]
 fn a_build_without_scripts_says_so() {
     let refusal = JobError::Failed("this build cannot run scripts".to_owned());
-    assert_eq!(run(&scripted("")), Err(refusal));
+    #[cfg(not(feature = "scripts"))]
+    assert_eq!(run(&scripted("")), Err(refusal.clone()));
+    #[cfg(not(feature = "python"))]
+    assert_eq!(run(&python("")), Err(refusal));
 }
 
 #[test]
 fn a_script_needs_a_program_that_runs_it() {
     let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("scripts-refused");
     let _ = fs::remove_dir_all(&folder); // an error means that there was none
-    create(&folder.join("card")).unwrap();
-    let manifest = folder.join("card/plugin.toml");
-    let text = fs::read_to_string(&manifest).unwrap();
-    fs::write(&manifest, format!("script = \"main.js\"\n{text}")).unwrap();
-    fs::write(folder.join("card/main.js"), "").unwrap();
+    for (id, file) in [("card", "main.js"), ("snake", "main.py")] {
+        create(&folder.join(id)).unwrap();
+        let manifest = folder.join(id).join("plugin.toml");
+        let text = fs::read_to_string(&manifest).unwrap();
+        fs::write(&manifest, format!("script = \"{file}\"\n{text}")).unwrap();
+        fs::write(folder.join(id).join(file), "").unwrap();
+    }
     let (plugins, refused) = all(&folder, "en");
-    let has_scripts = cfg!(feature = "scripts");
+    let (has_scripts, has_python) = (cfg!(feature = "scripts"), cfg!(feature = "python"));
     assert_eq!(plugins.contains_key("card"), has_scripts);
+    assert_eq!(plugins.contains_key("snake"), has_python);
     // Tasks is the one built-in plugin with a script.
     assert_eq!(plugins.contains_key("tasks"), has_scripts);
     let refused: Vec<_> = refused
         .iter()
         .map(|its| (&*its.id, its.title("en"), its.cause.kind))
         .collect();
-    let expected = [("card", "Card"), ("tasks", "Tasks")];
-    let expected = expected.map(|(id, title)| (id, title.into(), Kind::NeedsScripts));
-    assert_eq!(refused, if has_scripts { &[][..] } else { &expected });
+    let expected = [
+        ("card", "Card", has_scripts),
+        ("snake", "Card", has_python),
+        ("tasks", "Tasks", has_scripts),
+    ];
+    let expected = expected.iter().filter(|(.., runs)| !runs);
+    let expected = expected.map(|(id, title, _)| (*id, (*title).into(), Kind::NeedsScripts));
+    assert_eq!(refused, expected.collect::<Vec<_>>());
 }

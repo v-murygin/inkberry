@@ -1,4 +1,5 @@
-<!-- Base branch: develop, not main. CONTRIBUTING.md says more. -->
+<!-- Base branch: develop, not main. CONTRIBUTING.md says more.
+     A new plugin, or a change of one from the list, belongs to https://github.com/v-murygin/inkberry-plugins -->
 
 **What is different for the user**
 

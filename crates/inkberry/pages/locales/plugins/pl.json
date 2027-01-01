@@ -50,6 +50,21 @@
       "back": "Wróć do wtyczki {{name}}, bez innego miejsca"
     },
     "units": "Jak cały panel: {{units}}",
+    "secret": {
+      "saved": "Zapisane. Żadna strona już tego nie pokaże. To, co tu wpiszesz, zastąpi to, co zapisane.",
+      "moved": "Jeśli zmienisz adres, wpisz ponownie także to.",
+      "optional": "Wtyczka działa też bez tego.",
+      "forget": "Usuń to, co zapisane",
+      "again": "Wpisany klucz lub hasło nie zostały zapisane. Wpisz je jeszcze raz, bo żadna strona ich nie pokazuje."
+    },
+    "trust": {
+      "title": "Czy to naprawdę twoje urządzenie?",
+      "what": "{{host}} pokazuje certyfikat, coś w rodzaju paszportu, który samo utworzyło. Panel nie może sprawdzić, czy jest prawdziwy, ale ty możesz. Dopóki nie zaufasz urządzeniu, panel niczego mu nie wysyła, także twojego klucza.",
+      "changed": "Czy to nadal twoje urządzenie?",
+      "what_changed": "Certyfikat to coś w rodzaju paszportu. {{host}} pokazuje teraz inny niż ten, któremu ufasz. Tak jest po odnowieniu albo gdy zamiast niego odpowiada inne urządzenie. Dopóki mu nie zaufasz, panel niczego mu nie wysyła.",
+      "compare": "Porównaj ten odcisk (SHA-256) z tym, który pokazuje urządzenie. W Proxmox otwórz węzeł, potem System → Certyfikaty, a tam pveproxy-ssl.pem lub, jeśli nie ma go na liście, pve-ssl.pem. Inne urządzenia pokazują go w ustawieniach, pod nazwą certyfikat, HTTPS lub bezpieczeństwo. Jeśli jest inny albo nie możesz go znaleźć, nie ufaj urządzeniu: ktoś może chcieć zdobyć twój klucz.",
+      "act": "Jest taki sam: zaufaj temu urządzeniu"
+    },
     "name": {
       "copy": "Aby odróżnić ją od pierwszej."
     },

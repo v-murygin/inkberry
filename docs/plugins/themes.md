@@ -76,7 +76,7 @@ Set variables on `html` or `body`, not on `:root`: every drawing in the page tak
 
 ## Units
 
-`degrees` takes °C and `speed` km/h. Both write what the user has chosen, at home or for this plugin alone: the page of every plugin with `uses = ["weather"]` offers that choice by itself.
+`degrees` takes °C and `speed` km/h. Both write what the user has chosen, at home or for this plugin alone: the page of every plugin with `uses = ["weather"]` offers that choice by itself. `speed` can also take a unit, as Weather does with its own setting: `speed("ms")`.
 
 ## The date in parts
 
@@ -127,6 +127,8 @@ Both other filters speak from today on, at the user's place:
 |---|---|
 | `event\|event_day` | "Today", also for an event that has begun earlier, "Tomorrow" or "Wed 30 Dec" |
 | `event\|event_time` | "09:00–10:00", "22:00–06:00", "10:00–2 Jan" when it lasts longer than a day, "until 09:30", "until 2 Jan" or "all day" |
+
+With a clock of 12 hours both ends are complete: "9 AM–10:30 AM". Leave room for that, or let it shrink with `text-fit`.
 
 On a page about another day, `event|event_time(day(1))` gives the time as seen on that day.
 

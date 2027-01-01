@@ -117,6 +117,23 @@ fn a_page_shows_what_is_on_the_panel() {
     assert!(live.status.screens.is_empty());
 }
 
+/// Without a panel no other picture comes.
+#[test]
+fn a_page_without_a_picture_has_the_shape_of_the_panel() {
+    let size = |picture: &[u8]| {
+        let side = |place: usize| u32::from_be_bytes(picture[place..][..4].try_into().unwrap());
+        (side(16), side(20)) // where a PNG file has them
+    };
+    let live = live();
+    let live = &mut *live.lock().unwrap();
+    assert_eq!(size(&live.picture), (800, 480));
+    live.renew(known()[0].panel(Turn::Right), Vec::new());
+    assert_eq!(size(&live.picture), (480, 800));
+    live.show(live.picture.clone());
+    live.renew(known()[0].panel(Turn::None), Vec::new());
+    assert_eq!(size(&live.picture), (480, 800), "this one is still there");
+}
+
 #[test]
 fn a_refresh_says_how_long_it_takes() {
     let live = live();

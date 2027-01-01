@@ -58,11 +58,11 @@ Both are variable, cut down to Latin and Cyrillic (32 and 53 KB), under the OFL.
 | panel | frame, lamp, picture. A new picture is there as soon as the board has it and blinks for two seconds, not as long as the panel takes. Until the panel has finished, the title only says what comes, and one quiet line says that it is still drawing |
 | keys | the panel's buttons in their places. Letter and word in one line, centred under the middle of the button, without plate or frame. One without a use is quiet and not underlined |
 | print | a picture in a white mount; on a nail beside its settings, or standing on a shelf with its name. A plugin that waits for a calendar, a place or the first text or photo has its sample everywhere, and only its name if there is none. So has one whose address needs a setting, while it is being added |
-| shelf | what can be shown or added. A place whose print is on the panel stays empty and says so |
+| shelf | what can be shown or added. A place whose print is on the panel stays empty and says so. A plugin that waits for something of yours leads to its page instead of being shown; one that cannot be drawn is grey |
 | mark | an exclamation mark in a disc at the corner of a plugin's picture, 44 px to press. It opens a popover with the problem. In the line of pages it stands at Plugins for your plugins, at Settings for the panel itself |
 | slip | a piece of paper for one important thing: a trial, a question, an answer |
 | set | one group of settings with its heading |
-| pick, looks | choices in words; choices as pictures, two or four of them in pairs. A plugin with one look or none has no choice |
+| pick, looks | choices in words; choices as pictures, two or four of them in pairs. A plugin with one look or none has no choice. The four ways to hang the frame are drawings; in the setup a tap on one also goes on |
 | clock, days | a typed time; the days of the week |
 | search for a place | a field, found places with the time there, and "Find my place" with a few quiet words that name what is sent and to whom. Below it one line with links to who is asked; licences and credits are in full under "About". What it finds is a question with "Yes, this is it", never a setting; the search stays below it |
 | slip for writing | paper with the coloured edge of the plugin: a note in its yellow, a list with ruled lines, the first task large as on the panel. An empty one shows an example on the print, not in the field |
@@ -71,7 +71,7 @@ Both are variable, cut down to Latin and Cyrillic (32 and 53 KB), under the OFL.
 | save line | appears after a change: small picture, "Not on the panel yet", Undo, Save. On a phone the buttons stand below the words. Later it says what happened |
 | day | the hours with sky and sheets: a strip on Panel, the full height on Schedule. A plugin that waits for a calendar, a place or the first text or photo is not in it, as it is not on the panel |
 | fact | a row on Settings: small picture of the present value, name, value, the way to change it. The picture says nothing that the words do not say |
-| offer | a plugin in a list: its picture on the left, name, "by …", one sentence and its button on the right; below each other where there is no room. The same for our plugins, those of others and the list |
+| offer | a plugin in a list: its picture on the left, name, "by …", one sentence and its button on the right; below each other where there is no room. The same for our plugins, those of others and the list. In the list it also says in a few plain words what the plugin may do and whether it needs a key, because **Install** there installs at once |
 | categories | a row of links above the whole list, "All" first, then those that have entries, each with their number. It scrolls sideways on a phone and fades out at the edge |
 | rights | what a plugin by somebody else may do: one line in large letters for each thing, below it in small ones what follows from it. What an update wants in addition stands before it on paper of its own |
 | paper for a file | a field with a dashed edge; the whole of it takes a file that is dropped. Without script it is the browser's own field |
@@ -88,12 +88,13 @@ One filled button per part of a page, the others outlined. A red outline is for 
 - After saving there are two sentences, and the choice matters: "The panel is drawing, about 20 seconds." only if its picture changes, otherwise "Nothing on the panel changes now."
 - A plugin that never comes by itself is "Not in the schedule". The page names the one that has all the time and offers hours of its own, or to show it instead of that one.
 - **A problem** says what happened and since when, what the panel shows meanwhile, and one thing to do. The mark, the list under Settings and the page of a calendar take their sentences from one place, by kind, for plugins of any author. Only the line for the author is in English.
-- Before asking for a calendar's link, say who can read the calendar. Never show the link again.
+- A text that speaks of buttons is shown only on a panel that has some. Otherwise word it so that it is true for both.
+- Before asking for a calendar's link, say who can read the calendar. Never show the link again, and no key for a plugin either.
 - Data whose licence asks for a name have it at the foot of the plugin's page.
-- Times are always HH:MM. `6`, `630`, `6.30`, `6,30` and `6:30` are read as 06:30, `24:00` as midnight.
+- Times follow the clock that was chosen for the panel: 18:30 or 6:30 PM. Write them with `Visit::time_of_day`, or `hm` in `site.js`. Fields understand both, and the words of the language: `6`, `630`, `6.30`, `6,30` and `6:30` are read as 06:30, `6:30 PM`, `6.30pm` and `630p` as 18:30, `24:00` and `12 AM` as midnight. The settings file, addresses and queries keep HH:MM.
 - No "please", "oops" or exclamation marks. Quotation marks are those of the language: “ ” in English, « » in Russian, which uses small «вы» and «ё».
 - Quote a provider's own words as its help page writes them.
-- **A plugin by somebody else:** the page says what the program knows and promises no more. "The makers of Inkberry have looked through this plugin", never "safe" or "tested". What it may do comes from its manifest and never from words of its author. Where nothing shuts plugins in, the page says that instead of "Everything else is closed to it".
+- **A plugin by somebody else:** the page says what the program knows and promises no more. "The makers of Inkberry have looked through this plugin", never "safe" or "tested". What it may do comes from its manifest and never from words of its author, on a card of the list as well. Where nothing shuts plugins in, the page says that instead of "Everything else is closed to it".
 
 ## Languages
 
@@ -106,7 +107,7 @@ One filled button per part of a page, the others outlined. A red outline is for 
 
 - **The program writes finished HTML.** Lists, times, sentences and states are in the page. Every page works without script, except for adding photos, which the phone has to make smaller; what is missing then is only comfort: the sun, dragging, holding a key, the picture that follows a choice.
 - **A form is one change.** It posts, and the answer is a 303 to the page of that thing. Only a search and a preview use GET. No GET changes anything. Photos and the file of a plugin have addresses of their own, because they do not fit into an ordinary form.
-- **What takes minutes has a page of its own.** Checking a plugin by somebody else leads at once to `/install/…`, which says that the panel is reading and loads itself again, without script too. The result is kept for 10 minutes, so a phone may go to sleep.
+- **What takes minutes has a page of its own.** Checking a plugin by somebody else leads at once to `/install/…`, which says that the panel is reading and loads itself again, without script too. The result is kept for 10 minutes, so a phone may go to sleep. While the board restarts or goes off, or Inkberry is updated, a page of this kind stands in place of Settings and About. The one for off stops loading itself as soon as root has the wish: it is the last thing that the board can show.
 - **What people agree to is what the page showed.** The form carries the version that was installed then. If it has changed, the page comes again and says so.
 - **A field that is saved at once** can stand inside a form, like the tick of a task. The script sends it alone, as a change of its own, and says right there that it is saved and how to take it back. It is no open change: Save does not appear for it, and Undo does not touch it. Without script it is a field like the others and goes with Save.
 - **What a dialog confirms counts at once,** as a change of its own. Other changes on the page stay unsaved and are not lost, and Undo does not touch what was confirmed. On the schedule one dialog serves all rows; without script its button acts at once, and the row offers the way back.
@@ -117,4 +118,4 @@ One filled button per part of a page, the others outlined. A red outline is for 
 - `<script type="application/json">` holds data and sentences for script, never code. So no language stands in a `.js` file.
 - What page and script both write, such as the sheets of a day, is compared by a test.
 - **A page has at most 46,080 bytes of CSS and script,** counted as they are served, without fonts, pictures, its JSON and what stands in `<noscript>`. Each page links only the files it needs.
-- Whatever goes asks first, in the dialog, and says what is lost: a plugin, a calendar, a photo, a phone, a day or a place in the schedule. What brings something back never asks.
+- Whatever goes asks first, in the dialog, and says what is lost: a plugin, a calendar, a photo, a phone, a day or a place in the schedule. So do switching the board off, restarting it and updating Inkberry. What brings something back never asks.

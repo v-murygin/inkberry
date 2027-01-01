@@ -10,7 +10,8 @@ use axum::http::StatusCode;
 use axum::http::header::CACHE_CONTROL;
 use inkberry::others::{Entry, Look, News};
 use inkberry::web::pages::others::find;
-use inkberry_core::manifest::Category;
+use inkberry_core::manifest::{Category, Manifest};
+use inkberry_core::rights::{Asks, Key, Rights};
 
 use common::{
     Call, RATES, RATES_PLACE, RATES_TEXTS, World, between, from_link, have, listed, page, plugin,
@@ -142,6 +143,88 @@ fn an_entry_has_what_one_needs_to_choose() {
     assert_eq!(world.calls(), []);
 }
 
+/// Whatever the page before would name stands on the card, at least as its title.
+#[test]
+fn a_card_says_what_the_plugin_may_do() {
+    let world = with(1);
+    let card = |manifest: &str| {
+        let manifest = Manifest::parse(manifest).unwrap();
+        news(&world, |news| {
+            news.list.entries[0].may = Rights::of(&manifest);
+            news.list.entries[0].key = Key::of(&manifest);
+        });
+        let html = get(&world, "/catalog");
+        let list = between(
+            &html,
+            "<ul class=\"can\" aria-label=\"What it may do\">",
+            "</ul>",
+        );
+        let lines = list.split("<li").skip(1);
+        let text = |line| between(line, ">", "<").to_owned();
+        lines.map(text).collect::<Vec<_>>()
+    };
+    let base = "id = \"all\"\napi = 1\nname = \"All\"\nupdate = \"1h\"\n";
+    assert_eq!(card(base), ["Only draws its picture"]);
+    assert_eq!(card(RATES), ["Asks api.frankfurter.dev"]);
+    let input = "[[input]]\nkey = \"message\"\ntype = \"text\"\nlabel = \"Message\"\n";
+    let uses = "uses = [\"calendars\", \"weather\", \"photos\"]\n";
+    let setting = |key: &str, more: &str| {
+        format!("[[settings]]\nkey = \"{key}\"\nlabel = \"Label\"\n{more}\n")
+    };
+    let source = |name: &str, from: &str| {
+        format!("[[sources]]\nname = \"{name}\"\n{from}\nevery = \"1h\"\n")
+    };
+    let all = [
+        base.to_owned(),
+        uses.to_owned(),
+        input.to_owned(),
+        source(
+            "one",
+            "url = \"https://api.example.com/\"\nformat = \"json\"",
+        ),
+        source(
+            "two",
+            "url = \"http://192.168.1.20/now\"\nformat = \"json\"",
+        ),
+        source(
+            "three",
+            "url = \"http://192.168.1.21/now\"\nformat = \"json\"",
+        ),
+    ];
+    let expected = [
+        "Asks api.example.com",
+        "Reaches a device in your home",
+        "Reads your calendars",
+        "Knows your place and its weather",
+        "Shows photos that you add to it",
+        "Keeps what you write on its page",
+    ];
+    assert_eq!(
+        card(&all.concat()),
+        expected,
+        "the same title stands there once"
+    );
+    let secret = "type = \"secret\"";
+    let script = [
+        format!("{base}sites = [\"api.example.com\", \"*.example.org\", \"example.net\"]\n"),
+        setting("one", "type = \"address\""),
+        setting("token", secret),
+        source("feeds", "load = \"load.js\""),
+    ]
+    .concat();
+    let expected = [
+        "Needs a key or a password",
+        "Asks api.example.com and example.net",
+        "Asks every site that ends in .example.org",
+        "Asks an address that you enter",
+        "Can send on what you enter",
+        "Has a small program of its own",
+    ];
+    assert_eq!(card(&script), expected);
+    let optional = script.replace(secret, &format!("{secret}\noptional = true"));
+    assert_eq!(card(&optional)[0], "Can use a key or a password");
+}
+
 fn entry(id: &str, category: Category, texts: &[(&str, &str, &str)], author: &str) -> Entry {
     let texts = texts.iter();
     let by = |take: fn(&(&str, &str, &str)) -> String| {
@@ -166,7 +249,7 @@ fn search_and_category_work_together() {
         ("ru", "Курсы", "Сколько стоят деньги в других валютах."),
         ("tr", "Kurlar", "PARANIN DEĞERİ ILIK"),
     ];
-    let entries = [
+    let mut entries = [
         entry("rates", Category::Finance, &rates, "Mila Brandt"),
         entry(
             "solar",
@@ -181,6 +264,17 @@ fn search_and_category_work_together() {
             "Mila Brandt",
         ),
     ];
+    let asks = |whom: &str| Asks {
+        whom: whom.to_owned(),
+        host_from: None,
+        settings: Vec::new(),
+        language: false,
+        units: false,
+        by_script: false,
+        every_minutes: 60,
+    };
+    entries[0].may.sites = vec![asks("api.frankfurter.dev")];
+    entries[1].may.home = vec![asks("http://192.168.1.20/now")];
     // In the order of the names, of which "Fähre" is the only one that this has.
     let all = ["ferry", "rates", "solar"];
     for (text, category, lang, expected) in [
@@ -199,6 +293,12 @@ fn search_and_category_work_together() {
         ("smart mak", None, "en", &["solar"]),
         ("ılık", None, "tr", &["rates"]),
         ("finance", None, "tr", &["rates"]),
+        // By whom it asks and by its id, which an address or a link may have named.
+        ("frankfurter.dev", None, "ru", &["rates"]),
+        ("solar 192.168", None, "en", &["solar"]),
+        ("ferr", None, "de", &["ferry"]),
+        // First what is called like that.
+        ("a", None, "en", &["rates", "solar", "ferry"]),
         ("", Some(Category::Travel), "en", &["ferry"]),
         ("mila", Some(Category::Travel), "en", &["ferry"]),
         ("roof", Some(Category::Travel), "en", &[]),
@@ -218,7 +318,7 @@ fn search_and_category_work_together() {
     // More than 100 letters are cut.
     let long = "plugin ".repeat(20) + "nowhere";
     let html = get(&world, &format!("/catalog?q={}", long.replace(' ', "+")));
-    assert_eq!(names(&html).len(), 12);
+    assert_eq!(names(&html).len(), 30);
     assert!(!html.contains("nowhere"));
 }
 
@@ -268,7 +368,7 @@ fn only_categories_with_entries_stand_there() {
         );
         assert_eq!(link.contains("aria-current=\"true\""), name == "Weather");
     }
-    assert_eq!(names(&html).len(), 12);
+    assert_eq!(names(&html).len(), 14);
     // The numbers are those of the search.
     let html = get(&world, "/catalog?q=number+27+shows&category=weather");
     let row = words(between(&html, "<nav class=\"kinds\"", "</nav>"));
@@ -290,8 +390,8 @@ fn only_categories_with_entries_stand_there() {
 
 #[test]
 fn a_page_out_of_range_shows_the_nearest() {
-    let world = with(40);
-    let mut all: Vec<_> = (1..=40).map(|number| format!("Plugin {number}")).collect();
+    let world = with(100);
+    let mut all: Vec<_> = (1..=100).map(|number| format!("Plugin {number}")).collect();
     all.sort();
     for (page, number) in [
         ("", 1),
@@ -308,7 +408,7 @@ fn a_page_out_of_range_shows_the_nearest() {
             html.contains(&format!("Page {number} of 4")),
             "{page}: {html}"
         );
-        let shown = all.chunks(12).nth(number - 1).unwrap();
+        let shown = all.chunks(30).nth(number - 1).unwrap();
         assert_eq!(names(&html), shown);
         let here = match number {
             1 => "/catalog?q=plugin".to_owned(),
@@ -324,7 +424,7 @@ fn a_page_out_of_range_shows_the_nearest() {
         let next = format!("href=\"/catalog?q=plugin&page={}\"", number + 1);
         assert_eq!(html.contains(&next), number < 4, "{page}");
     }
-    assert!(!get(&with(12), "/catalog").contains("Page 1"));
+    assert!(!get(&with(30), "/catalog").contains("Page 1"));
 }
 
 #[test]

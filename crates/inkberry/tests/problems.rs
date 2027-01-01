@@ -5,6 +5,8 @@ mod common;
 #[path = "common/server.rs"]
 #[expect(dead_code, reason = "other tests use the rest")]
 mod server;
+#[path = "common/supply.rs"]
+mod supply;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -13,14 +15,13 @@ use inkberry::fetch::{ErrorKind, FetchError, Live, Reach};
 use inkberry::languages::LOCALES;
 use inkberry::plugins::Refused;
 use inkberry::problems::{Cause, Kind, Problem, Remedy, Topic, is_offline, note, remedy, touches};
-use inkberry::run::live;
 use inkberry::web::pages::words::{Trouble, problem};
 use inkberry::web::site::State;
 use inkberry_core::app::{Feed, Setup};
 use inkberry_core::data::Place;
 use inkberry_core::job::JobError;
 use inkberry_core::manifest::Manifest;
-use inkberry_core::settings::{Calendar, Link, Screen};
+use inkberry_core::settings::{Calendar, Link, Screen, Secret};
 use jiff::Timestamp;
 use serde_json::{Value, json};
 
@@ -77,6 +78,7 @@ fn every_error_has_its_kind() {
         (ErrorKind::Status(500), Kind::NoAnswer),
         (ErrorKind::OtherType, Kind::Unreadable),
         (ErrorKind::OtherSite, Kind::Unreadable),
+        (ErrorKind::Refused, Kind::Mistake),
         (ErrorKind::TooLarge, Kind::Unreadable),
         (ErrorKind::BeforeTheEnd, Kind::NoAnswer),
         (ErrorKind::TooSlow, Kind::NoAnswer),
@@ -127,7 +129,7 @@ fn every_failure_has_its_kind() {
         _ => reply("200 OK\r\nContent-Type: application/json", "{}"),
     });
     let fetch = Live::new(Reach::ThisComputerToo, Duration::from_secs(10));
-    let supply = live(Arc::new(fetch));
+    let supply = supply::live(Arc::new(fetch));
     let ask = |setup: &Setup| {
         let delivery = supply(&rates(), setup, None);
         let mut problems = delivery.problems.into_iter();
@@ -238,7 +240,7 @@ fn every_topic() -> Vec<Topic> {
     ]
 }
 
-const EVERY_KIND: [Kind; 14] = [
+const EVERY_KIND: [Kind; 18] = [
     Kind::TookTooLong,
     Kind::TooMuchMemory,
     Kind::Stopped,
@@ -252,8 +254,15 @@ const EVERY_KIND: [Kind; 14] = [
     Kind::Forbidden,
     Kind::Unreadable,
     Kind::NoAnswer,
+    Kind::Stranger,
+    Kind::NotFound,
+    Kind::OtherPanel,
+    Kind::Taken,
     Kind::Plain,
 ];
+
+/// Why there is no panel.
+const MISSING: [Kind; 3] = [Kind::NotFound, Kind::OtherPanel, Kind::Taken];
 
 #[test]
 fn a_problem_marks_what_it_touches() {
@@ -303,8 +312,10 @@ fn each_problem_has_one_remedy() {
         let data = Topic::Data(feed);
         assert_eq!(does(data, Kind::NoAnswer), Some(Remedy::CheckAgain));
     }
-    let rates = Topic::Data(rates());
-    assert_eq!(does(rates, Kind::Setting), Some(Remedy::Settings(one())));
+    for kind in [Kind::Setting, Kind::Stranger] {
+        let rates = Topic::Data(rates());
+        assert_eq!(does(rates, kind), Some(Remedy::Settings(one())));
+    }
     let place = does(Topic::Data(Feed::Weather(None)), Kind::Setting);
     assert_eq!(place, Some(Remedy::Settings("weather".to_owned())));
     let work = "Work".to_owned();
@@ -326,6 +337,9 @@ fn each_problem_has_one_remedy() {
         (Topic::States, None),
     ] {
         assert_eq!(does(topic.clone(), Kind::Plain), expected, "{topic:?}");
+    }
+    for kind in MISSING {
+        assert_eq!(does(Topic::Panel, kind), None, "{kind:?}");
     }
 }
 
@@ -501,6 +515,38 @@ fn problems_are_for_every_plugin() {
 }
 
 #[test]
+fn a_missing_panel_says_what_to_do() {
+    let mut state = state(full());
+    let say = |kind, lang| problem(&about(Topic::Panel, kind), &state, lang);
+    for (kind, title, to_do) in [
+        (Kind::NotFound, "The panel is not found", "push the panel"),
+        (Kind::OtherPanel, "This is another panel", "--panel ask"),
+        (Kind::Taken, "The panel cannot be reached", "InkyPi"),
+    ] {
+        let words = say(kind, "en");
+        assert_eq!(words.title, title);
+        assert!(words.meanwhile.contains(to_do), "{}", words.meanwhile);
+        assert_eq!(words.author.unwrap(), "rates.example: a reason");
+        for (lang, _) in LOCALES {
+            let words = say(kind, lang);
+            assert_ne!(words.title, say(Kind::Plain, lang).title, "{lang}");
+            let has_command = words.meanwhile.contains("--panel ask");
+            assert_eq!(has_command, kind == Kind::OtherPanel, "{lang}");
+        }
+    }
+    assert_eq!(say(Kind::Plain, "en").title, "The panel does not draw");
+    assert_eq!(say(Kind::Plain, "en").author, None);
+
+    // A plugin that fails cannot be tried now.
+    let broken = about(Topic::Screen("one".to_owned()), Kind::Mistake);
+    assert!(problem(&broken, &state, "en").remedy.is_some());
+    state.problems = vec![about(Topic::Panel, Kind::Plain)];
+    assert!(problem(&broken, &state, "en").remedy.is_some());
+    state.problems = vec![about(Topic::Panel, Kind::Taken)];
+    assert_eq!(problem(&broken, &state, "en").remedy, None);
+}
+
+#[test]
 fn the_line_for_the_author_is_short_and_names_no_folder() {
     let state = state(full());
     let say = |topic: Topic, kind, text: &str| {
@@ -566,6 +612,18 @@ fn old_data_have_their_time() {
         kept.starts_with("The panel keeps the data from 29 December, 05:30."),
         "{kept}"
     );
+
+    let mut setup = full();
+    setup.settings.twelve_hours = true;
+    silent.since = silent.kept;
+    let words = problem(&silent, &self::state(setup), "es");
+    let time = "5:30\u{202f}a.\u{202f}m.";
+    assert_eq!(
+        words.since.unwrap(),
+        format!("Desde el 29 de diciembre, {time}")
+    );
+    let kept = format!("El panel conserva los datos del 29 de diciembre, {time} El plugin");
+    assert!(words.meanwhile.starts_with(&kept), "{}", words.meanwhile);
 }
 
 #[test]
@@ -582,4 +640,123 @@ fn nothing_secret_in_a_problem() {
             }
         }
     }
+}
+
+/// `card` with a script that asks these sites, and with the secrets `token` and `spare`.
+fn with_script(sites: Value) -> Setup {
+    let mut setup = setup();
+    let card = Arc::make_mut(setup.plugins.get_mut("card").unwrap());
+    *card = Manifest::parse(&format!(
+        "id = \"card\"\napi = 1\nname = \"Card\"\nupdate = \"1h\"\nsites = {sites}\n
+         [[settings]]\nkey = \"token\"\nlabel = \"Token\"\ntype = \"secret\"\n
+         [[settings]]\nkey = \"spare\"\nlabel = \"Spare\"\ntype = \"secret\"\n
+         [[sources]]\nname = \"rates\"\nload = \"load.js\"\nevery = \"1h\"\n"
+    ))
+    .unwrap();
+    setup.settings.screens.truncate(2);
+    setup.settings.screens[1].settings.clear();
+    setup
+}
+
+fn give(setup: &mut Setup, key: &str) {
+    let secret = Secret::new("k3y").unwrap();
+    let secrets = &mut setup.settings.screens[1].secrets;
+    secrets.insert(key.to_owned(), secret);
+}
+
+/// The board with the labels of this `card`.
+fn labelled(setup: Setup) -> State {
+    let manifest = setup.plugins["card"].clone();
+    let mut state = state(setup);
+    let card = Arc::make_mut(&mut state.plugins).get_mut("card").unwrap();
+    Arc::make_mut(card).manifest = manifest;
+    state
+}
+
+#[test]
+fn a_script_without_its_data_has_words() {
+    let state = state(with_script(json!(["api.example.com"])));
+    let say = |kind| problem(&about(Topic::Data(rates()), kind), &state, "en");
+    for (kind, title, what) in [
+        (
+            Kind::Mistake,
+            "an error in the plugin",
+            "There is a mistake in the plugin. Its author can correct it.",
+        ),
+        (
+            Kind::TookTooLong,
+            "takes too long to load",
+            "Its data were not ready in time.",
+        ),
+        (
+            Kind::Stopped,
+            "loading broke off",
+            "Something stopped before its data were there.",
+        ),
+        (
+            Kind::NoAnswer,
+            "no answer from the source",
+            "api.example.com does not answer.",
+        ),
+    ] {
+        let said = say(kind);
+        assert_eq!(said.title, format!("“Card”: {title}"));
+        assert_eq!(said.what, what);
+    }
+    let shut = say(Kind::NotConfined);
+    assert!(shut.remedy.is_none(), "it does not go away by asking again");
+    assert!(!shut.meanwhile.is_empty());
+
+    // Of several sites nobody knows which one it was.
+    for sites in [
+        json!(["a.example.com", "b.example.com"]),
+        json!(["*.example.com"]),
+    ] {
+        let state = self::state(with_script(sites));
+        let silent = about(Topic::Data(rates()), Kind::NoAnswer);
+        let said = problem(&silent, &state, "en");
+        assert_eq!(said.what, "The source does not answer.");
+    }
+}
+
+#[test]
+fn a_closed_source_names_its_key() {
+    let mut setup = with_script(json!(["api.example.com"]));
+    let closed = about(Topic::Data(rates()), Kind::Forbidden);
+    let what = |setup: &Setup| problem(&closed, &labelled(setup.clone()), "en").what;
+    let host = "api.example.com does not give the panel access.";
+    let nothing = format!("{host} Nothing is entered under");
+    assert_eq!(what(&setup), format!("{nothing} “Token” and “Spare”."));
+    give(&mut setup, "token");
+    assert_eq!(what(&setup), format!("{nothing} “Spare”."));
+    give(&mut setup, "spare");
+    assert_eq!(what(&setup), format!("{host} Check “Token” and “Spare”."));
+    let settings = Some(Remedy::Settings("one".to_owned()));
+    assert_eq!(remedy(&closed, &setup), settings);
+    let state = labelled(setup);
+    for kind in EVERY_KIND {
+        for (lang, _) in LOCALES {
+            let said = all(&problem(&about(Topic::Data(rates()), kind), &state, lang));
+            assert!(!said.contains("k3y") && !said.contains("{{"), "{said}");
+            let has_label = said.contains("Token");
+            assert_eq!(
+                has_label,
+                kind == Kind::Forbidden,
+                "{lang} {kind:?}: {said}"
+            );
+        }
+    }
+
+    // One that the plugin works without is no reason.
+    let mut setup = with_script(json!(["api.example.com"]));
+    let card = Arc::make_mut(setup.plugins.get_mut("card").unwrap());
+    let mut settings = card.settings.iter_mut();
+    settings.find(|its| its.key == "spare").unwrap().optional = true;
+    assert_eq!(what(&setup), format!("{nothing} “Token”."));
+    give(&mut setup, "token");
+    assert_eq!(what(&setup), format!("{host} Check “Token”."));
+
+    // One without a secret says what it said before.
+    let closed = problem(&closed, &self::state(full()), "en");
+    assert_eq!(closed.what, "rates.example does not give the panel access.");
 }

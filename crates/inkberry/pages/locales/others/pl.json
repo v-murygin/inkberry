@@ -14,7 +14,7 @@
     "list": {
       "title": "Więcej wtyczek",
       "find": "Znajdź więcej wtyczek",
-      "lead": "Twórcy Inkberry przejrzeli te wtyczki. Przed instalacją zobaczysz, co wtyczka może robić.",
+      "lead": "Twórcy Inkberry przejrzeli te wtyczki. Przy każdej jest napisane, co może robić.",
       "install": "Zainstaluj",
       "all_one": "Pokaż wtyczkę",
       "all_few": "Pokaż wszystkie {{count}} wtyczki",
@@ -72,7 +72,8 @@
     "reading": {
       "title": "Wczytywanie wtyczki",
       "from": "Źródło: {{host}}",
-      "stay": "Możesz opuścić tę stronę. Przez 10 minut możesz do niej wrócić z części „Z linku lub pliku”."
+      "stay": "Możesz opuścić tę stronę. Przez 10 minut możesz do niej wrócić z części „Z linku lub pliku”.",
+      "at_once": "Zainstaluje się, gdy tylko się wczyta. Możesz opuścić tę stronę: potem znajdziesz ją w części „{{more}}”."
     },
     "several": {
       "title": "Która wtyczka?",
@@ -106,6 +107,8 @@
     },
     "may": {
       "asks": "Łączy się z {{host}}",
+      "asks_all": "Łączy się z {{hosts}}",
+      "asks_below": "Łączy się z każdą stroną, której adres kończy się na .{{host}}",
       "asks_any": "Łączy się z adresem, który wpiszesz",
       "home": "Łączy się z urządzeniem w twoim domu",
       "home_which": "{{address}}, {{every}}.",
@@ -121,6 +124,11 @@
       "every_hours_other": "co {{count}} godziny",
       "learns": "Dzieje się to {{every}}. Strona widzi adres twojego domu w internecie.",
       "learns_more": "Dzieje się to {{every}}. Strona widzi adres twojego domu w internecie, a także {{things}}.",
+      "by_script": "Połączenie nawiązuje własny program wtyczki.",
+      "tells": "Może wysyłać dane o panelu",
+      "tells_note": "Wszędzie, gdzie łączy się jej własny program, może on wysłać język, jednostki, kraj, strefę czasową i rozmiar panelu.",
+      "sends": "Może wysyłać to, co wpiszesz",
+      "sends_note": "Wszędzie, gdzie łączy się jej własny program, może on wysłać to, co wpiszesz ({{labels}}), a także język, jednostki, kraj, strefę czasową i rozmiar panelu.",
       "entered": "to, co wpiszesz ({{labels}})",
       "language": "język panelu",
       "units": "jednostki panelu",
@@ -134,7 +142,9 @@
       "script_note": "Działa w izolacji i zostaje zatrzymany, jeśli trwa to za długo.",
       "script_open": "Zostaje zatrzymany, jeśli trwa to za długo.",
       "nothing": "Tylko rysuje swój obraz",
-      "nothing_note": "Z niczym się nie łączy."
+      "nothing_note": "Z niczym się nie łączy.",
+      "key": "Potrzebuje klucza lub hasła",
+      "key_optional": "Może używać klucza lub hasła"
     },
     "allow": {
       "device": "Pozwalam tej wtyczce łączyć się z {{address}} w moim domu",

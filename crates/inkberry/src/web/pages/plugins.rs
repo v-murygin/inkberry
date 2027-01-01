@@ -5,8 +5,10 @@ use inkberry_core::app::{Meaning, Missing, Page, Setup, missing};
 use inkberry_core::buttons::{Press, meaning};
 use inkberry_core::change::{Change, offered};
 use inkberry_core::data::Shared;
+use inkberry_core::home::is_home;
 use inkberry_core::i18n::zone;
 use inkberry_core::manifest::{Action, InputKind, Manifest, Ready, Setting, SettingKind};
+use inkberry_core::rights::Rights;
 use inkberry_core::schedule::stretches;
 use inkberry_core::settings::{Screen, Settings, look};
 use jiff::ToSpan;
@@ -17,8 +19,7 @@ use serde_json::json;
 use super::form::{self, Form};
 use super::others::{self, Given};
 use super::{Visit, start};
-use crate::fetch::escape_all;
-use crate::languages::formats;
+use crate::fetch::{Site, escape_all, for_script, unfilled};
 use crate::plugins::{LONGEST_ABOUT, LONGEST_NAME, Plugin, cut, tidy, written, written_in};
 use crate::problems::Kind;
 use crate::run::screen_title;
@@ -30,6 +31,7 @@ pub(super) const TEMPLATES: &[(&str, &str)] = &[
     ("added.html", include_str!("../../../pages/added.html")),
     ("never.html", include_str!("../../../pages/never.html")),
     ("town.html", include_str!("../../../pages/town.html")),
+    ("trust.html", include_str!("../../../pages/trust.html")),
 ];
 
 /// The page at `visit.path`, if it is one of these.
@@ -289,10 +291,12 @@ impl Visit {
             place: None,
             imperial: None,
             settings: Default::default(),
+            secrets: Default::default(),
         });
         let mut add = |name: &str, value: &str| fields.push((name.to_owned(), value.to_owned()));
         let values = manifest.settings_with(&screen.settings);
-        for setting in offered(manifest, &self.state.setup.panel) {
+        let offered = offered(manifest, &self.state.setup.panel);
+        for setting in offered.filter(|its| its.kind != SettingKind::Secret) {
             let name = format!("settings.{}", setting.key);
             match &values[&setting.key] {
                 serde_json::Value::Bool(true) => add(&name, "on"),
@@ -429,6 +433,10 @@ impl Visit {
         let mut calendars = Vec::new();
         let input = manifest.inputs.first();
         let takes_over = input.and_then(|input| input.takes_over.as_ref());
+        // With another one the secrets go, see `Change::Screen`.
+        let rights = Rights::of(manifest);
+        let mut asks = rights.home.iter().chain(&rights.sites);
+        let has_address = asks.any(|asks| asks.host_from.is_some());
         for setting in offered(manifest, &setup.panel) {
             if takes_over == Some(&setting.key) {
                 continue; // it stands with the message
@@ -457,6 +465,21 @@ impl Visit {
                 SettingKind::Date => {
                     fields.push(context! { field, label, lang, kind => "date" });
                 }
+                SettingKind::Address => {
+                    let optional = setting.optional;
+                    fields.push(context! { field, label, lang, kind => "url", optional });
+                }
+                SettingKind::Secret => fields.push(context! {
+                    field => format!("secret.{}", setting.key),
+                    forget => format!("forget.{}", setting.key),
+                    is_lost => form.get(&format!("{}{}", form::AGAIN, setting.key)).is_some(),
+                    label,
+                    lang,
+                    kind => "secret",
+                    is_there => screen.secrets.contains_key(&setting.key),
+                    has_address,
+                    optional => setting.optional,
+                }),
                 SettingKind::Bool => boxes.push(context! { field, label, lang }),
                 SettingKind::Calendar => {
                     let from = (!its.is_new).then_some(&*screen.id);
@@ -488,11 +511,13 @@ impl Visit {
             }
         };
         let message = self.message(&screen.id);
+        let unfilled = self.unfilled(its);
         let is_taken = !its.is_new
             && !is_blank
             && !is_message
             && !screen.out
             && !missing.any()
+            && unfilled.is_none()
             && screen.when.is_none();
         let is_taken = is_taken && self.hidden_by(setup, &screen.id).is_some();
         let is_installed = its.is_new && self.query.get("installed").is_some();
@@ -501,6 +526,7 @@ impl Visit {
         let rest = check.filter(|check| is_installed && rest == Some(&check.token));
         let lead = match (its.is_new, its.count) {
             (false, _) if missing.any() => Some(self.waits(missing, plugin)),
+            (false, _) if unfilled.is_some() => unfilled,
             (false, _) if is_blank && is_message => Some(self.text("inputs.text.none")),
             (false, _) if is_blank && input.is_some() => Some(self.text("inputs.list.none")),
             (false, _) if message.is_some() => message.as_ref().map(|its| self.sent(its.sent)),
@@ -554,7 +580,9 @@ impl Visit {
                 title,
                 lead,
                 address => &its.address,
-                show => (!missing.any() && !is_blank).then(|| self.show_it()),
+                show => (!missing.any() && !is_blank && !self.state.lacks_panel()).then(|| self.show_it()),
+                stranger => self.stranger(&screen.id),
+                asks_device => self.asks_device(its),
                 said => message.is_some().then_some("inputs.text.said"),
                 form => page,
                 gone => removal,
@@ -565,6 +593,46 @@ impl Visit {
                 data => self.data(&[], more),
             },
         ))
+    }
+
+    /// What a source still needs from the person. After a change the panel has not tried it yet, so
+    /// there is no problem that says it.
+    fn unfilled(&self, its: &Its) -> Option<String> {
+        let (manifest, screen) = (its.manifest(), &its.screen);
+        let locale = self.state.setup.settings.locale_of(screen, manifest);
+        let mut sources = manifest.sources.iter();
+        let key = sources.find_map(|source| unfilled(manifest, &source.name, screen, &locale))?;
+        let setting = manifest.settings.iter().find(|its| its.key == key)?;
+        let label = json!({ "setting": self.label(its.plugin, setting) });
+        let what = self.text_with("problems.what.setting", label);
+        Some(self.sentences(&what, &self.text("problems.meanwhile.no_setting")))
+    }
+
+    /// The device whose certificate this plugin waits for, for trust.html.
+    fn stranger(&self, id: &str) -> Option<Value> {
+        let its = self.state.stranger(id)?;
+        let (screen, _) = self.state.setup.screen(id)?;
+        let site = its.site.name();
+        Some(context! {
+            host => &its.site.host,
+            fingerprint => its.fingerprint.to_string(),
+            is_changed => screen.trusted.contains_key(&site),
+            hidden => self.hidden(&Change::Trust {
+                id: id.to_owned(),
+                site,
+                fingerprint: its.fingerprint,
+            }),
+        })
+    }
+
+    /// Whether the plugin may just now be asking a device that turns out to be a stranger.
+    fn asks_device(&self, its: &Its) -> bool {
+        let whom = for_script(its.manifest(), &its.screen);
+        let may_be_one =
+            |site: &Site| is_home(&site.host) && !whom.trusted.contains_key(&site.name());
+        self.query.get("saved").is_some()
+            && self.state.stranger(&its.screen.id).is_none()
+            && whom.typed.iter().any(may_be_one)
     }
 
     /// Why a plugin does not appear, and what its picture is.
@@ -640,8 +708,11 @@ impl Visit {
                 false => Some(tile(id)),
             },
             name => self.title(id),
-            show => (!missing.any() && !is_blank && !takes_over).then(|| self.show_it()),
+            show => (!missing.any() && !is_blank && !takes_over && !self.state.lacks_panel())
+                .then(|| self.show_it()),
             is_sent => takes_over,
+            stranger => self.stranger(id),
+            asks_device => self.asks_device(&its),
             never => self.never(&its).filter(|_| self.hidden_by(&self.state.setup, id).is_some() && !its.screen.out),
         };
         Some(match is_message {
@@ -874,7 +945,7 @@ impl Visit {
             }
             None => self.text("plugins.gone.rest"),
         };
-        let vars = json!({ "begin": begin, "count": names.len(), "names": formats(&self.lang).list_with_and(&names) });
+        let vars = json!({ "begin": begin, "count": names.len(), "names": self.formats().list_with_and(&names) });
         Some(match names.is_empty() {
             true => self.text_with("plugins.gone.nobody", vars),
             false if setup.settings.change_every_minutes > 0 => self.text("plugins.gone.turns"),
@@ -965,7 +1036,7 @@ fn credits(plugin: &Plugin, weather: &str, data: &str) -> Vec<Value> {
     weather.into_iter().chain(own).collect()
 }
 
-fn address(id: &str) -> String {
+pub(super) fn address(id: &str) -> String {
     format!("/plugins/{}", escape_all(id))
 }
 

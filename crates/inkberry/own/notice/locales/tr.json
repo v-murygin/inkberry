@@ -2,7 +2,7 @@
   "name": "Bildirim",
   "open": "Veya açın",
   "code": "Kod",
-  "offline": "Ev ağına bağlı değil: modemi kontrol edin.",
+  "offline": "Ev ağına bağlı değil. Modem açık mı? Wi-Fi yeniyse ona eski adı ve parolayı verin.",
   "setup": {
     "title": "Paneli kurun",
     "text": "Telefonunuzun kamerasını koda tutun."
@@ -17,7 +17,7 @@
   },
   "no_data": {
     "title": "Henüz veri gelmedi",
-    "text": "Evde internetin çalıştığını kontrol edin. Panel gerisini kendisi halleder."
+    "text": "Yakında gelmezse nedenini görmek için paneli telefonda açın."
   },
   "no_place": {
     "title": "Panelin henüz konumu yok",

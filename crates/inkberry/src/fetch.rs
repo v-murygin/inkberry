@@ -1,5 +1,7 @@
 //! The only way out to the network: allowed sites, and limits on size, time and type.
 
+pub mod device;
+pub mod exchange;
 pub mod ical;
 pub mod open_meteo;
 pub mod places;
@@ -13,18 +15,24 @@ use std::time::{Duration, Instant};
 use inkberry_core::Map;
 use inkberry_core::home::is_home;
 use inkberry_core::i18n::Locale;
-use inkberry_core::manifest::{Format, Manifest, Source};
+use inkberry_core::manifest::{Address, Format, Manifest, SettingKind, Source};
+use inkberry_core::settings::{Fingerprint, Screen};
 use rustls::crypto::{CryptoProvider, ring};
+use serde_json::Value;
 use ureq::config::Config;
 use ureq::http::header::{ACCEPT_ENCODING, LOCATION, RETRY_AFTER};
 use ureq::http::{Response, Uri};
 use ureq::tls::TlsConfig;
 use ureq::unversioned::resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver};
-use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
+use ureq::unversioned::transport::{
+    Connector, DefaultConnector, NextTimeout, RustlsConnector, TcpConnector,
+};
 use ureq::{Agent, Body, Error, RequestBuilder, Timeout};
 
 use crate::job::units;
 use crate::problems::{Cause, Kind};
+use device::{Device, Stranger};
+use exchange::{Answered, Exchange, Whom};
 
 /// For one fetch with all its redirects.
 pub const TIME_LIMIT: Duration = Duration::from_secs(20);
@@ -51,6 +59,11 @@ impl Site {
             host: uri.host().unwrap_or_default().to_ascii_lowercase(),
             port: uri.port_u16().unwrap_or(if https { 443 } else { 80 }),
         })
+    }
+
+    /// How `Screen::trusted` names it.
+    pub fn name(&self) -> String {
+        format!("{}:{}", self.host, self.port)
     }
 }
 
@@ -86,6 +99,8 @@ pub struct FetchError {
     pub retry_after: Option<Duration>,
     /// Its name is not known here, or no way leads to it. If the site exists, there is no internet.
     pub is_unreachable: bool,
+    /// It has answered, but a person has to agree to its certificate first.
+    pub stranger: Option<Stranger>,
 }
 
 /// A file that does not go through the memory.
@@ -125,6 +140,8 @@ pub enum ErrorKind {
     TooSlow,
     /// What came could not be written.
     NotSaved,
+    /// A script asks for something that cannot be sent.
+    Refused,
     /// All the rest.
     NoAnswer,
 }
@@ -142,6 +159,7 @@ impl FetchError {
             text: text.into(),
             retry_after: None,
             is_unreachable: false,
+            stranger: None,
         }
     }
 }
@@ -152,6 +170,11 @@ pub trait Fetch: Send + Sync {
     /// Writes what comes into `into`, as it comes.
     fn download(&self, _: &Download, _into: &mut dyn Write) -> Result<Received, FetchError> {
         Err("there are no downloads here".to_owned().into())
+    }
+
+    /// Sends what a script asks. A JPEG or PNG goes into `picture`.
+    fn exchange(&self, _: &Exchange, _picture: &mut dyn Write) -> Result<Answered, FetchError> {
+        Err("nothing can be sent here".to_owned().into())
     }
 }
 
@@ -225,6 +248,8 @@ pub fn may_connect(https: bool, at_home: bool, place: Where, reach: Reach) -> bo
     }
 }
 
+const NOT_PUBLIC: &str = "not a public https site or a device in the home network";
+
 /// Leaves only addresses that `may_connect` allows. `ureq` asks it for every request and connects
 /// to nothing else, so a name cannot change its address in between.
 #[derive(Debug)]
@@ -232,6 +257,16 @@ struct Guard {
     reach: Reach,
     at_home: bool,
     resolver: DefaultResolver,
+}
+
+impl Guard {
+    fn new(reach: Reach, at_home: bool) -> Guard {
+        Guard {
+            reach,
+            at_home,
+            resolver: DefaultResolver::default(),
+        }
+    }
 }
 
 impl Resolver for Guard {
@@ -262,7 +297,7 @@ impl Resolver for Guard {
                 Where::Home => {
                     "leads to a device in the home network, which only a person may name"
                 }
-                _ => "not a public https site or a device in the home network",
+                _ => NOT_PUBLIC,
             };
             return Err(Error::Other(reason.into()));
         }
@@ -275,6 +310,8 @@ pub struct Live {
     /// For sites, and for what may be at home.
     internet: Agent,
     home: Agent,
+    config: Config,
+    reach: Reach,
     limit: Duration,
 }
 
@@ -301,18 +338,25 @@ impl Live {
             .output_buffer_size(BUFFER)
             .build();
         let agent = |at_home| {
-            let guard = Guard {
-                reach,
-                at_home,
-                resolver: DefaultResolver::default(),
-            };
+            let guard = Guard::new(reach, at_home);
             Agent::with_parts(config.clone(), DefaultConnector::default(), guard)
         };
         Live {
             internet: agent(false),
             home: agent(true),
+            config,
+            reach,
             limit,
         }
+    }
+
+    /// For one request to an address that a person has typed. At home it may have this certificate.
+    fn device(&self, trusted: Option<Fingerprint>) -> Agent {
+        let reach = self.reach;
+        let connector = TcpConnector::default()
+            .chain(Device { trusted, reach })
+            .chain(RustlsConnector::default());
+        Agent::with_parts(self.config.clone(), connector, Guard::new(reach, true))
     }
 }
 
@@ -417,6 +461,14 @@ impl Fetch for Live {
             },
             _ => error,
         })
+    }
+
+    fn exchange(
+        &self,
+        exchange: &Exchange,
+        picture: &mut dyn Write,
+    ) -> Result<Answered, FetchError> {
+        self.answer(exchange, picture)
     }
 }
 
@@ -629,69 +681,175 @@ pub(crate) fn escape_all(value: &str) -> String {
     })
 }
 
-/// The request for the plugin's source `name`, with the chosen settings and those of the panel in its
-/// address. All sources of the plugin are allowed sites.
+/// A key as it is, and as scripts and services write it: in an address, in a form, in JSON, and as
+/// Python shows a text.
+pub(crate) fn spellings(key: &str) -> Vec<String> {
+    let keeping = |others: &[u8]| {
+        escape(key, |byte| {
+            byte.is_ascii_alphanumeric() || others.contains(&byte)
+        })
+    };
+    let json = serde_json::Value::from(key).to_string();
+    let json = &json[1..json.len() - 1];
+    let ascii = |text: &str, write: fn(char) -> String| -> String {
+        let write = |c: char| if c.is_ascii() { c.into() } else { write(c) };
+        text.chars().map(write).collect()
+    };
+    let has_both = key.contains('\'') && key.contains('"');
+    let shown = key.replace('\\', r"\\");
+    let shown = if has_both {
+        shown.replace('\'', r"\'")
+    } else {
+        shown
+    };
+    let bytes = |c: char| {
+        let bytes = c.to_string().into_bytes().into_iter();
+        bytes.map(|byte| format!(r"\x{byte:02x}")).collect()
+    };
+    let units = |c: char| {
+        let units = c.encode_utf16(&mut [0; 2]).to_vec().into_iter();
+        units.map(|unit| format!(r"\u{unit:04x}")).collect()
+    };
+    vec![
+        key.to_owned(),
+        escape_all(key),
+        escape_all(key).replace("%20", "+"),
+        keeping(b"-._*").replace("%20", "+"), // `URLSearchParams`
+        keeping(b"-._~!'()*"),                // `encodeURIComponent`
+        keeping(b"-._~!'()*;/?:@&=+$,#"),     // `encodeURI`
+        escape(key, |byte| {
+            byte.is_ascii_graphic() && !b"\"<>#".contains(&byte)
+        }),
+        keeping(b"-._~/"),                  // `quote`
+        keeping(b"-._~%/:?[]@!$&'()*+,;="), // our `fetch` in Python
+        json.to_owned(),
+        ascii(json, units),
+        ascii(&shown, bytes),
+        shown,
+    ]
+}
+
+/// The request for the plugin's source `name`, with the settings and secrets of its screen and those of
+/// the panel in its address. All addresses of the plugin are allowed sites.
 pub fn for_source(
     manifest: &Manifest,
     name: &str,
-    settings: &Map,
+    screen: &Screen,
     locale: &Locale,
 ) -> Result<FetchRequest, Cause> {
-    let settings = manifest.settings_with(settings);
-    let sources = &manifest.sources;
-    let source = sources.iter().find(|source| source.name == name);
-    let unknown = || Cause::new(Kind::Mistake, format!("no source is called `{name}`"));
+    let values = Values::of(manifest, screen, locale);
+    let unknown = || Cause::new(Kind::Mistake, format!("no address is called `{name}`"));
+    let source = find(manifest, name).and_then(Source::address);
     let source = source.ok_or_else(unknown)?;
-    let url = address(source, &settings, locale).map_err(|key| {
+    let url = values.fill(source).map_err(|key| {
         let text = format!("setting `{key}` is empty or not the name of a host");
         Cause::new(Kind::Setting, text)
     })?;
+    let addresses = || manifest.sources.iter().filter_map(Source::address);
     // Another source may have no address yet, because its setting is empty.
-    let site = |other| Site::of(&address(other, &settings, locale).ok()?).ok();
-    let at_home = sources.iter().filter(|other| other.is_at_home());
+    let site = |other| Site::of(&values.fill(other).ok()?).ok();
+    let at_home = addresses().filter(|other| other.is_at_home());
     Ok(FetchRequest {
         url,
-        sites: sources.iter().filter_map(site).collect(),
+        sites: addresses().filter_map(site).collect(),
         at_home: at_home.filter_map(site).collect(),
         format: source.format,
         largest: LARGEST,
     })
 }
 
-/// The setting without which the plugin's source `name` has no address.
+/// Whom the scripts of the plugin may ask with the settings of this screen.
+pub fn for_script(manifest: &Manifest, screen: &Screen) -> Whom {
+    let settings = manifest.settings_with(&screen.settings);
+    let addresses = manifest.settings.iter();
+    let addresses = addresses.filter(|its| its.kind == SettingKind::Address);
+    let typed = addresses.filter_map(|its| Site::of(settings[&its.key].as_str()?).ok());
+    Whom {
+        named: manifest.sites.clone(),
+        typed: typed.collect(),
+        trusted: screen.trusted.clone(),
+    }
+}
+
+/// The setting without which the plugin's source `name` has no address, or its script cannot ask.
 pub(crate) fn unfilled(
     manifest: &Manifest,
     name: &str,
-    settings: &Map,
+    screen: &Screen,
     locale: &Locale,
 ) -> Option<String> {
-    let source = manifest.sources.iter().find(|source| source.name == name)?;
-    address(source, &manifest.settings_with(settings), locale).err()
+    let source = find(manifest, name)?;
+    let values = Values::of(manifest, screen, locale);
+    if let Some(address) = source.address() {
+        return values.fill(address).err();
+    }
+    let mut settings = manifest.settings.iter().filter(|its| !its.optional);
+    let empty = settings.find(|its| match its.kind {
+        SettingKind::Secret => !screen.secrets.contains_key(&its.key),
+        SettingKind::Address => values.settings[&its.key].as_str().is_none_or(str::is_empty),
+        _ => false,
+    });
+    empty.map(|setting| setting.key.clone())
 }
 
-/// Or the key of the setting that is empty or does not fit.
-fn address(source: &Source, settings: &Map, locale: &Locale) -> Result<String, String> {
-    source.fill_url(|before, key| {
-        match key {
-            "panel.language" => return Ok(escape_all(&locale.lang)),
-            "panel.units" => return Ok(units(locale).to_owned()),
-            _ => {}
+fn find<'a>(manifest: &'a Manifest, name: &str) -> Option<&'a Source> {
+    manifest.sources.iter().find(|source| source.name == name)
+}
+
+/// What stands in the addresses of a plugin.
+struct Values<'a> {
+    manifest: &'a Manifest,
+    screen: &'a Screen,
+    settings: Map,
+    locale: &'a Locale,
+}
+
+impl<'a> Values<'a> {
+    fn of(manifest: &'a Manifest, screen: &'a Screen, locale: &'a Locale) -> Values<'a> {
+        Values {
+            manifest,
+            screen,
+            settings: manifest.settings_with(&screen.settings),
+            locale,
         }
-        let value = &settings[key]; // the manifest has no address without its settings
-        let value = value
-            .as_str()
-            .map_or_else(|| value.to_string(), str::to_owned);
-        let after_scheme = before.split_once("://").map_or("", |(_, after)| after);
-        if value.is_empty() {
-            Err(key.to_owned())
-        } else if after_scheme.contains(['/', '?', '#']) {
-            Ok(escape_all(&value))
-        } else if is_host(&value) {
-            Ok(value)
-        } else {
-            Err(key.to_owned())
-        }
-    })
+    }
+
+    /// Or the key of the setting that is empty or does not fit.
+    fn fill(&self, address: &Address) -> Result<String, String> {
+        address.fill_url(|before, key| {
+            match key {
+                "panel.language" => return Ok(escape_all(&self.locale.lang)),
+                "panel.units" => return Ok(units(self.locale).to_owned()),
+                _ => {}
+            }
+            if self
+                .manifest
+                .secrets()
+                .any(|its| its.key == key && its.optional)
+            {
+                let secret = self.screen.secrets.get(key);
+                return Ok(secret.map_or_else(String::new, |its| escape_all(its.reveal())));
+            }
+            let value = match self.screen.secrets.get(key) {
+                Some(secret) => secret.reveal().to_owned(),
+                None => match self.settings.get(key) {
+                    Some(Value::String(value)) => value.clone(),
+                    Some(value) => value.to_string(),
+                    None => String::new(), // a secret that nobody has typed
+                },
+            };
+            let after_scheme = before.split_once("://").map_or("", |(_, after)| after);
+            if value.is_empty() {
+                Err(key.to_owned())
+            } else if after_scheme.contains(['/', '?', '#']) {
+                Ok(escape_all(&value))
+            } else if is_host(&value) {
+                Ok(value)
+            } else {
+                Err(key.to_owned())
+            }
+        })
+    }
 }
 
 /// Also a part of a host, or a host with its port.

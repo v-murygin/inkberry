@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use inkberry_core::Map;
 use inkberry_core::settings::Document;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 
 use crate::release::Asked;
 use crate::themes;
@@ -18,6 +19,14 @@ use crate::web::auth::Phone;
 /// they are written.
 pub struct Store {
     folder: PathBuf,
+}
+
+/// `told.json`: the address that the panel has shown last.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Told {
+    pub address: String,
+    /// Another one each time that the board is switched on.
+    pub boot: String,
 }
 
 type States = BTreeMap<String, Map>;
@@ -100,6 +109,30 @@ impl Store {
         replace(&path, text.as_bytes(), None).map_err(|error| explain(&path, &error))
     }
 
+    /// None: never, or the file cannot be read.
+    pub fn told(&self) -> Option<Told> {
+        read(&self.told_path(), parse_json).ok()
+    }
+
+    /// Keeps no copy: without the file the address is shown once more.
+    pub fn save_told(&self, told: &Told) -> Result<(), String> {
+        let path = self.told_path();
+        let text = serde_json::to_string(told).expect("two texts become JSON");
+        replace(&path, text.as_bytes(), None).map_err(|error| explain(&path, &error))
+    }
+
+    /// The id of the panel that was there last. None: none yet, or the file cannot be read.
+    pub fn panel(&self) -> Option<String> {
+        read(&self.panel_path(), parse_json).ok()
+    }
+
+    /// Keeps no copy: the next good start writes it again.
+    pub fn save_panel(&self, id: &str) -> Result<(), String> {
+        let path = self.panel_path();
+        let text = serde_json::to_string(id).expect("a text becomes JSON");
+        replace(&path, text.as_bytes(), None).map_err(|error| explain(&path, &error))
+    }
+
     fn settings_path(&self) -> PathBuf {
         self.folder.join("settings.toml")
     }
@@ -114,6 +147,14 @@ impl Store {
 
     fn asked_path(&self) -> PathBuf {
         self.folder.join("newest.json")
+    }
+
+    fn told_path(&self) -> PathBuf {
+        self.folder.join("told.json")
+    }
+
+    fn panel_path(&self) -> PathBuf {
+        self.folder.join("panel.json")
     }
 }
 

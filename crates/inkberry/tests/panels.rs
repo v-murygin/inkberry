@@ -12,26 +12,34 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use inkberry::board::{Bench, Board, Clock, choose, draw_partial, run};
+use inkberry::board::{Bench, Board, Clock, choose, draw_partial, named, run, without_panel};
 use inkberry::display::{Wall, Wires, carry_out};
 use inkberry::fetch::{Fetch, FetchError, FetchRequest};
 use inkberry::new::create;
+use inkberry::problems::{Cause, Kind};
 use inkberry::run::Message;
 use inkberry_core::image::Frame;
-use inkberry_core::panel::{Description, Op, Plan, known};
+use inkberry_core::panel::{Chips, Description, Family, Op, Plan, known};
 use panel::{Refresh, Seen, commands, wires};
 
 const POWER_ON: u8 = 0x04;
+/// Switches the high voltage on, refreshes, and switches it off, on the few that use it.
+const AUTO: u8 = 0x17;
+/// The same on the other family, whose command before it names the parts.
+const ACTIVATE: u8 = 0x20;
+const SEQUENCE: u8 = 0x22;
+/// The parts that need the high voltage.
+const DANGEROUS: u8 = 0x44;
 const REFRESH: u8 = 0x12;
 const POWER_OFF: u8 = 0x02;
 
 fn known_as(id: &str) -> Description {
-    let mut known = known().into_iter();
-    known.find(|panel| panel.id == id).unwrap()
+    let mut known = known().iter();
+    known.find(|panel| panel.id == id).unwrap().clone()
 }
 
 /// Every way of a picture onto every panel.
-fn plans() -> Vec<(String, Plan)> {
+fn plans() -> Vec<(String, Family, Plan)> {
     let mut plans = Vec::new();
     for panel in known() {
         let frame = Frame {
@@ -45,7 +53,8 @@ fn plans() -> Vec<(String, Plan)> {
             ("fast", panel.plan(&frame, true)),
             ("partial", panel.partial_plan(&frame, &frame)),
         ] {
-            plans.extend(plan.ok().map(|plan| (format!("{} {mode}", panel.id), plan)));
+            let name = format!("{} {mode}", panel.id);
+            plans.extend(plan.ok().map(|plan| (name, panel.family, plan)));
         }
     }
     plans
@@ -76,27 +85,52 @@ struct World {
     /// The high voltage. A command to switch it on may have arrived although it failed; one to
     /// switch it off may not.
     high: bool,
+    /// When a refresh of the kind that switches it off by itself does so, unless it is stuck.
+    auto_off: Option<Duration>,
+    is_stuck: bool,
+    /// The last command 22.
+    parts: Option<u8>,
 }
 
-fn faulty(fault: Fault, world: &Arc<Mutex<World>>) -> Wires {
+impl World {
+    fn is_high(&self) -> bool {
+        let is_over = self.auto_off.is_some_and(|end| self.now >= end);
+        self.high && (self.is_stuck || !is_over)
+    }
+}
+
+fn faulty(fault: Fault, family: Family, world: &Arc<Mutex<World>>) -> Wires {
     let [reset, send, busy, sleep] = std::array::from_fn(|_| world.clone());
     Wires {
         reset: Box::new(move |_| {
             reset.lock().unwrap().high = false;
             Ok(())
         }),
-        send: Box::new(move |command, _| {
+        send: Box::new(move |_, command, data| {
             let mut world = send.lock().unwrap();
             let place = world.tried.len();
             let now = world.now;
             world.tried.push((command, now));
-            world.high |= command == POWER_ON;
+            if family == Family::Ssd && command == SEQUENCE {
+                world.parts = Some(data[0]);
+            }
+            let is_auto = match family {
+                Family::Uc => command == AUTO,
+                Family::Ssd => {
+                    command == ACTIVATE && world.parts.is_none_or(|parts| parts & DANGEROUS != 0)
+                }
+            };
+            if is_auto {
+                world.auto_off = Some(now + Duration::from_secs(1));
+            }
+            world.high |= is_auto || family == Family::Uc && command == POWER_ON;
             if matches!(fault, Fault::Send(broken) if broken == place) {
                 world.failed = true;
                 return Err("not sent".to_owned());
             }
-            world.high &= command != POWER_OFF;
-            if command == REFRESH && !matches!(fault, Fault::Silent) {
+            // A busy panel does not listen.
+            world.high &= family != Family::Uc || command != POWER_OFF || world.is_stuck;
+            if (is_auto || command == REFRESH) && !matches!(fault, Fault::Silent) {
                 world.busy_until = now + Duration::from_secs(1);
             }
             Ok(())
@@ -106,7 +140,7 @@ fn faulty(fault: Fault, world: &Arc<Mutex<World>>) -> Wires {
             let sent = world.tried.len();
             match fault {
                 Fault::Stuck(after) if sent >= after => {
-                    world.failed = true;
+                    (world.failed, world.is_stuck) = (true, true);
                     Ok(true)
                 }
                 Fault::Unreadable(after) if sent >= after => {
@@ -129,15 +163,15 @@ fn count(plan: &Plan) -> usize {
 #[test]
 fn the_high_voltage_goes_off_whatever_fails() {
     let plans = plans();
-    assert_eq!(plans.len(), 7); // one panel has a partial refresh
-    for (name, plan) in plans {
+    assert_eq!(plans.len(), 2 * known().len() + 1); // one panel has a partial refresh
+    for (name, family, plan) in plans {
         let faults = (0..=count(&plan)).flat_map(|n| {
             let faults = [Fault::Send(n), Fault::Stuck(n), Fault::Unreadable(n)];
             faults.into_iter()
         });
         for fault in faults.chain([Fault::None, Fault::Silent]) {
             let world = Arc::default();
-            let result = carry_out(&plan, &mut faulty(fault, &world));
+            let result = carry_out(&plan, &mut faulty(fault, family, &world));
             let world = world.lock().unwrap();
             let about = format!("{name}, {fault:?}: {:02x?}", world.tried);
             assert_eq!(
@@ -145,9 +179,21 @@ fn the_high_voltage_goes_off_whatever_fails() {
                 world.failed || matches!(fault, Fault::Silent),
                 "{about}"
             );
-            assert!(!world.high, "{about}");
+            assert!(!world.is_high(), "{about}");
 
             let is = |wanted: u8| move |&(command, _): &(u8, Duration)| command == wanted;
+            if world.auto_off.is_some() {
+                let refresh = if family == Family::Uc { AUTO } else { ACTIVATE };
+                let is_after = |(_, at): &&(u8, Duration)| Some(*at) >= world.auto_off;
+                assert!(
+                    !world.tried.iter().filter(is_after).any(is(refresh)),
+                    "{about}"
+                );
+                continue;
+            }
+            if family == Family::Ssd {
+                continue; // 04 and 02 are others there
+            }
             let Some(on) = world.tried.iter().position(is(POWER_ON)) else {
                 assert!(!world.tried.iter().any(is(REFRESH)), "{about}");
                 continue;
@@ -164,6 +210,7 @@ fn the_high_voltage_goes_off_whatever_fails() {
 #[test]
 fn a_pause_is_kept() {
     let send = |command| Op::Send {
+        to: Chips::First,
         command,
         data: Vec::new(),
     };
@@ -174,26 +221,36 @@ fn a_pause_is_kept() {
         closing: Vec::new(),
     };
     let world = Arc::default();
-    carry_out(&plan, &mut faulty(Fault::None, &world)).unwrap();
+    carry_out(&plan, &mut faulty(Fault::None, Family::Uc, &world)).unwrap();
     let tried = &world.lock().unwrap().tried;
     assert_eq!(*tried, [(0x06, Duration::ZERO), (0x01, pause)]);
+}
+
+fn chosen(name: Option<&str>, eeprom: Result<[u8; 29], String>) -> Result<Description, Cause> {
+    choose(name.map(|name| named(name).unwrap()), eeprom)
 }
 
 #[test]
 fn a_panel_without_an_eeprom_is_named() {
     let none = || Err("the EEPROM of the panel, /dev/i2c-1: no answer".to_owned());
     for id in ["waveshare-7.3-e", "waveshare-7.5-v2"] {
-        assert_eq!(choose(Some(id), none()).unwrap().id, id);
-        assert_eq!(choose(Some(id), Ok([0xff; 29])).unwrap().id, id);
-        let error = choose(None, none()).unwrap_err();
+        assert_eq!(chosen(Some(id), none()).unwrap().id, id);
+        assert_eq!(chosen(Some(id), Ok([0xff; 29])).unwrap().id, id);
+        let error = chosen(None, none()).unwrap_err();
+        assert_eq!(error.kind, Kind::NotFound);
+        let error = error.text;
         assert!(error.starts_with("the EEPROM of the panel, "), "{error}");
-        assert!(error.contains("--panel") && error.contains(id), "{error}");
+        assert!(
+            error.contains("--panel") && error.contains("inkberry panel list"),
+            "{error}"
+        );
     }
-    let error = choose(Some("waveshare"), none()).unwrap_err();
+    let empty = chosen(None, Ok([0xff; 29])).unwrap_err();
+    assert_eq!(empty.kind, Kind::NotFound);
+    assert_eq!(empty.text, "the EEPROM of the panel is empty");
+    let error = named("waveshare").unwrap_err();
     assert!(error.contains("`waveshare`"), "{error}");
-    for panel in known() {
-        assert!(error.contains(&panel.id), "{error}");
-    }
+    assert!(error.contains("inkberry panel list"), "{error}");
 }
 
 #[test]
@@ -202,17 +259,46 @@ fn an_eeprom_beats_a_wrong_name() {
     let mut eeprom = [0; 29];
     eeprom[..8].copy_from_slice(&[0x20, 0x03, 0xe0, 0x01, 0x06, 0x0c, 22, 0x15]);
     for name in [None, Some(inky)] {
-        assert_eq!(choose(name, Ok(eeprom)).unwrap().id, inky);
+        assert_eq!(chosen(name, Ok(eeprom)).unwrap().id, inky);
     }
-    let error = choose(Some("waveshare-7.5-v2"), Ok(eeprom)).unwrap_err();
+    let error = chosen(Some("waveshare-7.5-v2"), Ok(eeprom)).unwrap_err();
+    assert_eq!(error.kind, Kind::OtherPanel);
+    let error = error.text;
+    assert!(error.starts_with("`waveshare-7.5-v2` is not"), "{error}");
     assert!(error.contains("Inky Impression"), "{error}");
     // Other pins on an Inky of an unknown kind are no better.
-    eeprom[6] = 21;
+    eeprom[6] = 13;
     for name in [None, Some(inky), Some("waveshare-7.5-v2")] {
-        let error = choose(name, Ok(eeprom)).unwrap_err();
-        assert!(error.contains("number 21 is not known yet"), "{error}");
+        let error = chosen(name, Ok(eeprom)).unwrap_err();
+        assert_eq!(error.kind, Kind::OtherPanel);
+        let error = error.text;
+        assert!(error.contains("number 13 is not known yet"), "{error}");
         assert!(!error.contains("--panel"), "{error}");
     }
+}
+
+#[test]
+fn without_a_panel_its_kind_is_known_all_the_same() {
+    let [chosen, by_name, last] = ["waveshare-7.5-v2", "waveshare-7.3-e", "inky-what-red"];
+    let expected = |chosen: Option<&str>, name: Option<&str>, last, has_phone| {
+        let name = name.map(|name| named(name).unwrap());
+        let panel = |is_tried| {
+            let chosen = chosen.map(known_as);
+            without_panel(chosen, name, last, has_phone, is_tried).map(|panel| panel.id)
+        };
+        // Then the version before comes back, which perhaps can open it.
+        assert_eq!(panel(true), None);
+        panel(false)
+    };
+    let all = expected(Some(chosen), Some(by_name), Some(last), true);
+    assert_eq!(all.unwrap(), chosen);
+    let named = expected(None, Some(by_name), Some(last), true);
+    assert_eq!(named.unwrap(), by_name);
+    assert_eq!(expected(None, None, Some(last), true).unwrap(), last);
+    assert_eq!(expected(None, None, None, true), None);
+    assert_eq!(expected(None, None, Some("no longer known"), true), None);
+    let without_phone = expected(Some(chosen), Some(by_name), Some(last), false);
+    assert_eq!(without_phone, None);
 }
 
 struct NoNetwork;
@@ -227,10 +313,10 @@ fn board(id: &str, refresh: Refresh, see: Sender<Seen>) -> Board {
     let [light, log] = [see.clone(), see.clone()];
     Board {
         description: known_as(id),
-        display: Box::new(Wall {
+        display: Ok(Box::new(Wall {
             description: known_as(id),
             wires: wires(refresh, see),
-        }),
+        })),
         light: Some(Box::new(move |on| drop(light.send(Seen::Light(on))))),
         fetch: Arc::new(NoNetwork),
         clock: Clock::with("no such folder".into(), || {
@@ -240,7 +326,9 @@ fn board(id: &str, refresh: Refresh, see: Sender<Seen>) -> Board {
         listener: Err("no pages in this test".to_owned()),
         name: "inkberry".to_owned(),
         address: Box::new(|| None),
+        boot: None,
         alone: None,
+        system: None,
         log: Box::new(move |line| drop(log.send(Seen::Log(line.to_owned())))),
     }
 }

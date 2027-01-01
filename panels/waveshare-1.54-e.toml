@@ -1,0 +1,39 @@
+# Pins, commands and values: Waveshare's epd1in54e.py and epdconfig.py in
+# github.com/waveshareteam/1.54inch_e-Paper_E,
+# example/RaspberryPi_JetsonNano/python/lib/waveshare_epd, revision
+# c47e06cfe0e156e765216183837ad49ad8538c02 (text of the MIT licence in the file).
+id = "waveshare-1.54-e"
+name = 'Waveshare 1.54" E, Spectra 6'
+family = "uc"
+tested = false
+width = 240
+height = 240
+inches = 1.54
+palette = "Spectra6"
+# For photos: see inky-impression-7.3-e673.toml. Nobody has measured this panel.
+measured = [[38, 27, 44], [200, 200, 200], [214, 197, 1], [140, 28, 19], [33, 81, 159], [52, 101, 71]]
+# Waveshare's manuals: at least 180 s.
+min_interval_s = 180
+
+[pins]
+cs = 8
+dc = 25
+reset = 17
+busy = 24
+power = 18
+spi_hz = 4_000_000
+
+[refresh]
+limit_s = 54
+closing = [[0x02, 0x00], "ready", { pause_ms = 40 }, [0x07, 0xA5]]
+
+[refresh.normal]
+seconds = 27.0
+start = [
+  { reset_ms = [20, 20] },
+  "ready",
+  { pause_ms = 20 },
+  [0xE9, 0x01],
+  { picture = 0x10, bits = 4, values = [0, 1, 2, 3, 5, 6] },
+]
+powered = [[0x04], "ready", { pause_ms = 30 }, [0x12, 0x00], "refreshed", { pause_ms = 20 }]

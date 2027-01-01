@@ -3,7 +3,8 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use inkberry::store::Store;
+use inkberry::others::disk::sources;
+use inkberry::store::{Store, Told};
 use inkberry::themes;
 use inkberry::web::auth::Phone;
 use inkberry_core::Map;
@@ -246,6 +247,80 @@ fn a_removed_phone_never_comes_back() {
     store.save_phones(&[phone("Mac")]).unwrap();
     assert_eq!(store.phones(), (vec![phone("Mac")], Vec::new()));
     assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
+}
+
+#[test]
+fn what_was_told_may_be_lost() {
+    let folder = folder("told");
+    let store = store(&folder, &[]);
+    assert_eq!(store.told(), None);
+    let told = |boot: &str| Told {
+        address: "192.0.2.10:8080".to_owned(),
+        boot: boot.to_owned(),
+    };
+    for boot in ["first", "second"] {
+        store.save_told(&told(boot)).unwrap();
+        assert_eq!(store.told(), Some(told(boot)));
+    }
+    assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
+    fs::write(folder.join("told.json"), "{ \"address\":").unwrap();
+    assert_eq!(store.told(), None);
+    store.save_told(&told("third")).unwrap();
+    assert_eq!(store.told(), Some(told("third")));
+}
+
+#[test]
+fn the_last_panel_is_remembered() {
+    let folder = folder("panel");
+    let store = store(&folder, &[]);
+    assert_eq!(store.panel(), None);
+    for id in ["inky-what-red", "waveshare-7.5-v2"] {
+        store.save_panel(id).unwrap();
+        assert_eq!(store.panel().as_deref(), Some(id));
+    }
+    assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
+    for damaged in ["", "\"inky", "{}"] {
+        fs::write(folder.join("panel.json"), damaged).unwrap();
+        assert_eq!(store.panel(), None, "{damaged}");
+    }
+}
+
+/// An update that does not keep running gives its files back to the version before, and every update
+/// takes them over. The files are made by the program of the last release, see docs/release.md.
+#[test]
+fn the_files_of_the_last_release_are_understood() {
+    let last = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/last-release");
+    let text = |name: &str| fs::read_to_string(last.join(name)).unwrap();
+    let names = ["settings.toml", "states.json", "phones.json", "newest.json"];
+    let files = names.map(|name| (name, text(name)));
+    let files = files.each_ref().map(|(name, text)| (*name, text.as_str()));
+    let store = store(&folder("last-release"), &files);
+
+    let (read, problems) = store.settings().unwrap();
+    assert_eq!(problems, [""; 0]);
+    let settings = read.settings;
+    assert_eq!(settings.lang.as_deref(), Some("de"));
+    assert!(settings.imperial && !settings.fast);
+    assert_eq!(settings.place.unwrap().name, "Berlin");
+    assert_eq!(settings.calendars.len(), 1);
+    assert_eq!(settings.buttons.len(), 1);
+    let plugins = settings.screens.iter().map(|screen| screen.plugin.as_str());
+    assert_eq!(
+        plugins.collect::<Vec<_>>(),
+        ["tasks", "calendar", "note", "card"]
+    );
+    assert_eq!(settings.screens[0].when.as_ref().unwrap().days.len(), 2);
+
+    let (states, problems) = store.states();
+    assert_eq!(problems, [""; 0]);
+    assert_eq!(states.into_keys().collect::<Vec<_>>(), ["note", "tasks"]);
+    let (phones, problems) = store.phones();
+    assert_eq!(problems, [""; 0]);
+    assert_eq!(phones.len(), 1);
+    assert!(text("phones.json").contains(&phones[0].hash));
+    assert!(store.asked().unwrap().newest.is_some());
+    let sources = sources(&last.join("plugins"));
+    assert!(sources["countdown"].is_some());
 }
 
 #[test]

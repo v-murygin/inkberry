@@ -14,7 +14,7 @@
     "list": {
       "title": "Meer plug-ins",
       "find": "Meer plug-ins vinden",
-      "lead": "De makers van Inkberry hebben deze plug-ins bekeken. Voordat je er een installeert, zie je wat hij mag.",
+      "lead": "De makers van Inkberry hebben deze plug-ins bekeken. Bij elke plug-in staat wat hij mag.",
       "install": "Installeren",
       "all_one": "De plug-in tonen",
       "all_other": "Alle {{count}} plug-ins tonen",
@@ -70,7 +70,8 @@
     "reading": {
       "title": "De plug-in wordt geladen",
       "from": "Van {{host}}",
-      "stay": "Je kunt deze pagina verlaten. 10 minuten lang vind je de weg terug onder “Via link of bestand”."
+      "stay": "Je kunt deze pagina verlaten. 10 minuten lang vind je de weg terug onder “Via link of bestand”.",
+      "at_once": "Hij wordt geïnstalleerd zodra hij binnen is. Je kunt deze pagina verlaten: daarna staat hij onder “{{more}}”."
     },
     "several": {
       "title": "Welke plug-in?",
@@ -104,6 +105,8 @@
     },
     "may": {
       "asks": "Maakt verbinding met {{host}}",
+      "asks_all": "Maakt verbinding met {{hosts}}",
+      "asks_below": "Maakt verbinding met alle websites die eindigen op .{{host}}",
       "asks_any": "Maakt verbinding met een adres dat je invult",
       "home": "Maakt verbinding met een apparaat bij je thuis",
       "home_which": "{{address}}, {{every}}.",
@@ -115,6 +118,11 @@
       "every_hours_other": "elke {{count}} uur",
       "learns": "Dit gebeurt {{every}}. De website ziet het internetadres van je huis.",
       "learns_more": "Dit gebeurt {{every}}. De website ziet het internetadres van je huis en ook {{things}}.",
+      "by_script": "Het eigen programmaatje van de plug-in maakt de verbinding.",
+      "tells": "Kan gegevens van het paneel versturen",
+      "tells_note": "Zijn eigen programmaatje kan de taal, de eenheden, het land, de tijdzone en de grootte van het paneel sturen naar elk adres waarmee het verbinding maakt.",
+      "sends": "Kan doorsturen wat je invult",
+      "sends_note": "Zijn eigen programmaatje kan naar elk adres waarmee het verbinding maakt sturen wat je invult ({{labels}}), en ook de taal, de eenheden, het land, de tijdzone en de grootte van het paneel.",
       "entered": "wat je invult ({{labels}})",
       "language": "de taal van het paneel",
       "units": "de eenheden van het paneel",
@@ -128,7 +136,9 @@
       "script_note": "Het werkt afgeschermd en wordt gestopt als het te lang duurt.",
       "script_open": "Het wordt gestopt als het te lang duurt.",
       "nothing": "Tekent alleen zijn afbeelding",
-      "nothing_note": "Hij maakt nergens verbinding mee."
+      "nothing_note": "Hij maakt nergens verbinding mee.",
+      "key": "Heeft een sleutel of wachtwoord nodig",
+      "key_optional": "Kan een sleutel of wachtwoord gebruiken"
     },
     "allow": {
       "device": "Deze plug-in mag bij mij thuis verbinding maken met {{address}}",
