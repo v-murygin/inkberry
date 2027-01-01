@@ -38,9 +38,9 @@ It does not try to be everything. There is no server of the project, no account,
 |---|---|---|
 | Where it runs | one self-contained program on the board that has the panel | nothing else to install, and nothing that others have to keep running |
 | Structure | two crates | logic that touches neither hardware nor network can be tested on any computer. More crates would only add ceremony |
-| Drawing | HTML and CSS through [Takumi](https://github.com/kane50613/takumi), without a browser | a browser needs far more time and memory than a small board has |
+| Drawing | HTML and CSS through Takumi, without a browser | a browser needs far more time and memory than a small board has |
 | A picture | a short process of its own | it costs about 0.1 seconds, ends hangs and crashes, and gives its memory back |
-| Code in plugins | JavaScript in QuickJS, and Python in [Monty](https://github.com/pydantic/monty) | most people know one of them. Engines have security holes, so they run only in the short process, see [Two languages](#two-languages) |
+| Code in plugins | JavaScript in QuickJS, and Python in Monty | most people know one of them. Engines have security holes, so they run only in the short process, see [Two languages](#two-languages) |
 | Web services for plugins | a script of the plugin names the requests, the program sends them | anybody can connect any service without a change of the program, and still no code of a stranger has a network |
 | Where plugins live | six are built in, all others in the repository [inkberry-plugins](https://github.com/v-murygin/inkberry-plugins) | a plugin can come or change on any day without a release of the program, and the program stays small |
 | Phone pages | finished HTML with a little script | small, and can be tested as text |
