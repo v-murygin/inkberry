@@ -1,0 +1,59 @@
+# Written by Inkberry, which does not keep comments.
+by_hand_minutes = 10
+change_every_minutes = 0
+fast = false
+imperial = true
+labels = true
+lang = "de"
+light = true
+region = "DE"
+rotation = 90
+time_zone = "Europe/Berlin"
+
+[buttons]
+B = "refresh"
+
+[[calendars]]
+link = "https://calendar.example/family.ics"
+name = "Family"
+
+[place]
+latitude = 52.52
+longitude = 13.41
+name = "Berlin"
+time_zone = "Europe/Berlin"
+
+[[screens]]
+id = "tasks"
+name = "Home"
+plugin = "tasks"
+theme = "calendar"
+
+[screens.settings]
+
+[screens.when]
+days = ["mon", "sat"]
+from = "07:00:00"
+to = "21:30:00"
+
+[[screens]]
+id = "calendar"
+plugin = "calendar"
+
+[screens.settings]
+
+[[screens]]
+id = "note"
+plugin = "note"
+theme = "board"
+
+[screens.settings]
+at_once = false
+
+[[screens]]
+id = "feed"
+plugin = "card"
+
+[screens.settings]
+color = "red"
+text = "One"

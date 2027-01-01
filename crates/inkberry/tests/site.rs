@@ -1418,6 +1418,14 @@ fn only_about_asks_for_the_newest_version() {
     }
     world.get("/settings/about");
     assert_eq!(world.calls(), [Call::Newest]);
+    // During an update nobody needs it.
+    let (_, word) = with_system(&world);
+    fs::write(&word, "update").unwrap();
+    world.get("/settings/about");
+    assert_eq!(world.calls(), []);
+    fs::write(&word, "back").unwrap();
+    world.get("/settings/about");
+    assert_eq!(world.calls(), [Call::Newest]);
     // The page does not wait long for an answer.
     world.knows_newest.store(false, Ordering::SeqCst);
     let start = Instant::now();
@@ -1865,10 +1873,17 @@ fn ask_system(pages: &mut Vec<(String, String)>) {
         ("do=restart", "restart"),
         ("do=off", "early"),
         ("do=off", "failed-off"),
+        ("do=update&version=9.8.7", "update"),
+        ("do=update&version=9.8.7", "back"),
     ] {
         let (wishes, its_word) = with_system(&world);
         let mut ask = |step| {
-            let answer = world.get("/settings");
+            let is_update = form.starts_with("do=update");
+            let answer = world.get(if is_update {
+                "/settings/about"
+            } else {
+                "/settings"
+            });
             assert_eq!(answer.status, StatusCode::OK, "{form} {step}");
             pages.push((format!("{form} {step}"), answer.text()));
         };
@@ -2830,7 +2845,7 @@ fn the_board_is_asked_to_go_off() {
     for (form, name) in [("do=off", "off"), ("do=restart", "restart")] {
         let (wishes, _) = with_system(&world);
         let there = || fs::read_dir(&wishes).unwrap().count();
-        for wrong in ["", "do=", "do=update", "do=../off", "off"] {
+        for wrong in ["", "do=", "do=updates", "do=../off", "off"] {
             let answer = world.post("/system", wrong);
             assert_eq!(answer.status, StatusCode::BAD_REQUEST, "{wrong}");
         }
@@ -2855,6 +2870,31 @@ fn the_board_is_asked_to_go_off() {
         StatusCode::FORBIDDEN
     );
     assert_eq!(fs::read_dir(&wishes).unwrap().count(), 0);
+}
+
+#[test]
+fn only_a_newer_version_is_asked_for() {
+    let world = World::new(setup());
+    let (wishes, _) = with_system(&world);
+    let there = || fs::read_dir(&wishes).unwrap().count();
+    let own = concat!("do=update&version=", env!("CARGO_PKG_VERSION"));
+    for old in [
+        own,
+        "do=update&version=0.0.1",
+        "do=update&version=x",
+        "do=update",
+    ] {
+        assert_eq!(world.post("/system", old).next(), "/settings/about");
+        assert_eq!(there(), 0, "{old}");
+    }
+    // The panel comes first.
+    let newer = "do=update&version=9.8.7";
+    lose_panel(&world, Kind::Taken);
+    assert_eq!(world.post("/system", newer).next(), "/settings/about");
+    assert_eq!(there(), 0);
+    world.state.lock().unwrap().problems.clear();
+    assert_eq!(world.post("/system", newer).next(), "/settings/about");
+    assert_eq!(fs::read(wishes.join("update")).unwrap(), b"");
 }
 
 /// Also if no phone looks any more, and whatever the wall clock does.

@@ -282,8 +282,13 @@ fn without_a_panel_its_kind_is_known_all_the_same() {
     let [chosen, by_name, last] = ["waveshare-7.5-v2", "waveshare-7.3-e", "inky-what-red"];
     let expected = |chosen: Option<&str>, name: Option<&str>, last, has_phone| {
         let name = name.map(|name| named(name).unwrap());
-        let panel = without_panel(chosen.map(known_as), name, last, has_phone);
-        panel.map(|panel| panel.id)
+        let panel = |is_tried| {
+            let chosen = chosen.map(known_as);
+            without_panel(chosen, name, last, has_phone, is_tried).map(|panel| panel.id)
+        };
+        // Then the version before comes back, which perhaps can open it.
+        assert_eq!(panel(true), None);
+        panel(false)
     };
     let all = expected(Some(chosen), Some(by_name), Some(last), true);
     assert_eq!(all.unwrap(), chosen);

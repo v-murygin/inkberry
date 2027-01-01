@@ -42,7 +42,7 @@ use crate::others::{Fault as NoPlugin, Look, News, Seen, Source, Staged, Wanted}
 use crate::photos::{self, Held};
 use crate::plugins::{Plugins, Refused};
 use crate::problems::{Kind, Problem, Topic};
-use crate::release::Version;
+use crate::release::{Version, own_version};
 use crate::run::{Draft, Subject};
 use crate::system::{PATIENCE, System, Wish};
 
@@ -617,17 +617,30 @@ async fn remove_other_phones(
     Redirect::to(pages::PHONES)
 }
 
-/// `do`: the name of a `Wish`.
+/// `do`: the name of a `Wish`. `version`: the one that the page About has offered.
 async fn ask_system(Of(site): Of<Arc<Site>>, body: Bytes) -> Response {
     let form = Form::parse(&body);
     let now = (site.links.now)().steady;
     let wish = form.get("do").and_then(Wish::named);
-    match (wish, &mut lock(&site.state).system) {
-        (Some(wish), Some(system)) => system.ask(wish, now),
-        _ => return StatusCode::BAD_REQUEST.into_response(),
+    let state = &mut *lock(&site.state);
+    let lacks_panel = state.lacks_panel();
+    let (Some(wish), Some(system)) = (wish, &mut state.system) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let is_update = wish == Wish::Update;
+    // The page can be older than the last update, or than the trouble with the panel.
+    let version = form.get("version").and_then(|its| its.parse().ok());
+    let is_newer = version.is_some_and(|its: Version| its > own_version());
+    if !is_update || (is_newer && !lacks_panel) {
+        system.ask(wish, now);
+        tokio::spawn(take_back(site.clone()));
     }
-    tokio::spawn(take_back(site.clone()));
-    Redirect::to("/settings").into_response()
+    Redirect::to(if is_update {
+        "/settings/about"
+    } else {
+        "/settings"
+    })
+    .into_response()
 }
 
 /// Has a wish end when nobody waits for it any more, also if no phone looks.
@@ -742,7 +755,7 @@ impl Site {
             (self.links.find)((text, visit.lang.clone(), answer));
             visit.found = Some(found.await.unwrap_or_else(|_| nobody()));
         }
-        if visit.path == ABOUT {
+        if visit.path == ABOUT && visit.under_way().is_none() {
             let (answer, version) = oneshot::channel();
             (self.links.newest)(Box::new(|version| {
                 let _ = answer.send(version); // it may be too late
