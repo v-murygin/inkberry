@@ -468,6 +468,14 @@ fn the_schedule_has_the_clock_of_12_hours() {
     let mini = cut(&again, "class=\"edit mini set\"", "<div class=\"sky\"");
     assert_eq!(scale(mini), ["12", "6", "12", "6", "12"]);
 
+    // The wider time hides an hour that is further away.
+    world.now.lock().unwrap().wall = Some("2026-12-29T06:40:00Z".parse().unwrap());
+    for (twelve_hours, hides) in [(false, false), (true, true)] {
+        let page = set("en", twelve_hours);
+        let six = page.contains("<span class=\"a6\" hidden>");
+        assert_eq!(six, hides, "{page}");
+    }
+
     // Saved as it is, nothing changes.
     for lang in common::langs() {
         set(lang, true);

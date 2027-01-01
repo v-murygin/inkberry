@@ -141,7 +141,9 @@ pub(super) fn page(visit: &Visit) -> Option<String> {
         "seconds": visit.state.setup.panel.normal.as_secs_f64().round(),
     });
     // There is no room for the time and these hours.
-    let covered = |hour: &i32| minute.is_some_and(|now| (hour * 60 - now as i32).abs() < 85);
+    let twelve_hours = visit.state.setup.settings.twelve_hours;
+    let near = if twelve_hours { 115 } else { 85 };
+    let covered = |hour: &i32| minute.is_some_and(|now| (hour * 60 - now as i32).abs() < near);
     let values = context! {
         covered => (0..=24).filter(covered).collect::<Vec<_>>(),
         scale => (0..=24).step_by(3).map(|hour| (hour, visit.hour(hour))).collect::<Vec<_>>(),
