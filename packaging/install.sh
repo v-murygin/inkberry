@@ -293,7 +293,8 @@ If you have already restarted it, something else keeps SPI or I2C off. Look for 
 $BOOT."
     return
   fi
-  if [ "$panel" = ask ] || [ ! -e $CHOICE ]; then
+  # Inkberry remembers a panel that has worked. If it sits loose now, the phone says so.
+  if [ "$panel" = ask ] || { [ ! -e $CHOICE ] && [ ! -e $DATA/panel.json ]; }; then
     if runuser -u $SYSTEM_USER -- $LIB/inkberry panel find >/dev/null 2>&1; then
       rm -f $CHOICE
     else

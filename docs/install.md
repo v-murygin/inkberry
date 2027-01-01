@@ -106,7 +106,7 @@ It is always safe to repeat the installation, also after it was interrupted or t
 | Nothing could be written | The card is full: `df -h /` shows how much is free. Inkberry needs about 60 MB for an update. |
 | The card is protected, or `config.txt` cannot be written | In `sudo raspi-config`, Performance Options, switch the overlay file system off, restart and repeat. If a card becomes read-only by itself, it is worn out: use a new one. |
 | It asks for a restart again and again | Something else in `/boot/firmware/config.txt` keeps SPI or I2C off. Look there for other lines about them. |
-| The panel does not answer | Switch the power off, push the panel onto the pins again, switch it on, and repeat the installation. |
+| The panel does not answer | Switch the power off, push the panel onto the pins again, switch it on, and repeat the installation. After the first setup the phone says the same. |
 | It says that the panel is another one | Its own number does not fit the panel that was chosen. Repeat the installation with [`--panel ask`](#which-panel-it-is). |
 | A panel with some number is not known yet | Inkberry cannot drive this panel. Please report the number and the name of the panel. |
 | Inkberry does not keep running | `journalctl -u inkberry -n 20` shows its last messages. |

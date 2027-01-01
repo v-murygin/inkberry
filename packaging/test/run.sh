@@ -450,6 +450,15 @@ gone $fake/cards
 says "with your settings"
 says_not "camera"
 
+test_name="an update while the panel sits loose"
+touch $fake/no-eeprom
+echo '"inky-7"' >$data/panel.json
+works
+there $fake/active.inkberry
+if typing '' --panel ask; then complain "the installer should have failed"; fi
+says "$command NAME"
+rm $fake/no-eeprom $data/panel.json
+
 test_name="the same version again"
 works
 is "$($lib/inkberry.old --version)" "inkberry 1.0 arm64"
