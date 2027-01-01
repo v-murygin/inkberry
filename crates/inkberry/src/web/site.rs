@@ -10,7 +10,7 @@ use axum::body::Bytes;
 use axum::extract::{ConnectInfo, Path, RawQuery, Request, State as Of};
 use axum::http::header::{
     ACCEPT, ACCEPT_LANGUAGE, CACHE_CONTROL, CONTENT_TYPE, COOKIE, HOST, HeaderMap, HeaderValue,
-    REFERER, SET_COOKIE,
+    REFERER, SET_COOKIE, USER_AGENT,
 };
 use axum::http::{StatusCode, Uri};
 use axum::middleware::{Next, from_fn, from_fn_with_state};
@@ -18,7 +18,7 @@ use axum::response::{AppendHeaders, Html, IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use axum::{Extension, Router};
 use inkberry_core::Map;
-use inkberry_core::app::{Event, Feed, Now, Setup, feeds, lacks_data, missing};
+use inkberry_core::app::{Command, Event, Feed, Now, Setup, feeds, lacks_data, missing};
 use inkberry_core::change::{Change, Edit, Refusal};
 use inkberry_core::data::Calendars;
 use inkberry_core::input::{self, Entry, Note};
@@ -29,13 +29,13 @@ use serde_json::json;
 use tokio::sync::{Semaphore, oneshot};
 use tokio::time::{sleep, timeout};
 
-use super::auth::{Auth, Phone};
+use super::auth::{Ask, Auth, Denied, Phone};
 use super::live::{self, Inks, Input, Live, lock, soften};
 use super::others::Checked;
 use super::pages::calendars::Trials;
 use super::pages::form::{self, Form};
 use super::pages::{self, Visit};
-use super::{Connection, others, uploads, whole};
+use super::{Connection, api, others, uploads, whole};
 use crate::fetch::caldav::{self, Unfound};
 use crate::fetch::device::Stranger;
 use crate::fetch::for_script;
@@ -316,6 +316,7 @@ pub fn router(
         .merge(pages::routes())
         .merge(uploads::routes())
         .merge(others::routes())
+        .merge(api::routes())
         .with_state(site.clone())
         .merge(live::routes(live, Inks::Soft, send))
         .layer(from_fn(whole))
@@ -330,7 +331,7 @@ pub fn router(
             let headers = [(CONTENT_TYPE, kind), (CACHE_CONTROL, KEEP)];
             router.route(address, get(async move || (headers, content)))
         });
-    let open = files.merge(pages::open_routes());
+    let open = files.merge(pages::open_routes()).merge(api::open_routes());
     open.with_state(site).merge(private)
 }
 
@@ -353,6 +354,9 @@ async fn signed_in(
     next: Next,
 ) -> Response {
     let Some(phone) = site.phone(request.headers()) else {
+        if request.uri().path().starts_with("/api/") {
+            return api::no_access();
+        }
         let visit = site.stranger(request.headers(), request.uri(), connection.from);
         return (StatusCode::UNAUTHORIZED, Html(pages::sign_in(&visit))).into_response();
     };
@@ -809,6 +813,40 @@ impl Site {
         Some(phone)
     }
 
+    /// Has the panel show a code, unless it is too soon for another one.
+    pub fn ask_for_code(&self, from: IpAddr, headers: &HeaderMap) -> Ask {
+        let is_signed_in = self.phone(headers).is_some();
+        let now = (self.links.now)().steady;
+        let answer = lock(&self.auth).ask(now, from, is_signed_in);
+        let send = |new| (self.links.send)(Event::Command(Command::Code { new }));
+        match answer {
+            Ask::New => send(true),
+            Ask::Shown => send(false),
+            Ask::Wait(_) => {}
+        }
+        answer
+    }
+
+    /// Gives the token for the digits of a code. Without a name it lets a browser in.
+    pub fn let_in(
+        &self,
+        code: &str,
+        from: IpAddr,
+        name: Option<&str>,
+        headers: &HeaderMap,
+    ) -> Result<String, Denied> {
+        let old = token(headers);
+        let (now, today) = ((self.links.now)().steady, self.today());
+        let mut auth = lock(&self.auth);
+        let token = match name {
+            Some(name) => auth.let_in(code, from, name, old, now, today),
+            None => auth.sign_in(code, from, browser(headers), old, now, today),
+        }?;
+        (self.links.send)(Event::SignedIn);
+        (self.links.phones)(auth.phones().to_vec());
+        Ok(token)
+    }
+
     /// None: the clock is not set.
     pub fn today(&self) -> Option<Date> {
         let now = (self.links.now)().wall?;
@@ -919,6 +957,13 @@ pub(super) fn blank(state: &State) -> Response {
     let mut blank = live::blank((panel.width, panel.height), panel.palette);
     soften(&mut blank, panel.palette);
     ([(CONTENT_TYPE, "image/png")], blank).into_response()
+}
+
+/// The User-Agent.
+pub(super) fn browser(headers: &HeaderMap) -> &str {
+    let browser = headers.get(USER_AGENT);
+    let browser = browser.and_then(|browser| browser.to_str().ok());
+    browser.unwrap_or_default()
 }
 
 /// The token of a phone that has signed in once.

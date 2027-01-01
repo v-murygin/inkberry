@@ -2689,6 +2689,9 @@ fn a_get_changes_nothing() {
         "/c/48392071",
         "/sign-in",
         "/code",
+        "/api/connect",
+        "/api/access",
+        "/api/other",
     ];
     let all = others.iter().chain(ADDRESSES).copied();
     for address in all.chain(files.iter().map(|file| &**file)) {
@@ -2753,6 +2756,8 @@ fn the_cookie_comes_first() {
             ("POST", "/phones/remove-others"),
             ("POST", "/system"),
             ("DELETE", "/change"),
+            ("GET", "/api/other"),
+            ("POST", "/api/other"),
         ] {
             let answer = world.ask(method, address, cookies, "change=language&lang=ru");
             assert_eq!(

@@ -4,7 +4,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use inkberry::store::Store;
-use inkberry::web::auth::{Ask, Auth, Denied, Phone, Valid};
+use inkberry::web::auth::{Ask, Auth, Denied, Phone, Valid, computer};
 use jiff::civil::{Date, date};
 
 const TODAY: Option<Date> = Some(date(2026, 12, 29));
@@ -285,4 +285,30 @@ fn phones_have_names() {
     sign_in(&mut auth, &"<script>".repeat(1250), None);
     sign_in(&mut auth, "", None);
     assert_eq!(names(&auth)[6..], ["Browser", "Browser 2"]);
+
+    for _ in 0..2 {
+        let code = auth.code(minutes(0), true, false);
+        let token = auth.let_in(&code, from(1), "mac-mini (AI)", None, minutes(0), TODAY);
+        token.unwrap();
+    }
+    assert_eq!(names(&auth)[8..], ["mac-mini (AI)", "mac-mini (AI) 2"]);
+}
+
+#[test]
+fn a_computer_says_its_name_itself() {
+    let long = "a".repeat(60);
+    let cut = format!("{} (AI)", "a".repeat(40));
+    for (name, expected) in [
+        ("mac-mini", "mac-mini (AI)"),
+        (" Anna's Mac_2.local ", "Annas Mac_2.local (AI)"),
+        ("кухня", "кухня (AI)"),
+        ("<b onclick=\"x()\">&amp;", "b onclickxamp (AI)"),
+        ("a\u{202e}\n\u{0}b", "ab (AI)"),
+        (&long, &cut),
+        ("", "Mac (AI)"),
+        ("-._ \u{1f600}", "Mac (AI)"),
+    ] {
+        assert_eq!(computer(name, MAC), expected, "{name:?}");
+    }
+    assert_eq!(computer("", "curl/8"), "Browser (AI)");
 }
