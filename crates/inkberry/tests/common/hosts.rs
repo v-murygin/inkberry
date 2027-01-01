@@ -99,7 +99,10 @@ impl Hosts {
         let end = rest.find(['/', '.']).unwrap_or(rest.len());
         let commit = match &rest[..end] {
             "HEAD" => repo.refs.get("refs/heads/main")?,
-            commit => commit,
+            name => match repo.refs.get(&format!("refs/heads/{name}")) {
+                Some(commit) => commit,
+                None => name,
+            },
         };
         let files = repo.commits.get(commit)?;
         let rest = rest[end..].trim_start_matches('/');

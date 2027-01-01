@@ -14,7 +14,7 @@
     "list": {
       "title": "Altri plugin",
       "find": "Trova altri plugin",
-      "lead": "I creatori di Inkberry li hanno esaminati. Prima di installarne uno, vedi che cosa può fare.",
+      "lead": "I creatori di Inkberry li hanno esaminati. Per ognuno c’è scritto che cosa può fare.",
       "install": "Installa",
       "all_one": "Mostra il plugin",
       "all_many": "Mostra tutti i {{count}} di plugin",
@@ -71,7 +71,8 @@
     "reading": {
       "title": "Caricamento del plugin",
       "from": "Da {{host}}",
-      "stay": "Puoi lasciare questa pagina. Per 10 minuti puoi tornarci da «Da un link o da un file»."
+      "stay": "Puoi lasciare questa pagina. Per 10 minuti puoi tornarci da «Da un link o da un file».",
+      "at_once": "Viene installato appena arriva. Puoi lasciare questa pagina: poi lo trovi sotto «{{more}}»."
     },
     "several": {
       "title": "Quale plugin?",
@@ -105,6 +106,7 @@
     },
     "may": {
       "asks": "Contattare {{host}}",
+      "asks_all": "Contattare {{hosts}}",
       "asks_below": "Contattare tutti i siti che finiscono con .{{host}}",
       "asks_any": "Contattare un indirizzo che indichi tu",
       "home": "Accedere a un dispositivo in casa tua",
@@ -137,7 +139,9 @@
       "script_note": "Funziona isolato dal resto e viene fermato se impiega troppo tempo.",
       "script_open": "Viene fermato se impiega troppo tempo.",
       "nothing": "Solo disegnare la sua immagine",
-      "nothing_note": "Non contatta nessuno."
+      "nothing_note": "Non contatta nessuno.",
+      "key": "Ha bisogno di una chiave o di una password",
+      "key_optional": "Può usare una chiave o una password"
     },
     "allow": {
       "device": "Questo plugin può contattare {{address}} in casa mia",

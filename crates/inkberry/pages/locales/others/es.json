@@ -14,7 +14,7 @@
     "list": {
       "title": "Más plugins",
       "find": "Buscar más plugins",
-      "lead": "Los creadores de Inkberry los han revisado. Antes de instalar uno, ves qué puede hacer.",
+      "lead": "Los creadores de Inkberry los han revisado. En cada uno pone qué puede hacer.",
       "install": "Instalar",
       "all_one": "Ver el plugin",
       "all_many": "Ver los {{count}} de plugins",
@@ -71,7 +71,8 @@
     "reading": {
       "title": "Cargando el plugin",
       "from": "De {{host}}",
-      "stay": "Puedes salir de esta página. Durante 10 minutos encontrarás el camino de vuelta en “Desde un enlace o un archivo”."
+      "stay": "Puedes salir de esta página. Durante 10 minutos encontrarás el camino de vuelta en “Desde un enlace o un archivo”.",
+      "at_once": "Se instala en cuanto llega. Puedes salir de esta página: después lo encontrarás en “{{more}}”."
     },
     "several": {
       "title": "¿Qué plugin?",
@@ -105,6 +106,7 @@
     },
     "may": {
       "asks": "Consultar {{host}}",
+      "asks_all": "Consultar {{hosts}}",
       "asks_below": "Consultar todos los sitios que terminan en .{{host}}",
       "asks_any": "Consultar una dirección que tú indicas",
       "home": "Acceder a un dispositivo de tu casa",
@@ -137,7 +139,9 @@
       "script_note": "Funciona aislado del resto y se detiene si tarda demasiado.",
       "script_open": "Se detiene si tarda demasiado.",
       "nothing": "Solo dibujar su imagen",
-      "nothing_note": "No consulta a nadie."
+      "nothing_note": "No consulta a nadie.",
+      "key": "Necesita una clave o una contraseña",
+      "key_optional": "Puede usar una clave o una contraseña"
     },
     "allow": {
       "device": "Este plugin puede consultar {{address}} en mi casa",

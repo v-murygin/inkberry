@@ -71,7 +71,7 @@ Both are variable, cut down to Latin and Cyrillic (32 and 53 KB), under the OFL.
 | save line | appears after a change: small picture, "Not on the panel yet", Undo, Save. On a phone the buttons stand below the words. Later it says what happened |
 | day | the hours with sky and sheets: a strip on Panel, the full height on Schedule. A plugin that waits for a calendar, a place or the first text or photo is not in it, as it is not on the panel |
 | fact | a row on Settings: small picture of the present value, name, value, the way to change it. The picture says nothing that the words do not say |
-| offer | a plugin in a list: its picture on the left, name, "by …", one sentence and its button on the right; below each other where there is no room. The same for our plugins, those of others and the list |
+| offer | a plugin in a list: its picture on the left, name, "by …", one sentence and its button on the right; below each other where there is no room. The same for our plugins, those of others and the list. In the list it also says in a few plain words what the plugin may do and whether it needs a key, because **Install** there installs at once |
 | categories | a row of links above the whole list, "All" first, then those that have entries, each with their number. It scrolls sideways on a phone and fades out at the edge |
 | rights | what a plugin by somebody else may do: one line in large letters for each thing, below it in small ones what follows from it. What an update wants in addition stands before it on paper of its own |
 | paper for a file | a field with a dashed edge; the whole of it takes a file that is dropped. Without script it is the browser's own field |
@@ -94,7 +94,7 @@ One filled button per part of a page, the others outlined. A red outline is for 
 - Times follow the clock that was chosen for the panel: 18:30 or 6:30 PM. Write them with `Visit::time_of_day`, or `hm` in `site.js`. Fields understand both, and the words of the language: `6`, `630`, `6.30`, `6,30` and `6:30` are read as 06:30, `6:30 PM`, `6.30pm` and `630p` as 18:30, `24:00` and `12 AM` as midnight. The settings file, addresses and queries keep HH:MM.
 - No "please", "oops" or exclamation marks. Quotation marks are those of the language: “ ” in English, « » in Russian, which uses small «вы» and «ё».
 - Quote a provider's own words as its help page writes them.
-- **A plugin by somebody else:** the page says what the program knows and promises no more. "The makers of Inkberry have looked through this plugin", never "safe" or "tested". What it may do comes from its manifest and never from words of its author. Where nothing shuts plugins in, the page says that instead of "Everything else is closed to it".
+- **A plugin by somebody else:** the page says what the program knows and promises no more. "The makers of Inkberry have looked through this plugin", never "safe" or "tested". What it may do comes from its manifest and never from words of its author, on a card of the list as well. Where nothing shuts plugins in, the page says that instead of "Everything else is closed to it".
 
 ## Languages
 

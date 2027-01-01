@@ -1,6 +1,6 @@
 # Reference
 
-Everything that a plugin can say and use. For a start, [write your first plugin](first-plugin.md) instead.
+Everything that a plugin can say and use. For a start, [write your first plugin](https://github.com/v-murygin/inkberry-plugins/blob/main/docs/first-plugin.md) instead.
 
 This page describes format 1, `api = 1`. What comes later does not break a plugin that follows it, and [Not there yet](#not-there-yet) lists what is missing.
 
@@ -77,7 +77,7 @@ licence_url = "https://creativecommons.org/licenses/by/4.0/"
 `update` counts from midnight: a page with `6h` changes at 0, 6, 12 and 18 o'clock. New data waits for the next such moment, except the first time and after "Refresh". So `update` need not be shorter than the `every` of your sources. A new day always draws the page again, so more than `1d` changes nothing.
 
 - **`category`:** one of these words, so that people find the plugin in the list: `calendar`, `weather`, `news`, `work`, `finance`, `travel`, `sport`, `entertainment`, `photos`, `home` for a smart home, and `other`. Without the line it is `other`. The pages show the word in the language of the phone.
-- **`version`, `author`, `licence`, `homepage`, `inkberry`** are for a plugin that you [give to others](share.md#give-it-to-others).
+- **`version`, `author`, `licence`, `homepage`, `inkberry`** are for a plugin that you [give to others](https://github.com/v-murygin/inkberry-plugins/blob/main/docs/share.md#make-it-ready-for-others).
 - **`inkberry`:** `sites`, `load` and the settings `secret` and `address` need `"0.2.0"`. `inkberry check --publish` says so if you forget it.
 - **`sites`:** at most 20 hosts, without `https://` and without a path. `*.example.com` stands for every host below `example.com`, but not for `example.com` itself. Another port than 443 stands behind the host: `api.example.com:8443`. A device at home cannot stand here, see [Scripts that ask](#scripts-that-ask).
 - **`looks`:** the user can choose only among these, and a new plugin starts with `calendar` if it is there, otherwise with the first. Name all three, `["calendar", "colour", "board"]`, if the page is made of the shared [parts](#themes-and-sizes). Without the line it is always drawn in `calendar`, and an empty list says that this is meant so.
@@ -152,7 +152,7 @@ load = "load.js"          # a script that asks, in the place of url and format
 every = "1h"
 ```
 
-Take a `url` if one plain GET brings the data, and `load` for everything else. [Data](#data) has the rules for the first, [Scripts that ask](#scripts-that-ask) those for the second, and [web.md](web.md) five examples. A plugin can have both kinds.
+Take a `url` if one plain GET brings the data, and `load` for everything else. [Data](#data) has the rules for the first, [Scripts that ask](#scripts-that-ask) those for the second, and [Ask a web service](https://github.com/v-murygin/inkberry-plugins/blob/main/docs/web.md) examples. [Which language](https://github.com/v-murygin/inkberry-plugins/blob/main/docs/web.md#which-language) to take for a script stands there too. A plugin can have both kinds.
 
 ### Actions
 
@@ -317,7 +317,7 @@ A name is cut after 40 letters and `about` after 160.
 
 Conditions always have `time`, `code`, `is_day` and `temperature`. They can have `feels_like`, `humidity`, `wind_kmh`, `wind_from`, `rain_chance` and `rain_mm`, but the hours mostly have only the last two. A day always has `date`, `code`, `high` and `low`, and can have `rain_chance`, `rain_mm`, `sunrise` and `sunset`. What is missing is `none`. `code` is a WMO weather code: [themes.md](themes.md#the-sky-in-words) lists the filters for it.
 
-`data.place` has `name`, `latitude`, `longitude` and `time_zone`. It cannot be used in the address of a source, and a script that asks does not get it: let the user type a town, as in [this example](web.md#several-requests-in-a-row).
+`data.place` has `name`, `latitude`, `longitude` and `time_zone`. It cannot be used in the address of a source, and a script that asks does not get it: let the user type a town, as in [this example](https://github.com/v-murygin/inkberry-plugins/blob/main/docs/web.md#several-requests-in-a-row).
 
 ### Calendars
 
@@ -359,7 +359,7 @@ Samples have the same shape as the real data:
 
 With `load`, a picture in `data` is the name of a JPEG or PNG in the same folder: `"picture:sunset.jpg"`.
 
-To record one, let [`inkberry load`](web.md#try-it) write it with `--sample day`, or set **Data** to **Live** on the `dev` page and copy what stands under **Data**. Make several: an ordinary one, the longest texts, an empty list, missing values. Take out what is private, because samples are published with the plugin.
+To record one, let [`inkberry load`](https://github.com/v-murygin/inkberry-plugins/blob/main/docs/web.md#try-it) write it with `--sample day`, or set **Data** to **Live** on the `dev` page and copy what stands under **Data**. Make several: an ordinary one, the longest texts, an empty list, missing values. Take out what is private, because samples are published with the plugin.
 
 Users see them too: under "You can add", and on the page of the plugin as long as it has no data, for example before a calendar is connected. The picture of each choice is then made from the sample whose settings are most like it. So give each option that changes the page much a sample with data that suit it.
 
@@ -505,7 +505,7 @@ default = "units"
 
 **A local time without a zone,** like `2026-12-30T18:30`, can follow the clock too, if it is meant in the time zone of the user: a script makes `new Date(text).toISOString()` of it, and the page writes that with `time`.
 
-**Look at it with the other choices.** `check` and `render` always draw with 24 hours, °C and km/h. Put these lines at the top of a [list](share.md#put-it-on-the-board) and run `inkberry dev list.toml`:
+**Look at it with the other choices.** `check` and `render` always draw with 24 hours, °C and km/h. Put these lines at the top of a [list](https://github.com/v-murygin/inkberry-plugins/blob/main/docs/share.md#several-plugins-on-your-computer) and run `inkberry dev list.toml`:
 
 ```toml
 twelve_hours = true
@@ -545,8 +545,8 @@ Build the page from the shared **parts**, such as `header`, `number`, `headline`
 
 - Measure in `rem`. One rem is 10 px on the two small sizes and grows with the panel.
 - A page can have any size between these. Whoever frames the panel with a mat sets how much it covers, and the page gets what is left: `panel.width`, `panel.height`, `rem` and `vh` already count that way. Never write the size of a panel into the page.
-- `panel.height > panel.width` tells a template that it stands upright. In CSS it is `@media (max-aspect-ratio: 1/1)`.
-- Let rows share the height, `.row { flex: 1; max-height: 9rem; }`, and choose how many you show: `items[:9 if panel.height > panel.width else 7]`.
+- `panel.height >= panel.width` tells a template that it stands upright, and counts a square panel as upright too. In CSS it is `@media (max-aspect-ratio: 1/1)`.
+- Let rows share the height, `.row { flex: 1; max-height: 9rem; }`, and choose how many you show: `items[:9 if panel.height >= panel.width else 7]`.
 - A row cuts a long text in its `span` and ends it with "…". For several lines use `display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-height: 1.3; overflow: hidden`; without the `line-height` the lower part of g and y is cut off.
 - For a long word or an address, `overflow-wrap: anywhere`. For one line that has to fit, `white-space: nowrap; text-fit: shrink`.
 - `panel.color` is false on a panel in black and white. The colours of the parts follow by themselves.
@@ -713,7 +713,7 @@ It returns an object. All three parts are optional:
 
 ## Scripts that ask
 
-A source with `load` has a script that gets its data from web services. The ending of its name tells the language, `.js` or `.py`. What follows is written for JavaScript and holds for both; [In Python](#in-python) says what is different. [web.md](web.md) has examples and says how to try them.
+A source with `load` has a script that gets its data from web services. The ending of its name tells the language, `.js` or `.py`. What follows is written for JavaScript and holds for both; [In Python](#in-python) says what is different. [Ask a web service](https://github.com/v-murygin/inkberry-plugins/blob/main/docs/web.md) has examples and says how to try them.
 
 ```toml
 sites = ["api.example.com"]
@@ -796,9 +796,10 @@ def load(ctx):
 
 - The hosts of `sites`, only with `https`, and none at home.
 - The host and port of each setting of the type `address`, with any path. It can be at home, and only there `http` is possible: another site is then asked with `https`, or refused if the address names a port. The board itself is refused.
+- A device at home may have a certificate that it has made itself, if its address is a private one or a name for home, such as `nas` or `nas.local`. The user compares its fingerprint on the page of the plugin and trusts it there; until then your script does not go on, and the device gets nothing. `inkberry load` tells the fingerprint and takes it with `--trust 192.168.1.20:8006=AB:CD:…`. Say in the label that such an address begins with `https://`.
 - A redirect leads only to the same ones. From an address that the user has typed, it also leads to the same host with or without `www.`, and from `http` to `https`. When the host or port changes, only `accept`, `accept-language`, `content-type` and `user-agent` of your headers go along, so a key does not. A body never goes along: a 307 or 308 to another host is refused then. After a 301, 302 or 303 a POST goes on as a GET without its body, as in a browser.
 
-People read the whole list before they install the plugin, and that each site may learn all of the settings. So name the hosts one by one and avoid `*.` where you can.
+People see the whole list before they install the plugin, and that each site may learn all of the settings. So name the hosts one by one and avoid `*.` where you can.
 
 ### Pictures
 

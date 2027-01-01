@@ -16,7 +16,9 @@ use crate::image::Palette;
 use crate::manifest::{Ability, Manifest, Setting, SettingKind};
 use crate::panel::Panel;
 use crate::rights::Rights;
-use crate::settings::{Calendar, Hours, Margins, Role, Screen, Secret, Settings, Turn};
+use crate::settings::{
+    Calendar, Fingerprint, Hours, Margins, Role, Screen, Secret, Settings, Turn,
+};
 
 const MOST_SCREENS: usize = 40;
 const MOST_CALENDARS: usize = 10;
@@ -95,6 +97,14 @@ pub enum Change {
         /// New ones by their keys; none takes one away. Those that are not named stay.
         secrets: BTreeMap<String, Option<Secret>>,
     },
+    /// Somebody agrees to the certificate that a device at home has made itself.
+    Trust {
+        /// The screen that asks the device.
+        id: String,
+        /// `host:port`.
+        site: String,
+        fingerprint: Fingerprint,
+    },
     Remove {
         id: String,
     },
@@ -164,7 +174,7 @@ impl Change {
     /// A hash of what it changes, as it is now.
     pub fn seen(&self, settings: &Settings) -> u64 {
         let shown = |option: Option<bool>, now: bool| option.map(|_| now);
-        // No form shows whether it rests, and of a secret only whether it is there.
+        // No form shows whether it rests or whom it trusts, and of a secret only whether it is there.
         let screen = |id: &String| {
             let screen = settings.screens.iter().find(|screen| screen.id == *id);
             screen.map(|screen| Screen {
@@ -173,6 +183,7 @@ impl Change {
                     let secrets = screen.secrets.keys();
                     secrets.map(|key| (key.clone(), Secret::hidden())).collect()
                 },
+                trusted: BTreeMap::new(),
                 ..screen.clone()
             })
         };
@@ -216,9 +227,11 @@ impl Change {
                 json!(settings.calendar(name))
             }
             // Each says how things shall be, so the last one wins.
-            Change::Rest { .. } | Change::Out { .. } | Change::Start | Change::Uninstall { .. } => {
-                Value::Null
-            }
+            Change::Rest { .. }
+            | Change::Out { .. }
+            | Change::Trust { .. }
+            | Change::Start
+            | Change::Uninstall { .. } => Value::Null,
         };
         let mut hasher = DefaultHasher::new();
         thing.to_string().hash(&mut hasher);
@@ -317,6 +330,7 @@ impl Change {
                 // Otherwise whoever changes the address could send the secret to a site of their own.
                 if leads_elsewhere(manifest, &old, &screen.settings) {
                     screen.secrets.clear();
+                    screen.trusted.clear();
                 }
                 // In an older version of the plugin the key was a text.
                 let is_secret = |key: &String| manifest.secrets().any(|its| its.key == *key);
@@ -364,6 +378,14 @@ impl Change {
                 }
                 screen.out = out.unwrap_or(screen.out);
                 lift(&mut settings.screens, &setup.settings.screens);
+            }
+            Change::Trust {
+                id,
+                site,
+                fingerprint,
+            } => {
+                let screen = find(&mut settings.screens, &id)?;
+                screen.trusted.insert(site, fingerprint);
             }
             Change::Remove { id } => {
                 settings.screens.retain(|screen| screen.id != id);

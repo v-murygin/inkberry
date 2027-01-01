@@ -13,6 +13,8 @@ use crate::store::Store;
 /// Like "https://github.com/v-murygin/inkberry", set when the program is built. None: nobody is
 /// asked.
 pub const PROJECT: Option<&str> = option_env!("INKBERRY_PROJECT");
+/// The repository with the plugins by others and their list, set in the same way.
+pub const PLUGINS: Option<&str> = option_env!("INKBERRY_PLUGINS");
 
 /// That of this program.
 pub fn own_version() -> Version {

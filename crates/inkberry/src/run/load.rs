@@ -76,8 +76,10 @@ pub fn load(
     let gone = || Cause::new(Kind::Plain, "its screen is not in the list");
     let (screen, manifest) = setup.screen(screen).ok_or_else(gone)?;
     let work = Work::new(workshop, setup, screen, manifest, name, now)?;
-    work.go(fetch, workshop, trace)
-        .map_err(|Cause { kind, text }| Cause::new(kind, work.secrets.hide_parts(text)))
+    work.go(fetch, workshop, trace).map_err(|cause| Cause {
+        text: work.secrets.hide_parts(cause.text),
+        ..cause
+    })
 }
 
 impl<'a> Work<'a> {
@@ -198,7 +200,7 @@ impl<'a> Work<'a> {
                 }
                 Err(error) => {
                     log.iter().for_each(|line| trace(line));
-                    let Cause { kind, text } = Cause::from(&error);
+                    let Cause { kind, text, .. } = Cause::from(&error);
                     // What the web did is more to the point than that the script minds it.
                     let kind = match kind {
                         Kind::Mistake => talk.trouble.unwrap_or(kind),
@@ -285,7 +287,12 @@ impl<'a> Work<'a> {
             }
             Err(error) => {
                 self.tell(trace, &asked, &error.text);
-                talk.trouble = Some(Cause::from(error.clone()).kind);
+                let cause = Cause::from(error.clone());
+                // Only a person can help, so the script need not go on without this answer.
+                if cause.stranger.is_some() {
+                    return Err(cause);
+                }
+                talk.trouble = Some(cause.kind);
                 talk.bodies.push(Vec::new());
                 Answer::Failed(error.text)
             }

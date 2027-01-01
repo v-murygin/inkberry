@@ -9,12 +9,8 @@
 {%- block content -%}
 {{ p.head(t("others.list.title"), t("others.list.lead") if kinds else "") }}
 {%- if kinds -%}
-<form class="find" role="search" action="/catalog"><label for="q">{{ t("others.whole.search") }}</label><div><input id="q" name="q" type="text" maxlength="100" autocomplete="off" enterkeyhint="search" value="{{ search }}">{% if category %}<input type="hidden" name="category" value="{{ category }}">{% endif %}<button class="do">{{ t("others.whole.search_do") }}</button></div></form>
-<nav class="kinds" aria-label="{{ t('others.list.title') }}"><ul>
-{%- for its in kinds -%}
-<li><a href="{{ its.address }}"{% if its.is_chosen %} aria-current="true"{% endif %}>{{ its.name }} <small>{{ its.count }}</small></a></li>
-{%- endfor -%}
-</ul></nav>
+{{ e.find(search, category) }}
+{{ e.kinds(kinds) }}
 {%- if entries -%}
 {{ e.cards(entries, here) }}
 {%- if pages > 1 -%}

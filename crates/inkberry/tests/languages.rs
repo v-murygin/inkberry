@@ -7,7 +7,6 @@ mod layout;
 
 use std::cell::RefCell;
 use std::collections::BTreeSet;
-use std::path::Path;
 use std::{env, fs};
 
 use inkberry::display::png;
@@ -15,7 +14,7 @@ use inkberry::job::draw::{draw, draw_with};
 use inkberry::job::page_surface;
 use inkberry::job::template::fill;
 use inkberry::languages::{CLDR, LOCALES, layers};
-use inkberry::plugins::{Plugin, SIZES, SMALL, built_in, own, read, read_sample, sample_request};
+use inkberry::plugins::{Plugin, SIZES, SMALL, built_in, own, read_sample, sample_request};
 use inkberry::themes;
 use inkberry_core::data::Place;
 use inkberry_core::image::{Palette, dither};
@@ -279,9 +278,9 @@ fn change_words(html: &str, words: &BTreeSet<String>, change: &dyn Fn(&str) -> S
 
 type Change<'a> = Option<&'a dyn Fn(&str) -> String>;
 
-/// Draws every sample of our plugins and examples, Home and the notices in every look and shape, and
-/// gives what does not fit. With a change of its texts the language is an invented one. The pictures go into the
-/// folder `LOOK`, if it is set.
+/// Draws every sample of our plugins, Home and the notices in every look and shape, and gives what does
+/// not fit. With a change of its texts the language is an invented one. The pictures go into the folder
+/// `LOOK`, if it is set.
 fn wrong_in(lang: &str, change: Change, twelve_hours: bool) -> Vec<String> {
     let words = own_words();
     let mut wrong = Vec::new();
@@ -289,7 +288,6 @@ fn wrong_in(lang: &str, change: Change, twelve_hours: bool) -> Vec<String> {
         .into_iter()
         .map(|plugin| (plugin, true))
         .chain(built_in().into_iter().map(|plugin| (plugin, false)))
-        .chain(examples().map(|plugin| (plugin, false)))
     {
         let plugin = translated(plugin, lang, change);
         let sizes = SIZES.into_iter().chain(is_own.then_some(SMALL));
@@ -320,19 +318,6 @@ fn wrong_in(lang: &str, change: Change, twelve_hours: bool) -> Vec<String> {
         }
     }
     wrong
-}
-
-fn examples() -> impl Iterator<Item = Plugin> {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
-    [
-        "countdown",
-        "launches",
-        "departures",
-        "feed",
-        "home-assistant",
-    ]
-    .map(|name| read(&folder.join(name)).unwrap())
-    .into_iter()
 }
 
 fn translated(mut plugin: Plugin, lang: &str, change: Change) -> Plugin {

@@ -248,7 +248,7 @@ def large_manifest():
 
 def long_list(home):
     """250 entries with their pictures, as if they had come today: nobody is asked."""
-    picture = (ROOT / "examples/countdown/picture.png").read_bytes()
+    picture = (ROOT / "tests/pictures/weather-berlin-calendar-800x480-color-en-days.png").read_bytes()
     letters = hashlib.sha256(picture).hexdigest()[:8]
     langs = [path.stem for path in (ROOT / "locales").glob("*.json")]
     (home / "catalog/pictures").mkdir(parents=True)
@@ -261,7 +261,8 @@ def long_list(home):
             "sha256": f"{number:064x}", "version": "1.0.0", "author": "Example", "licence": "MIT",
             "category": "news", "name": {lang: f"Plugin {number}" for lang in langs},
             "about": {lang: "One sentence that says what it shows. " * 2 for lang in langs},
-            "sites": [], "script": False, "picture": f"{id}-{letters}.png",
+            "may": {"sites": [{"whom": "api.example.com", "every_minutes": 60}]}, "key": "needed",
+            "picture": f"{id}-{letters}.png",
         })
     (home / "catalog/plugins.json").write_text(json.dumps({"format": 1, "plugins": entries}))
     now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())

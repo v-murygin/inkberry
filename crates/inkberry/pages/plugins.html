@@ -3,7 +3,7 @@
 {%- import "parts.html" as p -%}
 {%- import "give.html" as g -%}
 {%- import "entries.html" as e -%}
-{%- set css = ["parts", "shelf", "plugin", "why"] + g.css -%}
+{%- set css = ["parts", "shelf", "in", "plugin", "why"] + g.css -%}
 {%- set js = g.js -%}
 
 {#- The press that shows a new version of a plugin by somebody else. -#}
@@ -51,6 +51,7 @@
 {{ e.none(more.state, "/plugins") }}
 {%- else -%}
 <p class="under">{{ t("others.list.lead") }}</p>
+{%- if more.kinds %}{{ e.find() }}{{ e.kinds(more.kinds) }}{% endif -%}
 {%- if more.entries %}{{ e.cards(more.entries) }}{% endif -%}
 {%- if more.all %}<p class="gap2"><a class="do" href="/catalog">{{ more.all }}</a></p>{% endif -%}
 <p class="small quiet list">{{ t("others.list.credit") }}</p>

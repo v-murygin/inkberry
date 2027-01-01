@@ -18,7 +18,7 @@ Inkberry turns an e-ink panel and a Raspberry Pi into a quiet picture on the wal
 - **Three looks and [11 languages](docs/translating.md),** on a panel that hangs lying or upright.
 - **Quick:** a Raspberry Pi Zero 2 W prepares a picture in about 0.2 seconds. The panel then needs 10 to 20 seconds to show it.
 - **Keeps going:** without the internet the last data stay, and one broken plugin does not stop the others.
-- **Private:** the board asks only [the services that you use](docs/phone.md#whom-the-board-asks). Before you install a plugin by somebody else, you see which sites it can send your entries to.
+- **Private:** the board asks only [the services that you use](docs/phone.md#whom-the-board-asks). At every plugin by somebody else you see what it may do, before you install it.
 
 ## From any phone or computer
 
@@ -39,20 +39,22 @@ Inkberry has no app: its pages open in the browser of an iPhone, an Android phon
 - **Tasks:** a list that everybody at home can edit, ticked off with a button
 - **Note:** a few words that are on the panel as soon as you send them
 
+These six are always there. **Many more are one press away:** news, departures, launches of rockets, prices, sport, the smart home. On the phone, open **Plugins** and **More plugins**, find what you like and press **Install**. Each card shows a picture and says what the plugin may do and whether it needs a key. You can also [look at all of them on GitHub](https://github.com/v-murygin/inkberry-plugins).
+
 <details>
 <summary><b>See the plugins</b> (scroll sideways)</summary>
 <br>
 <pre><img src="docs/images/evening.png" width="560" alt="Today in the evening, in the look Colour fields"> <img src="docs/images/weather.png" width="560" alt="The weather hour by hour, in the look Departure board"> <img src="docs/images/calendar.png" width="560" alt="A list of events, in the look Tear-off calendar"> <img src="docs/images/month.png" width="560" alt="A month with its events"> <img src="docs/images/photo.png" width="560" alt="A photo of a hot spring in the six colours of the panel"> <img src="docs/images/tasks.png" width="560" alt="A list of tasks, the first one written large"> <img src="docs/images/note.png" width="560" alt="A note: Soup is in the fridge. Back at eight!"></pre>
 </details>
 
-Plugins by other people are installed on the phone, too: from the list, by a link to GitHub, GitLab or Codeberg, or from a ZIP file. You see what a plugin may do before you install it.
+A plugin that is not in the list can be installed by a link to GitHub, GitLab or Codeberg, or from a ZIP file.
 
 > [!TIP]
 > **Inkberry is open to your plugins.** All you need is HTML and CSS, and you can try everything on a computer, without a panel.
 >
-> - [Write a plugin](docs/plugins/first-plugin.md), step by step
-> - [Let an AI assistant write it](docs/plugins/assistants.md), with a ready skill: `npx skills add v-murygin/inkberry`
-> - [Share it](docs/plugins/share.md): send its link, or bring it into the list that every Inkberry shows
+> - [Write a plugin](https://github.com/v-murygin/inkberry-plugins/blob/main/docs/first-plugin.md), step by step
+> - [Let an AI assistant write it](https://github.com/v-murygin/inkberry-plugins/blob/main/docs/assistants.md), with a ready skill: `npx skills add v-murygin/inkberry-plugins`
+> - [Share it](https://github.com/v-murygin/inkberry-plugins/blob/main/docs/share.md): bring it into the list that every Inkberry shows, or send its link
 
 ## Hardware
 
@@ -102,13 +104,14 @@ cargo run -p inkberry -- dev crates/inkberry/starter/list.toml   # then open htt
 
 - [Install](docs/install.md): the card, the installer, updates, problems
 - [Use it from the phone](docs/phone.md): plugins, hours, photos, privacy
-- [Plugins](docs/plugins/): write one, try it, share it, with [examples](examples/)
+- [Choose, write and share plugins](https://github.com/v-murygin/inkberry-plugins): a repository of their own, with guides
+- [What a plugin can use](docs/plugins/): the reference and the looks
 - [Translate](docs/translating.md): improve a text or add a language, without programming
 - [How it works](docs/design.md): the parts of the program and why they are so
 
 ## Contributing
 
-Ideas, corrections, translations and new plugins are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) says how to begin. Please report a security hole privately, as [SECURITY.md](SECURITY.md) says.
+Ideas, corrections and translations are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) says how to begin. New plugins go to [inkberry-plugins](https://github.com/v-murygin/inkberry-plugins). Please report a security hole privately, as [SECURITY.md](SECURITY.md) says.
 
 ## Sponsoring
 

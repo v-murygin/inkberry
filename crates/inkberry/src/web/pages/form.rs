@@ -28,6 +28,7 @@
 //!   buttons `input.up`, `input.down` and `input.delete` with an id
 //! - `now`: one of the buttons `rest`, for today, `wake`, `out` and `back`, each with the id of a
 //!   screen
+//! - `trust`: `id`; `site`, the host and port of a device, and its `fingerprint`, as the page shows them
 //! - `remove`: `id`
 //! - `calendar-name`: `name`, `to` and, for the way back, `from`, the id of a plugin
 //! - `calendar-remove`: `name` and `from`
@@ -222,7 +223,7 @@ impl Form {
                 let plugin = self.get("plugin").unwrap_or_default();
                 format!("plugins/add/{}", escape_all(plugin))
             }
-            "screen" | "remove" => format!("plugins/{}", id()),
+            "screen" | "trust" | "remove" => format!("plugins/{}", id()),
             "photo" => {
                 let photo = self.get("photo").unwrap_or_default();
                 format!("plugins/{}/photos/{}", id(), escape_all(photo))
@@ -477,6 +478,26 @@ pub fn read(form: &Form, state: &State, today: Option<Date>) -> Result<Edit, Ref
                 settings: settings(form, &plugin, state),
                 secrets: secrets(form, &plugin, state)?,
                 plugin,
+            }
+        }
+        "trust" => {
+            let (id, site) = (text("id")?, text("site")?);
+            let fingerprint = form.read("fingerprint", |text| text.parse().ok())?;
+            let (screen, _) = state.setup.screen(&id).ok_or(Refusal::Changed)?;
+            // Only what the panel has met itself. Who presses twice has agreed already.
+            let met = state.stranger(&id);
+            let is_met =
+                met.is_some_and(|its| its.site.name() == site && its.fingerprint == fingerprint);
+            if !is_met && screen.trusted.get(&site) != Some(&fingerprint) {
+                return Err(Refusal::Wrong {
+                    field: "fingerprint".to_owned(),
+                    reason: "other_certificate",
+                });
+            }
+            Change::Trust {
+                id,
+                site,
+                fingerprint,
             }
         }
         "remove" => Change::Remove { id: text("id")? },
@@ -825,6 +846,7 @@ pub fn place(found: &Found) -> String {
 
 /// The hidden fields of a form on the page at `path`.
 pub(super) fn hidden(change: &Change, settings: &Settings, path: &str) -> Vec<(String, String)> {
+    let print;
     let own: &[(&str, &String)] = match change {
         Change::Screen {
             id: Some(id),
@@ -832,6 +854,14 @@ pub(super) fn hidden(change: &Change, settings: &Settings, path: &str) -> Vec<(S
             ..
         } => &[("id", id), ("plugin", plugin)],
         Change::Screen { plugin, .. } => &[("plugin", plugin)],
+        Change::Trust {
+            id,
+            site,
+            fingerprint,
+        } => {
+            print = fingerprint.to_string();
+            &[("id", id), ("site", site), ("fingerprint", &print)]
+        }
         Change::Remove { id } => &[("id", id)],
         Change::RenameCalendar { name, .. } | Change::RemoveCalendar { name } => &[("name", name)],
         _ => &[],
@@ -845,6 +875,7 @@ pub(super) fn hidden(change: &Change, settings: &Settings, path: &str) -> Vec<(S
         Change::Schedule { .. } => "schedule",
         Change::Rest { .. } | Change::Out { .. } => "now",
         Change::Screen { .. } => "screen",
+        Change::Trust { .. } => "trust",
         Change::Remove { .. } => "remove",
         Change::Start => "start",
         Change::Calendar { .. } => "calendar",

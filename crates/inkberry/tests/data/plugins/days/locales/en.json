@@ -1,0 +1,6 @@
+{
+  "name": "Days",
+  "about": "How many days are left in the year.",
+  "left_one": "{{count}} day left",
+  "left_other": "{{count}} days left"
+}

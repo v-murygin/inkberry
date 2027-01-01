@@ -55,6 +55,14 @@
       "forget": "Quitar lo guardado",
       "again": "La clave o contraseña que escribiste no está guardada. Escríbela otra vez: ninguna página la muestra."
     },
+    "trust": {
+      "title": "¿Es de verdad tu dispositivo?",
+      "what": "{{host}} muestra un certificado, una especie de pasaporte, que ha creado por sí mismo. El panel no puede saber si es auténtico, pero tú sí. Mientras no confíes en él, el panel no le envía nada, tampoco tu clave.",
+      "changed": "¿Sigue siendo tu dispositivo?",
+      "what_changed": "{{host}} muestra ahora un certificado, una especie de pasaporte, distinto de aquel en el que confiaste. Ocurre tras una renovación, o si otro dispositivo responde en su lugar. Mientras no confíes en él, el panel no le envía nada.",
+      "compare": "Compara esta huella (SHA-256) con la que muestra el dispositivo. En Proxmox, abre el nodo, luego Sistema → Certificados y allí pveproxy-ssl.pem o, si no está en la lista, pve-ssl.pem. Otros dispositivos la muestran en sus ajustes, en certificado, HTTPS o seguridad. Si es distinta o no la encuentras, no confíes en el dispositivo: alguien podría querer tu clave.",
+      "act": "Es la misma: confiar en este dispositivo"
+    },
     "name": {
       "copy": "Para que puedas distinguirlo del primero."
     },

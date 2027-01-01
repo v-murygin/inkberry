@@ -13,7 +13,7 @@ use inkberry_core::app::Setup;
 use inkberry_core::change::{Change, Edit, Refusal};
 use inkberry_core::manifest::Manifest;
 use inkberry_core::panel::Description;
-use inkberry_core::settings::{Document, Settings};
+use inkberry_core::settings::{Document, Screen, Settings};
 
 use crate::board::Shared;
 use crate::languages::LOCALES;
@@ -292,8 +292,13 @@ impl Keeper {
         let mut document = self.document.clone();
         let mut settings = document.settings.clone();
         let screens = settings.screens.iter_mut();
-        let its = screens.filter(|its| its.plugin == plugin && !its.secrets.is_empty());
-        if its.map(|screen| screen.secrets.clear()).count() == 0 {
+        let is_bare = |its: &Screen| its.secrets.is_empty() && its.trusted.is_empty();
+        let its = screens.filter(|its| its.plugin == plugin && !is_bare(its));
+        let forget = |screen: &mut Screen| {
+            screen.secrets.clear();
+            screen.trusted.clear();
+        };
+        if its.map(forget).count() == 0 {
             return Ok(());
         }
         document.replace(settings.clone());
@@ -535,7 +540,7 @@ mod tests {
     use std::sync::mpsc::channel;
 
     use inkberry_core::panel::known;
-    use inkberry_core::settings::Secret;
+    use inkberry_core::settings::{Fingerprint, Secret};
     use serde_json::{Value, json};
 
     use super::*;
@@ -764,7 +769,7 @@ mod tests {
             "id": "rates", "link": "https://github.com/a/b", "commit": "a".repeat(40),
             "sha256": "a".repeat(64), "version": "1.0.0", "author": "A", "licence": "MIT",
             "category": "news", "name": { "en": "Rates", "de": "Kurse" }, "about": {},
-            "sites": [], "script": false, "picture": "rates-1a2b3c4d.png",
+            "may": {}, "picture": "rates-1a2b3c4d.png",
         });
         let list = json!({ "format": 1, "plugins": [entry] }).to_string();
         fs::create_dir_all(folder.join("catalog")).unwrap();
@@ -1060,7 +1065,9 @@ mod tests {
         let has_key = |keeper: &Keeper, screen: &str| {
             screens(keeper); // what is saved is what everybody has
             let mut all = keeper.document.settings.screens.iter();
-            !all.find(|its| its.id == screen).unwrap().secrets.is_empty()
+            let its = all.find(|its| its.id == screen).unwrap();
+            assert_eq!(its.secrets.is_empty(), its.trusted.is_empty());
+            !its.secrets.is_empty()
         };
         let mut seen = Seen::Nothing;
         let mut screen = None;
@@ -1085,6 +1092,8 @@ mod tests {
             let its = all.find(|its| its.id == *screen).unwrap();
             let key = Secret::new("a key").unwrap();
             its.secrets.insert("token".to_owned(), key);
+            let device = "192.168.1.20:8006".to_owned();
+            its.trusted.insert(device, Fingerprint([1; 32]));
             keeper.document.replace(settings.clone());
             keeper.store.save_settings(&keeper.document).unwrap();
             lock(&keeper.shared.state).setup.settings = settings;

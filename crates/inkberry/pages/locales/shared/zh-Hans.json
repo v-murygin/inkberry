@@ -40,6 +40,7 @@
     "unknown": "这里不能这样选。换一个选项。",
     "too_long": "内容太长，最多{{count}}个字符。",
     "no_address": "这不是完整的地址。像这样写：https://example.com/feed",
+    "other_certificate": "设备现在出示的证书与你比较过的不同。请重新打开页面，再比较一次。",
     "no_secret": "这不可能是密钥或密码。它必须是一行，最多{{count}}个字符。",
     "too_many": "列表已满。先删除一个插件。",
     "out_of_range": "地图上没有这个地点。",
@@ -162,6 +163,7 @@
       "forbidden": "{{names}}：来源拒绝提供数据",
       "unreadable": "{{names}}：来源发来的内容不对",
       "no_answer": "{{names}}：来源没有响应",
+      "stranger": "{{names}}：有证书需要比较",
       "plain": "{{names}}：暂时无法使用",
       "calendar": "日历“{{name}}”打不开"
     },
@@ -182,6 +184,7 @@
       "no_key": "{{host}}不允许看板访问。{{settings}}没有填写。",
       "unreadable": "{{host}}发来的内容不是插件需要的。",
       "no_answer": "{{host}}没有响应。",
+      "stranger": "{{host}}的证书是它自己生成的，还没有人信任它。你可以在插件的页面上比较并信任它。",
       "plain": "现在无法载入它的数据。"
     },
     "meanwhile": {

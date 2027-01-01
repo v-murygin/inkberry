@@ -145,10 +145,29 @@ fn a_panel_needs_a_board() {
     }
 }
 
+#[test]
+fn load_wants_a_whole_fingerprint() {
+    for (pair, says) in [
+        ("192.168.1.20:8006", "has no `=`"),
+        (
+            "192.168.1.20:8006=AB:CD",
+            "the fingerprint of 192.168.1.20:8006: not 32 pairs",
+        ),
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_inkberry"))
+            .args(["load", "weather", "--trust", pair])
+            .output()
+            .unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(1));
+        assert!(stderr.contains(says), "{stderr}");
+    }
+}
+
 /// Whoever looks at the list of processes would read it, and the shell would keep it.
 #[test]
 fn load_takes_no_key_from_the_command_line() {
-    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/home-assistant");
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/plugins/house");
     let load = |set: &str| {
         let output = Command::new(env!("CARGO_BIN_EXE_inkberry"))
             .args(["load", folder, "--set", set])

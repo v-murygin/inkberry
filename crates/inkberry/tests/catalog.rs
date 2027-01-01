@@ -9,15 +9,16 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
 use hosts::{Files, Hosts};
-use inkberry::others::catalog::{File, kept, picture, read, update};
+use inkberry::others::catalog::{kept, picture, read, update};
 use inkberry::others::{Follow, Host, List, Place, Repo, Why};
 use inkberry_core::manifest::Category;
+use inkberry_core::rights::Key;
 use inkberry_core::version::Version;
 use ring::digest::{SHA256, digest};
 use serde_json::{Value, json};
 
-const PROJECT: &str = "https://github.com/example/inkberry";
-const MAIN: &[&str] = &["refs/heads/main"];
+const PLUGINS: &str = "https://github.com/example/plugins";
+const BRANCH: &[&str] = &["refs/heads/catalog"];
 
 fn program() -> Version {
     "0.3.0".parse().unwrap()
@@ -31,7 +32,7 @@ fn entry(id: &str) -> Value {
         "version": "1.2.0", "inkberry": "0.2.0",
         "author": "Mila Brandt", "licence": "MIT", "category": "finance",
         "name": { "en": "Rates" }, "about": { "en": "What a euro is worth." },
-        "sites": ["example.com"], "script": false,
+        "may": { "sites": [{ "whom": "example.com", "every_minutes": 60 }] }, "key": "needed",
         "picture": format!("{id}-1a2b3c4d.png"),
     })
 }
@@ -51,20 +52,6 @@ fn with(key: &str, value: impl Into<Value>) -> Value {
     let mut entry = entry("rates");
     entry[key] = value.into();
     entry
-}
-
-/// Without the internet. The workflow for the list looks at the plugins themselves.
-#[test]
-fn the_list_of_this_repository_is_good() {
-    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../catalog");
-    let json = fs::read(folder.join("plugins.json")).unwrap();
-    assert_eq!(
-        inkberry::others::publish::form(&folder),
-        Vec::<String>::new()
-    );
-    let file: File = serde_json::from_slice(&json).unwrap();
-    let list = read(&json, inkberry::release::own_version(), "en").unwrap();
-    assert_eq!(list.entries.len(), file.plugins.len());
 }
 
 #[test]
@@ -93,6 +80,8 @@ fn unknown_keys_and_broken_entries_do_not_matter() {
     };
     assert_eq!((&rates.place, rates.category), (&place, Category::Finance));
     assert_eq!(rates.name["en"], "Rates");
+    assert_eq!(rates.may.sites[0].whom, "example.com");
+    assert_eq!(rates.key, Some(Key::Needed));
     for broken in ["", "[]", "{}", "{ \"format\": \"1\" }", "<html>"] {
         assert!(
             read(broken.as_bytes(), program(), "en").is_err(),
@@ -220,6 +209,9 @@ fn an_entry_cannot_point_anywhere() {
         with("id", "../rates"),
         with("version", "1"),
         with("name", json!({ "de": "Kurse" })),
+        // Nobody could say what it may do.
+        with("may", json!(null)),
+        with("may", json!({ "uses": ["letters"] })),
     ] {
         assert!(ids(std::slice::from_ref(&wrong)).is_empty(), "{wrong}");
     }
@@ -281,14 +273,14 @@ fn name_of(id: &str, picture: &[u8]) -> String {
     format!("{id}-{hash}.png")
 }
 
-/// The project with a list and its pictures.
+/// The repository of the plugins with a list and its pictures, which have a branch of their own.
 fn publish(hosts: &Hosts, entries: &[Value], pictures: &[(&str, &[u8])]) {
     let list = json!({ "format": 1, "plugins": entries }).to_string();
-    let mut files: Files = vec![("catalog/plugins.json".to_owned(), list.into_bytes())];
+    let mut files: Files = vec![("plugins.json".to_owned(), list.into_bytes())];
     for (name, picture) in pictures {
-        files.push((format!("catalog/pictures/{name}"), picture.to_vec()));
+        files.push((format!("pictures/{name}"), picture.to_vec()));
     }
-    hosts.push("github.com/example/inkberry", MAIN, &files);
+    hosts.push("github.com/example/plugins", BRANCH, &files);
 }
 
 fn end() -> Instant {
@@ -307,10 +299,9 @@ fn a_picture_is_fetched_once() {
         (&too_large, &large),
     ];
     publish(&hosts, &[], &pictures);
-    let get = |name: &str| picture(name, &folder, PROJECT, &hosts);
+    let get = |name: &str| picture(name, &folder, PLUGINS, &hosts);
     assert_eq!(get(&good).as_deref(), Some(&b"a picture"[..]));
-    let address =
-        format!("raw.githubusercontent.com/example/inkberry/HEAD/catalog/pictures/{good}");
+    let address = format!("raw.githubusercontent.com/example/plugins/catalog/pictures/{good}");
     assert_eq!(hosts.asked(), [address]);
     assert!(get(&good).is_some() && hosts.asked().is_empty());
     for wrong in ["rates-00000000.png", &too_large, "gone-00000000.png"] {
@@ -328,31 +319,31 @@ fn the_list_is_written_only_if_it_changed() {
     let file = folder.join("catalog/plugins.json");
     assert_eq!(kept(&folder, program(), "en"), List::default());
     assert!(
-        !update(&folder, PROJECT, program(), &hosts, end()),
-        "there is no such project"
+        !update(&folder, PLUGINS, program(), &hosts, end()),
+        "there is no such repository"
     );
     assert!(!file.exists());
 
     publish(&hosts, &[entry("rates")], &[]);
-    assert!(update(&folder, PROJECT, program(), &hosts, end()));
+    assert!(update(&folder, PLUGINS, program(), &hosts, end()));
     assert_eq!(kept(&folder, program(), "en").entries.len(), 1);
     let old = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000);
     fs::File::open(&file).unwrap().set_modified(old).unwrap();
     let written = || fs::metadata(&file).unwrap().modified().unwrap();
-    assert!(update(&folder, PROJECT, program(), &hosts, end()));
+    assert!(update(&folder, PLUGINS, program(), &hosts, end()));
     assert_eq!(written(), old);
 
     // What nobody can read takes the place of nothing.
     let page = b"<html>".to_vec();
     hosts.push(
-        "github.com/example/inkberry",
-        MAIN,
-        &vec![("catalog/plugins.json".to_owned(), page)],
+        "github.com/example/plugins",
+        BRANCH,
+        &vec![("plugins.json".to_owned(), page)],
     );
-    assert!(!update(&folder, PROJECT, program(), &hosts, end()));
+    assert!(!update(&folder, PLUGINS, program(), &hosts, end()));
     assert_eq!(written(), old);
     publish(&hosts, &[], &[]);
-    assert!(update(&folder, PROJECT, program(), &hosts, end()));
+    assert!(update(&folder, PLUGINS, program(), &hosts, end()));
     assert_ne!(written(), old);
 }
 
@@ -363,13 +354,13 @@ fn pictures_that_nobody_names_go() {
     let mut rates = entry("rates");
     rates["picture"] = json!(old);
     publish(&hosts, &[rates.clone()], &[(&old, b"old"), (&new, b"new")]);
-    assert!(update(&folder, PROJECT, program(), &hosts, end()));
-    assert!(picture(&old, &folder, PROJECT, &hosts).is_some());
-    assert!(update(&folder, PROJECT, program(), &hosts, end()));
+    assert!(update(&folder, PLUGINS, program(), &hosts, end()));
+    assert!(picture(&old, &folder, PLUGINS, &hosts).is_some());
+    assert!(update(&folder, PLUGINS, program(), &hosts, end()));
     let is_there = |name: &str| folder.join("catalog/pictures").join(name).exists();
     assert!(is_there(&old));
     rates["picture"] = json!(new);
     publish(&hosts, &[rates], &[(&new, b"new")]);
-    assert!(update(&folder, PROJECT, program(), &hosts, end()));
+    assert!(update(&folder, PLUGINS, program(), &hosts, end()));
     assert!(!is_there(&old));
 }

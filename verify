@@ -6,7 +6,7 @@ PATH="$PATH:${CARGO_HOME:-$HOME/.cargo}/bin" # Homebrew's rustup leaves out what
 
 # The slowest tests, in two parts that take equally long. The third part is everything else.
 FIRST="weather home check"
-SECOND="today others_ready calendar whole"
+SECOND="today calendar whole"
 
 lint() {
   cargo fmt --all --check

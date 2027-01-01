@@ -1,16 +1,35 @@
-{#- The list of plugins by others: `{% import "entries.html" as e %}`. plugin.css, install.css. -#}
+{#- The list of plugins by others: `{% import "entries.html" as e %}`. in.css, plugin.css, install.css. -#}
 {%- import "parts.html" as p -%}
+
+{#- `category`: the one in which the search stays. -#}
+{%- macro find(search="", category="") -%}
+<form class="find" role="search" action="/catalog"><label for="q">{{ t("others.whole.search") }}</label><div><input id="q" name="q" type="text" maxlength="100" autocomplete="off" enterkeyhint="search" value="{{ search }}">{% if category %}<input type="hidden" name="category" value="{{ category }}">{% endif %}<button class="do">{{ t("others.whole.search_do") }}</button></div></form>
+{%- endmacro -%}
+
+{%- macro kinds(kinds) -%}
+<nav class="kinds" aria-label="{{ t('others.list.title') }}"><ul>
+{%- for its in kinds -%}
+<li><a href="{{ its.address }}"{% if its.is_chosen %} aria-current="true"{% endif %}>{{ its.name }} <small>{{ its.count }}</small></a></li>
+{%- endfor -%}
+</ul></nav>
+{%- endmacro -%}
+
+{#- What a card says of a plugin, from `Visit::may` without notes. -#}
+{%- macro can(its) -%}
+<ul class="can" aria-label="{{ t('others.see.may') }}">{% if its.key %}<li class="key">{{ its.key }}</li>{% endif %}{% for line in its.may %}<li>{{ line.title }}</li>{% endfor %}</ul>
+{%- endmacro -%}
 
 {#- From `Visit::entry`. `here`: the page of the list on which they stand. -#}
 {%- macro cards(entries, here="") -%}
 <ul class="offers">
 {%- for its in entries -%}
 <li><div class="pic">{{ p.print(its.src, lazy=true) }}</div><div class="what"><h3{{ p.tongue(its.lang) }}>{{ its.title }}</h3>{% if its.by %}<p class="by">{{ its.by }}</p>{% endif %}{% if its.about %}<p{{ p.tongue(its.about_lang) }}>{{ its.about }}</p>{% endif -%}
+{{ can(its) }}
 {%- if its.is_installed -%}
 <p class="has">{{ t("others.whole.installed") }}</p>
 {%- else -%}
 {%- set word = t("others.list.install") -%}
-<form method="post" action="/install/listed">{% if here %}<input type="hidden" name="back" value="{{ here }}">{% endif %}<button class="do" name="id" value="{{ its.id }}" aria-label="{{ word }}{{ t('colon') }}{{ its.title }}">{{ word }}</button></form>
+<form method="post" action="/install/listed">{% if here %}<input type="hidden" name="back" value="{{ here }}">{% endif %}<input type="hidden" name="sha256" value="{{ its.sha256 }}"><button class="do" name="id" value="{{ its.id }}" aria-label="{{ word }}{{ t('colon') }}{{ its.title }}">{{ word }}</button></form>
 {%- endif -%}
 </div></li>
 {%- endfor -%}

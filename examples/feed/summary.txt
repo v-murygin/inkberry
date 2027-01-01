@@ -1,4 +1,0 @@
-{%- if data.feed -%}
-{{ data.feed.title }}
-{{ data.feed.news[0].title }}
-{%- endif -%}

@@ -6,6 +6,8 @@ body:
     attributes:
       value: |
         Issues are public. For a security hole, do not write one: use "Report a vulnerability" on the page "Security and quality" of this project. Leave out links to calendars, keys, your address, the name of your Wi-Fi and sign-in codes, also in photos.
+
+        Is something wrong with a plugin from the list "More plugins"? Then please tell it in [inkberry-plugins](https://github.com/v-murygin/inkberry-plugins/issues/new/choose).
   - type: textarea
     id: what
     attributes:

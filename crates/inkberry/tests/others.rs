@@ -21,6 +21,7 @@ use inkberry::others::{
 use inkberry_core::app::{Now, Setup};
 use inkberry_core::manifest::Category;
 use inkberry_core::panel::known;
+use inkberry_core::rights::Rights;
 use inkberry_core::settings::Settings;
 
 /// As it stands on the cards of others: this form can only grow.
@@ -229,6 +230,8 @@ fn entry(id: &str, place: Place, commit: &str, sha256: &str) -> Entry {
         author: "Mila Brandt".to_owned(),
         name: BTreeMap::new(),
         about: BTreeMap::new(),
+        may: Rights::default(),
+        key: None,
         picture: format!("{id}-1a2b3c4d.png"),
     }
 }
@@ -785,6 +788,34 @@ fn a_file_that_is_in_the_list_counts_as_looked_through() {
         refused(board.check(Wanted::Newer("rates".to_owned()))),
         Fault::Expired
     );
+}
+
+/// The list of 0.1.0 named folders in the repository of the program, the new one others.
+#[test]
+fn a_plugin_from_the_first_list_is_updated_by_the_new_one() {
+    let mut board = Board::new("first-list");
+    let (old, new) = (plugin("rates", ""), plugin("rates", "author = \"Mila\"\n"));
+    let of = |repo: &str, folder: &str| place(Host::GitHub, repo, folder);
+    for (repo, folder, files) in [
+        ("example/inkberry", "examples/rates", &old),
+        ("example/inkberry-plugins", "plugins/rates", &new),
+    ] {
+        let files = below(folder, files.clone());
+        let commit = board
+            .hosts
+            .push(&format!("github.com/{repo}"), MAIN, &files);
+        let hash = hash_of(&files);
+        board.news.list.entries = vec![entry("rates", of(repo, folder), &commit, &hash)];
+        let wanted = match repo {
+            "example/inkberry" => Wanted::Listed("rates".to_owned()),
+            _ => Wanted::Newer("rates".to_owned()),
+        };
+        let staged = board.check(wanted).unwrap();
+        assert!(staged.offers[0].source.listed);
+        let from = staged.offers[0].source.from.to_string();
+        assert_eq!(from, format!("github.com/{repo}/{folder}"));
+        board.install(&staged);
+    }
 }
 
 #[test]

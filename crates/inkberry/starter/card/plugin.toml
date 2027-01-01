@@ -46,7 +46,7 @@ needs = "color"  # hides the setting on a panel in black and white
 # every = "6h"
 #
 # For a key in a header, a POST, several requests or a picture, a small script takes the place of
-# `url` and `format`: https://github.com/v-murygin/inkberry/blob/main/docs/plugins/web.md
+# `url` and `format`: https://github.com/v-murygin/inkberry-plugins/blob/main/docs/web.md
 #
 # Whom the licence of these data wants to be named. The last two lines are for a licence with a name.
 #

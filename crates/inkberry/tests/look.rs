@@ -17,13 +17,14 @@ use inkberry_core::app::Now;
 use jiff::{Timestamp, ToSpan};
 use serde_json::{Value, json};
 
-const PROJECT: &str = "https://github.com/example/inkberry";
+const PLUGINS: &str = "https://github.com/example/plugins";
 const MAIN: &[&str] = &["refs/heads/main"];
 
 struct Board {
     folder: PathBuf,
     hosts: Hosts,
-    project: Option<&'static str>,
+    /// The repository with the list.
+    list_from: Option<&'static str>,
 }
 
 fn time(hours: i64) -> Option<Timestamp> {
@@ -51,7 +52,7 @@ impl Board {
         Board {
             folder,
             hosts: Hosts::default(),
-            project: None,
+            list_from: None,
         }
     }
 
@@ -106,8 +107,10 @@ impl Board {
     fn list(&self, plugins: &[Value], withdrawn: &[Value]) {
         let list = json!({ "format": 1, "plugins": plugins, "withdrawn": withdrawn });
         let list = list.to_string().into_bytes();
-        let files = vec![("catalog/plugins.json".to_owned(), list)];
-        self.hosts.push("github.com/example/inkberry", MAIN, &files);
+        let files = vec![("plugins.json".to_owned(), list)];
+        let catalog = &["refs/heads/catalog"];
+        self.hosts
+            .push("github.com/example/plugins", catalog, &files);
     }
 
     fn around<T>(&self, wall: Option<Timestamp>, go: impl FnOnce(&Around) -> T) -> T {
@@ -129,7 +132,7 @@ impl Board {
 
     fn look(&self, what: Look, wall: Option<Timestamp>) -> News {
         let news = self.around(wall, |around| {
-            look(what, around, &self.folder, self.project)
+            look(what, around, &self.folder, self.list_from)
         });
         if wall.is_some() {
             // The same after a restart.
@@ -183,7 +186,7 @@ fn at_most_once_a_day() {
 #[test]
 fn after_no_answer_an_hour() {
     let mut board = Board::new("hour");
-    board.project = Some(PROJECT);
+    board.list_from = Some(PLUGINS);
     board.list(&[], &[]);
     board.hosts.silence(&["raw.githubusercontent.com"]);
     let quiet = News {
@@ -205,7 +208,7 @@ fn after_no_answer_an_hour() {
 #[test]
 fn a_press_asks_at_once() {
     let mut board = Board::new("press");
-    board.project = Some(PROJECT);
+    board.list_from = Some(PLUGINS);
     board.list(&[], &[]);
     for id in ["plants", "rates"] {
         board.have(id, "1.0.0");
@@ -323,14 +326,14 @@ fn entry(id: &str, version: &str, sha256: &str) -> Value {
         "commit": "ab".repeat(20), "sha256": sha256, "version": version,
         "author": "Mila Brandt", "licence": "MIT", "category": "finance",
         "name": { "en": "Rates" }, "about": { "en": "What a euro is worth." },
-        "sites": [], "script": false, "picture": format!("{id}-1a2b3c4d.png"),
+        "may": {}, "picture": format!("{id}-1a2b3c4d.png"),
     })
 }
 
 #[test]
 fn a_listed_plugin_follows_the_list() {
     let mut board = Board::new("listed");
-    board.project = Some(PROJECT);
+    board.list_from = Some(PLUGINS);
     let place = Place {
         repo: Repo {
             host: Host::GitHub,
@@ -342,7 +345,7 @@ fn a_listed_plugin_follows_the_list() {
     let commit = board.push(&repo("rates"), "rates", "3.0.0");
     let hash = board.put("rates", "1.0.0", Some((From::Link { place, commit }, true)));
     let other = "cd".repeat(32);
-    let list = "raw.githubusercontent.com/example/inkberry/HEAD/catalog/plugins.json";
+    let list = "raw.githubusercontent.com/example/plugins/catalog/plugins.json";
     for (number, (entries, expected)) in [
         (vec![entry("rates", "1.0.0", &hash)], BTreeMap::new()),
         (vec![entry("rates", "1.0.0", &other)], BTreeMap::new()),
@@ -369,6 +372,27 @@ fn a_listed_plugin_follows_the_list() {
         (news.newer, news.silent),
         (newer("rates", "1.2.0"), only("rates"))
     );
+}
+
+/// In 0.1.0 the list named a folder in the repository of the program.
+#[test]
+fn a_plugin_from_the_first_list_follows_the_new_one() {
+    let mut board = Board::new("first-list");
+    board.list_from = Some(PLUGINS);
+    let place = Place {
+        repo: Repo {
+            host: Host::GitHub,
+            path: "example/inkberry".to_owned(),
+        },
+        follow: Follow::Branch("main".to_owned()),
+        folder: "examples/rates".to_owned(),
+    };
+    let commit = "ab".repeat(20);
+    board.put("rates", "1.0.0", Some((From::Link { place, commit }, true)));
+    board.list(&[entry("rates", "1.1.0", &"cd".repeat(32))], &[]);
+    let news = board.daily(0);
+    assert_eq!(news.newer, newer("rates", "1.1.0"));
+    assert!(news.gone.is_empty() && news.silent.is_empty());
 }
 
 #[test]
@@ -439,7 +463,7 @@ fn a_repository_that_is_gone_is_said() {
 #[test]
 fn an_installed_plugin_can_be_withdrawn() {
     let mut board = Board::new("withdrawn");
-    board.project = Some(PROJECT);
+    board.list_from = Some(PLUGINS);
     for id in ["plants", "rates"] {
         board.have(id, "1.0.0");
     }

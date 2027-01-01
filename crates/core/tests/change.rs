@@ -11,7 +11,7 @@ use inkberry_core::image::Palette;
 use inkberry_core::manifest::Manifest;
 use inkberry_core::panel::known;
 use inkberry_core::settings::{
-    Calendar, Hours, Link, Margins, Role, Screen, Secret, Settings, Turn, Weekday,
+    Calendar, Fingerprint, Hours, Link, Margins, Role, Screen, Secret, Settings, Turn, Weekday,
 };
 use jiff::civil::time;
 use serde_json::json;
@@ -1358,6 +1358,35 @@ fn a_secret_is_set_kept_and_taken_away() {
         reason: "no_address",
     };
     assert_eq!(no_address, expected);
+}
+
+/// It belongs to one host and port, like a secret.
+#[test]
+fn a_device_is_trusted_until_its_address_changes() {
+    let trust = |id: &str, number: u8| Change::Trust {
+        id: id.to_owned(),
+        site: "nas.lan:8006".to_owned(),
+        fingerprint: Fingerprint([number; 32]),
+    };
+    let trusted = |setup: &Setup| setup.settings.screens.last().unwrap().trusted.clone();
+    let only =
+        |number: u8| BTreeMap::from([("nas.lan:8006".to_owned(), Fingerprint([number; 32]))]);
+    let start = after(&setup_with_keys(), keys("https://nas.lan:8006", &[]));
+    let agreed = after(&start, trust("news", 1));
+    assert_eq!(trusted(&agreed), only(1));
+    // A page that was open before still counts.
+    let open = form(&start, keys("https://nas.lan:8006/other", &[]));
+    let setup = Setup {
+        settings: apply(&agreed, open).unwrap(),
+        ..agreed.clone()
+    };
+    assert_eq!(trusted(&setup), only(1));
+    assert_eq!(trusted(&after(&agreed, trust("news", 2))), only(2));
+    for elsewhere in ["https://nas.lan:8007", "https://b.lan:8006", ""] {
+        assert!(trusted(&after(&agreed, keys(elsewhere, &[]))).is_empty());
+    }
+    let gone = form(&start, trust("nobody", 1));
+    assert_eq!(apply(&start, gone), Err(Refusal::Changed));
 }
 
 /// Every page carries this number, so nobody can try secrets on it.

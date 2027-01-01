@@ -2,7 +2,7 @@
 //!
 //! Each step has a file: `link` reads what was pasted, `git` finds the commit and its files, `archive`
 //! takes the plugins out, and `disk` puts them in their place. `catalog` is the list, `look` asks once
-//! a day, `author` checks a link on a terminal, and `publish` is for those who keep the list.
+//! a day, `author` checks a link on a terminal, and `publish` is for the repository that has the list.
 
 pub mod archive;
 pub mod author;
@@ -25,6 +25,7 @@ use axum::body::Bytes;
 use inkberry_core::app::{Now, Setup};
 use inkberry_core::job::JobError;
 use inkberry_core::manifest::{Category, FORMAT, Head};
+use inkberry_core::rights::{Key, Rights};
 use inkberry_core::version::Version;
 use jiff::Timestamp;
 use jiff::civil::Date;
@@ -335,7 +336,7 @@ pub struct Newer {
     pub version: Option<Version>,
 }
 
-/// `catalog/plugins.json`, as far as this program can use it.
+/// `plugins.json`, as far as this program can use it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct List {
     pub entries: Vec<Entry>,
@@ -378,6 +379,8 @@ pub struct Entry {
     /// In the language of the panel and in English, like the next one, by language.
     pub name: BTreeMap<String, String>,
     pub about: BTreeMap<String, String>,
+    pub may: Rights,
+    pub key: Option<Key>,
     /// The name of its file.
     pub picture: String,
 }

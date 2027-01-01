@@ -530,7 +530,8 @@ fn publishing_wants_what_the_design_lists() {
             "rates",
             |mine| replace(&mine.join("plugin.toml"), "\"mine\"", "\"rates\""),
             Weight::Hint,
-            "`rates` is the name of an example",
+            "`rates` is the name of an example. People can have only one plugin with a name, so take \
+             one that says what yours shows",
         ),
         (
             "plants",

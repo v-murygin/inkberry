@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 use std::ops::Not;
+use std::str::FromStr;
 use std::{fmt, iter};
 
 use jiff::civil::{Date, Time};
@@ -472,6 +473,45 @@ impl<'de> Deserialize<'de> for Secret {
     }
 }
 
+/// The SHA-256 of a certificate. It is written as devices show it: `AB:CD:…`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Fingerprint(pub [u8; 32]);
+
+impl fmt::Display for Fingerprint {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        let pairs = self.0.iter().map(|byte| format!("{byte:02X}"));
+        f.write_str(&pairs.collect::<Vec<_>>().join(":"))
+    }
+}
+
+impl FromStr for Fingerprint {
+    type Err = String;
+
+    fn from_str(text: &str) -> Result<Fingerprint, String> {
+        let byte = |pair: &str| {
+            let is_pair = pair.len() == 2 && pair.bytes().all(|byte| byte.is_ascii_hexdigit());
+            u8::from_str_radix(pair, 16).ok().filter(|_| is_pair)
+        };
+        let bytes: Option<Vec<u8>> = text.trim().split(':').map(byte).collect();
+        let bytes = bytes.and_then(|bytes| bytes.try_into().ok());
+        let wrong = || "not 32 pairs of 0-9 and A-F with `:` between them".to_owned();
+        bytes.map(Fingerprint).ok_or_else(wrong)
+    }
+}
+
+impl Serialize for Fingerprint {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(self)
+    }
+}
+
+impl<'de> Deserialize<'de> for Fingerprint {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Fingerprint, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        text.parse().map_err(D::Error::custom)
+    }
+}
+
 /// A plugin with its settings.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Screen {
@@ -500,6 +540,10 @@ pub struct Screen {
     /// Those of the type `secret`, by their keys. They are never among `settings`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub secrets: BTreeMap<String, Secret>,
+    /// The certificates that devices at home have made themselves and a person has agreed to, by
+    /// `host:port`. They belong to the typed address like the secrets, and go with them.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub trusted: BTreeMap<String, Fingerprint>,
 }
 
 /// From `from` up to `to`, past midnight if `to` is earlier, all day if they are equal.

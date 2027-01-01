@@ -41,6 +41,7 @@
     "unknown": "Das geht hier nicht. Wähle etwas anderes.",
     "too_long": "Das ist zu lang. Höchstens {{count}} Zeichen sind möglich.",
     "no_address": "Das ist keine vollständige Adresse. Schreib sie so: https://example.com/feed",
+    "other_certificate": "Das Gerät zeigt jetzt ein anderes Zertifikat als das, das du verglichen hast. Öffne die Seite neu und vergleiche noch einmal.",
     "no_secret": "Das kann kein Schlüssel oder Passwort sein. Es muss eine Zeile mit höchstens {{count}} Zeichen sein.",
     "too_many": "Die Liste ist voll. Lösche zuerst ein Plugin.",
     "out_of_range": "Dieser Ort liegt nicht auf der Karte.",
@@ -165,6 +166,7 @@
       "forbidden": "{{names}}: Die Quelle verweigert die Daten",
       "unreadable": "{{names}}: Die Quelle schickt etwas Unerwartetes",
       "no_answer": "{{names}}: keine Antwort von der Quelle",
+      "stranger": "{{names}}: ein Zertifikat zum Vergleichen",
       "plain": "{{names}}: funktioniert gerade nicht",
       "calendar": "Der Kalender „{{name}}“ lässt sich nicht öffnen"
     },
@@ -185,6 +187,7 @@
       "no_key": "{{host}} gibt dem Panel keinen Zugang. Unter {{settings}} ist nichts eingetragen.",
       "unreadable": "{{host}} schickt etwas anderes, als das Plugin braucht.",
       "no_answer": "{{host}} antwortet nicht.",
+      "stranger": "{{host}} zeigt ein selbst erstelltes Zertifikat, dem noch niemand vertraut hat. Auf der Seite des Plugins kannst du es vergleichen und ihm vertrauen.",
       "plain": "Seine Daten lassen sich gerade nicht laden."
     },
     "meanwhile": {

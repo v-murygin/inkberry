@@ -1,5 +1,0 @@
-{%- set days = settings.date|days_until -%}
-{%- if days is number and days >= 0 -%}
-{{ t("today") if days == 0 else days ~ " " ~ t("days", count=days) }}
-{{ settings.title }}
-{%- endif -%}

@@ -240,7 +240,7 @@ fn every_topic() -> Vec<Topic> {
     ]
 }
 
-const EVERY_KIND: [Kind; 17] = [
+const EVERY_KIND: [Kind; 18] = [
     Kind::TookTooLong,
     Kind::TooMuchMemory,
     Kind::Stopped,
@@ -254,6 +254,7 @@ const EVERY_KIND: [Kind; 17] = [
     Kind::Forbidden,
     Kind::Unreadable,
     Kind::NoAnswer,
+    Kind::Stranger,
     Kind::NotFound,
     Kind::OtherPanel,
     Kind::Taken,
@@ -311,8 +312,10 @@ fn each_problem_has_one_remedy() {
         let data = Topic::Data(feed);
         assert_eq!(does(data, Kind::NoAnswer), Some(Remedy::CheckAgain));
     }
-    let rates = Topic::Data(rates());
-    assert_eq!(does(rates, Kind::Setting), Some(Remedy::Settings(one())));
+    for kind in [Kind::Setting, Kind::Stranger] {
+        let rates = Topic::Data(rates());
+        assert_eq!(does(rates, kind), Some(Remedy::Settings(one())));
+    }
     let place = does(Topic::Data(Feed::Weather(None)), Kind::Setting);
     assert_eq!(place, Some(Remedy::Settings("weather".to_owned())));
     let work = "Work".to_owned();

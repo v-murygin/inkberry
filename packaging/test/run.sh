@@ -1214,7 +1214,7 @@ if [ -e $source/target/release-files/SHA256SUMS ] && [ "$(/usr/bin/dpkg --print-
   hash=$(printf phone | sha256sum | cut -d ' ' -f 1)
   echo "[{\"id\":1,\"hash\":\"$hash\",\"name\":\"Phone\",\"since\":null,\"seen\":null}]" >$data/phones.json
   chown -R _inkberry $data
-  tar -czf /tmp/countdown.tar.gz -C $source/examples countdown
+  tar -czf /tmp/days.tar.gz -C $source/crates/inkberry/tests/data/plugins days
   runuser -u _inkberry -- /usr/local/bin/inkberry run $data --virtual >$fake/out 2>&1 &
   board=$!
   # Prints where the answer leads to. The page comes into $fake/page.
@@ -1223,7 +1223,7 @@ if [ -e $source/target/release-files/SHA256SUMS ] && [ "$(/usr/bin/dpkg --print-
       --retry 20 --retry-connrefused --retry-delay 1 \
       --output $fake/page --write-out '%{redirect_url}' "$@" || complain "the pages do not answer"
   }
-  check=$(phone --form archive=@/tmp/countdown.tar.gz $pages/install/file)
+  check=$(phone --form archive=@/tmp/days.tar.gz $pages/install/file)
   before=
   for _ in $(seq 30); do
     before=$(phone "$check")
@@ -1233,10 +1233,10 @@ if [ -e $source/target/release-files/SHA256SUMS ] && [ "$(/usr/bin/dpkg --print-
   is "$before" "$check/0"
   phone "$before" >/dev/null
   grep -q 'name="seen" value="none"' $fake/page || complain "there is no page before"
-  gone $data/plugins/countdown
-  is "$(phone --data seen=none "$before")" "$pages/plugins/add/countdown?installed"
-  there $data/plugins/countdown/plugin.toml
-  there $data/plugins/countdown/.source.json
+  gone $data/plugins/days
+  is "$(phone --data seen=none "$before")" "$pages/plugins/add/days?installed"
+  there $data/plugins/days/plugin.toml
+  there $data/plugins/days/.source.json
   kill $board
   wait $board || true
   echo "real release: installs a plugin from a file"

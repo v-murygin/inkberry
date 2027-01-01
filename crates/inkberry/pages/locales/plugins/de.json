@@ -53,6 +53,14 @@
       "forget": "Gespeichertes entfernen",
       "again": "Dein eingegebener Schlüssel oder dein Passwort ist nicht gespeichert. Gib es noch einmal ein, denn keine Seite zeigt es an."
     },
+    "trust": {
+      "title": "Ist das wirklich dein Gerät?",
+      "what": "{{host}} zeigt ein Zertifikat, eine Art Ausweis, das es selbst erstellt hat. Das Panel kann nicht erkennen, ob es echt ist, du aber schon. Solange du dem Gerät nicht vertraust, schickt das Panel ihm nichts, auch nicht deinen Schlüssel.",
+      "changed": "Ist das noch dein Gerät?",
+      "what_changed": "Ein Zertifikat ist eine Art Ausweis. {{host}} zeigt jetzt ein anderes als das, dem du vertraut hast. Das ist nach einer Erneuerung so, oder wenn ein anderes Gerät an seiner Stelle antwortet. Solange du ihm nicht vertraust, schickt das Panel ihm nichts.",
+      "compare": "Vergleiche diesen Fingerabdruck (SHA-256) mit dem, den das Gerät anzeigt. Öffne in Proxmox den Knoten, dann System → Zertifikate und dort pveproxy-ssl.pem oder, wenn es nicht in der Liste steht, pve-ssl.pem. Andere Geräte zeigen ihn in ihren Einstellungen unter Zertifikat, HTTPS oder Sicherheit. Ist es ein anderer oder findest du ihn nicht, vertraue dem Gerät nicht: Jemand könnte es auf deinen Schlüssel abgesehen haben.",
+      "act": "Er ist gleich: diesem Gerät vertrauen"
+    },
     "name": {
       "copy": "Damit du es vom ersten unterscheiden kannst."
     },

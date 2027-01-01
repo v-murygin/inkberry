@@ -19,6 +19,7 @@ use axum::http::header::{
 };
 use inkberry::fetch::ical::Fault;
 use inkberry::fetch::places::Found;
+use inkberry::others::catalog;
 use inkberry::others::{Fault as NoPlugin, Follow, From, List, Look, Newer, News, Why};
 use inkberry::plugins::Refused;
 use inkberry::problems::{Cause, Kind, Problem, Topic};
@@ -34,6 +35,7 @@ use inkberry_core::data::Place;
 use inkberry_core::image::Palette;
 use inkberry_core::input::{Entry, LineButton, Seen, SentLine};
 use inkberry_core::settings::{Hours, Margins, Role, Settings, Turn, Weekday};
+use inkberry_core::version::Version;
 use jiff::civil::{date, time};
 use minijinja::context;
 use serde_json::{Map, Value, json};
@@ -2532,7 +2534,8 @@ fn a_place_is_a_question() {
 /// Serves the site with a made-up board, to look at it: `cargo test -p inkberry --test site -- --ignored
 /// --nocapture look_at_the_pages`. `PORT` names the port, `STATE` what is wrong: `problems`, `refused`,
 /// `located`, `calendars`, `system` for a board that can be switched off, `missing` for one without
-/// its panel, `LANGUAGE` the language, and `CLOCK=12` is the clock of 12 hours.
+/// its panel, `slow` for one that never ends a check, `LANGUAGE` the language, and `CLOCK=12` is the
+/// clock of 12 hours. `LIST` is a folder that `inkberry catalog make` has made.
 #[test]
 #[ignore = "serves the pages until it is stopped"]
 fn look_at_the_pages() {
@@ -2546,6 +2549,9 @@ fn look_at_the_pages() {
         let (wishes, word) = with_system(&world);
         println!("{} and {}", wishes.display(), word.display());
     }
+    if state == "slow" {
+        world.is_slow.store(true, Ordering::SeqCst);
+    }
     if state == "missing" {
         lose_panel(&world, Kind::NotFound);
     }
@@ -2554,6 +2560,17 @@ fn look_at_the_pages() {
     }
     if let Ok(lang) = std::env::var("LANGUAGE") {
         world.state.lock().unwrap().setup.settings.lang = Some(lang);
+    }
+    if let Ok(list) = std::env::var("LIST") {
+        let list = fs::read(Path::new(&list).join("plugins.json")).unwrap();
+        let program: Version = env!("CARGO_PKG_VERSION").parse().unwrap();
+        let list = catalog::read(
+            &list,
+            program,
+            world.state.lock().unwrap().setup.settings.language(),
+        )
+        .unwrap();
+        Arc::make_mut(&mut world.state.lock().unwrap().news).list = list;
     }
     let is_twelve = std::env::var("CLOCK").is_ok_and(|clock| clock == "12");
     world.state.lock().unwrap().setup.settings.twelve_hours = is_twelve;

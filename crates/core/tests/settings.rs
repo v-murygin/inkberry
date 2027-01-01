@@ -2,7 +2,8 @@ use inkberry_core::data::Place;
 use inkberry_core::i18n::Locale;
 use inkberry_core::manifest::Manifest;
 use inkberry_core::settings::{
-    Calendar, Document, Hours, Link, Margins, Role, Screen, Secret, Settings, Turn, Weekday, look,
+    Calendar, Document, Fingerprint, Hours, Link, Margins, Role, Screen, Secret, Settings, Turn,
+    Weekday, look,
 };
 use jiff::civil::{date, time};
 use serde_json::json;
@@ -112,6 +113,7 @@ fn new_settings_are_written_and_read() {
             rests_on: Some(date(2026, 12, 29)),
             out: true,
             secrets: Default::default(),
+            trusted: Default::default(),
             settings: serde_json::from_value(json!({ "text": "Hello", "large": true })).unwrap(),
         }],
     };
@@ -668,4 +670,33 @@ fn a_secret_never_prints_itself() {
     let wrong = text.replace("\" abc-123 \"", "[\"abc\"]");
     let error = toml::from_str::<Settings>(&wrong).unwrap_err();
     assert!(!error.message().contains("abc"), "{error}");
+}
+
+/// As the pages of a device show it, so that people can compare the two.
+#[test]
+fn a_fingerprint_is_written_in_pairs() {
+    let mut bytes = [0xAB; 32];
+    bytes[1] = 0x0C;
+    let text = format!("AB:0C{}", ":AB".repeat(30));
+    assert_eq!(Fingerprint(bytes).to_string(), text);
+    assert_eq!(text.parse(), Ok(Fingerprint(bytes)));
+    assert_eq!(text.to_lowercase().parse(), Ok(Fingerprint(bytes)));
+    for wrong in [
+        "",
+        "AB:0C",
+        &text[3..],
+        &format!("{text}:AB"),
+        &text.replace("0C", "+C"),
+    ] {
+        assert!(wrong.parse::<Fingerprint>().is_err(), "{wrong}");
+    }
+    let screen = "[[screens]]\nid = \"a\"\nplugin = \"a\"\n[screens.trusted]\n";
+    let settings: Settings =
+        toml::from_str(&format!("{screen}\"nas.lan:8006\" = \"{text}\"\n")).unwrap();
+    assert_eq!(
+        settings.screens[0].trusted["nas.lan:8006"],
+        Fingerprint(bytes)
+    );
+    let written = toml::to_string(&settings).unwrap();
+    assert_eq!(toml::from_str(&written), Ok(settings));
 }

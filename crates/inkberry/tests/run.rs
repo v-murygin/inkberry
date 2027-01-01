@@ -355,6 +355,7 @@ impl World {
 
     /// Sends something so many seconds after the start.
     fn at(&mut self, seconds: f64, message: Message) {
+        self.settle(); // what it still does belongs to the time before
         let steady = Duration::from_secs_f64(seconds);
         *self.clock.lock().unwrap() = Now {
             steady,
