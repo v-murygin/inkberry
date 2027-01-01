@@ -4,13 +4,14 @@
 {%- set text = t(data.notice ~ ".text" if door.address else "offline") -%}
 {%- if panel.width < 400 %}{% include "small.html" %}{% else -%}
 {%- from "own.html" import qr -%}
-{%- set is_portrait = panel.height > panel.width -%}
-{%- set rem = panel.width / 48 if is_portrait else [panel.width / 80, panel.height / 45]|min -%}
+{%- set is_portrait = panel.height >= panel.width -%}
+{%- set rem = [panel.width / 48, panel.height / 77]|min if is_portrait else [panel.width / 80, panel.height / 45]|min -%}
 <!doctype html>
 <html>
 <head>
 <style>
 {% include "parts.css" %}
+html { font-size: {{ rem }}px; }
 .says { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: space-evenly; }
 .headline { margin-top: 0; font-size: 4.8rem; overflow-wrap: anywhere; line-clamp: 3; }
 .text { margin: .6rem var(--side) 0; font-size: 2.8rem; line-height: 1.2; }
@@ -21,7 +22,9 @@
 .code { margin-top: 2.4rem; }
 .code b { display: block; margin-top: .6rem; font-size: 4.8rem; }
 @media (max-aspect-ratio: 1/1) {
-  .sheet { flex-direction: column; align-items: stretch; padding: 1rem 0 2.4rem; }
+  /* The longest texts take a little of the space below the code. */
+  .says { min-height: auto; }
+  .sheet { flex-shrink: 1; min-height: 0; flex-direction: column; align-items: stretch; padding: 1rem 0 2.4rem; }
   .qr { margin: 0 auto; }
   .door { flex: none; margin: 1rem var(--side) 0; }
 }

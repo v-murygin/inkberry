@@ -189,6 +189,13 @@ fn in_every_look(request: &JobRequest) -> Vec<JobRequest> {
     looks
 }
 
+/// The same in black and white only, where a test is about sizes and many of them.
+fn in_every_theme(request: &JobRequest) -> Vec<JobRequest> {
+    let mut looks = in_every_look(request);
+    looks.retain(|look| look.surface.palette == Palette::Mono);
+    looks
+}
+
 /// Home with these screens in every look, language and size, also on a small panel.
 fn everywhere(parts: &[Part]) -> Vec<JobRequest> {
     let mut requests = Vec::new();
@@ -684,6 +691,46 @@ fn own_pages_fit_behind_the_largest_mat() {
                 let request = notice(kind, &door(), true, lang, size);
                 assert_fine(&in_every_look(&request), "notice");
             }
+        }
+    }
+}
+
+/// The last one has a square page above the line of labels.
+#[test]
+fn own_pages_fit_upright_panels_of_every_shape() {
+    let long = "Donaudampfschifffahrtsgesellschaftskapitän ".repeat(2)[..61].to_owned();
+    let summary = format!("{long}\n{long}");
+    for size in [
+        (480, 800),
+        (1200, 1600),
+        (680, 960),
+        (480, 648),
+        (448, 600),
+        (480, 510),
+    ] {
+        let mut requests = Vec::new();
+        for lang in ["de", "fr", "pl", "ru"] {
+            for count in 1..=9 {
+                let with_long = vec![part(&long, Some(&summary)); count];
+                for parts in [many(count), with_buttons(with_long, 4)] {
+                    requests.push(home(&parts, "colour", lang, size, Palette::Mono));
+                }
+            }
+        }
+        for (lang, _) in LOCALES {
+            requests.extend(NOTICES.map(|kind| notice(kind, &door(), true, lang, size)));
+        }
+        for mut request in requests.iter().flat_map(in_every_theme) {
+            if request.locale.lang == "de" {
+                let (id, theme) = (&request.plugin.id, &request.theme);
+                assert!(scan(&request) >= Some(3), "{id} {theme} {size:?}");
+            }
+            // Or what has too little height would slide under the next part in silence. Only the part
+            // of a notice with the code, the second one, may give way.
+            let parts = if request.plugin.id == "notice" { 1 } else { 2 };
+            let template = &request.plugin.template;
+            request.plugin.template = template.replacen("min-height: 0", "min-height: auto", parts);
+            assert_fine(&[request], "upright");
         }
     }
 }
