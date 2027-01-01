@@ -506,9 +506,8 @@ mod with_scripts {
                 for (minute, [from, to]) in (0..).zip(&ours) {
                     let read = read(&visit, from, to);
                     assert_eq!(read, Some([minute, minute + 720]), "{lang}: {from}, {to}");
-                    let longest = if twelve_hours { 12 } else { 5 };
-                    assert!(from.chars().count() <= longest, "{lang}: {from}");
-                    assert!(to.chars().count() <= longest, "{lang}: {to}");
+                    assert!(from.chars().count() <= 12, "{lang}: {from}");
+                    assert!(to.chars().count() <= 12, "{lang}: {to}");
                 }
                 let day = "GIVEN.map(([from, to], m) => [
                     [hm(m), hm(m + 720)], [from, to].map(minutes), [hm(m), hm(m + 720)].map(minutes),

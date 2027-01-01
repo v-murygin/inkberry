@@ -437,7 +437,8 @@ fn the_schedule_has_the_clock_of_12_hours() {
     let page = set("en", false);
     let hours = "00:00 03:00 06:00 09:00 12:00 15:00 18:00 21:00 24:00";
     assert_eq!(scale(&page).join(" "), hours);
-    let field = "inputmode=\"numeric\" autocomplete=\"off\" maxlength=\"5\" class=\"clock\" \
+    // Cut off after five letters, "6:30 PM" would be read as half past six in the morning.
+    let field = "inputmode=\"numeric\" autocomplete=\"off\" maxlength=\"12\" class=\"clock\" \
                  name=\"from.weather\" value=\"06:30\"";
     assert!(page.contains(field), "{page}");
 

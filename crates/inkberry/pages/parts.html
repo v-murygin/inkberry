@@ -108,7 +108,7 @@
 </div>
 <div class="chosen"><div class="fromto"{% if wrong_time %} id="wrong"{% endif %}>
 {%- for name, time in [("from", now.from), ("to", now.to)] -%}
-<label>{{ t("hours." ~ name) }} <input type="text" inputmode="{{ "text" if now.twelve_hours else "numeric" }}" autocomplete="off" maxlength="{{ 12 if now.twelve_hours else 5 }}" class="clock" name="{{ name }}{{ end }}" value="{{ value(name ~ end, time) }}"{% if field == name ~ end %} aria-invalid="true"{% endif %} aria-describedby="time{{ end }}"></label>
+<label>{{ t("hours." ~ name) }} <input type="text" inputmode="{{ "text" if now.twelve_hours else "numeric" }}" autocomplete="off" maxlength="12" class="clock" name="{{ name }}{{ end }}" value="{{ value(name ~ end, time) }}"{% if field == name ~ end %} aria-invalid="true"{% endif %} aria-describedby="time{{ end }}"></label>
 {%- endfor -%}
 </div><p class="wrong time-wrong" id="time{{ end }}" role="alert"{% if not wrong_time %} hidden{% endif %}>{{ t("wrong.no_time", example=now.example) }}</p>
 <div class="days wdays" role="group" aria-label="{{ t('hours.week') }}">
