@@ -1,11 +1,11 @@
 {#- Home in the theme `colour`, and in a theme without a layout of its own: a white field with the date and the code,
 beside or below it a field of colour for every screen. -#}
-{%- if panel.width < 400 %}{% include "small.html" %}{% else -%}
+{%- if is_small %}{% include "small.html" %}{% else -%}
 {%- from "own.html" import key, qr -%}
 {%- set door, shown = data.door, tiles[:8] -%}
 {%- set count = shown|length -%}
-{%- set is_portrait = panel.height > panel.width -%}
-{%- set rem = panel.width / 48 if is_portrait else [panel.width / 80, panel.height / 45]|min -%}
+{%- set is_portrait = panel.height >= panel.width -%}
+{%- set rem = [panel.width / 48, panel.height / 77]|min if is_portrait else [panel.width / 80, panel.height / 45]|min -%}
 {#- Columns in landscape and rows in portrait. -#}
 {%- if is_portrait -%}
 {%- set groups = shown|batch(1) if count <= 4 else shown|batch(2) if count is even else [shown[:1]] + shown[1:]|batch(2)|list -%}
@@ -19,6 +19,7 @@ beside or below it a field of colour for every screen. -#}
 <head>
 <style>
 {% include "parts.css" %}
+html { font-size: {{ rem }}px; }
 body { --paper: #fff; --ink: #000; flex-direction: row; }
 .door { flex: none; box-sizing: border-box; display: flex; flex-direction: column; width: 20rem; padding: 2.1rem 0 1.6rem; white-space: nowrap; }
 .door > div { padding: 0 1.2rem 0 2rem; }
@@ -86,7 +87,7 @@ body { --paper: #fff; --ink: #000; flex-direction: row; }
   <div class="weekday">{{ now|date("weekday_long") }}</div>
   <div class="date">{{ now|date("long") }}</div>
   {%- if door.address %}
-  {{ qr(door, (rem * 0.4)|int) }}
+  {{ qr(door, [(rem * 0.4)|int, 3 if is_portrait or rem >= 6 else 1]|max) }}
   <div class="label">{{ t("open") }}</div>
   <div class="address">{{ door.address }}</div>
   <div class="address host">{{ door.name|replace(".local", "\u200b.local") }}</div>
