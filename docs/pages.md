@@ -91,7 +91,7 @@ One filled button per part of a page, the others outlined. A red outline is for 
 - A text that speaks of buttons is shown only on a panel that has some. Otherwise word it so that it is true for both.
 - Before asking for a calendar's link, say who can read the calendar. Never show the link again, and no key for a plugin either.
 - Data whose licence asks for a name have it at the foot of the plugin's page.
-- Times are always HH:MM. `6`, `630`, `6.30`, `6,30` and `6:30` are read as 06:30, `24:00` as midnight.
+- Times follow the clock that was chosen for the panel: 18:30 or 6:30 PM. Write them with `Visit::time_of_day`, or `hm` in `site.js`. Fields understand both, and the words of the language: `6`, `630`, `6.30`, `6,30` and `6:30` are read as 06:30, `6:30 PM`, `6.30pm` and `630p` as 18:30, `24:00` and `12 AM` as midnight. The settings file, addresses and queries keep HH:MM.
 - No "please", "oops" or exclamation marks. Quotation marks are those of the language: “ ” in English, « » in Russian, which uses small «вы» and «ё».
 - Quote a provider's own words as its help page writes them.
 - **A plugin by somebody else:** the page says what the program knows and promises no more. "The makers of Inkberry have looked through this plugin", never "safe" or "tested". What it may do comes from its manifest and never from words of its author. Where nothing shuts plugins in, the page says that instead of "Everything else is closed to it".

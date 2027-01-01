@@ -47,7 +47,7 @@
     "minutes": "Vul een aantal minuten in van {{from}} tot en met {{to}}.",
     "millimetres": "Vul een heel aantal millimeters in van 0 tot en met {{most}}.",
     "no_day": "Kies minstens één dag.",
-    "no_time": "Deze tijd bestaat niet. Schrijf hem zo: 06:30.",
+    "no_time": "Deze tijd bestaat niet. Schrijf hem zo: {{example}}.",
     "no_clock": "Het paneel weet nog niet hoe laat het is, en dus ook niet welke dag het vandaag is.",
     "first": "De eerste knop toont altijd de volgende plug-in."
   },

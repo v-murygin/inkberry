@@ -48,7 +48,7 @@
     "minutes": "Digite um número de minutos entre {{from}} e {{to}}.",
     "millimetres": "Digite um número inteiro de milímetros entre 0 e {{most}}.",
     "no_day": "Escolha pelo menos um dia.",
-    "no_time": "Essa hora não existe. Escreva assim: 06:30.",
+    "no_time": "Essa hora não existe. Escreva assim: {{example}}.",
     "no_clock": "O painel ainda não sabe que horas são, então também não sabe que dia é hoje.",
     "first": "O primeiro botão sempre mostra o próximo plugin."
   },

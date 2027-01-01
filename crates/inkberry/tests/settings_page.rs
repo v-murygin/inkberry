@@ -234,7 +234,7 @@ fn settings_are_about_the_device() {
     }
     let list = page(&world, "");
     for (name, says, shows) in [
-        ("place", "Hamburg", "<time>02:15</time>"),
+        ("place", "Hamburg", "<time>2:15\u{202f}AM</time>"),
         ("place", "Hamburg", "view night"),
         (
             "language",
@@ -636,7 +636,10 @@ fn space_for_a_mat() {
     let none = "margin.top=0 margin.right=0 margin.bottom=0 margin.left=0";
     let html = page(&world, "panel");
     assert_eq!(fields(&html), none);
-    assert!(!html.contains("clock\""), "form.js would make 03:00 of 3");
+    assert!(
+        !html.contains("class=\"clock\""),
+        "form.js would make 03:00 of 3"
+    );
     assert!(!mat(&world));
 
     // What the file has above the limit is shown as far as it counts, so it can be saved.
@@ -691,7 +694,7 @@ fn each_clock_shows_what_it_does_to_a_time() {
     ] {
         let world = with(|setup| setup.settings.lang = Some(lang.to_owned()));
         let page = page(&world, "language").replace('\u{202f}', " ");
-        let mut shown = page.split("name=\"clock\"").skip(1);
+        let mut shown = page.split("type=\"radio\" name=\"clock\"").skip(1);
         for example in examples {
             assert!(shown.next().unwrap().contains(example), "{example}: {page}");
         }

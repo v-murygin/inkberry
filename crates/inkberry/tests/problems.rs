@@ -568,6 +568,18 @@ fn old_data_have_their_time() {
         kept.starts_with("The panel keeps the data from 29 December, 05:30."),
         "{kept}"
     );
+
+    let mut setup = full();
+    setup.settings.twelve_hours = true;
+    silent.since = silent.kept;
+    let words = problem(&silent, &self::state(setup), "es");
+    let time = "5:30\u{202f}a.\u{202f}m.";
+    assert_eq!(
+        words.since.unwrap(),
+        format!("Desde el 29 de diciembre, {time}")
+    );
+    let kept = format!("El panel conserva los datos del 29 de diciembre, {time} El plugin");
+    assert!(words.meanwhile.starts_with(&kept), "{}", words.meanwhile);
 }
 
 #[test]

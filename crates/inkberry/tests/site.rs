@@ -731,6 +731,85 @@ fn times_as_people_type_them() {
         "{page}"
     );
     assert!(page.contains("name=\"from\" value=\"half six\""));
+    for (lang, says) in [
+        ("en", "Write it like this: 6:30\u{202f}AM."),
+        ("es", "Escríbela así: 6:30\u{202f}a.\u{202f}m.<"),
+        ("zh-Hans", "像这样写：上午6:30。"),
+    ] {
+        let mut state = world.state.lock().unwrap();
+        state.setup.settings.lang = Some(lang.to_owned());
+        state.setup.settings.twelve_hours = true;
+        drop(state);
+        let page = world.post("/change", form).text();
+        assert!(page.contains(says), "{page}");
+    }
+}
+
+/// Those that people read, that stand in a field, or that a script says.
+#[test]
+fn with_12_hours_no_page_has_a_time_of_24() {
+    let is_digit = |text: &str| text.starts_with(|letter: char| letter.is_ascii_digit());
+    let (mut found, mut hours) = (0, BTreeSet::new());
+    for world in [with_problems(), with_calendars(), with_inputs("clock")] {
+        let mut state = world.state.lock().unwrap();
+        state.setup.settings.twelve_hours = true;
+        state.by_hand = Some(Some(Duration::from_secs(600)));
+        state.setup.settings.screens[0].when = Some(Hours {
+            days: Vec::new(),
+            from: time(22, 0, 0, 0),
+            to: time(9, 30, 0, 0),
+        });
+        drop(state);
+        *world.places.lock().unwrap() = Ok(vec![berlin()]);
+        *world.trial.lock().unwrap() = Ok(trial(None));
+        let mut pages: Vec<_> = ADDRESSES
+            .iter()
+            .chain(&["/settings/place?q=Berlin", "/plugins/today"])
+            .chain(&["/plugins/today/calendar?name=Work", "/plugins/note"])
+            .map(|address| (*address, world.get(address)))
+            .collect();
+        pages.push((
+            "tried",
+            world.post("/calendars/try", "from=today&link=club.example"),
+        ));
+        *world.saved.lock().unwrap() = Err(Refusal::Changed);
+        let form = "change=schedule&seen=7&turns=0&by_hand_minutes=10&order=weather&order=one\
+                    &when.weather=chosen&from.weather=6+AM&to.weather=9+PM&day.weather=mon";
+        pages.push(("refused", world.post("/change", form)));
+        for (address, answer) in pages {
+            let page = page(&answer);
+            let fields = page.split("class=\"clock\"").skip(1);
+            let fields = fields.map(|rest| values(rest, "value")[0]);
+            let fields = fields.collect::<Vec<_>>().join("\n");
+            let text = format!("{}\n{fields}\n", read_or_said(&page));
+            for (place, _) in text.match_indices(':') {
+                let (before, after) = (&text[..place], &text[place + 1..]);
+                let ends = before.ends_with(|letter: char| letter.is_ascii_digit());
+                // Not the port of an address.
+                let is_time = ends && is_digit(after) && is_digit(&after[1..]);
+                if is_time && !is_digit(&after[2..]) {
+                    let rest = &after[2..];
+                    let is_twelve = ["\u{202f}AM", "\u{202f}PM"]
+                        .iter()
+                        .any(|its| rest.starts_with(its));
+                    let begin = before.rfind('\n').map_or(0, |begin| begin + 1);
+                    assert!(is_twelve, "{address}: {}", &text[begin..place + 3]);
+                    found += 1;
+                    hours.insert(address);
+                }
+            }
+        }
+    }
+    assert!(found > 40, "{found}");
+    for address in [
+        "/",
+        "/schedule",
+        "/settings",
+        "/settings/place?q=Berlin",
+        "refused",
+    ] {
+        assert!(hours.contains(address), "{address} in {hours:?}");
+    }
 }
 
 #[test]
@@ -2436,7 +2515,8 @@ fn a_place_is_a_question() {
 
 /// Serves the site with a made-up board, to look at it: `cargo test -p inkberry --test site -- --ignored
 /// --nocapture look_at_the_pages`. `PORT` names the port, `STATE` what is wrong: `problems`, `refused`,
-/// `located`, `calendars`, `system` for a board that can be switched off, and `LANGUAGE` the language.
+/// `located`, `calendars`, `system` for a board that can be switched off, `LANGUAGE` the language, and
+/// `CLOCK=12` is the clock of 12 hours.
 #[test]
 #[ignore = "serves the pages until it is stopped"]
 fn look_at_the_pages() {
@@ -2456,6 +2536,8 @@ fn look_at_the_pages() {
     if let Ok(lang) = std::env::var("LANGUAGE") {
         world.state.lock().unwrap().setup.settings.lang = Some(lang);
     }
+    let is_twelve = std::env::var("CLOCK").is_ok_and(|clock| clock == "12");
+    world.state.lock().unwrap().setup.settings.twelve_hours = is_twelve;
     let places = [
         ("Berlin", "State of Berlin, Germany"),
         ("Potsdam", "Brandenburg, Germany"),

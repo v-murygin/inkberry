@@ -13,7 +13,6 @@ use serde_json::json;
 
 use super::form::Form;
 use super::{Visit, text};
-use crate::languages::formats;
 use crate::plugins::{Plugin, title};
 
 pub(super) const TEMPLATES: &[(&str, &str)] =
@@ -224,11 +223,11 @@ impl Visit {
     /// When a message was sent: "Sent today at 07:40."
     pub(super) fn sent(&self, time: Timestamp) -> String {
         let time = self.state.setup.zone().to_datetime(time);
-        let clock = time.strftime("%H:%M").to_string();
+        let clock = self.time_of_day(time.time());
         if Some(time.date()) == self.today() {
             return self.text_with("inputs.text.sent_today", json!({ "time": clock }));
         }
-        let date = formats(&self.lang, false).long_date(time.date());
+        let date = self.formats().long_date(time.date());
         let vars = json!({ "date": date, "time": clock });
         self.text_with("inputs.text.sent_on", vars)
     }
@@ -244,7 +243,7 @@ impl Visit {
         let counts = counts.filter(|(_, count)| *count > 0).map(|(key, count)| {
             self.text_with(&format!("inputs.list.{key}"), json!({ "count": count }))
         });
-        let what = formats(&self.lang, false).list_with_and(&counts.collect::<Vec<_>>());
+        let what = self.formats().list_with_and(&counts.collect::<Vec<_>>());
         let vars = json!({ "what": what });
         (!what.is_empty()).then(|| self.text_with("inputs.list.lost", vars))
     }

@@ -164,7 +164,7 @@ fn sign_in_page(visit: &Visit, way: &str, code: &str) -> String {
     let until = visit.code.and_then(|code| code.until).zip(now.wall);
     let until = until.map(|(until, wall)| {
         let end = wall + until.saturating_sub(now.steady);
-        zone.to_datetime(end).strftime("%H:%M").to_string()
+        visit.time_of_day(zone.to_datetime(end).time())
     });
     let time = visit
         .status

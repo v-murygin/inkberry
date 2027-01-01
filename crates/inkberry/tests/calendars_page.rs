@@ -916,6 +916,30 @@ fn a_calendar_is_removed() {
 }
 
 #[test]
+fn events_and_messages_have_the_clock_of_12_hours() {
+    let world = with_calendars();
+    world.state.lock().unwrap().setup.settings.twelve_hours = true;
+    let said = |html: &str| words(&plain(html)).replace('\u{202f}', " ");
+    *world.trial.lock().unwrap() = Ok(trial(Some("Club")));
+    let found = said(&paste(&world, "https://club.example/feeds/secret-club.ics").text());
+    let events = "Today 5 PM Training Wed 30 11 AM Match Tue 5 5 PM Busy Sat 9 all day Fair";
+    assert!(found.contains(events), "{found}");
+    for (address, part) in [
+        ("/plugins/today", "Next: today at 10 AM, Dentist"),
+        (
+            "/plugins/calendar/calendar?name=Work",
+            "Since 28 December, 9:40 PM.",
+        ),
+    ] {
+        let said = said(&page(&world, address));
+        assert!(said.contains(part), "{part}: {said}");
+    }
+    let again = [("from", "calendar"), ("name", "Work")];
+    let well = said(&post(&world, "/calendars/again", &again).text());
+    assert!(well.contains("Last checked at 8:15 AM."), "{well}");
+}
+
+#[test]
 fn a_calendar_is_checked_now() {
     let world = with_calendars();
     let check = |name| {

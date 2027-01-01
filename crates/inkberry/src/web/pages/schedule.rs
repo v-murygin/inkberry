@@ -10,7 +10,7 @@ use minijinja::context;
 use minijinja::value::Value;
 use serde_json::json;
 
-use super::day::{at, clock};
+use super::day::at;
 use super::form::Form;
 use super::words::WEEK;
 use super::{Visit, form};
@@ -144,6 +144,7 @@ pub(super) fn page(visit: &Visit) -> Option<String> {
     let covered = |hour: &i32| minute.is_some_and(|now| (hour * 60 - now as i32).abs() < 85);
     let values = context! {
         covered => (0..=24).filter(covered).collect::<Vec<_>>(),
+        scale => (0..=24).step_by(3).map(|hour| (hour, visit.hour(hour))).collect::<Vec<_>>(),
         days => days.collect::<Vec<_>>(),
         rows => only(rows),
         outs => only(outs),
@@ -154,7 +155,7 @@ pub(super) fn page(visit: &Visit) -> Option<String> {
         // The small form comes again as it was.
         small => refused.filter(|(form, _)| !is_schedule(form)).map(|(form, _)| form.fields()),
         versions => versions(visit, &mine, &week, first),
-        clock_now => minute.map(|minute| (at(minute, minute), clock(minute))),
+        clock_now => minute.map(|minute| (at(minute, minute), visit.clock_at(minute))),
         is_turns => settings.change_every_minutes > 0,
         least,
         turn,

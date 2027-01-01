@@ -48,7 +48,7 @@
     "minutes": "Escribe un número de minutos entre {{from}} y {{to}}.",
     "millimetres": "Escribe un número entero de milímetros entre 0 y {{most}}.",
     "no_day": "Elige al menos un día.",
-    "no_time": "Esa hora no existe. Escríbela así: 06:30.",
+    "no_time": "Esa hora no existe. Escríbela así: {{example}}.",
     "no_clock": "El panel todavía no sabe qué hora es, así que tampoco sabe qué día es hoy.",
     "first": "El primer botón siempre muestra el siguiente plugin."
   },

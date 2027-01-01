@@ -20,6 +20,7 @@
 .strip text { font: 700 1.0625rem var(--sign); fill: var(--ink); text-anchor: middle; }
 .strip .hour { font-size: 1rem; font-weight: 650; fill: var(--quiet); font-variant-numeric: tabular-nums; }
 .strip .hour:first-child { text-anchor: start; } .strip .hour:nth-child(5) { text-anchor: end; }
+@media (max-width: 30em) { .twelve .hour:lang(zh) { font-size: .75rem; } }
 .strip image { width: min(127px, 100%); }
 .strip > svg { filter: brightness(var(--dim)); }
 .strip > .up { filter: brightness(var(--dim)) drop-shadow(0 2px 4px rgb(var(--shade) / .55)); }

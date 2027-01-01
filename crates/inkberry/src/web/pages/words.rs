@@ -9,13 +9,13 @@ use inkberry_core::change::{Change, Refusal, offered};
 use inkberry_core::manifest::SettingKind;
 use inkberry_core::settings::{Hours, Margins, Role, Screen, Settings, Turn, Weekday, look};
 use jiff::Timestamp;
-use jiff::civil::Time;
+use jiff::civil::time;
 use minijinja::{Value, context};
 use serde_json::json;
 
 use super::day::days;
 use super::form::{self, Form};
-use super::{Visit, calendars, languages, others, text};
+use super::{Visit, calendars, languages, others, text, time_of_day};
 use crate::fetch::escape_all;
 use crate::languages::formats;
 use crate::plugins::{LONGEST_ABOUT, Plugin, cut, find_text, own_text, title};
@@ -152,8 +152,8 @@ impl Visit {
 
     /// "06:30–09:00".
     pub(super) fn span(&self, hours: &Hours) -> String {
-        let clock = |time: Time| time.strftime("%H:%M").to_string();
-        let vars = json!({ "from": clock(hours.from), "to": clock(hours.to) });
+        let [from, to] = [hours.from, hours.to].map(|time| self.time_of_day(time));
+        let vars = json!({ "from": from, "to": to });
         self.text_with("hours.span", vars)
     }
 
@@ -174,7 +174,7 @@ impl Visit {
     /// The items side by side.
     pub(super) fn list(&self, items: impl IntoIterator<Item = impl Into<String>>) -> String {
         let items: Vec<_> = items.into_iter().map(Into::into).collect();
-        formats(&self.lang, false).list(&items)
+        self.formats().list(&items)
     }
 
     /// A length of time. `none` is the key of the text for 0.
@@ -353,9 +353,15 @@ impl Visit {
                 json!({ "most": self.state.setup.panel.most_margin }),
             ),
             ("out_of_range", "by_hand_minutes") => ("minutes", json!({ "from": 0, "to": 1440 })),
+            ("no_time", _) => (reason, json!({ "example": self.time_example() })),
             _ => (reason, json!({})),
         };
         self.text_with(&format!("wrong.{key}"), vars)
+    }
+
+    /// How a time can be typed.
+    pub(super) fn time_example(&self) -> String {
+        self.time_of_day(time(6, 30, 0, 0))
     }
 
     fn yes(&self, is: bool) -> String {
@@ -559,6 +565,7 @@ fn minutes_in_words(minutes: u32, lang: &str) -> String {
 /// and topic. No plugin has words of its own.
 pub fn problem(problem: &Problem, state: &State, lang: &str) -> Trouble {
     let setup = &state.setup;
+    let formats = formats(lang, setup.settings.twelve_hours);
     let (topic, kind) = (&problem.topic, problem.cause.kind);
     let own = match topic {
         Topic::Panel => Some("panel"),
@@ -573,8 +580,8 @@ pub fn problem(problem: &Problem, state: &State, lang: &str) -> Trouble {
     let say = |key: &str, vars| say(&format!("problems.{key}"), vars, lang);
     let moment = |key: &str, time: Timestamp| {
         let time = setup.zone().to_datetime(time);
-        let date = formats(lang, false).long_date(time.date());
-        let clock = time.strftime("%H:%M").to_string();
+        let date = formats.long_date(time.date());
+        let clock = time_of_day(time.time(), &setup.settings, lang);
         say(key, json!({ "date": date, "time": clock }))
     };
     let (title, what, meanwhile) = match own {
@@ -596,7 +603,7 @@ pub fn problem(problem: &Problem, state: &State, lang: &str) -> Trouble {
                     let names = names(problem, state, lang).into_iter();
                     let names =
                         names.map(|name| self::say("quoted", json!({ "name": name }), lang));
-                    let names = formats(lang, false).list(&names.collect::<Vec<_>>());
+                    let names = formats.list(&names.collect::<Vec<_>>());
                     let names = json!({ "names": names });
                     match kind {
                         Kind::Withdrawn => self::say("others.withdrawn.title", names, lang),
@@ -612,7 +619,7 @@ pub fn problem(problem: &Problem, state: &State, lang: &str) -> Trouble {
                         let label = setting_label(state, &keys.plugin, key, lang);
                         self::say("quoted", json!({ "name": label }), lang)
                     });
-                    let labels = formats(lang, false).list_with_and(&labels.collect::<Vec<_>>());
+                    let labels = formats.list_with_and(&labels.collect::<Vec<_>>());
                     let key = if keys.are_missing {
                         "no_key"
                     } else {

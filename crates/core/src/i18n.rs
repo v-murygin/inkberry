@@ -62,6 +62,29 @@ impl Texts {
             .find_map(|layer| layer.find(key, count))?;
         Some(fill(text, vars))
     }
+
+    /// "18:30" or "6:30 PM", and "6 PM" at the full hour, which is as wide as "18:00". No line
+    /// breaks in it.
+    pub fn clock(&self, time: Time, twelve_hours: bool) -> String {
+        let (hour, minute) = (time.hour(), format!("{:02}", time.minute()));
+        if !twelve_hours {
+            return format!("{hour:02}:{minute}");
+        }
+        let period = if hour < 12 { "am" } else { "pm" };
+        let period = self.get(&format!("periods.{period}"), &Map::new());
+        let key = if time.minute() == 0 {
+            "hour_12"
+        } else {
+            "time_12"
+        };
+        let vars = [
+            ("hour", ((hour + 11) % 12 + 1).to_string()),
+            ("minute", minute),
+            ("period", period.unwrap_or_default()),
+        ];
+        let vars = vars.map(|(name, value)| (name.to_owned(), value.into()));
+        self.get(key, &Map::from_iter(vars)).unwrap_or_default()
+    }
 }
 
 impl Layer {
@@ -244,25 +267,9 @@ impl Formats {
         self.clock(self.zone.to_datetime(at).time())
     }
 
-    /// "18:30" or "6:30 PM", and "6 PM" at the full hour, which is as wide as "18:00". No line
-    /// breaks in it.
+    /// See [`Texts::clock`].
     pub fn clock(&self, time: Time) -> String {
-        let (hour, minute) = (time.hour(), format!("{:02}", time.minute()));
-        if !self.twelve_hours {
-            return format!("{hour:02}:{minute}");
-        }
-        let period = if hour < 12 { "am" } else { "pm" };
-        let period = self.text(&format!("periods.{period}"), NONE);
-        let key = if time.minute() == 0 {
-            "hour_12"
-        } else {
-            "time_12"
-        };
-        let hour = ((hour + 11) % 12 + 1).to_string();
-        self.text(
-            key,
-            [("hour", hour), ("minute", minute), ("period", period)],
-        )
+        self.texts.clock(time, self.twelve_hours)
     }
 
     pub fn full_date(&self, date: Date) -> String {

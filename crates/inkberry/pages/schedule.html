@@ -8,7 +8,7 @@
 {%- endif -%}
 {#- A day of a refused form and the saved one, side by side. -#}
 {%- macro mini(begin, sheets) -%}
-<p class="small quiet gap">{{ begin }}</p><div class="edit mini set"><div class="hours" aria-hidden="true">{% for hour in [0, 6, 12, 18, 24] %}<span class="a{{ hour }}">{{ hour }}</span>{% endfor %}</div><div class="sky"></div><div class="wall" inert>{{ sheets }}</div></div>
+<p class="small quiet gap">{{ begin }}</p><div class="edit mini set"><div class="hours" aria-hidden="true">{% for hour in [0, 6, 12, 18, 24] %}<span class="a{{ hour }}">{{ (hour + 11) % 12 + 1 if twelve_hours else hour }}</span>{% endfor %}</div><div class="sky"></div><div class="wall" inert>{{ sheets }}</div></div>
 {%- endmacro -%}
 {%- if versions is defined and versions -%}
 {%- set drawn = {"theirs": mini(versions.begin, versions.theirs), "yours": mini(versions.begin, versions.yours)} -%}
@@ -42,7 +42,7 @@
 <label{% if day.is_today %} class="is"{% endif %}><input type="radio" name="weekday" id="{{ day.id }}" value="{{ day.id }}" aria-label="{{ day.name }}"{% if day.is_here %} checked{% endif %}><span{% if day.is_today %} data-is="{{ t('schedule.is_today') }}"{% endif %}>{{ day.short }}</span></label>
 {%- endfor -%}
 </fieldset>
-<div class="edit"><div class="hours" aria-hidden="true">{% for hour in range(0, 25, 3) %}<span class="a{{ hour }}"{% if hour in covered %} hidden{% endif %}>{{ "0" if hour < 10 }}{{ hour }}:00</span>{% endfor %}</div><div class="sky"></div>
+<div class="edit{% if twelve_hours %} twelve{% endif %}"><div class="hours" aria-hidden="true">{% for hour, text in scale %}<span class="a{{ hour }}"{% if hour in covered %} hidden{% endif %}>{{ text }}</span>{% endfor %}</div><div class="sky"></div>
 <div class="wall" id="wall">{% for day in days %}<div{% if day.is_here %} class="here"{% endif %} data-day="{{ day.id }}">{{ day.sheets }}</div>{% endfor -%}
 <div class="grips">{% for end in ["from", "to"] %}<div class="grip{% if end == "to" %} end{% endif %}" data-end="{{ end }}" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="1440" aria-valuenow="0" hidden><b></b></div>{% endfor %}</div></div>
 <p class="now{% if clock_now %} {{ clock_now[0] }}{% endif %}"{% if not clock_now %} hidden{% endif %}><b><i>{{ t("schedule.now") }} </i><time>{{ clock_now[1] if clock_now }}</time></b></p></div>

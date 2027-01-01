@@ -47,7 +47,7 @@
     "minutes": "Dakika olarak bir sayı girin: en az {{from}}, en çok {{to}}.",
     "millimetres": "Milimetre olarak bir tam sayı girin: en az 0, en çok {{most}}.",
     "no_day": "En az bir gün seçin.",
-    "no_time": "Böyle bir saat yok. Şöyle yazın: 06:30.",
+    "no_time": "Böyle bir saat yok. Şöyle yazın: {{example}}.",
     "no_clock": "Panel henüz saati bilmiyor, bu yüzden bugünün hangi gün olduğunu da bilmiyor.",
     "first": "İlk düğme her zaman sonraki eklentiyi gösterir."
   },

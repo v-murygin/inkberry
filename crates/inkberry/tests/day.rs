@@ -232,6 +232,8 @@ mod with_scripts {
     use std::fs;
 
     use inkberry::languages::LOCALES;
+    use inkberry::web::pages::form::{self, Form};
+    use inkberry_core::change::Change;
     use jiff::ToSpan;
     use rquickjs::{CatchResultExt, Context, Runtime};
     use serde::Deserialize;
@@ -242,7 +244,10 @@ mod with_scripts {
     const BROWSER: &str = "const room = {}, addEventListener = () => {};
         const document = {
             body: { dataset: {} }, addEventListener, querySelectorAll: () => [],
-            querySelector: q => q === '#data' ? { textContent: DATA } : null,
+            querySelector: q => ({
+                '#data': { textContent: DATA }, 'meta[name=clock]': { content: DIAL },
+                '#silent': { querySelector: () => ({ addEventListener }) },
+            })[q],
         };";
     const ASK: &str = "JSON.stringify([...DAYS].map((day, n) => ({
             cut: stretches(data, day).map(x => [x.from, x.to, x.who.map(i => i.id)]),
@@ -351,11 +356,24 @@ mod with_scripts {
         signs.iter().fold(html.to_owned(), plain)
     }
 
+    fn scripts(names: &[&str]) -> String {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("pages/js");
+        let files = names.iter();
+        let files = files.map(|file| fs::read_to_string(folder.join(file)).unwrap());
+        files.collect::<Vec<_>>().join("\n")
+    }
+
+    /// What every page tells its scripts about the clock, for `BROWSER`.
+    fn clock(visit: &Visit) -> String {
+        let page = visit.fill("{% extends 'layout.html' %}", minijinja::context! {});
+        let page = page.unwrap();
+        let (_, rest) = page.split_once("<meta name=\"clock\" content=\"").unwrap();
+        rest.split_once('"').unwrap().0.to_owned()
+    }
+
     #[test]
     fn page_and_script_agree() {
-        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("pages/js");
-        let files = ["site.js", "day.js", "sheets.js"];
-        let files = files.map(|file| fs::read_to_string(folder.join(file)).unwrap());
+        let files = scripts(&["site.js", "day.js", "sheets.js"]);
         let week = ["tue", "wed", "thu", "fri", "sat", "sun", "mon"];
         let runtime = Runtime::new().unwrap();
         let mut random = Random(20_261_229);
@@ -369,6 +387,7 @@ mod with_scripts {
             // Without a place those with weather wait.
             settings.place = place.clone().filter(|_| !random.one_in(3));
             settings.change_every_minutes = [0, 0, 30][random.below(3) as usize];
+            settings.twelve_hours = random.one_in(2);
             for (lang, _) in LOCALES {
                 visit.lang = (*lang).to_owned();
                 let on = visit.state.setup.settings.screens.first();
@@ -376,10 +395,11 @@ mod with_scripts {
                 let data = visit.data(&[], serde_json::json!({ "on": on })).to_string();
                 assert!(!data.contains('<'));
                 let source = format!(
-                    "(() => {{ const DATA = {}, DAYS = {};\n{BROWSER}\n{}\nreturn {ASK}; }})()",
-                    serde_json::json!(data),
-                    serde_json::json!(week),
-                    files.join("\n")
+                    "(() => {{ const DATA = {}, DAYS = {}, DIAL = {};\n{BROWSER}\n{files}\n\
+                     return {ASK}; }})()",
+                    json!(data),
+                    json!(week),
+                    json!(clock(&visit)),
                 );
                 let context = Context::full(&runtime).unwrap();
                 let answer: String = context.with(|context| {
@@ -413,6 +433,180 @@ mod with_scripts {
                     assert_eq!(visit.day(day, &begin), words, "{told}");
                     let ours = visit.sheets(day, on.as_deref()).to_string();
                     assert_eq!(plain(&ours), plain(&sheets), "{told}");
+                }
+            }
+        }
+    }
+
+    /// Runs `ask` where the scripts read what is typed, with `GIVEN`.
+    fn ask<T: serde::de::DeserializeOwned>(
+        visit: &Visit,
+        given: serde_json::Value,
+        ask: &str,
+    ) -> T {
+        let source = format!(
+            "(() => {{ const DATA = '{{}}', DIAL = {}, GIVEN = {given};\n{BROWSER}
+             class ResizeObserver {{}} let onpageshow, onsubmit, onbeforeunload, onclick;\n{}
+             return JSON.stringify({ask}); }})()",
+            json!(clock(visit)),
+            scripts(&["site.js", "form.js"])
+        );
+        let context = Context::full(&Runtime::new().unwrap()).unwrap();
+        let answer: String = context.with(|context| {
+            let answer = context.eval(source).catch(&context);
+            answer.unwrap_or_else(|error| panic!("{error}"))
+        });
+        serde_json::from_str(&answer).unwrap()
+    }
+
+    /// What the program reads from a form with these hours.
+    fn read(visit: &Visit, from: &str, to: &str) -> Option<[u32; 2]> {
+        let mut form = form_urlencoded::Serializer::new(String::new());
+        let fields = [("change", "screen"), ("id", "a"), ("plugin", "card")];
+        form.extend_pairs(fields);
+        form.extend_pairs([("when", "chosen"), ("from", from), ("to", to)]);
+        let form = Form::parse(form.finish().as_bytes());
+        let edit = form::read(&form, &visit.state, Some(TODAY)).ok()?;
+        let Change::Screen { when, .. } = edit.change else {
+            panic!("{edit:?}")
+        };
+        let hours = when.unwrap().unwrap();
+        let minute = |time: jiff::civil::Time| time.hour() as u32 * 60 + time.minute() as u32;
+        Some([hours.from, hours.to].map(minute))
+    }
+
+    fn with_clock(lang: &str, twelve_hours: bool) -> Visit {
+        let mut visit = visit(&[screen("a", None)]);
+        visit.lang = lang.to_owned();
+        visit.state.setup.settings.lang = Some(lang.to_owned());
+        visit.state.setup.settings.twelve_hours = twelve_hours;
+        visit
+    }
+
+    /// A time that nobody has changed comes back as it was, whoever wrote it and whoever reads it.
+    #[test]
+    fn every_minute_comes_back() {
+        for (lang, _) in LOCALES {
+            for twelve_hours in [false, true] {
+                let visit = with_clock(lang, twelve_hours);
+                let field = |its: &minijinja::Value, name| its.get_attr(name).unwrap().to_string();
+                let ours: Vec<[String; 2]> = (0..720)
+                    .map(|minute| {
+                        let time =
+                            |minute: i16| time((minute / 60) as i8, (minute % 60) as i8, 0, 0);
+                        let hours = Hours {
+                            days: Vec::new(),
+                            from: time(minute),
+                            to: time(minute + 720),
+                        };
+                        let its = visit.fields(Some(&screen("a", Some(hours))));
+                        [field(&its, "from"), field(&its, "to")]
+                    })
+                    .collect();
+                for (minute, [from, to]) in (0..).zip(&ours) {
+                    let read = read(&visit, from, to);
+                    assert_eq!(read, Some([minute, minute + 720]), "{lang}: {from}, {to}");
+                    let longest = if twelve_hours { 12 } else { 5 };
+                    assert!(from.chars().count() <= longest, "{lang}: {from}");
+                    assert!(to.chars().count() <= longest, "{lang}: {to}");
+                }
+                let day = "GIVEN.map(([from, to], m) => [
+                    [hm(m), hm(m + 720)], [from, to].map(minutes), [hm(m), hm(m + 720)].map(minutes),
+                ])";
+                type Minute = ([String; 2], [Option<u32>; 2], [Option<u32>; 2]);
+                let theirs: Vec<Minute> = ask(&visit, json!(ours), day);
+                for ((minute, ours), (theirs, read, again)) in (0..).zip(ours).zip(theirs) {
+                    assert_eq!(theirs, ours, "{lang}");
+                    let both = [Some(minute), Some(minute + 720)];
+                    assert_eq!((read, again), (both, both), "{lang}: {ours:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn page_and_script_read_the_same() {
+        const HALF: Option<u32> = Some(18 * 60 + 30);
+        for (lang, typed) in [
+            (
+                "en",
+                &[
+                    ("6:30 PM", HALF),
+                    ("6.30pm", HALF),
+                    ("630 PM", HALF),
+                    ("0630p", HALF),
+                    ("6:30 p. m.", HALF),
+                    ("pm 6,30", HALF),
+                    ("18:30", HALF),
+                    ("18.30", HALF),
+                    ("1830", HALF),
+                    ("6p", Some(18 * 60)),
+                    ("6", Some(6 * 60)),
+                    ("6:30", Some(6 * 60 + 30)),
+                    ("6 a.m.", Some(6 * 60)),
+                    ("12 AM", Some(0)),
+                    ("12:05a", Some(5)),
+                    ("12 PM", Some(12 * 60)),
+                    ("12", Some(12 * 60)),
+                    ("0", Some(0)),
+                    ("24:00", Some(0)),
+                    ("13 PM", None),
+                    ("18:30 PM", None),
+                    ("0 AM", None),
+                    ("00:30 am", None),
+                    ("24 PM", None),
+                    ("25:00", None),
+                    ("24:01", None),
+                    ("6:75 PM", None),
+                    ("6:3", None),
+                    ("6:+5", None),
+                    ("1+5", None),
+                    ("6:", None),
+                    ("6:30 XM", None),
+                    ("6 PM 30", None),
+                    ("+6", None),
+                    ("half six", None),
+                    ("PM", None),
+                    ("", None),
+                ][..],
+            ),
+            (
+                "es",
+                &[
+                    ("6:30 p. m.", HALF),
+                    ("6.30 P.M.", HALF),
+                    ("12 a.m.", Some(0)),
+                ],
+            ),
+            (
+                "tr",
+                &[
+                    ("ÖS 6:30", HALF),
+                    ("6.30 ös", HALF),
+                    ("öö 12", Some(0)),
+                    ("6:30 PM", HALF),
+                ],
+            ),
+            (
+                "zh-Hans",
+                &[
+                    ("下午6:30", HALF),
+                    ("下午 6：30", HALF),
+                    ("下午6时", Some(18 * 60)),
+                    ("6时", Some(6 * 60)),
+                    ("上午12时", Some(0)),
+                    ("下午13时", None),
+                ],
+            ),
+        ] {
+            for twelve_hours in [false, true] {
+                let visit = with_clock(lang, twelve_hours);
+                let given: Vec<_> = typed.iter().map(|(typed, _)| *typed).collect();
+                let theirs: Vec<Option<u32>> = ask(&visit, json!(given), "GIVEN.map(minutes)");
+                for (&(typed, meant), theirs) in typed.iter().zip(theirs) {
+                    assert_eq!(theirs, meant, "script, {lang}: {typed:?}");
+                    let ours = read(&visit, typed, "0").map(|[from, _]| from);
+                    assert_eq!(ours, meant, "program, {lang}: {typed:?}");
                 }
             }
         }

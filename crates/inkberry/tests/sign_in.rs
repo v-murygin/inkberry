@@ -307,6 +307,11 @@ fn a_stranger_asks_for_a_code() {
         assert!(page.contains("It is valid until 08:25."), "{page}");
         assert!(!page.contains(&shown) && !page.contains("http-equiv"));
     }
+    let twelve = |is| world.state.lock().unwrap().setup.settings.twelve_hours = is;
+    twelve(true);
+    let page = text(&get(&world, "/"));
+    assert!(page.contains("until 8:25\u{202f}AM."), "{page}");
+    twelve(false);
     wait(&world, 5);
     let next = ask();
     assert_eq!(world.calls(), [code(false)]);

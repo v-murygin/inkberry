@@ -202,7 +202,7 @@ impl Visit {
             place => settings.place.as_ref().map(|place| &place.name),
             // A name that somebody has written into the file can have its country behind it.
             town => settings.place.as_ref().and_then(|place| place.name.split(',').next()),
-            time => time.map(|time| time.strftime("%H:%M").to_string()),
+            time => time.map(|time| self.time_of_day(time.time())),
             sky => time.map(|time| sky(time.hour())),
             language => lang.map(|(_, name)| name),
             imperial => settings.imperial,
@@ -291,7 +291,7 @@ impl Visit {
             _ if today.and_then(|today| today.yesterday().ok()) == Some(day) => "yesterday",
             _ => "on",
         };
-        let vars = json!({ "date": formats(&self.lang, false).long_date(day) });
+        let vars = json!({ "date": self.formats().long_date(day) });
         self.text_with(&format!("settings.phones.{key}.{which}"), vars)
     }
 
