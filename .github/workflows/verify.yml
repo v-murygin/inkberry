@@ -1,7 +1,8 @@
 name: verify
 
-# Every change is checked once, in its pull request. The files for the boards are made and installed
-# only on the way to `main`, and a merge there publishes them without checking them again.
+# Every change is checked once, in its pull request, by the tests of what it touches. On the way to
+# `main` all tests run, and only there the files for the boards are made and installed. A merge there
+# publishes them without checking them again.
 on:
   push:
     branches: [main]
@@ -16,12 +17,36 @@ concurrency:
 
 # arm64, because the reference pictures come from there.
 jobs:
-  parts:
+  # What the change touches, and so which parts have something to do.
+  changed:
     if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    outputs:
+      needed: ${{ steps.changed.outputs.needed }}
+      parts: ${{ steps.changed.outputs.parts }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2 # the pull request as merged, and before it the branch that it goes to
+      - id: changed
+        env:
+          SINCE: ${{ github.base_ref != 'main' && 'HEAD^1' || '' }}
+        run: |
+          NEEDED=$(./verify needed "$SINCE")
+          export NEEDED
+          parts=$(./verify parts)
+          echo "needed=$NEEDED" | tee -a "$GITHUB_OUTPUT"
+          echo "parts=$parts" | tee -a "$GITHUB_OUTPUT"
+
+  parts:
+    needs: changed
+    if: needs.changed.outputs.parts != '[]'
     strategy:
       fail-fast: false
       matrix:
-        part: [lint, tests 1, tests 2, tests 3]
+        part: ${{ fromJSON(needs.changed.outputs.parts) }}
     name: ${{ matrix.part }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
@@ -33,16 +58,23 @@ jobs:
         with:
           path: target/linux
           key: libraries-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'tools/linux') }} # cache.yml fills it
-      - run: tools/linux ./verify ${{ matrix.part }} # in the container that made the pictures
+      - env:
+          NEEDED: ${{ needs.changed.outputs.needed }}
+        run: tools/linux env NEEDED="$NEEDED" ./verify ${{ matrix.part }} # in the container that made the pictures
 
   # The one name that the rules of the repository ask for.
   verify:
     if: always() && github.event_name == 'pull_request'
-    needs: parts
+    needs: [changed, parts]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 5
+    env:
+      CHANGED: ${{ needs.changed.result }}
+      PARTS: ${{ needs.changed.outputs.parts }}
+      RESULT: ${{ needs.parts.result }}
     steps:
-      - run: test "${{ needs.parts.result }}" = success
+      - run: test "$CHANGED" = success
+      - run: test "$RESULT" = success || { test "$RESULT" = skipped && test "$PARTS" = '[]'; }
 
   build:
     if: github.event_name == 'pull_request' && github.base_ref == 'main'
