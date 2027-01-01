@@ -2,8 +2,14 @@
 
 ## 0.2.0
 
-Plugins can ask any web service, and Inkberry knows many more panels. Still a beta.
+Plugins can ask any web service, Inkberry knows many more panels, and more can be done from the phone. Still a beta.
 
+- Settings, About updates Inkberry with a button. If the new version does not keep running, the one before comes back by itself. **This one update still needs the line in the terminal**, because 0.1.0 does not have the button yet
+- Switch the board off or restart it under Settings
+- If the panel sits loose, the phone pages stay open for phones that are signed in, and say what to do
+- A panel without buttons shows the address and the code by itself when the board is switched on
+- Space for a mat, in millimetres on each side, and the setup asks how the frame hangs
+- A clock of 12 or 24 hours, for the panel and the phone pages, and the wind in km/h, mph or m/s in Weather
 - Plugins can connect any web service: a small script in JavaScript or Python asks with a key, with POST or several times in a row, and Inkberry sends the requests, only to the sites that the plugin names. [How to write one](https://github.com/v-murygin/inkberry/blob/main/docs/plugins/web.md)
 - Plugins can show pictures from the network, and ask an address that you enter, also at home
 - Keys and passwords for services: entered on the page of the plugin and never shown again
@@ -16,7 +22,7 @@ Plugins can ask any web service, and Inkberry knows many more panels. Still a be
 - Weather is whole on upright panels that are shorter than 480×800, such as 4.2" and 13.3"
 - [Panels, cases and frames](https://github.com/v-murygin/inkberry/blob/main/docs/hardware/README.md): where to buy each panel, what to print and which ready-made frame takes it
 
-Tried on a Raspberry Pi Zero 2 W with an Inky Impression 7.3" (Spectra 6): the update from 0.1.0, and on the same board, with a virtual panel, three of the new examples. **Not tried yet:** every other panel and board, Home Assistant from a real board, and entering a key on a real phone. Please tell how it went.
+Tried on a Raspberry Pi Zero 2 W with an Inky Impression 7.3" (Spectra 6): the update from 0.1.0, Home Assistant, and on the same board, with a virtual panel, three of the other new examples. **Not tried yet:** every other panel and board, the button for the update on a real board, switching off and restarting from the phone, a loose panel, a mat, and entering a key on a real phone. Please tell how it went.
 
 To install or update, follow [docs/install.md](https://github.com/v-murygin/inkberry/blob/main/docs/install.md).
 
