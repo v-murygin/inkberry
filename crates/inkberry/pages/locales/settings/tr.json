@@ -44,10 +44,10 @@
       "update": {
         "word": "Güncelle",
         "title": "Inkberry güncellensin mi?",
-        "text": "Kart en yeni sürümü indirir ve Inkberry’yi yeniden başlatır. Bu yaklaşık beş dakika sürer. Ayarlarınız, fotoğraflarınız ve oturum açmış telefonlar kalır. Yeni sürüm çalışmayı sürdüremezse önceki sürüm kendiliğinden geri gelir.",
+        "text": "Kart en yeni sürümü indirir ve Inkberry’yi yeniden başlatır. Bu yaklaşık beş dakika sürer. Ayarlarınız, fotoğraflarınız ve giriş yapmış telefonlar kalır. Yeni sürüm çalışmayı sürdüremezse önceki sürüm kendiliğinden geri gelir.",
         "doing": "Inkberry güncelleniyor",
         "wait": "Bu yaklaşık beş dakika sürer. Bu sayfadan ayrılabilirsiniz ama fişi çekmeyin. Bu sayfa kendiliğinden geri gelir. Gelmezse yeniden açın.",
-        "computer": "Bir bilgisayarda: karta kurulumdaki gibi bağlanın ve bu satırı yapıştırın. Ayarlarınız kalır.",
+        "computer": "Bilgisayardan güncellemek için karta kurulumdaki gibi bağlanın ve bu satırı yapıştırın. Ayarlarınız kalır.",
         "network": "Kart güncellemeyi indiremedi. Hiçbir şey değişmedi. Evde internetin çalıştığını kontrol edip yeniden deneyin.",
         "terminal": "Bu sürümün bir kez bilgisayardan kurulması gerekiyor. Hiçbir şey değişmedi.",
         "failed": "Güncelleme olmadı. Inkberry eskisi gibi çalışmaya devam ediyor.",

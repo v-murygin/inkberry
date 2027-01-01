@@ -45,10 +45,10 @@
       "update": {
         "word": "Atualizar",
         "title": "Atualizar o Inkberry?",
-        "text": "A placa baixa a versão mais recente e reinicia o Inkberry. Isso leva cerca de cinco minutos. Seus ajustes, suas fotos e os celulares conectados são mantidos. Se a nova versão parar de funcionar, a anterior volta sozinha.",
+        "text": "A placa baixa a versão mais recente e reinicia o Inkberry. Isso leva cerca de cinco minutos. Seus ajustes, suas fotos e os celulares com acesso são mantidos. Se a nova versão parar de funcionar, a anterior volta sozinha.",
         "doing": "O Inkberry está sendo atualizado",
         "wait": "Isso leva cerca de cinco minutos. Você pode sair desta página, mas não tire o plugue da tomada. Esta página volta sozinha. Se não voltar, abra-a de novo.",
-        "computer": "Em um computador: conecte-se à placa como na instalação e cole esta linha. Seus ajustes são mantidos.",
+        "computer": "Para atualizar por um computador, conecte-se à placa como na instalação e cole esta linha. Seus ajustes são mantidos.",
         "network": "A placa não conseguiu baixar a atualização. Nada mudou. Verifique se a internet funciona em casa e tente de novo.",
         "terminal": "Esta versão precisa ser instalada uma vez por um computador. Nada mudou.",
         "failed": "A atualização não deu certo. O Inkberry continua como antes.",

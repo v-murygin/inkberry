@@ -1250,6 +1250,8 @@ fn about_offers_the_update() {
     let text = words(&about_newer(&world));
     assert!(text.contains("Update Inkberry? The board fetches the newest version"));
     assert!(text.contains("the one before comes back by itself."));
+    // It is another way, and no second step after the button.
+    assert!(text.contains("Update To update at a computer, connect to the board"));
 }
 
 #[test]

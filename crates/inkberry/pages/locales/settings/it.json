@@ -45,10 +45,10 @@
       "update": {
         "word": "Aggiorna",
         "title": "Aggiornare Inkberry?",
-        "text": "La scheda scarica la versione più recente e riavvia Inkberry. Ci vogliono circa cinque minuti. Le impostazioni, le foto e i telefoni connessi restano. Se la nuova versione smette di funzionare, quella di prima torna da sola.",
+        "text": "La scheda scarica la versione più recente e riavvia Inkberry. Ci vogliono circa cinque minuti. Le impostazioni, le foto e i telefoni con accesso restano. Se la nuova versione smette di funzionare, quella di prima torna da sola.",
         "doing": "Inkberry si sta aggiornando",
         "wait": "Ci vogliono circa cinque minuti. Puoi lasciare questa pagina, ma non staccare la spina. Questa pagina torna da sola. Se non torna, aprila di nuovo.",
-        "computer": "Da un computer: collegati alla scheda come per l’installazione e incolla questa riga. Le tue impostazioni restano.",
+        "computer": "Per aggiornare da un computer, collegati alla scheda come per l’installazione e incolla questa riga. Le tue impostazioni restano.",
         "network": "La scheda non è riuscita a scaricare l’aggiornamento. Non è cambiato nulla. Controlla che a casa internet funzioni, poi riprova.",
         "terminal": "Questa versione va installata una volta da un computer. Non è cambiato nulla.",
         "failed": "L’aggiornamento non è riuscito. Inkberry continua come prima.",

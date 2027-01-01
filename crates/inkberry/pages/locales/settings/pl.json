@@ -49,12 +49,12 @@
         "text": "Płytka pobierze najnowszą wersję i uruchomi Inkberry ponownie. Potrwa to około pięciu minut. Ustawienia, zdjęcia i zalogowane telefony zostaną. Jeśli nowa wersja przestanie działać, poprzednia wróci sama.",
         "doing": "Trwa aktualizacja Inkberry",
         "wait": "Potrwa to około pięciu minut. Możesz opuścić tę stronę, ale nie wyjmuj wtyczki z gniazdka. Ta strona wróci sama. Jeśli nie, otwórz ją jeszcze raz.",
-        "computer": "Na komputerze: połącz się z płytką tak jak przy instalacji i wklej ten wiersz. Ustawienia zostaną.",
+        "computer": "Żeby zaktualizować z komputera, połącz się z płytką tak jak przy instalacji i wklej ten wiersz. Ustawienia zostaną.",
         "network": "Płytka nie mogła pobrać aktualizacji. Nic się nie zmieniło. Sprawdź, czy internet w domu działa, i spróbuj ponownie.",
         "terminal": "Tę wersję trzeba raz zainstalować z komputera. Nic się nie zmieniło.",
         "failed": "Aktualizacja się nie udała. Inkberry działa dalej jak dotąd.",
-        "back": "Nowa wersja przestała działać. Wróciła poprzednia, z Twoimi ustawieniami.",
-        "panel": "Aktualizacja musi poczekać, aż panel znowu zacznie działać. Co zrobić, jest tutaj: {{link}}."
+        "back": "Nowa wersja przestała działać. Wróciła poprzednia, z twoimi ustawieniami.",
+        "panel": "Aktualizacja musi poczekać, aż panel znowu zacznie działać. Co zrobić, przeczytasz tutaj: {{link}}."
       }
     },
     "problems": {

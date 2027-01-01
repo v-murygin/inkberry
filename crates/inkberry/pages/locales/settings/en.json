@@ -47,7 +47,7 @@
         "text": "The board fetches the newest version and restarts Inkberry. This takes about five minutes. Your settings, photos and signed-in phones stay. If the new version does not keep running, the one before comes back by itself.",
         "doing": "Inkberry is being updated",
         "wait": "This takes about five minutes. You can leave this page, but do not pull out the plug. This page comes back by itself. If it does not, open it again.",
-        "computer": "At a computer, connect to the board as at the installation and paste this line. Your settings stay.",
+        "computer": "To update at a computer, connect to the board as at the installation and paste this line. Your settings stay.",
         "network": "The board could not fetch the update. Nothing has changed. Check that the internet works at home, then try again.",
         "terminal": "This version has to be installed at a computer once. Nothing has changed.",
         "failed": "The update did not work. Inkberry goes on as before.",

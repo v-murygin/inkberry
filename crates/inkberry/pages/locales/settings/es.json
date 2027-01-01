@@ -45,15 +45,15 @@
       "update": {
         "word": "Actualizar",
         "title": "¿Actualizar Inkberry?",
-        "text": "La placa descarga la última versión y reinicia Inkberry. Tarda unos cinco minutos. Se conservan tus ajustes, las fotos y los teléfonos conectados. Si la versión nueva deja de funcionar, la anterior vuelve sola.",
+        "text": "La placa descarga la última versión y reinicia Inkberry. Tarda unos cinco minutos. Se conservan tus ajustes, las fotos y los teléfonos con acceso. Si la versión nueva deja de funcionar, la anterior vuelve sola.",
         "doing": "Inkberry se está actualizando",
         "wait": "Tarda unos cinco minutos. Puedes salir de esta página, pero no desenchufes la placa. Esta página vuelve sola. Si no vuelve, ábrela de nuevo.",
-        "computer": "Desde una computadora: conéctate a la placa como en la instalación y pega esta línea. Tus ajustes se conservan.",
+        "computer": "Para actualizar desde una computadora, conéctate a la placa como en la instalación y pega esta línea. Tus ajustes se conservan.",
         "network": "La placa no ha podido descargar la actualización. No ha cambiado nada. Comprueba que internet funcione en casa e inténtalo de nuevo.",
         "terminal": "Esta versión hay que instalarla una vez desde una computadora. No ha cambiado nada.",
         "failed": "La actualización no ha funcionado. Inkberry sigue como antes.",
         "back": "La versión nueva ha dejado de funcionar. Ha vuelto la anterior, con tus ajustes.",
-        "panel": "Para actualizar, el panel tiene que volver a funcionar. En {{link}} pone qué hacer."
+        "panel": "Para actualizar, el panel tiene que volver a funcionar. En {{link}} se explica qué hacer."
       }
     },
     "problems": {
