@@ -2,16 +2,19 @@
     before.html has. install.js looks for `data-again` in it. -#}
 {%- extends "layout.html" -%}
 {%- import "parts.html" as p -%}
+{%- import "rights.html" as r -%}
 {%- set css = ["parts", "install"] -%}
 {%- set js = ["install"] -%}
-{%- block title %}{{ name or t("others.reading.title") }}{% endblock -%}
+{%- block title %}{{ its.name or t("others.reading.title") }}{% endblock -%}
 {%- block up %}{{ p.up(up, up_name) }}{% endblock -%}
 {%- block content -%}
-<header><h1{{ p.tongue(lang) }}>{{ name or t("others.reading.title") }}</h1>{% if about %}<p class="lead"{{ p.tongue(about_lang) }}>{{ about }}</p>{% endif %}</header>
+<header><h1{{ p.tongue(its.lang) }}>{{ its.name or t("others.reading.title") }}</h1>{% if its.about %}<p class="lead"{{ p.tongue(its.about_lang) }}>{{ its.about }}</p>{% endif %}</header>
 <div class="duo sees" data-again>
-<div class="stick">{% if src %}{% call p.hung(src) %}{% endcall %}{% else %}<div class="hung"><i class="nail"></i><span class="print"><i class="blank"></i></span></div>{% endif %}</div>
-<div><div class="load" role="status"><p>{% if name %}<b>{{ t("others.reading.title") }}</b>{% endif %}{% if from %} <span class="quiet">{{ from }}</span>{% endif %}</p><i class="bar"></i></div>
-<section class="soon" aria-hidden="true"><h2>{{ t("others.see.may") }}</h2><i></i><i></i><i></i></section>
-<p class="small quiet late">{{ t("others.reading.stay") }}</p></div>
+<div class="stick">{% if its.src %}{% call p.hung(its.src) %}{% endcall %}{% else %}<div class="hung"><i class="nail"></i><span class="print"><i class="blank"></i></span></div>{% endif %}</div>
+<div><div class="load" role="status"><p>{% if its.name %}<b>{{ t("others.reading.title") }}</b>{% endif %}{% if from %} <span class="quiet">{{ from }}</span>{% endif %}</p><i class="bar"></i></div>
+{%- if is_last %}<p class="small quiet gap2">{{ t("others.reading.at_once", more=t("plugins.more")) }}</p>{% endif %}
+{%- if its.may %}<section class="set"><h2>{{ t("others.see.may") }}</h2>{{ r.may(its.may) }}</section>
+{%- else %}<section class="soon" aria-hidden="true"><h2>{{ t("others.see.may") }}</h2><i></i><i></i><i></i></section>{% endif %}
+{%- if not is_last %}<p class="small quiet late">{{ t("others.reading.stay") }}</p>{% endif %}</div>
 </div>
 {%- endblock -%}

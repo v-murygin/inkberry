@@ -80,6 +80,8 @@ OTHERS = {
         None,
     "Open-Meteo, the recorded weather | CC-BY-4.0 | https://open-meteo.com/": None,
 }
+# Where the program looks for its list of plugins.
+PLUGINS = "https://github.com/v-murygin/inkberry-plugins"
 LINE = "=" * 100
 
 
@@ -91,7 +93,8 @@ def build():
     """Rust writes the paths of the sources into a program. Those of this computer are private."""
     cargo = os.environ.get("CARGO_HOME") or Path.home() / ".cargo"
     flags = f"--remap-path-prefix={cargo}=/cargo --remap-path-prefix={ROOT}=/inkberry"
-    subprocess.run([ROOT / "tools/build"], check=True, env={**os.environ, "RUSTFLAGS": flags})
+    env = {"INKBERRY_PLUGINS": PLUGINS, **os.environ, "RUSTFLAGS": flags}
+    subprocess.run([ROOT / "tools/build"], check=True, env=env)
     programs = {name: (ROOT / f"target/{target}/release/inkberry").read_bytes()
                 for name, (target, _) in BUILDS.items()}
     for name, program in programs.items():

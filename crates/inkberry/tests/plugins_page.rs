@@ -1543,7 +1543,7 @@ fn the_list_shows_what_is_not_installed() {
     have(&world, plugin(&manifest, RATES_TEXTS), None);
     let html = page(&world, "/plugins");
     let (_, more) = html.split_once("<h2 id=\"others\"").unwrap();
-    assert!(more.contains("looked through these. Before you install one"));
+    assert!(more.contains("looked through these. Each says what it may do"));
     assert!(more.contains("Plugin 1") && more.contains("Plugin 3") && !more.contains("Plugin 2"));
     assert!(more.contains("This list comes from GitHub"));
 }

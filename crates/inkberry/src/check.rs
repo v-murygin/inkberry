@@ -188,7 +188,7 @@ pub fn for_others(plugin: &Plugin, folder: &Path) -> Vec<Lack> {
         Weight::Hint,
         &format!(
             "`{id}` is the name of an example. People can have only one plugin with a name, so \
-             take a longer one that nobody else will take"
+             take one that says what yours shows, such as `exchange-rates`"
         ),
     );
     lacks

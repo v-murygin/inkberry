@@ -764,7 +764,7 @@ mod tests {
             "id": "rates", "link": "https://github.com/a/b", "commit": "a".repeat(40),
             "sha256": "a".repeat(64), "version": "1.0.0", "author": "A", "licence": "MIT",
             "category": "news", "name": { "en": "Rates", "de": "Kurse" }, "about": {},
-            "sites": [], "script": false, "picture": "rates-1a2b3c4d.png",
+            "may": {}, "picture": "rates-1a2b3c4d.png",
         });
         let list = json!({ "format": 1, "plugins": [entry] }).to_string();
         fs::create_dir_all(folder.join("catalog")).unwrap();

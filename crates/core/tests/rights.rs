@@ -2,7 +2,7 @@
 
 use inkberry_core::data::Shared;
 use inkberry_core::manifest::Manifest;
-use inkberry_core::rights::{Asks, Rights};
+use inkberry_core::rights::{Asks, Key, Rights};
 
 const MANIFEST: &str = r#"
 id = "rates"
@@ -293,4 +293,36 @@ every = "1h"
     let fewer = rights(&text.replace(", \"*.example.org\"", ""));
     assert_eq!(all.beyond(&fewer).sites, [of_script("*.example.org", None)]);
     assert!(fewer.beyond(&all).is_none());
+}
+
+/// So they stand in the list of plugins, where a card shows them.
+#[test]
+fn rights_go_through_json() {
+    let all = rights(MANIFEST);
+    let json = serde_json::to_string(&all).unwrap();
+    assert_eq!(serde_json::from_str::<Rights>(&json).unwrap(), all);
+    let site = of_source("https://api.example.com/");
+    let json = r#"{"sites":[{"whom":"api.example.com","every_minutes":60}]}"#;
+    assert_eq!(serde_json::to_string(&site).unwrap(), json);
+    assert_eq!(serde_json::to_string(&Rights::default()).unwrap(), "{}");
+}
+
+#[test]
+fn a_plugin_needs_a_key_if_one_of_its_secrets_is_not_optional() {
+    let secret = |key: &str, more: &str| {
+        format!("\n[[settings]]\nkey = \"{key}\"\nlabel = \"Key\"\ntype = \"secret\"\n{more}")
+    };
+    let (needed, optional) = (secret("one", ""), secret("two", "optional = true"));
+    let load = "\n[[sources]]\nname = \"rates\"\nload = \"load.js\"\nevery = \"1h\"\n";
+    for (secrets, expected) in [
+        (String::new(), None),
+        (optional.clone(), Some(Key::Optional)),
+        (format!("{optional}{needed}"), Some(Key::Needed)),
+    ] {
+        let text = format!(
+            "id = \"rates\"\napi = 1\nname = \"Rates\"\nupdate = \"1h\"\n\
+             sites = [\"api.example.com\"]\n{secrets}{load}"
+        );
+        assert_eq!(Key::of(&Manifest::parse(&text).unwrap()), expected);
+    }
 }

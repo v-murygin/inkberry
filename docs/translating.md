@@ -13,8 +13,10 @@ You need no Rust. To improve a text, change it where it stands and open a pull r
 | `locales/` | weather, events, directions of the wind, the refresh button |
 | `crates/inkberry/own/*/locales/` | Home and the notices on the panel |
 | `crates/inkberry/pages/locales/*/` | the phone pages |
-| `plugins/*/locales/`, `examples/*/locales/` | the built-in plugins and our examples |
+| `plugins/*/locales/` | the built-in plugins |
 | `locales/cldr/` | dates, numbers, units and lists. `tools/cldr` writes them from Unicode's [CLDR](https://cldr.unicode.org/); do not edit them |
+
+All other plugins are in [inkberry-plugins](https://github.com/v-murygin/inkberry-plugins), each with its own `locales/`. Correct their texts there.
 
 Each folder has one file for each language, called by its code: `en.json`, `pt-BR.json`, `zh-Hans.json`.
 
@@ -113,7 +115,7 @@ Fill in the column of your language first and then use these words everywhere. T
 | version | the state of a plugin, with a number | Version | versión | version | versione | versie | wersja | versão | версия | sürüm | 版本 |
 | file | a ZIP file with a plugin in it | Datei | archivo | fichier | file | bestand | plik | arquivo | файл | dosya | 文件 |
 | From a link or a file | the part of the page where one adds such a plugin | Per Link oder Datei | Desde un enlace o un archivo | Depuis un lien ou un fichier | Da un link o da un file | Via link of bestand | Z linku lub pliku | De um link ou arquivo | По ссылке или из файла | Bağlantıdan veya dosyadan | 通过链接或文件安装 |
-| More plugins | the list that comes with Inkberry | Weitere Plugins | Más plugins | D’autres plugins | Altri plugin | Meer plug-ins | Więcej wtyczek | Mais plugins | Другие плагины | Diğer eklentiler | 更多插件 |
+| More plugins | the list of the plugins in the store | Weitere Plugins | Más plugins | D’autres plugins | Altri plugin | Meer plug-ins | Więcej wtyczek | Mais plugins | Другие плагины | Diğer eklentiler | 更多插件 |
 | author | who has written the plugin | Autor | autor; “Creado por” before the name | auteur; “Créé par” before the name | autore; “Creato da” before the name | maker | autor | autor; “Criado por” before the name | автор | yazar; “Hazırlayan” before the name | 作者 |
 | the makers of Inkberry | who keeps the list | die Macher von Inkberry | los creadores de Inkberry | les créateurs d’Inkberry | i creatori di Inkberry | de makers van Inkberry | twórcy Inkberry | os criadores do Inkberry | создатели Inkberry | Inkberry geliştiricileri | Inkberry的开发者 |
 | look through | to read a plugin before it gets into the list; it does not promise that the plugin is safe | durchsehen | revisar | examiner | esaminare | bekijken | przejrzeć | examinar | просмотреть | gözden geçirmek | 查看 |

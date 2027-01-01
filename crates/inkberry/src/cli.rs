@@ -20,7 +20,7 @@ use crate::fetch::{Live, Reach, TIME_LIMIT};
 use crate::job;
 use crate::memory;
 use crate::new;
-use crate::others::{self, Host};
+use crate::others::{self, Host, publish};
 use crate::photos;
 use crate::plugins::{self, Plugin, draw_sample, has_photos, sample_requests, visible};
 use crate::run::Message;
@@ -30,7 +30,7 @@ use crate::trial;
 use crate::web::live::soften;
 
 /// The first word of a command, its forms, and what `--help` says about it.
-const COMMANDS: [(&str, &[&str], &str); 8] = [
+const COMMANDS: [(&str, &[&str], &str); 9] = [
     ("--version", &["--version"], ""),
     (
         "render",
@@ -97,6 +97,30 @@ every change of a file. Ctrl+C ends it.
   --partial     only a part of the panel, if it can do that
   --panel NAME  one of `inkberry panel list`, if it is not found by itself",
     ),
+    (
+        "catalog",
+        &[
+            "catalog picture <plugin>",
+            "catalog check <plugins> [--before FILE]",
+            "catalog make <plugins> <list> --link LINK --commit COMMIT [--withdrawn FILE]",
+            "catalog take <link> <plugins>",
+        ],
+        "For a repository that offers plugins to all boards, with a folder for each of them.
+picture draws the first sample of a plugin as its picture.png. check looks at every plugin and
+says what it may do. make writes the list that the boards read. take copies a plugin from the
+repository of its author. Only take asks the internet.
+  <plugin>      its folder
+  <plugins>     the folder in which those of the plugins are
+  <list>        the folder for plugins.json and the pictures. What has not changed since the list
+                that is there keeps its commit
+  <link>        its page on GitHub, GitLab or Codeberg
+  --before FILE checks only what is not in this older plugins.json
+  --link LINK   the page of <plugins>, like https://github.com/OWNER/REPO/tree/main/plugins
+  --commit COMMIT
+                the one that has the plugins as they are here
+  --withdrawn FILE
+                what nobody should have any more",
+    ),
 ];
 const WRONG_USAGE: u8 = 2;
 const PORT: u16 = 8080;
@@ -134,6 +158,7 @@ pub fn run(args: &[String]) -> ExitCode {
         ["panel", "find"] => done(on_board::find_panel()),
         ["panel", "test", ref options @ .., "--panel", name] => test_panel(options, Some(name)),
         ["panel", "test", ref options @ ..] => test_panel(options, None),
+        ["catalog", ref rest @ ..] => catalog(rest),
         _ => usage(),
     }
 }
@@ -235,10 +260,23 @@ fn write_picture(
     plugin: &Plugin,
     request: &JobRequest,
 ) -> Result<(bool, Vec<String>), String> {
+    let (picture, problems) = draw(&job::own_program(), plugin, request)?;
+    if let Some(picture) = &picture {
+        fs::write(folder.join(file), picture).map_err(|error| error.to_string())?;
+    }
+    Ok((picture.is_some(), problems))
+}
+
+/// A sample as a PNG, or None if it shows nothing, and the problems that it has all the same.
+pub(crate) fn draw(
+    program: &Path,
+    plugin: &Plugin,
+    request: &JobRequest,
+) -> Result<(Option<Vec<u8>>, Vec<String>), String> {
     let (reply, pixels) =
-        draw_sample(&job::own_program(), plugin, request).map_err(|error| error.to_string())?;
+        draw_sample(program, plugin, request).map_err(|error| error.to_string())?;
     if pixels.is_empty() {
-        return Ok((false, reply.problems));
+        return Ok((None, reply.problems));
     }
     let frame = Frame {
         width: reply.width,
@@ -251,8 +289,7 @@ fn write_picture(
     if has_photos(&plugin.manifest, &request.data) {
         soften(&mut picture, frame.palette);
     }
-    fs::write(folder.join(file), picture).map_err(|error| error.to_string())?;
-    Ok((true, reply.problems))
+    Ok((Some(picture), reply.problems))
 }
 
 /// With or without `https://`, and as git writes it.
@@ -343,6 +380,55 @@ pub(crate) fn print_lines(verdict: &Verdict) {
 fn print_json(verdict: &Verdict) {
     let json = serde_json::to_string_pretty(verdict).expect("plain data always becomes JSON");
     println!("{json}");
+}
+
+fn catalog(args: &[&str]) -> ExitCode {
+    let program = job::own_program();
+    let print = |done: Result<Vec<String>, String>| {
+        self::done(done.map(|lines| println!("{}", lines.join("\n"))))
+    };
+    match args {
+        ["picture", plugin] => {
+            print(publish::picture(&program, Path::new(plugin)).map(|it| vec![it]))
+        }
+        ["check", plugins] => check_all(&program, plugins, None),
+        ["check", plugins, "--before", before] => check_all(&program, plugins, Some(before)),
+        ["take", link, plugins] => {
+            let fetch = Live::new(Reach::Home, TIME_LIMIT);
+            print(publish::take(&program, link, Path::new(plugins), &fetch))
+        }
+        ["make", plugins, list, options @ ..] => {
+            let (mut link, mut commit, mut withdrawn) = (None, None, None);
+            for option in options.chunks(2) {
+                match option {
+                    ["--link", value] => link = Some(*value),
+                    ["--commit", value] => commit = Some(*value),
+                    ["--withdrawn", file] => withdrawn = Some(Path::new(file)),
+                    _ => return usage(),
+                }
+            }
+            let (Some(link), Some(commit)) = (link, commit) else {
+                return usage();
+            };
+            let (plugins, list) = (Path::new(plugins), Path::new(list));
+            print(publish::make(plugins, list, link, commit, withdrawn))
+        }
+        _ => usage(),
+    }
+}
+
+fn check_all(program: &Path, plugins: &str, before: Option<&str>) -> ExitCode {
+    let report = match publish::check(program, Path::new(plugins), before.map(Path::new)) {
+        Ok(report) => report,
+        Err(error) => return fail(&error),
+    };
+    report.lines.iter().for_each(|line| println!("{line}"));
+    match (&report.lines[..], &report.wrong[..]) {
+        ([], []) => println!("nothing has changed"),
+        (_, []) => println!("no problems"),
+        (_, wrong) => return fail(&wrong.join("\n")),
+    }
+    ExitCode::SUCCESS
 }
 
 /// Makes the folder of a new plugin.
@@ -646,11 +732,11 @@ mod tests {
     /// The colours of a plugin without a script stay as they are, whatever its texts say.
     #[test]
     fn only_a_script_has_pictures() {
-        let examples = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples");
+        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/plugins");
         let data = [("it".to_owned(), "picture: class day".into())];
         let data = data.into_iter().collect();
-        for (name, expected) in [("launches", false), ("space", true)] {
-            let plugin = plugins::open(&format!("{examples}/{name}")).unwrap();
+        for (name, expected) in [("prices", false), ("house", true)] {
+            let plugin = plugins::open(&format!("{folder}/{name}")).unwrap();
             assert_eq!(has_photos(&plugin.manifest, &data), expected, "{name}");
         }
     }

@@ -36,7 +36,7 @@ use crate::others::{self, Around, Look, Offer, Wanted, catalog, disk, look};
 use crate::photos::{MOST_PIXELS, Photos};
 use crate::plugins::{self, Refused, cut};
 use crate::problems::{self, Cause, Kind, Topic};
-use crate::release::{PROJECT, newest, own_version};
+use crate::release::{PLUGINS, PROJECT, newest, own_version};
 use crate::run::{self, Message, Outside, Report, Workshop};
 use crate::store::{Store, Told};
 use crate::system::System;
@@ -605,11 +605,11 @@ impl Ways {
                 let tell = Box::new(move |news| its.order(Order::News(Arc::new(news), answer)));
                 let its = ways.clone();
                 ways.aside(tell, move |fetch| {
-                    if PROJECT.is_some() && !matches!(what, Look::One(_)) {
+                    if PLUGINS.is_some() && !matches!(what, Look::One(_)) {
                         Arc::make_mut(&mut lock(&its.shared.state).news).is_asking = true;
                     }
                     let (news, before) = its.around(fetch, |around| {
-                        let news = look::look(what, around, &its.folder, PROJECT);
+                        let news = look::look(what, around, &its.folder, PLUGINS);
                         (news, around.installed.clone())
                     });
                     let is_as_before = lock(&its.shared.state).sources == before;
@@ -621,12 +621,12 @@ impl Ways {
                 });
             }),
             list_picture: link(ways, |ways, (name, answer): (String, Answer<_>)| {
-                let Some(project) = PROJECT else {
+                let Some(repo) = PLUGINS else {
                     return answer(None);
                 };
                 let folder = ways.folder.clone();
                 ways.aside(answer, move |fetch| {
-                    catalog::picture(&name, &folder, project, fetch)
+                    catalog::picture(&name, &folder, repo, fetch)
                 });
             }),
         }

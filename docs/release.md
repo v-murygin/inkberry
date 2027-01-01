@@ -4,11 +4,17 @@ For the maintainers. A release makes itself: when a pull request brings a new ve
 
 ## The steps
 
-1. On `develop`, raise `version` in `Cargo.toml` and run `cargo check` so that `Cargo.lock` follows. The version also stands in `docs/plugins/first-plugin.md` and in `skills/inkberry-plugin/SKILL.md`; `./verify` finds a place that was forgotten. Not for the very first release.
+1. On `develop`, raise `version` in `Cargo.toml` and run `cargo check` so that `Cargo.lock` follows. Not for the very first release.
 2. Write in [CHANGELOG.md](../CHANGELOG.md), below `## ` and the version, what is new and what has not been tried. This becomes the text of the release.
 3. Try the files on a board: `INKBERRY_PROJECT=https://github.com/v-murygin/inkberry tools/release`, then as [With files of your own](install.md#with-files-of-your-own) says. The panel draws, a phone can sign in, and "About" names the version.
 4. Open a pull request from `develop` to `main` and merge it with a merge commit when it is green, within 7 days: the checked files are kept so long.
 5. A few minutes later the version is under [Releases](https://github.com/v-murygin/inkberry/releases). On a board, paste the line from [docs/install.md](install.md#2-install).
+6. In [inkberry-plugins](https://github.com/v-murygin/inkberry-plugins), open a pull request that names the new version in these places. Its check `tools/documents` finds a place that was forgotten, but not a wrong version of Rust.
+   - `inkberry.version`: with this program the plugins are checked and the list is made. As long as the version named there is not released, the workflows build the program from `develop`
+   - `docs/first-plugin.md`: the tag in the command that installs the program, and the version of Rust from `rust-toolchain.toml`
+   - `skills/inkberry-plugin/SKILL.md`: the same, and the line `compatibility`
+
+If plugins have a new key or function to use, [the skill](https://github.com/v-murygin/inkberry-plugins/blob/main/skills/inkberry-plugin/references/format.md) there has to describe it. Do that in the same pull request, and not before the release: until then nobody has a program that knows it.
 
 The release is called like the version with a `v` in front, such as `v0.1.0`: "About" on the phone understands only this form. As long as the version begins with `0.`, its title says "beta". It is not marked as a pre-release, because the installer finds only the latest full release.
 
@@ -19,3 +25,5 @@ Publish a repaired one with a higher number. The files and the tag of a release 
 ## Without GitHub
 
 `INKBERRY_PROJECT=https://github.com/v-murygin/inkberry tools/release` writes the files to `target/release-files/`. Without the address in front, the program names no project and asks nobody for newer versions.
+
+The address of the plugins, `INKBERRY_PLUGINS`, is set by `tools/release` itself. A program that was built in another way, such as by `tools/build` or `cargo`, has no list "More plugins" unless you set it: `INKBERRY_PLUGINS=https://github.com/v-murygin/inkberry-plugins tools/build`.

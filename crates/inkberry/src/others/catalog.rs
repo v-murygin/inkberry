@@ -1,5 +1,5 @@
-//! The list of plugins that the makers of Inkberry have looked through: `catalog/` in the
-//! repository of the project, and beside the settings of a board.
+//! The list of plugins that the makers of Inkberry have looked through: the branch `catalog` in the
+//! repository of the plugins, and the folder `catalog/` beside the settings of a board.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use axum::body::Bytes;
 use inkberry_core::manifest::{Category, check_name};
+use inkberry_core::rights::{Key, Rights};
 use inkberry_core::version::Version;
 use ring::digest::{SHA256, digest};
 use serde::{Deserialize, Serialize};
@@ -31,7 +32,7 @@ pub const LARGEST_PICTURE: u64 = 100 << 10;
 const TIME_LIMIT: Duration = Duration::from_secs(60);
 
 /// `plugins.json` as `publish` writes it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct File {
     pub format: u64,
     pub plugins: Vec<Line>,
@@ -55,10 +56,10 @@ pub struct Line {
     /// By language, like the next one.
     pub name: BTreeMap<String, String>,
     pub about: BTreeMap<String, String>,
-    /// For people who read a change of the list, like the next one. Of a device at home the whole
-    /// address.
-    pub sites: Vec<String>,
-    pub script: bool,
+    /// A card of the list says it, and whether it needs a key.
+    pub may: Rights,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key: Option<Key>,
     pub picture: String,
 }
 
@@ -138,6 +139,8 @@ pub(super) fn entry(line: Line) -> Option<Entry> {
         author: line.author,
         name: line.name,
         about: line.about,
+        may: line.may,
+        key: line.key,
         picture: line.picture,
     })
 }
@@ -211,15 +214,15 @@ pub fn kept(folder: &Path, program: Version, lang: &str) -> List {
     list.unwrap_or_default()
 }
 
-/// Asks for the list. False: it did not come, and the kept one stays.
+/// Asks `repo` for the list. False: it did not come, and the kept one stays.
 pub fn update(
     folder: &Path,
-    project: &str,
+    repo: &str,
     program: Version,
     fetch: &dyn Fetch,
     end: Instant,
 ) -> bool {
-    let Some(json) = get(project, "plugins.json", LARGEST, fetch, end) else {
+    let Some(json) = get(repo, "plugins.json", LARGEST, fetch, end) else {
         return false;
     };
     let Ok(list) = read(&json, program, "en") else {
@@ -254,17 +257,11 @@ fn save(path: &Path, content: &[u8]) -> io::Result<()> {
     replace(path, content, None)
 }
 
-/// A file from `catalog/` in the project, which is on GitHub.
-fn get(
-    project: &str,
-    file: &str,
-    largest: u64,
-    fetch: &dyn Fetch,
-    end: Instant,
-) -> Option<Vec<u8>> {
-    let name = project.strip_prefix("https://github.com/")?;
+/// A file from the branch `catalog` of `repo`, which is on GitHub.
+fn get(repo: &str, file: &str, largest: u64, fetch: &dyn Fetch, end: Instant) -> Option<Vec<u8>> {
+    let name = repo.strip_prefix("https://github.com/")?;
     let host = "raw.githubusercontent.com";
-    let url = format!("https://{host}/{name}/HEAD/catalog/{file}");
+    let url = format!("https://{host}/{name}/catalog/{file}");
     let mut content = Vec::new();
     let sites = [git::site(host)];
     let asked = git::plain(&url, &sites, largest, end);
@@ -276,8 +273,8 @@ fn get(
 /// twice.
 static LANES: [Mutex<()>; 2] = [Mutex::new(()), Mutex::new(())];
 
-/// The picture of an entry: from the card, or once from the project. `name` stands in the list.
-pub fn picture(name: &str, folder: &Path, project: &str, fetch: &dyn Fetch) -> Option<Bytes> {
+/// The picture of an entry: from the card, or once from `repo`. `name` stands in the list.
+pub fn picture(name: &str, folder: &Path, repo: &str, fetch: &dyn Fetch) -> Option<Bytes> {
     let (id, letters) = letters(name)?;
     let path = pictures(folder).join(name);
     let is_it = |picture: &Vec<u8>| name_of(id, picture) == name;
@@ -288,7 +285,7 @@ pub fn picture(name: &str, folder: &Path, project: &str, fetch: &dyn Fetch) -> O
     }
     let end = Instant::now() + TIME_LIMIT;
     let picture = get(
-        project,
+        repo,
         &format!("pictures/{name}"),
         LARGEST_PICTURE,
         fetch,

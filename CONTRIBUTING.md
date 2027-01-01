@@ -2,7 +2,7 @@
 
 You do not need a Raspberry Pi. Almost everything can be written, seen and tested on a Mac or Linux.
 
-Good first steps: write a [plugin](docs/plugins/), [add a language](#add-a-language), [add a panel](#add-a-panel) or report how your panel behaves. For anything larger, open an issue first, so that nobody works in vain. How the program works, and why, stands in [docs/design.md](docs/design.md).
+Good first steps: write a [plugin](https://github.com/v-murygin/inkberry-plugins), [add a language](#add-a-language), [add a panel](#add-a-panel) or report how your panel behaves. For anything larger, open an issue first, so that nobody works in vain. How the program works, and why, stands in [docs/design.md](docs/design.md).
 
 ## Set up
 
@@ -45,7 +45,8 @@ It checks the formatting, the lints and all tests, and has to end with `verify: 
 - The pages for phone and computer: read [docs/pages.md](docs/pages.md) first. `cargo test -p inkberry --test site -- --ignored --nocapture look_at_the_pages` shows them with a made-up board.
 - What the program keeps in memory: run `tools/build` and then `tools/memory`.
 - A new address that the program asks: add it to [docs/phone.md](docs/phone.md).
-- What a script of a plugin can use, in JavaScript or Python, or a limit for it: [docs/plugins/reference.md](docs/plugins/reference.md) and the [skill for assistants](skills/inkberry-plugin/references/format.md), which has to be complete by itself.
+- What a plugin can say or use, such as a key of the manifest, a filter, a part, a function for scripts, or a limit: [docs/plugins/](docs/plugins/) here, and in inkberry-plugins the [skill for assistants](https://github.com/v-murygin/inkberry-plugins/blob/main/skills/inkberry-plugin/references/format.md), which has to be complete by itself. Open a pull request there too, and name one in the other.
+- A new built-in plugin: its id must not be one that inkberry-plugins has, because people have installed that one.
 - A new part that is not a crate, such as a font: add it to [docs/attribution.md](docs/attribution.md) and to the list in `tools/release`.
 
 ## Pictures
@@ -97,40 +98,9 @@ Each panel is one file in `panels/`: size, colours, pins, buttons, times and the
 
 A controller of another family needs new rules in `crates/core/src/panel/steps.rs`, a new size may need new layouts, and other colours a new palette in `crates/core/src/image.rs`. Open an issue before you start with one of these.
 
-## Add a plugin to the list
+## Add a plugin
 
-For those who keep the list `catalog/plugins.json`, which every Inkberry shows under "More plugins". An author fills in the form for a plugin, as [docs/plugins/share.md](docs/plugins/share.md#into-the-list-more-plugins) says; nobody makes entries by hand. [plugin.yml](.github/workflows/plugin.yml) checks the link and tells the author what is missing. Begin when the issue has the label `ready to read`. You need Docker.
-
-```sh
-tools/catalog add https://github.com/mila-example/inkberry-rates
-```
-
-The link leads to the folder of one plugin; the name of its branch must not have a `/`. The same command with the same link makes a new version of an entry. If something is missing, it says what, writes nothing, and you can paste that into the issue.
-
-1. **Read the files** in `target/catalog/ID/now/`, never the web page: an author can have the archive differ from what the page shows, and people get the archive. For a new version, compare them with `target/catalog/ID/before/`; the command for that is printed.
-2. **Sites and devices.** Does the plugin need each of them for what it shows? Which settings do they learn? A script with `load` can send all of them, also a key, to every host in `sites`: is each host needed, and does a key go only to the service that it is for? Refuse a `*.` below which anybody can have a site. A line with `new:` was not there before.
-3. **A script**, line by line. It cannot reach the network or files by itself, but it decides what people read, and one with `load` also whom the board asks and what it sends. Refuse what you do not understand, and text that is packed or made hard to read.
-4. **Letters that nobody sees** are named with file and line. Some languages and pictures of faces need them; in a script there is hardly a reason for one.
-5. **Words and picture.** Do the name and the sentence say what it shows, without the name of somebody else's brand as its own? Is the picture good at a glance, and is nothing private in it?
-6. Run `tools/catalog check --before OLD`, with a copy of the list before your change below this folder, or let the pull request do it. Commit `catalog/` and nothing else.
-
-`tools/catalog look` names the entries whose author has a higher version. `tools/catalog check` looks at all entries, also at those that have not changed: a repository that was deleted is named there.
-
-**To warn of a plugin**, add it by hand to `withdrawn` and remove its entry, if it has one:
-
-```json
-"withdrawn": [
-  {
-    "link": "https://github.com/jo-example/free-clock",
-    "sha256": "…",
-    "why": "harmful"
-  }
-]
-```
-
-The link means every version from that place, `sha256` these files wherever they come from; one of the two is enough. `why` is `harmful`, `broken` or `rights`. Nobody can install it any more, and whoever has it reads the warning. Boards look once a day, and nothing is deleted from them.
-
-A new built-in plugin never gets an id that is in the list, because people have installed that one. `./verify` checks it.
+Plugins have a repository of their own, [inkberry-plugins](https://github.com/v-murygin/inkberry-plugins): bring yours there, by a pull request or with a form, as [its CONTRIBUTING.md](https://github.com/v-murygin/inkberry-plugins/blob/main/CONTRIBUTING.md) says. A pull request here that adds one fails the check `base`, which names that place.
 
 ## Pull requests
 

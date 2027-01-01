@@ -16,7 +16,7 @@ mod calendars;
 pub use calendars::{CalendarEvent, Calendars, MOST_EVENTS};
 
 /// The kinds of shared data that a plugin can ask for with `uses`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Shared {
     Weather,

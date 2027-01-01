@@ -148,7 +148,7 @@ fn a_panel_needs_a_board() {
 /// Whoever looks at the list of processes would read it, and the shell would keep it.
 #[test]
 fn load_takes_no_key_from_the_command_line() {
-    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/home-assistant");
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/plugins/house");
     let load = |set: &str| {
         let output = Command::new(env!("CARGO_BIN_EXE_inkberry"))
             .args(["load", folder, "--set", set])

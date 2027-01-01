@@ -16,7 +16,7 @@ Then follow [Install Inkberry](../install.md). An Inky usually says itself which
 ## Which panel to buy
 
 - **The safe choice** is the [Inky Impression 7.3"](inky.md#73): the only panel that has been tried. It has six colours, four buttons and needs no wiring.
-- **800×480 or larger.** The pages of Inkberry are made for 800×480, lying or upright, and 1600×1200. They shrink or grow for other sizes. **Expect them to stay readable down to about 400×300.** Below that the text of most pages becomes too small; such a panel is for your own [plugin](../plugins/first-plugin.md) with few, large words.
+- **800×480 or larger.** The pages of Inkberry are made for 800×480, lying or upright, and 1600×1200. They shrink or grow for other sizes. **Expect them to stay readable down to about 400×300.** Below that the text of most pages becomes too small; such a panel is for your own [plugin](https://github.com/v-murygin/inkberry-plugins/blob/main/docs/first-plugin.md) with few, large words.
 - **Colours cost time.** By the makers' figures black and white takes 2 to 5 seconds on most panels, three and four colours 12 to 27, six colours 12 to 34, seven colours 30 to 40. A colour panel flashes while it draws. Photos need six or seven colours, or many greys, which Inkberry does not draw yet.
 - **HAT or module, not "raw".** Waveshare sells most sizes twice: with a driver board, and as bare glass without one. You need the first, or a separate [e-Paper Driver HAT](https://www.waveshare.com/wiki/e-Paper_Driver_HAT).
 - **Buttons** are on every Inky Impression and on the black and white Waveshare 2.7". All others are operated from the phone.

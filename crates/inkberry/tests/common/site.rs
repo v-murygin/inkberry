@@ -1,6 +1,7 @@
 #![allow(dead_code, reason = "each test uses a part of it")]
 
 use std::collections::BTreeMap;
+use std::fs;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -40,6 +41,7 @@ use inkberry_core::image::{Edge, Frame, Palette};
 use inkberry_core::input::{self, Entry};
 use inkberry_core::manifest::{Category, Manifest};
 use inkberry_core::panel::Panel;
+use inkberry_core::rights::Rights;
 use inkberry_core::settings::{Calendar, Link, Screen, Settings};
 use jiff::Timestamp;
 use serde_json::{Value, json};
@@ -571,8 +573,13 @@ impl World {
                 look_later(Box::new(move || answer(())));
             }),
             list_picture: Box::new(move |(name, answer)| {
-                list_picture(Call::ListPicture(name));
-                answer(Some(list_drawn.lock().unwrap().clone().into()));
+                list_picture(Call::ListPicture(name.clone()));
+                let folder = std::env::var_os("LIST").map(PathBuf::from);
+                let drawn = match folder {
+                    Some(folder) => fs::read(folder.join("pictures").join(name)).unwrap(),
+                    None => list_drawn.lock().unwrap().clone(),
+                };
+                answer(Some(drawn.into()));
             }),
         };
 
@@ -917,6 +924,8 @@ pub fn listed(count: usize) -> Vec<others::Entry> {
         author: "Ana Ferreira".to_owned(),
         name: words(format!("Plugin {number}")),
         about: words(format!("What number {number} shows.")),
+        may: Rights::default(),
+        key: None,
         picture: format!("plugin-{number}.png"),
     };
     (1..=count).map(entry).collect()

@@ -1,22 +1,26 @@
-//! Keeping the list: adding a plugin, and finding what is wrong with an entry.
+//! `inkberry catalog`: from the folders of the plugins to a list that a board installs from.
 
 #[path = "common/hosts.rs"]
 #[expect(dead_code, reason = "other tests use the rest")]
 mod hosts;
 
+use std::collections::BTreeMap;
 use std::fs;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::slice;
+use std::time::{Duration, Instant};
 
-use flate2::read::GzDecoder;
 use hosts::{Files, Hosts};
-use inkberry::others::catalog::{File, Line};
-use inkberry::others::publish::{Clone as Copied, Git, add, check, form, newer};
-use inkberry::others::{Host, Repo};
+use inkberry::others::catalog::{File, Line, kept, update};
+use inkberry::others::publish::{Report, check, make, picture, take};
+use inkberry::others::{self, Around, From, News, Wanted};
+use inkberry::release::own_version;
+use inkberry_core::app::Now;
+use inkberry_core::rights::{Asks, Key, Rights};
 use serde_json::{Value, json};
 
+const STORE: &str = "github.com/example/plugins";
+const PAGE_OF_ALL: &str = "https://github.com/example/plugins/tree/main/plugins";
 const REPO: &str = "github.com/mila-example/rates";
 const LINK: &str = "https://github.com/mila-example/rates";
 const MAIN: &[&str] = &["refs/heads/main"];
@@ -70,554 +74,680 @@ fn with_source(files: &mut Files) {
     sample.1 = json.to_string().into_bytes();
 }
 
-struct Keeper {
+/// An empty picture of this size. `more` makes it another one.
+fn png(width: u32, height: u32, more: &str) -> Vec<u8> {
+    let mut file = Vec::new();
+    let mut png = ::png::Encoder::new(&mut file, width, height);
+    png.add_text_chunk("Title".to_owned(), more.to_owned())
+        .unwrap();
+    let mut writer = png.write_header().unwrap();
+    let pixels = vec![0; (width * height) as usize];
+    writer.write_image_data(&pixels).unwrap();
+    writer.finish().unwrap();
+    file
+}
+
+/// What lies beside a plugin in the repository of all.
+fn beside(mut files: Files) -> Files {
+    files.push(("README.md".to_owned(), b"# Rates".to_vec()));
+    files.push(("picture.png".to_owned(), png(800, 480, "one")));
+    files
+}
+
+/// A copy of the repository of all plugins.
+struct Store {
     folder: PathBuf,
     hosts: Hosts,
 }
 
-/// Says the same about every commit.
-struct Says(Result<bool, String>);
-
-impl Git for Says {
-    fn holds(&self, _: &Repo, _: &str) -> Result<bool, String> {
-        self.0.clone()
-    }
-}
-
-fn folder(test: &str) -> PathBuf {
-    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("publish-{test}"));
-    let _ = fs::remove_dir_all(&folder); // an error means that there was none
-    fs::create_dir_all(&folder).unwrap();
-    folder
-}
-
-impl Keeper {
-    fn new(test: &str) -> Keeper {
-        let keeper = Keeper {
-            folder: folder(test),
+impl Store {
+    fn new(test: &str) -> Store {
+        let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("publish-{test}"));
+        let _ = fs::remove_dir_all(&folder); // an error means that there was none
+        fs::create_dir_all(folder.join("plugins")).unwrap();
+        Store {
+            folder,
             hosts: Hosts::default(),
-        };
-        fs::create_dir_all(keeper.catalog().join("pictures")).unwrap();
-        keeper.write(&File {
-            format: 1,
-            plugins: Vec::new(),
-            withdrawn: Vec::new(),
-        });
-        keeper
-    }
-
-    fn catalog(&self) -> PathBuf {
-        self.folder.join("catalog")
-    }
-
-    fn taken(&self) -> PathBuf {
-        self.folder.join("taken")
-    }
-
-    fn list(&self) -> PathBuf {
-        self.catalog().join("plugins.json")
-    }
-
-    fn write(&self, file: &File) {
-        fs::write(
-            self.list(),
-            serde_json::to_string_pretty(file).unwrap() + "\n",
-        )
-        .unwrap();
-    }
-
-    fn read(&self) -> File {
-        serde_json::from_slice(&fs::read(self.list()).unwrap()).unwrap()
-    }
-
-    fn add(&self, link: &str) -> Result<Vec<String>, String> {
-        let program = Path::new(env!("CARGO_BIN_EXE_inkberry"));
-        add(program, link, &self.catalog(), &self.taken(), &self.hosts)
-    }
-
-    fn check(&self, before: Option<&File>, git: &dyn Git) -> Vec<String> {
-        let old = self.folder.join("old.json");
-        if let Some(before) = before {
-            fs::write(&old, serde_json::to_string(before).unwrap()).unwrap();
         }
-        let program = Path::new(env!("CARGO_BIN_EXE_inkberry"));
-        let before = before.map(|_| &*old);
-        check(program, &self.catalog(), before, &self.hosts, git)
+    }
+
+    fn plugins(&self) -> PathBuf {
+        self.folder.join("plugins")
+    }
+
+    fn out(&self) -> PathBuf {
+        self.folder.join("list")
+    }
+
+    /// Writes the folder of a plugin anew.
+    fn put(&self, name: &str, files: &Files) {
+        let folder = self.plugins().join(name);
+        let _ = fs::remove_dir_all(&folder); // an error means that there was none
+        for (path, content) in files {
+            let path = folder.join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, content).unwrap();
+        }
+    }
+
+    /// A plugin with all that the list wants, with another id.
+    fn put_as(&self, id: &str) {
+        let mut files = beside(rates("1.0.0", ""));
+        let manifest = String::from_utf8(files[0].1.clone()).unwrap();
+        files[0].1 = manifest.replace("\"rates\"", &format!("\"{id}\"")).into();
+        self.put(id, &files);
+    }
+
+    /// Everything below a folder, as a commit has it.
+    fn files(&self, below: &str) -> Files {
+        fn walk(top: &Path, folder: &Path, files: &mut Files) {
+            for entry in fs::read_dir(folder).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    walk(top, &path, files);
+                } else {
+                    let name = path.strip_prefix(top).unwrap().to_str().unwrap();
+                    files.push((name.to_owned(), fs::read(&path).unwrap()));
+                }
+            }
+        }
+        let mut files = Files::new();
+        let folder = self.folder.join(below);
+        let top = if below == "list" {
+            &folder
+        } else {
+            &self.folder
+        };
+        walk(top, &folder, &mut files);
+        files
+    }
+
+    /// The workflow after a push: a commit, and the list of it.
+    fn publish(&self) -> Result<Vec<String>, String> {
+        let commit = self.hosts.push(STORE, MAIN, &self.files("plugins"));
+        make(&self.plugins(), &self.out(), PAGE_OF_ALL, &commit, None)
+    }
+
+    fn list(&self) -> File {
+        serde_json::from_slice(&fs::read(self.out().join("plugins.json")).unwrap()).unwrap()
     }
 
     fn pictures(&self) -> Vec<String> {
-        let pictures = fs::read_dir(self.catalog().join("pictures")).unwrap();
-        pictures
-            .map(|its| its.unwrap().file_name().into_string().unwrap())
-            .collect()
+        let pictures = fs::read_dir(self.out().join("pictures")).unwrap();
+        let names = pictures.map(|its| its.unwrap().file_name().into_string().unwrap());
+        let mut names: Vec<_> = names.collect();
+        names.sort();
+        names
+    }
+
+    fn check(&self, before: Option<&File>) -> Report {
+        let old = self.folder.join("before.json");
+        if let Some(before) = before {
+            fs::write(&old, serde_json::to_string(before).unwrap()).unwrap();
+        }
+        check(program(), &self.plugins(), before.map(|_| &*old)).unwrap()
+    }
+
+    fn take(&self, link: &str) -> Result<Vec<String>, String> {
+        take(program(), link, &self.plugins(), &self.hosts)
     }
 }
 
-const GOOD: &Says = &Says(Ok(true));
+fn program() -> &'static Path {
+    Path::new(env!("CARGO_BIN_EXE_inkberry"))
+}
 
+/// From the folder to the board: what the list says has to fit what comes out of the archive.
 #[test]
-fn from_a_link_alone() {
-    let keeper = Keeper::new("link");
+fn a_board_installs_what_the_list_names() {
+    let store = Store::new("whole");
     let device = "[[sources]]\nname = \"meter\"\nurl = \"http://192.168.1.20/now\"\n\
                   format = \"json\"\nevery = \"90m\"\n";
-    let more = format!("{}\n{device}", asks("api.example.com"));
-    let mut files = rates("1.0.0", &more);
+    let key = "[[settings]]\nkey = \"token\"\nlabel = \"Token\"\ntype = \"secret\"\n";
+    let more = format!("{key}{}\n{device}", asks("api.example.com"));
+    let mut files = beside(rates("1.0.0", &more));
     with_source(&mut files);
-    let commit = keeper.hosts.push(REPO, MAIN, &files);
-    let lines = keeper.add(&format!("Please add {LINK}.")).unwrap();
-    assert_eq!(lines[0], format!("rates 1.0.0 from {REPO}"));
-    assert_eq!(lines[1], "asks api.example.com every hour");
-    let meter = "asks a device at home, http://192.168.1.20/now, every 90 minutes";
-    assert_eq!(lines[2], meter);
-    let file = keeper.read();
-    let [line] = &file.plugins[..] else {
-        panic!("one entry")
+    files.push(("themes/board.html".to_owned(), PAGE.into()));
+    files.push((".DS_Store".to_owned(), b"from a Mac".to_vec()));
+    store.put("rates", &files);
+    store.put_as("plants");
+    let said = store.publish().unwrap();
+    assert_eq!(said[..2], ["new: plants 1.0.0", "new: rates 1.0.0"]);
+    let file = store.list();
+    let [_, line] = &file.plugins[..] else {
+        panic!("two entries")
+    };
+    let asked = |whom: &str, every_minutes| Asks {
+        whom: whom.to_owned(),
+        host_from: None,
+        settings: Vec::new(),
+        language: false,
+        units: false,
+        by_script: false,
+        every_minutes,
+    };
+    let texts = |de: &str, en: &str| {
+        BTreeMap::from([("de", de), ("en", en)].map(|(lang, text)| (lang.into(), text.into())))
     };
     let expected = Line {
         id: "rates".to_owned(),
-        link: LINK.to_owned(),
-        commit,
+        link: format!("{PAGE_OF_ALL}/rates"),
+        commit: line.commit.clone(),
         sha256: line.sha256.clone(),
         version: "1.0.0".parse().unwrap(),
         inkberry: None,
         author: "Mila Brandt".to_owned(),
         licence: "MIT".to_owned(),
         category: "finance".to_owned(),
-        name: [("de", "Kurse"), ("en", "Rates")]
-            .map(|(lang, name)| (lang.to_owned(), name.to_owned()))
-            .into(),
-        about: [
-            ("de", "Was ein Euro wert ist."),
-            ("en", "What a euro is worth."),
-        ]
-        .map(|(lang, about)| (lang.to_owned(), about.to_owned()))
-        .into(),
-        sites: ["api.example.com", "http://192.168.1.20/now"]
-            .map(str::to_owned)
-            .into(),
-        script: false,
+        name: texts("Kurse", "Rates"),
+        about: texts("Was ein Euro wert ist.", "What a euro is worth."),
+        may: Rights {
+            sites: vec![asked("api.example.com", 60)],
+            home: vec![asked("http://192.168.1.20/now", 90)],
+            ..Rights::default()
+        },
+        key: Some(Key::Needed),
         picture: line.picture.clone(),
     };
     assert_eq!(*line, expected);
-    assert_eq!(keeper.pictures(), slice::from_ref(&line.picture));
-    assert_eq!(keeper.check(None, GOOD), Vec::<String>::new());
-    let known = fs::read_to_string(keeper.taken().join("rates/now/plugin.toml")).unwrap();
-    assert!(known.contains("1.0.0"));
-    assert!(!keeper.taken().join("rates/now/.source.json").exists());
-    assert!(
-        keeper
-            .add(LINK)
-            .unwrap_err()
-            .contains("version 1.0.0 already")
-    );
+
+    store
+        .hosts
+        .push(STORE, &["refs/heads/catalog"], &store.files("list"));
+    let board = store.folder.join("board");
+    let end = Instant::now() + Duration::from_secs(60);
+    let page = format!("https://{STORE}");
+    assert!(update(&board, &page, own_version(), &store.hosts, end));
+    let news = News {
+        list: kept(&board, own_version(), "en"),
+        ..News::default()
+    };
+    assert_eq!(news.list.entries.len(), 2);
+    let around = Around {
+        plugins: &board.join("plugins"),
+        installed: &BTreeMap::new(),
+        news: &news,
+        program: own_version(),
+        lang: "en",
+        now: Now {
+            steady: Duration::ZERO,
+            wall: Some("2026-12-30T09:00:00Z".parse().unwrap()),
+        },
+        fetch: &store.hosts,
+        draw: &|_| Ok(None),
+    };
+    for (entry, line) in news.list.entries.iter().zip(&file.plugins) {
+        let staged = others::check(Wanted::Listed(entry.id.clone()), &around).unwrap();
+        let [offer] = &staged.offers[..] else {
+            panic!("one plugin")
+        };
+        assert!(offer.source.listed);
+        assert_eq!(offer.source.sha256, line.sha256);
+        let manifest = &offer.plugin.as_ref().unwrap().manifest;
+        assert_eq!(Rights::of(manifest), entry.may);
+        let From::Link { place, commit } = &offer.source.from else {
+            panic!("a file")
+        };
+        assert_eq!(
+            (&place.folder, commit),
+            (&format!("plugins/{}", entry.id), &line.commit)
+        );
+    }
 }
 
 #[test]
-fn the_same_link_makes_a_new_version() {
-    let keeper = Keeper::new("version");
-    keeper.hosts.push(REPO, MAIN, &rates("1.0.0", ""));
-    keeper.add(LINK).unwrap();
-    let before = keeper.read();
+fn only_what_has_changed_gets_the_new_commit() {
+    let store = Store::new("commit");
+    for id in ["clock", "gone", "plants"] {
+        store.put_as(id);
+    }
+    store.publish().unwrap();
+    let first = store.list();
+    fs::write(store.out().join("pictures/left.png"), "").unwrap();
+    fs::remove_dir_all(store.plugins().join("gone")).unwrap();
+    fs::write(
+        store.plugins().join("clock/template.html"),
+        format!("{PAGE}<!-- -->"),
+    )
+    .unwrap();
+    // Neither a README nor a picture is part of a plugin.
+    fs::write(store.plugins().join("plants/README.md"), "# Another").unwrap();
+    let picture = png(800, 480, "another");
+    fs::write(store.plugins().join("plants/picture.png"), picture).unwrap();
+    let said = store.publish().unwrap();
+    assert_eq!(said[..2], ["changed: clock 1.0.0, was 1.0.0", "gone: gone"]);
+    let second = store.list();
+    let ids: Vec<_> = second.plugins.iter().map(|line| &*line.id).collect();
+    assert_eq!(ids, ["clock", "plants"]);
+    let [clock, plants] = &second.plugins[..] else {
+        panic!("two entries")
+    };
+    assert_ne!(clock.commit, first.plugins[0].commit);
+    assert_eq!(plants.commit, first.plugins[2].commit);
+    assert_ne!(plants.picture, first.plugins[2].picture);
+    let named = [&clock.picture, &plants.picture].map(String::clone);
+    assert_eq!(store.pictures(), named);
+    // The same again changes nothing.
+    let before = fs::read(store.out().join("plugins.json")).unwrap();
+    store.publish().unwrap();
+    assert_eq!(fs::read(store.out().join("plugins.json")).unwrap(), before);
+    // A list that nobody can read is made anew.
+    fs::write(store.out().join("plugins.json"), "[]").unwrap();
+    assert!(store.publish().unwrap()[0].contains("every entry is made anew"));
+    assert_eq!(store.list().plugins.len(), 2);
+}
+
+#[test]
+fn a_list_that_is_wrong_is_not_written() {
+    let store = Store::new("wrong");
+    let commit = "ab".repeat(20);
+    let of = |link: &str, commit: &str, withdrawn: Option<&Value>| {
+        let path = store.folder.join("withdrawn.json");
+        if let Some(withdrawn) = withdrawn {
+            fs::write(&path, withdrawn.to_string()).unwrap();
+        }
+        make(
+            &store.plugins(),
+            &store.out(),
+            link,
+            commit,
+            withdrawn.map(|_| &*path),
+        )
+    };
+    let nothing = of(PAGE_OF_ALL, &commit, None).unwrap_err();
+    assert!(nothing.contains("there is no plugin"), "{nothing}");
+    store.put_as("plants");
+    let place = format!("{PAGE_OF_ALL}/plants");
+    let other = "ab".repeat(32);
+    for (link, commit, withdrawn, expected) in [
+        (PAGE_OF_ALL, "main", json!([]), "no whole name of a commit"),
+        (
+            "https://example.com/",
+            &*commit,
+            json!([]),
+            "plants: no board could read",
+        ),
+        (PAGE_OF_ALL, &commit, json!({}), "withdrawn.json: "),
+        (
+            PAGE_OF_ALL,
+            &commit,
+            json!([{ "why": "harmful" }]),
+            "a link or a hash",
+        ),
+        (
+            PAGE_OF_ALL,
+            &commit,
+            json!([{ "sha256": other, "why": "bored" }]),
+            "no word of ours",
+        ),
+        (
+            PAGE_OF_ALL,
+            &commit,
+            json!([{ "sha256": other, "link": "https://example.com/", "why": "broken" }]),
+            "cannot be read",
+        ),
+        (
+            PAGE_OF_ALL,
+            &commit,
+            json!([{ "link": place, "why": "broken" }]),
+            "plants: it is withdrawn as well",
+        ),
+    ] {
+        let wrong = of(link, commit, Some(&withdrawn)).unwrap_err();
+        assert!(wrong.contains(expected), "{expected}: {wrong}");
+    }
+    store.put("half", &rates("1.0.0", ""));
+    let wrong = of(PAGE_OF_ALL, &commit, None).unwrap_err();
+    assert!(
+        wrong.contains("half: its `id` is `rates`") && wrong.contains("picture.png"),
+        "{wrong}"
+    );
+    assert!(!store.out().exists());
+
+    fs::remove_dir_all(store.plugins().join("half")).unwrap();
+    let withdrawn = json!([{ "sha256": other, "why": "rights" }]);
+    of(&format!("{PAGE_OF_ALL}/"), &commit, Some(&withdrawn)).unwrap();
+    let file = store.list();
+    assert_eq!(serde_json::to_value(&file.withdrawn).unwrap(), withdrawn);
+    assert_eq!(file.plugins[0].link, place);
+}
+
+#[test]
+fn a_check_names_all_that_is_wrong() {
+    let store = Store::new("check");
+    store.put("rates", &beside(rates("1.0.0", "")));
+    let good = store.check(None);
+    let lines = ["rates 1.0.0:", "  only draws, and asks nobody"].map(str::to_owned);
+    assert_eq!((&good.lines[..], &good.wrong[..]), (&lines[..], &[][..]));
+
+    let wrong_with = |change: &dyn Fn(&mut Files)| {
+        let mut files = beside(rates("1.0.0", ""));
+        change(&mut files);
+        store.put("rates", &files);
+        store.check(None).wrong
+    };
+    fn of<'a>(files: &'a mut Files, name: &str) -> &'a mut Vec<u8> {
+        &mut files.iter_mut().find(|(path, _)| path == name).unwrap().1
+    }
+    let manifest = |from: &'static str, to: &'static str| {
+        move |files: &mut Files| {
+            let text = String::from_utf8(files[0].1.clone()).unwrap();
+            files[0].1 = text.replace(from, to).into();
+        }
+    };
+    type Change<'a> = &'a dyn Fn(&mut Files);
+    let cases: [(Change, &str); 13] = [
+        (&manifest("\"rates\"", "\"other\""), "its `id` is `other`"),
+        (
+            &manifest("\"rates\"", "\"weather\""),
+            "the name of a built-in plugin",
+        ),
+        (
+            &manifest("api = 1", "api = 1\ninkberry = \"99.0.0\""),
+            "it needs Inkberry 99.0.0",
+        ),
+        (&manifest("author = \"Mila Brandt\"", ""), "no `author`"),
+        (&manifest("id = ", "id "), "plugin.toml, line 1"),
+        (
+            &|files| files.retain(|(path, _)| path != "LICENSE"),
+            "no file LICENSE",
+        ),
+        (
+            &|files| files.retain(|(path, _)| path != "picture.png"),
+            "no picture.png",
+        ),
+        (
+            &|files| *of(files, "picture.png") = png(480, 800, ""),
+            "no picture.png of 800x480",
+        ),
+        (
+            &|files| of(files, "picture.png").truncate(60),
+            "no picture.png",
+        ),
+        (
+            &|files| of(files, "picture.png").extend([0; 100 << 10]),
+            "at most 100 KB",
+        ),
+        (
+            &|files| of(files, "template.html").extend("\n<!-- \u{202e}b -->".bytes()),
+            "template.html, line 2: nobody sees U+202E",
+        ),
+        (
+            &|files| *of(files, "template.html") = b"{{ oh(".to_vec(),
+            "rates-day-calendar-",
+        ),
+        (
+            &|files| {
+                let forged = "<img src=\"x\nclock: no problems\">";
+                of(files, "template.html").extend(forged.bytes());
+            },
+            "x\\u{a}clock: no problems",
+        ),
+    ];
+    for (change, expected) in cases {
+        let wrong = wrong_with(change);
+        assert!(
+            wrong.iter().any(|line| line.contains(expected)),
+            "{expected}: {wrong:?}"
+        );
+        assert!(
+            wrong.iter().all(|line| line.starts_with("rates: ")),
+            "{wrong:?}"
+        );
+        assert!(
+            !wrong.concat().contains(['\n', '\u{1b}', '\u{202e}']),
+            "{wrong:?}"
+        );
+    }
+}
+
+/// Git keeps links, and an archive for a board has none.
+#[cfg(unix)]
+#[test]
+fn a_folder_cannot_be_a_link() {
+    let store = Store::new("link");
+    store.put_as("plants");
+    let files = beside(rates("1.0.0", ""));
+    store.put("../elsewhere/rates", &files);
+    let link = store.plugins().join("rates");
+    std::os::unix::fs::symlink("../elsewhere/rates", link).unwrap();
+    assert_eq!(store.check(None).wrong, ["rates: a link"]);
+    assert_eq!(store.publish().unwrap_err(), "rates: a link");
+}
+
+#[test]
+fn with_the_list_before_only_changes_are_checked() {
+    let store = Store::new("before");
+    let mut files = beside(rates("1.0.0", &asks("api.example.com")));
+    with_source(&mut files);
+    store.put("rates", &files);
+    store.put_as("plants");
+    store.publish().unwrap();
+    let before = store.list();
+    assert_eq!(store.check(Some(&before)), Report::default());
+
+    let more = format!("uses = [\"place\"]\n{}", asks("api.example.com"));
+    files[0].1 = rates("1.0.0", &more)[0].1.clone();
+    store.put("rates", &files);
+    let same = store.check(Some(&before));
+    let lines = [
+        "rates 1.0.0, was 1.0.0:",
+        "  asks api.example.com every hour",
+        "  new: knows the place of the panel",
+    ];
+    assert_eq!(same.lines, lines);
+    let version = "rates: its files have changed, but its version is not higher than 1.0.0";
+    assert_eq!(same.wrong, [version]);
+    files[0].1 = rates("1.0.1", &more)[0].1.clone();
+    store.put("rates", &files);
+    assert!(store.check(Some(&before)).wrong.is_empty());
+
+    // No hash covers the picture, and it stands on the card.
+    let picture = store.plugins().join("plants/picture.png");
+    fs::write(picture, png(800, 480, "another")).unwrap();
+    let report = store.check(Some(&before));
+    let line = "plants 1.0.0: only its picture.png is another one. Look at it";
+    assert_eq!((&*report.lines[0], report.wrong.len()), (line, 0));
+
+    store.put_as("clock");
+    fs::remove_dir_all(store.plugins().join("plants")).unwrap();
+    let lines = store.check(Some(&before)).lines;
+    assert_eq!(lines[0], "clock 1.0.0, not in the list yet:");
+    assert_eq!(lines.last().unwrap(), "plants 1.0.0 is gone");
+    // Without a list to compare with, all are looked at.
+    let all = check(
+        program(),
+        &store.plugins(),
+        Some(Path::new("not-there.json")),
+    )
+    .unwrap();
+    assert!(all.lines[0].contains("everything is checked"), "{all:?}");
+    assert!(all.lines.contains(&"rates 1.0.1:".to_owned()), "{all:?}");
+}
+
+#[test]
+fn a_plugin_is_taken_from_its_author() {
+    let store = Store::new("take");
+    let mut files = beside(rates("1.0.0", ""));
+    files.push(("NOTES.txt".to_owned(), b"not a part".to_vec()));
+    let commit = store.hosts.push(REPO, MAIN, &files);
+    let lines = store.take(&format!("Please add {LINK}.")).unwrap();
+    assert_eq!(lines[0], format!("rates 1.0.0 from {REPO} at {commit}"));
+    assert_eq!(lines[1], "only draws, and asks nobody");
+    let taken = |name: &str| fs::read(store.plugins().join("rates").join(name)).ok();
+    for (path, content) in &files {
+        let expected = (path != "NOTES.txt").then_some(content.clone());
+        assert_eq!(taken(path), expected, "{path}");
+    }
+    assert_eq!(taken(".source.json"), None);
+    assert_eq!(store.check(None).wrong, Vec::<String>::new());
+
+    let again = store.take(LINK).unwrap_err();
+    assert!(again.contains("has version 1.0.0 already"), "{again}");
+    // A new version without the files beside it.
     let mut files = rates("1.1.0", &asks("api.example.com"));
     with_source(&mut files);
-    files[1].1 = PAGE.replace("title", "data.rates.USD").into_bytes();
-    keeper.hosts.push(REPO, MAIN, &files);
-    let link = format!("{LINK}/tree/main");
-    let lines = keeper.add(&link).unwrap();
-    assert!(
-        lines.contains(&"new: asks api.example.com every hour".to_owned()),
-        "{lines:?}"
-    );
-    assert!(
-        lines.iter().any(|line| line.starts_with("diff -ru ")),
-        "{lines:?}"
-    );
-    let after = keeper.read();
-    assert_eq!(after.plugins.len(), 1);
-    assert_eq!(after.plugins[0].link, link);
-    assert_ne!(after.plugins[0].picture, before.plugins[0].picture);
-    assert_eq!(
-        keeper.pictures(),
-        slice::from_ref(&after.plugins[0].picture)
-    );
-    for (folder, version) in [("before", "1.0.0"), ("now", "1.1.0")] {
-        let path = keeper
-            .taken()
-            .join("rates")
-            .join(folder)
-            .join("plugin.toml");
-        assert!(fs::read_to_string(path).unwrap().contains(version));
+    store.hosts.push(REPO, MAIN, &files);
+    let lines = store.take(LINK).unwrap();
+    for expected in [
+        "It takes the place of rates 1.0.0. Is it from the same author?",
+        "new: asks api.example.com every hour",
+        "it has no README.md",
+    ] {
+        assert!(
+            lines.iter().any(|line| line == expected),
+            "{expected}: {lines:?}"
+        );
     }
-    assert_eq!(keeper.check(Some(&before), GOOD), Vec::<String>::new());
-    // The same name from somewhere else.
-    keeper
-        .hosts
-        .push("codeberg.org/jo-example/rates", MAIN, &rates("2.0.0", ""));
-    let other = keeper
-        .add("https://codeberg.org/jo-example/rates")
-        .unwrap_err();
-    assert!(other.contains("in the list already"), "{other}");
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.contains("inkberry catalog picture")),
+        "{lines:?}"
+    );
+    assert_eq!((taken("README.md"), taken("picture.png")), (None, None));
 }
 
 #[test]
-fn a_link_must_say_which_plugin() {
-    let keeper = Keeper::new("which");
+fn what_cannot_be_taken_is_named() {
+    let store = Store::new("not-taken");
     let below = |folder: &'static str| {
         let files = rates("1.0.0", "").into_iter();
         files.map(move |(path, content)| (format!("{folder}/{path}"), content))
     };
-    let both = below("one").chain(below("two")).collect();
-    keeper
+    store
         .hosts
-        .push(REPO, &["refs/heads/main", "refs/heads/new/rates"], &both);
-    let several = keeper.add(LINK).unwrap_err();
+        .push(REPO, MAIN, &below("one").chain(below("two")).collect());
+    let several = store.take(LINK).unwrap_err();
     assert!(
         several.contains(&format!("- {REPO}/one\n- {REPO}/two")),
         "{several}"
     );
-    let slash = keeper
-        .add(&format!("{LINK}/tree/new/rates/one"))
-        .unwrap_err();
-    assert!(slash.contains("without a `/`"), "{slash}");
-    keeper.hosts.push(REPO, MAIN, &below("one").collect());
-    assert!(keeper.add(LINK).unwrap_err().contains("link of the folder"));
-    keeper.add(&format!("{LINK}/tree/main/one")).unwrap();
-    assert_eq!(
-        keeper.read().plugins[0].link,
-        format!("{LINK}/tree/main/one")
-    );
-}
+    store.take(&format!("{LINK}/tree/main/one")).unwrap();
+    fs::remove_dir_all(store.plugins().join("rates")).unwrap();
 
-/// Runs git in a folder, with an author of its own.
-fn git(folder: &Path, args: &[&str]) -> Vec<u8> {
-    let mut git = Command::new("git");
-    git.current_dir(folder).args([
-        "-c",
-        "user.name=Mila Brandt",
-        "-c",
-        "user.email=mila@example.com",
-    ]);
-    let done = git
-        .args(["-c", "commit.gpgsign=false"])
-        .args(args)
-        .output()
-        .unwrap();
-    assert!(
-        done.status.success(),
-        "{args:?}: {}",
-        String::from_utf8_lossy(&done.stderr)
-    );
-    done.stdout
-}
-
-/// A new commit with a file. Gives its name.
-fn commit(folder: &Path, file: &str, message: &str) -> String {
-    fs::write(folder.join(file), message).unwrap();
-    git(folder, &["add", "--all"]);
-    git(folder, &["commit", "--quiet", "--message", message]);
-    let name = String::from_utf8(git(folder, &["rev-parse", "HEAD"])).unwrap();
-    name.trim().to_owned()
-}
-
-/// The page of a repository shows its files, and `git archive` can change them.
-#[test]
-fn the_taken_files_are_left_to_read() {
-    let keeper = Keeper::new("archive");
-    let repo = keeper.folder.join("repo");
-    for (path, content) in rates("1.0.0", "") {
-        let path = repo.join(path);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(path, content).unwrap();
-    }
-    fs::write(
-        repo.join("template.html"),
-        format!("{{# $Format:%B$ #}}{PAGE}"),
-    )
-    .unwrap();
-    fs::write(repo.join(".gitattributes"), "template.html export-subst\n").unwrap();
-    git(&repo, &["init", "--quiet", "--initial-branch", "main"]);
-    commit(&repo, "NEWS", "#}<b>nobody saw this</b>{#");
-    let archive = git(&repo, &["archive", "--format=tar.gz", "HEAD"]);
-    let mut archive = tar::Archive::new(GzDecoder::new(&*archive));
-    let mut files = Files::new();
-    for entry in archive.entries().unwrap() {
-        let mut entry = entry.unwrap();
-        let path = entry.path().unwrap().display().to_string();
-        let mut content = Vec::new();
-        entry.read_to_end(&mut content).unwrap();
-        if entry.header().entry_type().is_file() {
-            files.push((path, content));
-        }
-    }
-    keeper.hosts.push(REPO, MAIN, &files);
-    keeper.add(LINK).unwrap();
-    let taken = fs::read_to_string(keeper.taken().join("rates/now/template.html")).unwrap();
-    assert!(taken.contains("<b>nobody saw this</b>"), "{taken}");
-}
-
-#[test]
-fn invisible_letters_are_named() {
-    let keeper = Keeper::new("invisible");
-    let mut files = rates("1.0.0", "");
-    files[1].1 = format!("{PAGE}\n<!-- a\u{202e}b\u{200b} -->\r\n").into_bytes();
-    files[5].1 = "MIT\n\u{feff}".as_bytes().to_vec();
-    keeper.hosts.push(REPO, MAIN, &files);
-    let lines = keeper.add(LINK).unwrap();
-    let named: Vec<_> = lines
-        .iter()
-        .filter(|line| line.contains("nobody sees"))
-        .collect();
-    assert_eq!(
-        named,
-        [
-            "LICENSE, line 2: nobody sees U+FEFF",
-            "template.html, line 2: nobody sees U+202E",
-            "template.html, line 2: nobody sees U+200B",
-        ]
-    );
-}
-
-#[test]
-fn a_plugin_cannot_forge_a_line() {
-    let keeper = Keeper::new("forged");
-    let picture = "<img src=\"x\u{202e}y\u{1b}[2K\nrates 1.0.0\">";
-    let mut files = rates("1.0.0", "");
-    files[1].1.extend(picture.bytes());
-    keeper.hosts.push(REPO, MAIN, &files);
-    let error = keeper.add(LINK).unwrap_err();
-    assert!(error.contains("\\u{202e}y\\u{1b}[2K"), "{error}");
-    assert!(!error.contains(['\u{202e}', '\u{1b}']), "{error}");
-    assert!(!error.contains("\nrates 1.0.0"), "{error}");
-}
-
-#[test]
-fn what_is_missing_is_named_and_nothing_is_written() {
-    let keeper = Keeper::new("missing");
-    let before = fs::read(keeper.list()).unwrap();
     let mut files = rates("1.0.0", "");
     files.retain(|(path, _)| path != "LICENSE");
-    let manifest = String::from_utf8(files[0].1.clone()).unwrap();
-    files[0].1 = manifest
-        .replace("author = \"Mila Brandt\"\n", "")
-        .into_bytes();
-    keeper.hosts.push(REPO, MAIN, &files);
-    let missing = keeper.add(LINK).unwrap_err();
-    for part in ["\n- no `author`", "\n- no file LICENSE"] {
+    files[1].1.extend("<!-- \u{200b} -->".bytes());
+    store.hosts.push(REPO, MAIN, &files);
+    let missing = store.take(LINK).unwrap_err();
+    for part in [
+        "\n- no file LICENSE",
+        "\n- template.html, line 1: nobody sees U+200B",
+    ] {
         assert!(missing.contains(part), "{missing}");
     }
     files[0].1 = b"id = ".to_vec();
-    keeper.hosts.push(REPO, MAIN, &files);
-    assert!(
-        keeper
-            .add(LINK)
-            .unwrap_err()
-            .starts_with("plugin.toml, line 1: ")
-    );
-    assert!(
-        keeper
-            .add("github.com/mila-example/private")
-            .unwrap_err()
-            .contains("private")
-    );
-    let hash = json!([{ "link": LINK, "why": "harmful" }]);
-    keeper.hosts.push(REPO, MAIN, &rates("1.0.0", ""));
-    assert_eq!(fs::read(keeper.list()).unwrap(), before);
-    let mut file = keeper.read();
-    file.withdrawn = serde_json::from_value(hash).unwrap();
-    keeper.write(&file);
-    assert!(keeper.add(LINK).unwrap_err().contains("withdrawn"));
-    assert_eq!(keeper.read(), file);
-    assert!(keeper.pictures().is_empty() && !keeper.taken().exists());
+    store.hosts.push(REPO, MAIN, &files);
+    let broken = store.take(LINK).unwrap_err();
+    assert!(broken.starts_with("plugin.toml, line 1: "), "{broken}");
+    let private = store.take("github.com/mila-example/private").unwrap_err();
+    assert!(private.contains("private"), "{private}");
+    assert_eq!(fs::read_dir(store.plugins()).unwrap().count(), 0);
+}
+
+/// Runs the program itself.
+fn run(args: &[&str], folder: &Path) -> (Option<i32>, String, String) {
+    let done = Command::new(program())
+        .args(args)
+        .current_dir(folder)
+        .output()
+        .unwrap();
+    let text = |bytes| String::from_utf8(bytes).unwrap();
+    (done.status.code(), text(done.stdout), text(done.stderr))
 }
 
 #[test]
-fn check_finds_every_forgery() {
-    let keeper = Keeper::new("forgery");
-    keeper.hosts.push(REPO, MAIN, &rates("1.0.0", ""));
-    keeper.add(LINK).unwrap();
-    let good = keeper.read();
-    let line = &good.plugins[0];
-    let value = serde_json::to_value(line).unwrap();
-    let other = "ab".repeat(32);
-    let forged = |key: &str, to: Value| {
-        let mut value = value.clone();
-        value[key] = to;
-        let mut file = good.clone();
-        file.plugins = vec![serde_json::from_value(value).unwrap()];
-        file
-    };
-    for (key, to, expected) in [
+fn the_picture_is_that_of_render() {
+    let store = Store::new("picture");
+    let mut files = rates("1.0.0", "");
+    let manifest = String::from_utf8(files[0].1.clone()).unwrap();
+    let looks = manifest.replace("[\"calendar\"]", "[\"board\", \"calendar\"]");
+    files[0].1 = looks.into();
+    store.put("rates", &files);
+    let folder = store.plugins().join("rates");
+    picture(program(), &folder).unwrap();
+    let out = store.folder.join("pictures");
+    let (code, ..) = run(
+        &["render", "rates", "--out", out.to_str().unwrap()],
+        &store.plugins(),
+    );
+    assert_eq!(code, Some(0));
+    let drawn = fs::read(out.join("rates-day-calendar-800x480-color-en.png")).unwrap();
+    assert!(fs::read(folder.join("picture.png")).unwrap() == drawn);
+    fs::remove_dir_all(folder.join("samples")).unwrap();
+    assert!(
+        picture(program(), &folder)
+            .unwrap_err()
+            .contains("no samples")
+    );
+}
+
+#[test]
+fn the_commands_end_with_a_code() {
+    let store = Store::new("commands");
+    store.put("rates", &beside(rates("1.0.0", "")));
+    let commit = "ab".repeat(20);
+    let make = [
+        "catalog",
+        "make",
+        "plugins",
+        "list",
+        "--link",
+        PAGE_OF_ALL,
+        "--commit",
+        &commit,
+    ];
+    for (args, code, out, error) in [
+        (&["catalog", "check", "plugins"][..], 0, "no problems", ""),
+        (&make, 0, "1 plugins in list/plugins.json", ""),
         (
-            "commit",
-            json!("0".repeat(40)),
-            "github.com has no such page",
+            &[
+                "catalog",
+                "check",
+                "plugins",
+                "--before",
+                "list/plugins.json",
+            ],
+            0,
+            "nothing has changed",
+            "",
         ),
-        ("commit", json!("main"), "no board can read it"),
         (
-            "sha256",
-            json!(other),
-            "the files are not those of the entry",
+            &["catalog", "picture", "plugins/rates"],
+            0,
+            "plugins/rates/picture.png",
+            "",
         ),
         (
-            "name",
-            json!({ "en": "Free money" }),
-            "`name` is not as in the plugin",
+            &["catalog", "check", "not-there"],
+            1,
+            "",
+            "not-there: there is no plugin",
         ),
-        ("about", json!({ "en": "Nothing" }), "`about` is not"),
-        ("version", json!("1.0.1"), "`version` is not"),
-        ("inkberry", json!("0.0.1"), "`inkberry` is not"),
-        ("author", json!("Jo"), "`author` is not"),
-        ("licence", json!("GPL-3.0"), "`licence` is not"),
-        ("category", json!("news"), "`category` is not"),
-        ("category", json!("gardening"), "there is no such category"),
-        ("sites", json!(["example.com"]), "`sites` is not"),
-        ("script", json!(true), "`script` is not"),
-        ("picture", json!("rates-00000000.png"), "the picture: "),
         (
-            "id",
-            json!("weather"),
-            "this is the name of a built-in plugin",
+            &["catalog", "make", "plugins", "list"],
+            2,
+            "",
+            "usage: inkberry",
         ),
+        (&["catalog", "look"], 2, "", "usage: inkberry"),
+        (&["catalog", "--help"], 0, "--withdrawn FILE", ""),
     ] {
-        keeper.write(&forged(key, to));
-        let wrong = keeper.check(None, GOOD);
+        let (its, said, wrong) = run(args, &store.folder);
+        assert_eq!(its, Some(code), "{args:?}: {said}{wrong}");
         assert!(
-            wrong.iter().any(|line| line.contains(expected)),
-            "{key}: {wrong:?}"
+            said.contains(out) && wrong.contains(error),
+            "{args:?}: {said}{wrong}"
         );
     }
-
-    let mut twice = good.clone();
-    twice.plugins.push(line.clone());
-    let mut first = line.clone();
-    first.id = "zebra".to_owned();
-    let mut order = good.clone();
-    order.plugins.insert(0, first);
-    for file in [twice, order] {
-        keeper.write(&file);
-        let wrong = form(&keeper.catalog());
-        assert!(
-            wrong.iter().any(|line| line.contains("not in its place")),
-            "{wrong:?}"
-        );
-    }
-    for withdrawn in [
-        json!({ "why": "harmful" }),
-        json!({ "sha256": other, "why": "bored" }),
-        json!({ "sha256": other, "link": "https://example.com/", "why": "broken" }),
-    ] {
-        let mut file = good.clone();
-        file.withdrawn = vec![serde_json::from_value(withdrawn).unwrap()];
-        keeper.write(&file);
-        assert!(form(&keeper.catalog())[0].starts_with("`withdrawn`"));
-    }
-
-    keeper.write(&good);
-    let pictures = keeper.catalog().join("pictures");
-    let name = pictures.join(&line.picture);
-    let picture = fs::read(&name).unwrap();
-    fs::write(&name, "another").unwrap();
-    assert!(form(&keeper.catalog())[0].contains("letters of another one"));
-    fs::write(&name, picture).unwrap();
-    fs::write(pictures.join("more.png"), "").unwrap();
+    fs::remove_file(store.plugins().join("rates/LICENSE")).unwrap();
+    let (code, _, wrong) = run(&["catalog", "check", "plugins"], &store.folder);
     assert_eq!(
-        form(&keeper.catalog()),
-        ["pictures/more.png: no entry has it"]
+        (code, &*wrong),
+        (
+            Some(1),
+            "rates: no file LICENSE: it has the text of the licence\n"
+        )
     );
-    fs::remove_file(pictures.join("more.png")).unwrap();
-    let spaces = serde_json::to_string(&good).unwrap();
-    fs::write(keeper.list(), spaces).unwrap();
-    assert!(form(&keeper.catalog())[0].contains("the tool does not write"));
-
-    keeper.write(&good);
-    let mut higher = good.clone();
-    higher.plugins[0].version = "1.0.0".parse().unwrap();
-    higher.plugins[0].sha256 = other;
-    let wrong = keeper.check(Some(&higher), GOOD);
-    assert_eq!(wrong, ["rates: the version is not higher than 1.0.0"]);
-    let fork = keeper.check(None, &Says(Ok(false)));
-    assert_eq!(
-        fork,
-        ["rates: no branch and no tag of this repository has the commit"]
-    );
-    let silent = keeper.check(None, &Says(Err("git: not there".to_owned())));
-    assert_eq!(silent, ["rates: git: not there"]);
-}
-
-#[test]
-fn with_before_only_changes_are_fetched() {
-    let keeper = Keeper::new("before");
-    keeper.hosts.push(REPO, MAIN, &rates("1.0.0", ""));
-    keeper.add(LINK).unwrap();
-    let file = keeper.read();
-    keeper.hosts.remove(REPO);
-    keeper.hosts.asked();
-    let nobody = &Says(Err("nobody is asked".to_owned()));
-    assert_eq!(keeper.check(Some(&file), nobody), Vec::<String>::new());
-    assert!(keeper.hosts.asked().is_empty());
-    let all = keeper.check(None, GOOD);
-    assert!(all[0].contains("has no such page"), "{all:?}");
-}
-
-/// Repositories on this computer.
-fn holds(name: &str, commit: &str) -> Result<bool, String> {
-    let git = Copied(|repo| format!("{}/{}", env!("CARGO_TARGET_TMPDIR"), repo.path));
-    let repo = Repo {
-        host: Host::GitHub,
-        path: name.to_owned(),
-    };
-    git.holds(&repo, commit)
-}
-
-#[test]
-fn an_author_may_go_on_pushing() {
-    let repo = folder("pushing");
-    git(&repo, &["init", "--quiet", "--initial-branch", "main"]);
-    let first = commit(&repo, "a", "one");
-    commit(&repo, "a", "two");
-    assert_eq!(holds("publish-pushing", &first), Ok(true));
-    git(&repo, &["checkout", "--quiet", "--orphan", "new"]);
-    let released = commit(&repo, "a", "three");
-    git(&repo, &["tag", "v1"]);
-    git(&repo, &["checkout", "--quiet", "main"]);
-    git(&repo, &["branch", "--quiet", "-D", "new"]);
-    assert_eq!(
-        holds("publish-pushing", &released),
-        Ok(true),
-        "a tag has it"
-    );
-    assert!(holds("publish-not-there", &first).is_err());
-}
-
-#[test]
-fn a_commit_of_a_fork_is_noticed() {
-    let repo = folder("fork");
-    git(&repo, &["init", "--quiet", "--initial-branch", "main"]);
-    commit(&repo, "a", "one");
-    // It lies in the repository, as those of a fork do on GitHub, but nothing leads to it.
-    git(&repo, &["checkout", "--quiet", "-b", "theirs"]);
-    let theirs = commit(&repo, "a", "from a fork");
-    git(&repo, &["update-ref", "refs/pull/1/head", &theirs]);
-    git(&repo, &["checkout", "--quiet", "main"]);
-    git(&repo, &["branch", "--quiet", "-D", "theirs"]);
-    assert_eq!(holds("publish-fork", &theirs), Ok(false));
-    assert_eq!(holds("publish-fork", &"0".repeat(40)), Ok(false));
-}
-
-#[test]
-fn a_newer_version_is_named() {
-    let keeper = Keeper::new("newer");
-    keeper.hosts.push(REPO, MAIN, &rates("1.0.0", ""));
-    keeper.add(LINK).unwrap();
-    let look = || newer(&keeper.catalog(), &keeper.hosts).unwrap();
-    assert!(look().is_empty());
-    keeper.hosts.push(REPO, MAIN, &rates("0.9.0", ""));
-    assert!(look().is_empty());
-    keeper.hosts.push(REPO, MAIN, &rates("1.1.0", ""));
-    assert_eq!(
-        look(),
-        [format!("rates 1.1.0, was 1.0.0: tools/catalog add {LINK}")]
-    );
-    keeper.hosts.silence(&["github.com"]);
-    assert_eq!(look(), ["rates: github.com does not answer"]);
 }

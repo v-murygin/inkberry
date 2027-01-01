@@ -22,8 +22,9 @@ This page is for people who change the program. It says how the parts work toget
 1. A panel on the wall that is useful every day without touching it.
 2. A press is acknowledged at once and answered as fast as the panel allows.
 3. Everything can be set up from a phone.
-4. Someone without a board can write a plugin and see it at once.
-5. The same program and the same plugins work on very different panels, with any number of buttons.
+4. A plugin that somebody else has written is found and installed with a few presses.
+5. Someone without a board can write a plugin and see it at once.
+6. The same program and the same plugins work on very different panels, with any number of buttons.
 
 **It has failed if** a plugin can freeze it or trap the user on a screen, if a press seems to be ignored, if it loses settings when the power goes, or if a new panel or language needs changes all over the code.
 
@@ -41,6 +42,7 @@ It does not try to be everything. There is no server of the project, no account,
 | A picture | a short process of its own | it costs about 0.1 seconds, ends hangs and crashes, and gives its memory back |
 | Code in plugins | JavaScript in QuickJS, and Python in [Monty](https://github.com/pydantic/monty) | most people know one of them. Engines have security holes, so they run only in the short process, see [Two languages](#two-languages) |
 | Web services for plugins | a script of the plugin names the requests, the program sends them | anybody can connect any service without a change of the program, and still no code of a stranger has a network |
+| Where plugins live | six are built in, all others in the repository [inkberry-plugins](https://github.com/v-murygin/inkberry-plugins) | a plugin can come or change on any day without a release of the program, and the program stays small |
 | Phone pages | finished HTML with a little script | small, and can be tested as text |
 | Sign-in | a code on the panel | proves that the person is at the device, and nobody can forget it |
 | Translations | JSON files with plural forms, as in i18next | tools for translators know them |
@@ -72,15 +74,14 @@ crates/inkberry/  the program
   web             server, sign-in, pages
   own/  pages/    Home and notices; templates, styles and scripts of the phone pages
 panels/  plugins/  themes/  locales/  fonts/
-examples/         plugins that others install by their link
-catalog/          the list of plugins that every board reads
 packaging/        the installer, the services, and system.sh, all that root does for the program
-skills/           how an AI assistant makes a plugin
 ```
+
+The other plugins, the guides for their authors, the skill for AI assistants and the list that every board reads are in [inkberry-plugins](https://github.com/v-murygin/inkberry-plugins), see [The list](#the-list). `docs/plugins/` here has only what tests compare with the code.
 
 - `crates/core` forbids unsafe code. The program denies it except where it cannot do without: `job/limit.rs`, an allocator that counts; `job/confine.rs`, the filter of the kernel; `memory.rs`, a setting of the C library; and one line of `job/script.rs`, which reads the bytes that a script gives to `fetch`.
 - Code blocks and runs on threads: the main loop, buttons, light, panel, files, web, and a short one for each job and each fetch, so that a slow site or a slow card holds up no picture. `async` stays inside `web`.
-- There are three traits of our own, for what tests have to replace: `Fetch`, `Display`, and `Git` for the command that keeps the list of plugins.
+- We have traits of our own only for what tests have to replace, such as `Fetch` and `Display`.
 - One list each names the languages (`languages.rs`), the themes (`themes.rs`) and the panels (`FILES` in `panel/files.rs`). Besides, the code names only the theme that counts without a choice, `calendar`.
 
 ## From an event to a picture
@@ -188,17 +189,17 @@ The ending of a file, `.js` or `.py`, tells the language. Both get the same data
 - **What is open:** Monty is a beta, and lacks a part of the language and most of the library. Each release changes its interface, so `Cargo.toml` names one exact version. A new one can change what a plugin may use: run the tests, and compare the list in [plugins/reference.md](plugins/reference.md#in-python).
 - `hmac` and `urllib.parse`, which Monty lacks, and `fetch` are small files of ours in `job/python/`.
 
-So the documents recommend JavaScript to whoever has no preference.
+So the [guide for authors](https://github.com/v-murygin/inkberry-plugins/blob/main/docs/web.md#which-language) says: no script where an address is enough, otherwise JavaScript, and Python only for a service that wants its requests signed.
 
 ## Plugins by other people
 
-A plugin comes from its link, from a ZIP file or from the list, and all three go the same way. [plugins/share.md](plugins/share.md#give-it-to-others) says what authors have to do.
+A plugin comes from the list, from its link or from a ZIP file, and all three go the same way; only the question before differs, see [One press](#one-press). [Try and share a plugin](https://github.com/v-murygin/inkberry-plugins/blob/main/docs/share.md) says what authors have to do.
 
 **Taking one in**
 
 - A link leads to a public repository on GitHub, GitLab or Codeberg. The board asks for the newest commit in git's own protocol and fetches the archive of exactly this commit, so it needs neither git nor an account.
 - The archive goes to the memory card and is read as a stream, with limits on size and number. **No path out of it is ever written:** only files with known names are taken, and the program puts their addresses together itself.
-- A person sees the picture of the first sample and what the plugin may do, and then decides. That picture is drawn as every other one, so a plugin that cannot draw never replaces one that works. Agreed is what the page showed: if the installed version has changed since, the page comes again.
+- A person sees a picture and what the plugin may do, and then decides. Before anything is installed, the board draws the first sample as it draws every page, so a plugin that cannot draw never replaces one that works. Agreed is what the page showed: if the installed version has changed since, the page comes again.
 - **Nobody declares rights.** `rights` in the core reads them from the manifest: sites, devices at home, settings in addresses, calendars, place, photos, what people write, a script. A list by the author could differ from what the plugin does. A device at home needs a tick of its own, and so does an address that a person types.
 - Files are written and synced in a folder beside, and then only renamed. So when the power goes, either the old or the new plugin is whole. `.source.json` in the folder of the plugin says where it came from, with a hash of its files.
 - One check runs at a time, because two would need the memory twice. Of every plugin the templates, the script and the texts of two languages stay in memory, so there are limits for one and for all together; samples and other languages are read from the card when a page wants them.
@@ -218,12 +219,28 @@ A plugin comes from its link, from a ZIP file or from the list, and all three go
 - A tag and a file have no new versions. What came from the list follows the list, not its repository.
 - Settings, hours, photos and what was written stay.
 
-**Listing it**
+### The list
 
-- The list is `catalog/` in this repository: a file and one picture for each plugin. The board fetches it from GitHub and keeps it; the phone asks only the board.
-- An entry names a commit and the hash of the files, so nobody gets anything but what was looked through. Everything else in it is made from the files of the plugin, also its category, which is one of eleven words.
-- An author asks with a form and gives the link. [CONTRIBUTING.md](../CONTRIBUTING.md#add-a-plugin-to-the-list) says what the makers look at, in the first version and in each later one. That is no promise that a plugin is safe, and the pages do not say so.
-- `withdrawn` in the same file warns of a plugin by its link or its hash. Then nobody can install it any more, and who has it reads the warning. Nothing is deleted from a board.
+"More plugins" on the phone is the list of [inkberry-plugins](https://github.com/v-murygin/inkberry-plugins), the store. There each plugin is a folder, `plugins/ID/`, and the name of the folder is its id.
+
+- **Two ways in:** an author opens a pull request with the folder, or gives the link of a repository of their own in a form, and a keeper copies the files. Either way the files lie in the store and are read there before they are merged. [Its CONTRIBUTING.md](https://github.com/v-murygin/inkberry-plugins/blob/main/CONTRIBUTING.md) says what the keepers look at, in the first version and in each later one. That is no promise that a plugin is safe, and the pages do not say so.
+- **The list is made, never written.** After each change of a plugin on the branch `main` there, a workflow runs `inkberry catalog make` and puts the result on the branch `catalog`: `plugins.json` and one picture for each plugin. So an entry cannot say anything but what the files say, nobody forgets it, and two authors never change the same line.
+- **An entry names a commit and the hash of the files,** so a board installs exactly what was looked through, also while the next version is being written. The picture is no part of the plugin and not in the hash, so `inkberry catalog check` names one that has changed. A plugin that has not changed keeps its entry. Everything else in it is made from the files too: texts, category, which is one of eleven words, and what the plugin may do.
+- The board fetches the list and the pictures from GitHub and keeps them; the phone asks only the board.
+- **`withdrawn.json`** in the store is the one part that people write. It warns of a plugin by its link or its hash. Then nobody can install it any more, and who has it reads the warning. Nothing is deleted from a board.
+- `inkberry catalog` is for the store and its authors, and no board needs it. It is a part of the program so that the store needs no Rust, and checks a plugin with the same code that later reads it on the board.
+
+### One press
+
+On a card in the list stand the picture, the name, the author, one sentence, what the plugin may do and whether it needs a key. **Install** there installs at once and opens the page on which the plugin is set up and added.
+
+**Why that is still the decision of a person.** What a page in between would say stands on the card already, in the same plain words, beside the button. It is read from the manifest like everywhere, and the hash makes sure that the files are those which the card is about, also when a press that failed is tried again. People have read these files. And nothing is on the panel until the plugin has been added on the next page. A question that always comes and says nothing new is soon pressed away unread, also on the day when it matters.
+
+So a page comes before only where there is something to decide:
+
+- **A device at home or an address that a person types** needs its tick, also for a plugin from the list: some devices do something as soon as they are asked, and nobody but the person knows which one it is. The page with the tick comes first, and one more press installs the plugin.
+- **A link or a file from elsewhere** nobody has read. Its page comes first, with everything that it may do.
+- **An update that wants more** than the installed version shows first what is new.
 
 ## Phone pages
 

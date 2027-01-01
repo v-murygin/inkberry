@@ -2,6 +2,10 @@ name: Idea or wish
 description: Something that Inkberry or its plugin format should be able to do.
 labels: [enhancement]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Do you wish for a plugin, something new to see on the panel? Then please use [the form of inkberry-plugins](https://github.com/v-murygin/inkberry-plugins/issues/new/choose).
   - type: textarea
     id: need
     attributes:
