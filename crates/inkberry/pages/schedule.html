@@ -1,7 +1,7 @@
 {%- extends "layout.html" -%}
 {%- import "parts.html" as p -%}
 {%- if days is defined -%}
-{%- set css = ["form", "ask", "schedule", "why", "broken"] -%}
+{%- set css = ["form", "ask", "schedule", "why", "broken"] + ([] if refused else ["week"]) -%}
 {%- set still = ["places"] -%}
 {%- set js = ["day", "form", "hours", "sheets", "schedule"] -%}
 {%- set leave = true -%}
