@@ -9,6 +9,7 @@ use inkberry_core::manifest::Manifest;
 use inkberry_core::settings::Screen;
 use jiff::Timestamp;
 
+use crate::fetch::device::Stranger;
 use crate::fetch::ical::{Broken, Fault};
 use crate::fetch::{ErrorKind, FetchError, Site, for_script, for_source, open_meteo, unfilled};
 use crate::plugins::cut;
@@ -61,6 +62,8 @@ pub enum Kind {
     /// Not what was expected, or too large.
     Unreadable,
     NoAnswer,
+    /// A device at home has a certificate that nobody has agreed to, see `Cause::stranger`.
+    Stranger,
     /// The panel says nothing about itself.
     NotFound,
     /// The panel is not the one that was chosen, or nobody knows it yet.
@@ -76,6 +79,8 @@ pub struct Cause {
     pub kind: Kind,
     /// In English, for the plugin's author.
     pub text: String,
+    /// For `Kind::Stranger`: the device.
+    pub stranger: Option<Stranger>,
 }
 
 /// The most letters of a cause: a script can throw any text, and every page gets all problems.
@@ -84,7 +89,12 @@ const LONGEST_CAUSE: usize = 500;
 impl Cause {
     pub fn new(kind: Kind, text: impl Into<String>) -> Cause {
         let text = cut(&text.into(), LONGEST_CAUSE);
-        Cause { kind, text }
+        let stranger = None;
+        Cause {
+            kind,
+            text,
+            stranger,
+        }
     }
 }
 
@@ -105,6 +115,7 @@ impl From<&JobError> for Cause {
 impl From<FetchError> for Cause {
     fn from(error: FetchError) -> Cause {
         let kind = match error.kind {
+            _ if error.stranger.is_some() => Kind::Stranger,
             ErrorKind::Status(404 | 410) => Kind::Gone,
             ErrorKind::Status(401 | 403) => Kind::Forbidden,
             ErrorKind::OtherType | ErrorKind::OtherSite | ErrorKind::TooLarge => Kind::Unreadable,
@@ -115,7 +126,10 @@ impl From<FetchError> for Cause {
             | ErrorKind::NotSaved
             | ErrorKind::NoAnswer => Kind::NoAnswer,
         };
-        Cause::new(kind, error.text)
+        Cause {
+            stranger: error.stranger,
+            ..Cause::new(kind, error.text)
+        }
     }
 }
 
@@ -235,7 +249,10 @@ pub fn remedy(problem: &Problem, setup: &Setup) -> Option<Remedy> {
         Topic::Screen(id) if kind == Kind::Setting => Remedy::Settings(id.clone()),
         Topic::Screen(_) if kind == Kind::NotConfined => return None,
         Topic::Screen(id) => Remedy::Show(id.clone()),
-        Topic::Data(_) if kind == Kind::Setting || keys(problem, setup).is_some() => {
+        Topic::Data(_)
+            if [Kind::Setting, Kind::Stranger].contains(&kind)
+                || keys(problem, setup).is_some() =>
+        {
             Remedy::Settings(touches(problem, setup).into_iter().next()?)
         }
         Topic::Data(_) if kind == Kind::NotConfined => return None,
@@ -344,6 +361,9 @@ pub fn is_offline(problems: &[Problem], setup: &Setup) -> bool {
 /// The site that was asked. The rest of its address can hold a secret. None also if a script can ask
 /// several: nobody knows which one it was.
 pub(crate) fn host(problem: &Problem, setup: &Setup) -> Option<String> {
+    if let Some(stranger) = &problem.cause.stranger {
+        return Some(stranger.site.host.clone());
+    }
     if let Topic::Data(Feed::Source { screen, name }) = &problem.topic {
         let (screen, manifest) = setup.screen(screen)?;
         let mut sources = manifest.sources.iter();

@@ -17,7 +17,7 @@ use inkberry_core::input::{Entry, Line, LineButton, Note};
 use inkberry_core::job::{JobError, PluginEvent};
 use inkberry_core::manifest::{InputKind, Manifest, Origin};
 use inkberry_core::panel::Panel;
-use inkberry_core::settings::{Calendar, Hours, Link, Role, Screen, Secret, Settings};
+use inkberry_core::settings::{Calendar, Fingerprint, Hours, Link, Role, Screen, Secret, Settings};
 use jiff::Timestamp;
 use jiff::civil::{Date, time};
 use jiff::tz::TimeZone;
@@ -2218,6 +2218,10 @@ fn what_a_script_has_asked_follows_all_that_it_knows() {
         its.settings.screens[0]
             .secrets
             .insert("key".to_owned(), secret);
+    }));
+    assert!(!same(&|its| {
+        let trusted = &mut its.settings.screens[0].trusted;
+        trusted.insert("nas.lan:8006".to_owned(), Fingerprint([1; 32]));
     }));
     let changed = |change: &dyn Fn(&mut Manifest)| {
         let mut manifest = (*manifest).clone();

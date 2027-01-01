@@ -796,6 +796,7 @@ def load(ctx):
 
 - The hosts of `sites`, only with `https`, and none at home.
 - The host and port of each setting of the type `address`, with any path. It can be at home, and only there `http` is possible: another site is then asked with `https`, or refused if the address names a port. The board itself is refused.
+- A device at home may have a certificate that it has made itself, if its address is a private one or a name for home, such as `nas` or `nas.local`. The user compares its fingerprint on the page of the plugin and trusts it there; until then your script does not go on, and the device gets nothing. `inkberry load` tells the fingerprint and takes it with `--trust 192.168.1.20:8006=AB:CD:…`. Say in the label that such an address begins with `https://`.
 - A redirect leads only to the same ones. From an address that the user has typed, it also leads to the same host with or without `www.`, and from `http` to `https`. When the host or port changes, only `accept`, `accept-language`, `content-type` and `user-agent` of your headers go along, so a key does not. A body never goes along: a 307 or 308 to another host is refused then. After a 301, 302 or 303 a POST goes on as a GET without its body, as in a browser.
 
 People see the whole list before they install the plugin, and that each site may learn all of the settings. So name the hosts one by one and avoid `*.` where you can.

@@ -36,6 +36,8 @@ use super::pages::calendars::Trials;
 use super::pages::form::{self, Form};
 use super::pages::{self, Visit};
 use super::{Connection, others, uploads, whole};
+use crate::fetch::device::Stranger;
+use crate::fetch::for_script;
 use crate::fetch::ical::{Fault, Trial};
 use crate::fetch::places::Found;
 use crate::others::{Fault as NoPlugin, Look, News, Seen, Source, Staged, Wanted};
@@ -63,7 +65,7 @@ const FILES: &[(&str, &[u8])] = files![
     "css/install.css"
     "js/room.js" "js/site.js" "js/day.js" "js/form.js" "js/hours.js" "js/sheets.js" "js/panel.js"
     "js/panel-parts.js" "js/fly.js" "js/in.js" "js/plugin.js" "js/schedule.js" "js/buttons.js" "js/link.js"
-    "js/language.js" "js/tasks.js" "js/photos.js" "js/place.js" "js/install.js" "photo.js"
+    "js/language.js" "js/tasks.js" "js/photos.js" "js/place.js" "js/install.js" "js/trust.js" "photo.js"
     "live.js" "fonts/onest.woff2" "fonts/sofia.woff2" "img/plaster.webp" "img/sun.svg"
     "img/gold.svg" "img/moon.svg" "img/icon.svg" "img/code.svg"
 ];
@@ -130,6 +132,21 @@ impl State {
     /// Whether the program runs without its panel, see `Problem::lacks_panel`.
     pub fn lacks_panel(&self) -> bool {
         self.problems.iter().any(Problem::lacks_panel)
+    }
+
+    /// The device that a plugin asks and whose certificate, as it is now, nobody has agreed to.
+    pub fn stranger(&self, id: &str) -> Option<&Stranger> {
+        let (screen, manifest) = self.setup.screen(id)?;
+        let whom = for_script(manifest, screen);
+        let problems = self.problems.iter().filter(|problem| {
+            matches!(&problem.topic, Topic::Data(Feed::Source { screen, .. }) if screen == id)
+        });
+        let mut strangers = problems.filter_map(|problem| problem.cause.stranger.as_ref());
+        strangers.find(|its| {
+            // The address can be another one since the problem came up.
+            let trusted = screen.trusted.get(&its.site.name());
+            whom.has_typed(&its.site) && trusted != Some(&its.fingerprint)
+        })
     }
 
     /// Whether a plugin has a picture now. If not, the loop need not be asked for one.

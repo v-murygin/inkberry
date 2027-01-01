@@ -12,18 +12,22 @@ use std::time::Instant;
 
 use axum::http::StatusCode;
 use axum::http::header::{CONTENT_TYPE, LOCATION};
+use inkberry::fetch::Site;
+use inkberry::fetch::device::Stranger;
 use inkberry::fetch::places::Found;
 use inkberry::others::{Look, Newer, News};
 use inkberry::plugins::Refused;
 use inkberry::problems::{Cause, Kind, Problem, Topic};
 use inkberry::run::Subject;
 use inkberry::web::site::Saved;
-use inkberry_core::app::{Page, Setup};
+use inkberry_core::app::{Feed, Page, Setup};
 use inkberry_core::change::{Change, Refusal};
 use inkberry_core::data::Place;
 use inkberry_core::image::Palette;
 use inkberry_core::manifest::Manifest;
-use inkberry_core::settings::{Calendar, Hours, Link, Role, Screen, Secret, Settings, Weekday};
+use inkberry_core::settings::{
+    Calendar, Fingerprint, Hours, Link, Role, Screen, Secret, Settings, Weekday,
+};
 use jiff::Timestamp;
 use jiff::civil::time;
 use serde_json::json;
@@ -662,6 +666,7 @@ fn a_form_shows_what_is_set() {
         imperial: Some(false),
         settings: values.as_object().unwrap().clone(),
         secrets: BTreeMap::new(),
+        trusted: BTreeMap::new(),
         out: false,
         rests_on: None,
     };
@@ -1983,4 +1988,121 @@ fn another_address_wants_the_secret_again() {
     list(&world, screen);
     let html = page(&world, "/plugins/alone");
     assert!(html.contains("Saved. No page shows it again.") && !html.contains(hint));
+}
+
+/// Says that this device has answered with this certificate.
+fn meet(world: &World, address: &str, fingerprint: Fingerprint) {
+    let stranger = Stranger {
+        site: Site::of(address).unwrap(),
+        fingerprint,
+    };
+    world.state.lock().unwrap().problems = vec![Problem {
+        topic: Topic::Data(Feed::Source {
+            screen: "house".to_owned(),
+            name: "house".to_owned(),
+        }),
+        cause: Cause {
+            stranger: Some(stranger),
+            ..Cause::new(Kind::Stranger, "nobody has agreed")
+        },
+        since: None,
+        kept: None,
+    }];
+}
+
+/// What the plugin House may take for real.
+fn trusted(world: &World) -> Vec<(String, Fingerprint)> {
+    let settings = settings(world);
+    let its = settings.screens.iter().find(|its| its.id == "house");
+    its.unwrap().trusted.clone().into_iter().collect()
+}
+
+const TRUST: &str = "id=\"trust\"";
+
+#[test]
+fn a_person_trusts_the_certificate_of_a_device() {
+    let device = "https://192.168.1.20:8006";
+    let (first, second) = (Fingerprint([0xab; 32]), Fingerprint([0xcd; 32]));
+    let world = house();
+    let save = |changes: &[(&str, &str)]| {
+        let fields = sent(&page(&world, "/plugins/house"), EDIT);
+        let answer = world.post("/change", &encoded(&with(&fields, changes)));
+        assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.text());
+    };
+    // A certificate of its own never counts there, so nothing need be awaited.
+    save(&[("settings.address", "https://a.example:8006")]);
+    assert!(!page(&world, "/plugins/house?saved").contains("trust"));
+    save(&[("settings.address", device), ("secret.token", KEY)]);
+    for address in ["/plugins/house", "/plugins/house/added"] {
+        let asks = |query: &str| page(&world, &format!("{address}{query}"));
+        assert!(!asks("").contains("trust"), "nothing has been asked");
+        // It may answer in a moment.
+        assert!(asks("?saved").contains("src=\"/js/trust.js\""));
+    }
+
+    meet(&world, device, first);
+    for address in ["/plugins/house", "/plugins/house/added"] {
+        let html = page(&world, &format!("{address}?saved"));
+        assert!(!html.contains("/js/trust.js"), "it is known already");
+        let slip = between(&html, TRUST, "</section>");
+        let words = words(&format!("<section {slip}"));
+        for says in ["really your device", "192.168.1.20 ", "Proxmox"] {
+            assert!(words.contains(says), "{says}: {words}");
+        }
+        assert!(words.contains(&["AB"; 32].join(":")), "{words}");
+    }
+
+    let form = sent(&page(&world, "/plugins/house"), TRUST);
+    // Not to something else, and not by somebody else.
+    for wrong in [
+        ("fingerprint", &*second.to_string()),
+        ("fingerprint", "AB:CD"),
+        ("site", "192.168.1.21:8006"),
+        ("id", "weather"), // another plugin
+    ] {
+        let answer = world.post("/change", &encoded(&with(&form, &[wrong])));
+        assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY, "{wrong:?}");
+        let html = answer.text();
+        assert_eq!(
+            html.contains("another certificate than the one you compared"),
+            wrong.1 != "AB:CD"
+        );
+    }
+    let answer = world.ask("POST", "/change", "", &encoded(&form));
+    assert_eq!(answer.status, StatusCode::UNAUTHORIZED);
+    // Another device has come in its place while the person compared. Who presses again by habit must
+    // not find the button for that one.
+    meet(&world, device, second);
+    let answer = world.post("/change", &encoded(&form));
+    assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY);
+    let html = answer.text();
+    assert!(!html.contains(TRUST) && !html.contains(&second.to_string()));
+    assert_eq!(trusted(&world), []);
+    meet(&world, device, first);
+
+    // Whoever presses twice gets the same answer.
+    for _ in 0..2 {
+        let answer = world.post("/change", &encoded(&form));
+        assert_eq!(answer.status, StatusCode::SEE_OTHER, "{}", answer.text());
+        let next = answer.headers[LOCATION].to_str().unwrap();
+        assert!(next.starts_with("/plugins/house?saved"), "{next}");
+        assert_eq!(trusted(&world), [("192.168.1.20:8006".to_owned(), first)]);
+    }
+    assert!(!page(&world, "/plugins/house").contains(TRUST));
+    assert_eq!(secrets(&world), [("token".to_owned(), KEY.to_owned())]);
+
+    meet(&world, device, second);
+    let html = page(&world, "/plugins/house");
+    let slip = between(&html, TRUST, "</section>");
+    assert!(slip.contains("still your device"), "{slip}");
+    world.post("/change", &encoded(&sent(&html, TRUST)));
+    assert_eq!(trusted(&world), [("192.168.1.20:8006".to_owned(), second)]);
+
+    save(&[
+        ("settings.address", "https://192.168.1.21:8006"),
+        ("secret.token", KEY),
+    ]);
+    assert_eq!(trusted(&world), []);
+    let html = page(&world, "/plugins/house");
+    assert!(!html.contains(TRUST), "that was the other device");
 }

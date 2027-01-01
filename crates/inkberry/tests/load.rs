@@ -2,6 +2,8 @@
 #![cfg(all(feature = "scripts", feature = "python"))]
 
 mod common;
+#[path = "common/device.rs"]
+mod device;
 #[path = "common/server.rs"]
 mod server;
 #[path = "common/supply.rs"]
@@ -16,8 +18,9 @@ use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
+use device::{Device, Identity, device, device_with};
 use inkberry::fetch::exchange::{Answered, Exchange};
 use inkberry::fetch::{Fetch, FetchError, FetchRequest, Live, Reach};
 use inkberry::job::{Fetched, Shown, run};
@@ -28,13 +31,18 @@ use inkberry_core::image::{Look, Palette, Profile};
 use inkberry_core::job::{JobReply, Output};
 use inkberry_core::manifest::{Manifest, Origin};
 use inkberry_core::panel::known;
-use inkberry_core::settings::{Screen, Secret, Settings, Turn};
+use inkberry_core::settings::{Fingerprint, Screen, Secret, Settings, Turn};
 use png::{BitDepth, ColorType, Encoder};
+use rustls::SupportedProtocolVersion;
+use rustls::version::{TLS12, TLS13};
 use serde_json::{Value, json};
 use server::{Server, redirect, reply, serve, untouched, url_of};
 use supply::live;
 
 const KEY: &str = "s3cret/key+1";
+
+/// How long one request may take.
+const LIMIT: Duration = Duration::from_secs(10);
 
 /// Runs `code` with this address in the setting `address` and `KEY` in `token`.
 fn load(address: &str, code: &str) -> Delivery {
@@ -42,10 +50,11 @@ fn load(address: &str, code: &str) -> Delivery {
 }
 
 fn ask(setup: &Setup) -> Delivery {
-    let supply = live(Arc::new(Live::new(
-        Reach::ThisComputerToo,
-        Duration::from_secs(10),
-    )));
+    ask_within(setup, LIMIT)
+}
+
+fn ask_within(setup: &Setup, limit: Duration) -> Delivery {
+    let supply = live(Arc::new(Live::new(Reach::ThisComputerToo, limit)));
     let feed = Feed::Source {
         screen: "one".to_owned(),
         name: "it".to_owned(),
@@ -1152,4 +1161,189 @@ fn load_records_a_sample() {
     );
     assert_eq!(sample["settings"], json!({ "town": "Berlin" }));
     assert_eq!(sample["state"], json!({ "count": 3 }));
+}
+
+/// Asks a device as the setting `address` says, with the key.
+const ASKS: &str = r#"
+    export const load = async ({ settings: { address, token } }) => {
+        const answer = await fetch(address + "/nodes", { headers: { Authorization: token } });
+        return answer.json();
+    };
+"#;
+
+const VERSIONS: [&[&SupportedProtocolVersion]; 2] = [&[&TLS12], &[&TLS13]];
+
+/// A plugin for this device, whose certificate somebody has agreed to if it is given.
+fn setup_for(device: &Device, trusted: Option<Fingerprint>) -> Setup {
+    let mut setup = setup(&device.url, ASKS);
+    let trusted = trusted.map(|its| (device.site.clone(), its));
+    setup.settings.screens[0].trusted = trusted.into_iter().collect();
+    setup
+}
+
+/// The device whose certificate somebody has to agree to. `problem` takes the words.
+fn stranger(delivery: &Delivery) -> Option<(String, Fingerprint)> {
+    let stranger = delivery.problems[0].1.stranger.as_ref();
+    stranger.map(|its| (its.site.name(), its.fingerprint))
+}
+
+#[test]
+fn a_device_hears_nothing_before_somebody_agrees_to_its_certificate() {
+    let device = device(r#"{ "nodes": 3 }"#);
+    let first = device.identity.lock().unwrap().fingerprint();
+    let refused = ask(&setup_for(&device, None));
+    assert_eq!(stranger(&refused), Some((device.site.clone(), first)));
+    let (kind, text) = problem(refused);
+    assert_eq!(kind, Kind::Stranger);
+    let expected = format!("127.0.0.1: nobody has agreed to its certificate, SHA-256 {first}");
+    assert_eq!(text, expected);
+    assert_eq!(*device.heard.lock().unwrap(), [""; 0]);
+
+    let agreed = setup_for(&device, Some(first));
+    assert_eq!(value(ask(&agreed)), json!({ "nodes": 3 }));
+    // It takes one connection after another, so this is all that the first one has brought too.
+    let heard = std::mem::take(&mut *device.heard.lock().unwrap());
+    let [heard] = &heard[..] else {
+        panic!("{heard:?}");
+    };
+    assert!(heard.starts_with("GET /nodes") && heard.contains(KEY));
+
+    // A new certificate of the same device, or another device in its place.
+    *device.identity.lock().unwrap() = Identity::new();
+    let second = device.identity.lock().unwrap().fingerprint();
+    let changed = ask(&agreed);
+    assert_eq!(stranger(&changed), Some((device.site.clone(), second)));
+    value(ask(&setup_for(&device, Some(second))));
+    assert_eq!(device.heard.lock().unwrap().len(), 1);
+}
+
+/// Anybody can copy the certificate, because the device shows it to everybody. Each version of TLS has
+/// another signature, and many devices at home have only the old one.
+#[test]
+fn a_certificate_without_its_key_is_refused() {
+    for versions in VERSIONS {
+        let device = device_with("{}", versions);
+        let fingerprint = device.identity.lock().unwrap().fingerprint();
+        let agreed = setup_for(&device, Some(fingerprint));
+        value(ask(&agreed));
+        device.heard.lock().unwrap().clear();
+
+        let mut identity = device.identity.lock().unwrap();
+        *identity = Identity::new().with_the_certificate_of(&identity);
+        drop(identity);
+        let refused = ask(&agreed);
+        assert_eq!(stranger(&refused), None);
+        let (kind, text) = problem(refused);
+        assert_eq!(kind, Kind::NoAnswer, "{text}");
+        assert!(text.contains("BadSignature"), "{text}");
+        assert_eq!(*device.heard.lock().unwrap(), [""; 0]);
+    }
+}
+
+/// Few people renew it. That it has run out makes it neither better nor worse than another.
+#[test]
+fn an_old_certificate_is_agreed_to_like_any_other() {
+    for versions in VERSIONS {
+        let device = device_with("{}", versions);
+        *device.identity.lock().unwrap() = Identity::until(b"210101000000Z");
+        let fingerprint = device.identity.lock().unwrap().fingerprint();
+        let other = Identity::new().fingerprint();
+        for trusted in [None, Some(other)] {
+            let refused = ask(&setup_for(&device, trusted));
+            assert_eq!(stranger(&refused), Some((device.site.clone(), fingerprint)));
+        }
+        assert_eq!(*device.heard.lock().unwrap(), [""; 0]);
+        value(ask(&setup_for(&device, Some(fingerprint))));
+    }
+}
+
+/// Whoever sends one byte after another would otherwise stop the plugin for days.
+#[test]
+fn a_slow_handshake_ends_in_time() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = url_of(&listener).replace("http:", "https:");
+    thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        // A long message of the handshake that never ends.
+        let mut next: &[u8] = &[0x16, 3, 3, 0x3f, 0xff, 2, 0, 0xff, 0xff];
+        while stream.write_all(next).is_ok() {
+            next = &[3];
+            thread::sleep(Duration::from_millis(50));
+        }
+    });
+    let begun = Instant::now();
+    let slow = ask_within(&setup(&address, ASKS), Duration::from_secs(1));
+    assert!(begun.elapsed() < LIMIT);
+    let (_, text) = problem(slow);
+    assert!(text.starts_with("127.0.0.1: took too long"), "{text}");
+}
+
+#[test]
+fn an_agreement_is_for_one_host_and_port() {
+    let device = device("{}");
+    let fingerprint = device.identity.lock().unwrap().fingerprint();
+    let port = device.site.split(':').next_back().unwrap();
+    for other in [
+        format!("localhost:{port}"),
+        "127.0.0.1:443".to_owned(),
+        "127.0.0.1".to_owned(),
+    ] {
+        let mut setup = setup(&device.url, ASKS);
+        setup.settings.screens[0].trusted = [(other.clone(), fingerprint)].into();
+        let (kind, _) = problem(ask(&setup));
+        assert_eq!(kind, Kind::Stranger, "{other}");
+    }
+    assert_eq!(*device.heard.lock().unwrap(), [""; 0]);
+    // For a name the case does not matter.
+    let mut setup = setup(&format!("https://LOCALHOST:{port}"), ASKS);
+    let site = format!("localhost:{port}");
+    let refused = ask(&setup);
+    assert_eq!(stranger(&refused), Some((site.clone(), fingerprint)));
+    setup.settings.screens[0].trusted = [(site, fingerprint)].into();
+    value(ask(&setup));
+}
+
+/// Not even to another device that the same plugin may ask and that is trusted as well.
+#[test]
+fn a_trusted_device_leads_nowhere_else() {
+    let (device, other) = (device("{}"), device("{}"));
+    let fingerprint = device.identity.lock().unwrap().fingerprint();
+    let port = device.site.split(':').next_back().unwrap();
+    let second = other.identity.lock().unwrap().fingerprint();
+    let same = format!("localhost:{port}");
+    let mut setup = setup_for(&device, Some(fingerprint));
+    let screen = &mut setup.settings.screens[0];
+    screen
+        .settings
+        .insert("second".to_owned(), json!(other.url));
+    screen.trusted.insert(other.site.clone(), second);
+    screen.trusted.insert(same.clone(), fingerprint);
+    let manifest = Arc::make_mut(setup.plugins.get_mut("one").unwrap());
+    let mut address = manifest.settings[0].clone();
+    address.key = "second".to_owned();
+    manifest.settings.push(address);
+    for to in [
+        other.url.clone(),
+        format!("https://{same}"),
+        format!("http://{}", device.site),
+    ] {
+        *device.reply.lock().unwrap() = redirect(&to);
+        let (kind, text) = problem(ask(&setup));
+        assert_eq!(kind, Kind::Unreadable, "{to}: {text}");
+        assert!(text.contains("a redirect to"), "{to}: {text}");
+        let heard = std::mem::take(&mut *device.heard.lock().unwrap());
+        assert_eq!(heard.len(), 1, "{to}: {heard:?}");
+    }
+    assert_eq!(*other.heard.lock().unwrap(), [""; 0]);
+}
+
+/// The script could show something else in place of the question.
+#[test]
+fn a_script_cannot_hide_such_a_device() {
+    let device = device("{}");
+    let code = "export const load = async ({ settings }) => {
+        try { await fetch(settings.address); } catch { }
+        return 1;
+    };";
+    assert_eq!(problem(ask(&setup(&device.url, code))).0, Kind::Stranger);
 }

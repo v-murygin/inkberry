@@ -31,6 +31,7 @@ A store of plugins on the phone, plugins that can ask any web service, many more
 - Plugins can connect any web service: a small script in JavaScript or Python asks with a key, with POST or several times in a row, and Inkberry sends the requests, only to the sites that the plugin names. [How to write one](https://github.com/v-murygin/inkberry-plugins/blob/main/docs/web.md)
 - Plugins can show pictures from the network, and ask an address that you enter, also at home
 - Keys and passwords for services: entered on the page of the plugin and never shown again
+- Devices at home that have made their certificate themselves, such as Proxmox: the page of the plugin shows its fingerprint, and you trust this one device with a button
 - `inkberry load` tries the requests of a plugin and records a sample
 - Python for these scripts is a beta and has only a part of the language. The old Zero W runs no scripts
 - The commands of 123 panels by Pimoroni and Waveshare, from 1" to 13.3". Only the Inky Impression 7.3" (Spectra 6) has been tried, the others are **untested**

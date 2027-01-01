@@ -5,6 +5,7 @@ use inkberry_core::app::{Meaning, Missing, Page, Setup, missing};
 use inkberry_core::buttons::{Press, meaning};
 use inkberry_core::change::{Change, offered};
 use inkberry_core::data::Shared;
+use inkberry_core::home::is_home;
 use inkberry_core::i18n::zone;
 use inkberry_core::manifest::{Action, InputKind, Manifest, Ready, Setting, SettingKind};
 use inkberry_core::rights::Rights;
@@ -18,7 +19,7 @@ use serde_json::json;
 use super::form::{self, Form};
 use super::others::{self, Given};
 use super::{Visit, start};
-use crate::fetch::{escape_all, unfilled};
+use crate::fetch::{Site, escape_all, for_script, unfilled};
 use crate::plugins::{LONGEST_ABOUT, LONGEST_NAME, Plugin, cut, tidy, written, written_in};
 use crate::problems::Kind;
 use crate::run::screen_title;
@@ -30,6 +31,7 @@ pub(super) const TEMPLATES: &[(&str, &str)] = &[
     ("added.html", include_str!("../../../pages/added.html")),
     ("never.html", include_str!("../../../pages/never.html")),
     ("town.html", include_str!("../../../pages/town.html")),
+    ("trust.html", include_str!("../../../pages/trust.html")),
 ];
 
 /// The page at `visit.path`, if it is one of these.
@@ -579,6 +581,8 @@ impl Visit {
                 lead,
                 address => &its.address,
                 show => (!missing.any() && !is_blank && !self.state.lacks_panel()).then(|| self.show_it()),
+                stranger => self.stranger(&screen.id),
+                asks_device => self.asks_device(its),
                 said => message.is_some().then_some("inputs.text.said"),
                 form => page,
                 gone => removal,
@@ -602,6 +606,33 @@ impl Visit {
         let label = json!({ "setting": self.label(its.plugin, setting) });
         let what = self.text_with("problems.what.setting", label);
         Some(self.sentences(&what, &self.text("problems.meanwhile.no_setting")))
+    }
+
+    /// The device whose certificate this plugin waits for, for trust.html.
+    fn stranger(&self, id: &str) -> Option<Value> {
+        let its = self.state.stranger(id)?;
+        let (screen, _) = self.state.setup.screen(id)?;
+        let site = its.site.name();
+        Some(context! {
+            host => &its.site.host,
+            fingerprint => its.fingerprint.to_string(),
+            is_changed => screen.trusted.contains_key(&site),
+            hidden => self.hidden(&Change::Trust {
+                id: id.to_owned(),
+                site,
+                fingerprint: its.fingerprint,
+            }),
+        })
+    }
+
+    /// Whether the plugin may just now be asking a device that turns out to be a stranger.
+    fn asks_device(&self, its: &Its) -> bool {
+        let whom = for_script(its.manifest(), &its.screen);
+        let may_be_one =
+            |site: &Site| is_home(&site.host) && !whom.trusted.contains_key(&site.name());
+        self.query.get("saved").is_some()
+            && self.state.stranger(&its.screen.id).is_none()
+            && whom.typed.iter().any(may_be_one)
     }
 
     /// Why a plugin does not appear, and what its picture is.
@@ -680,6 +711,8 @@ impl Visit {
             show => (!missing.any() && !is_blank && !takes_over && !self.state.lacks_panel())
                 .then(|| self.show_it()),
             is_sent => takes_over,
+            stranger => self.stranger(id),
+            asks_device => self.asks_device(&its),
             never => self.never(&its).filter(|_| self.hidden_by(&self.state.setup, id).is_some() && !its.screen.out),
         };
         Some(match is_message {

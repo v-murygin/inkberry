@@ -680,6 +680,7 @@ pub fn same_data(feed: &Feed, old: &Setup, new: &Setup) -> bool {
                     && (!is_script || of_script(old) == of_script(new))
                     && (&its.sources, &its.sites) == (&manifest.sources, &manifest.sites)
                     && before.secrets == screen.secrets
+                    && before.trusted == screen.trusted
                     && its.settings_with(&before.settings)
                         == manifest.settings_with(&screen.settings)
             })

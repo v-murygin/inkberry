@@ -60,13 +60,16 @@ const COMMANDS: [(&str, &[&str], &str); 9] = [
     ),
     (
         "load",
-        &["load <plugin> [--set KEY=VALUE]... [--sample NAME]"],
+        &["load <plugin> [--set KEY=VALUE]... [--trust DEVICE=FINGERPRINT]... [--sample NAME]"],
         "Asks the sites of a plugin once, shows every request, and prints the data that came.
   <plugin>      its folder, or the name of a built-in one
   --set KEY=VALUE
                 a setting, otherwise those of the sample NAME or of the first one. A key for a
                 service comes from the environment: INKBERRY_SECRET_API_KEY for the setting
                 `api-key`
+  --trust DEVICE=FINGERPRINT
+                a device at home that has made its certificate itself, by host and port, and the
+                SHA-256 of that certificate. Without it `load` tells what to write here
   --sample NAME writes the data and pictures into samples/NAME.json and beside it",
     ),
     (
@@ -205,15 +208,16 @@ fn render(plugin: &str, options: &[&str]) -> ExitCode {
 }
 
 fn load(plugin: &str, options: &[&str]) -> ExitCode {
-    let (mut set, mut sample) = (Vec::new(), None);
+    let (mut set, mut trust, mut sample) = (Vec::new(), Vec::new(), None);
     for option in options.chunks(2) {
         match option {
             ["--set", pair] => set.push(*pair),
+            ["--trust", pair] => trust.push(*pair),
             ["--sample", name] => sample = Some(*name),
             _ => return usage(),
         }
     }
-    done(trial::run(plugin, &set, sample))
+    done(trial::run(plugin, &set, &trust, sample))
 }
 
 fn fail(error: &str) -> ExitCode {

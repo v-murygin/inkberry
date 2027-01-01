@@ -1,14 +1,17 @@
 //! A request of a script: any method, headers and body, but only to those that the plugin may ask.
 
+use std::collections::BTreeMap;
 use std::io::{self, Read, Write};
 use std::time::Instant;
 
 use inkberry_core::home::is_home;
 use inkberry_core::load::Asked;
+use inkberry_core::settings::Fingerprint;
 use inkberry_core::sites::SiteName;
 use ureq::http::{HeaderMap, HeaderName, HeaderValue, Method, Request, Response};
 use ureq::{Body, RequestExt};
 
+use super::device::{Stranger, unknown};
 use super::{
     BUFFER, ErrorKind, FetchError, Live, NOT_PUBLIC, REDIRECTS, Site, at, join, location, reason,
 };
@@ -28,6 +31,8 @@ pub struct Whom {
     pub named: Vec<SiteName>,
     /// The sites of the addresses that a person has typed. They may be at home.
     pub typed: Vec<Site>,
+    /// `Screen::trusted`.
+    pub trusted: BTreeMap<String, Fingerprint>,
 }
 
 pub struct Exchange<'a> {
@@ -73,6 +78,11 @@ fn is_harmless(name: &HeaderName) -> bool {
 }
 
 impl Whom {
+    /// Whether a person has typed this site, or an address that may lead to it.
+    pub fn has_typed(&self, site: &Site) -> bool {
+        self.typed.iter().any(|its| leads_on(its, site))
+    }
+
     /// The site of `url`, if it may be asked. `from` is where a redirect comes from.
     fn allows(&self, url: &str, from: Option<&Site>) -> Result<Site, FetchError> {
         let site = Site::of(url)?;
@@ -188,9 +198,9 @@ impl Live {
         (method, headers, body): (&Method, &HeaderMap, Option<&[u8]>),
         end: Instant,
     ) -> Result<Response<Body>, FetchError> {
-        let agent = match whom.typed.iter().any(|its| leads_on(its, site)) {
-            true => &self.home,
-            false => &self.internet,
+        let agent = &match whom.has_typed(site) {
+            true => self.device(whom.trusted.get(&site.name()).copied()),
+            false => self.internet.clone(),
         };
         let mut request = Request::builder().method(method).uri(url);
         *request.headers_mut().expect("the address was read above") = headers.clone();
@@ -217,7 +227,16 @@ impl Live {
                     .run()
             }
         };
-        sent.map_err(reason)
+        sent.map_err(|error| match unknown(&error) {
+            Some(its) => FetchError {
+                stranger: Some(Stranger {
+                    site: site.clone(),
+                    fingerprint: its.0,
+                }),
+                ..FetchError::new(ErrorKind::NoAnswer, its.to_string())
+            },
+            None => reason(error),
+        })
     }
 }
 
@@ -320,6 +339,7 @@ mod tests {
             let whom = Whom {
                 named: Vec::new(),
                 typed: vec![Site::of(typed).unwrap()],
+                trusted: BTreeMap::new(),
             };
             let from = Site::of(from).unwrap();
             whom.allows(to, Some(&from)).is_ok()

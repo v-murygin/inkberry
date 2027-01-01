@@ -1,0 +1,7 @@
+{#- A device at home with a certificate that it has made itself: what to compare, and the button that
+    trusts it. `its` comes from `Visit::stranger`. trust.js looks for its id. form.css, plugin.css. -#}
+<section class="alarm slip" id="trust" role="alert"><h2>{{ t("plugins.trust." ~ ("changed" if its.is_changed else "title")) }}</h2>
+<p>{{ t("plugins.trust." ~ ("what_changed" if its.is_changed else "what"), host=its.host) }}</p>
+<p class="code">{{ its.fingerprint }}</p>
+<p>{{ t("plugins.trust.compare") }}</p>
+<form class="dos" method="post" action="/change">{{ p.fields(its.hidden) }}<button class="do main">{{ t("plugins.trust.act") }}</button></form></section>

@@ -1228,7 +1228,10 @@ pub(crate) fn ask(
                     secrets.hide_in(&mut value);
                     Ok(value)
                 }
-                Err(Cause { kind, text }) => Err(Cause::new(kind, secrets.hide(text))),
+                Err(cause) => Err(Cause {
+                    text: secrets.hide(cause.text),
+                    ..cause
+                }),
             }
         }
     }

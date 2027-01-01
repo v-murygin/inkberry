@@ -42,6 +42,7 @@
     "unknown": "Ce n’est pas possible ici. Choisissez autre chose.",
     "too_long": "C’est trop long. Le maximum est de {{count}} caractères.",
     "no_address": "Ce n’est pas une adresse complète. Écrivez-la ainsi : https://example.com/feed",
+    "other_certificate": "L’appareil présente maintenant un autre certificat que celui que vous avez comparé. Rouvrez la page et comparez à nouveau.",
     "no_secret": "Ce ne peut pas être une clé ni un mot de passe. Il faut une seule ligne de {{count}} caractères au maximum.",
     "too_many": "La liste est pleine. Supprimez d’abord un plugin.",
     "out_of_range": "Ce lieu n’est pas sur la carte.",
@@ -168,6 +169,7 @@
       "forbidden": "{{names}} : la source refuse les données",
       "unreadable": "{{names}} : la source envoie autre chose",
       "no_answer": "{{names}} : la source ne répond pas",
+      "stranger": "{{names}} : un certificat à comparer",
       "plain": "{{names}} : ne fonctionne pas pour l’instant",
       "calendar": "Le calendrier « {{name}} » ne s’ouvre pas"
     },
@@ -188,6 +190,7 @@
       "no_key": "{{host}} refuse l’accès au panneau. Rien n’est indiqué sous {{settings}}.",
       "unreadable": "{{host}} envoie autre chose que ce dont le plugin a besoin.",
       "no_answer": "{{host}} ne répond pas.",
+      "stranger": "{{host}} présente un certificat qu’il a créé lui-même et auquel personne n’a encore fait confiance. Vous pouvez le comparer et l’accepter sur la page du plugin.",
       "plain": "Impossible de charger ses données pour l’instant."
     },
     "meanwhile": {

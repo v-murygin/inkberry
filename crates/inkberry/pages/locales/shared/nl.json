@@ -41,6 +41,7 @@
     "unknown": "Dat kan hier niet. Kies iets anders.",
     "too_long": "Dit is te lang. Er passen hoogstens {{count}} tekens in.",
     "no_address": "Dit is geen volledig adres. Schrijf het zo: https://example.com/feed",
+    "other_certificate": "Het apparaat toont nu een ander certificaat dan je hebt vergeleken. Open de pagina opnieuw en vergelijk nog eens.",
     "no_secret": "Dit kan geen sleutel of wachtwoord zijn. Het moet één regel van hoogstens {{count}} tekens zijn.",
     "too_many": "De lijst is vol. Verwijder eerst een plug-in.",
     "out_of_range": "Deze plaats staat niet op de kaart.",
@@ -165,6 +166,7 @@
       "forbidden": "{{names}}: de bron weigert de gegevens",
       "unreadable": "{{names}}: de bron stuurt iets onverwachts",
       "no_answer": "{{names}}: geen antwoord van de bron",
+      "stranger": "{{names}}: een certificaat om te vergelijken",
       "plain": "{{names}}: werkt nu niet",
       "calendar": "De agenda “{{name}}” opent niet"
     },
@@ -185,6 +187,7 @@
       "no_key": "{{host}} geeft het paneel geen toegang. Bij {{settings}} is niets ingevuld.",
       "unreadable": "{{host}} stuurt iets anders dan de plug-in nodig heeft.",
       "no_answer": "{{host}} antwoordt niet.",
+      "stranger": "{{host}} toont een certificaat dat het zelf heeft gemaakt en dat nog niemand vertrouwt. Op de pagina van de plug-in kun je het vergelijken en vertrouwen.",
       "plain": "De gegevens kunnen nu niet worden geladen."
     },
     "meanwhile": {

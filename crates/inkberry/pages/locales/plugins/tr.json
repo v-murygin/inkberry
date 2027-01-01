@@ -53,6 +53,14 @@
       "forget": "Kaydedileni kaldır",
       "again": "Yazdığınız anahtar veya parola kaydedilmedi. Yeniden girin, çünkü hiçbir sayfa onu göstermez."
     },
+    "trust": {
+      "title": "Bu gerçekten sizin cihazınız mı?",
+      "what": "{{host}}, kendi oluşturduğu bir sertifika gösteriyor; bu bir tür pasaporttur. Panel bunun gerçek olup olmadığını anlayamaz ama siz anlayabilirsiniz. Siz güvenene kadar panel ona hiçbir şey göndermez, anahtarınızı da.",
+      "changed": "Bu hâlâ sizin cihazınız mı?",
+      "what_changed": "{{host}} artık güvendiğinizden farklı bir sertifika, yani bir tür pasaport gösteriyor. Sertifika yenilenince veya yerine başka bir cihaz yanıt verince böyle olur. Siz güvenene kadar panel ona hiçbir şey göndermez.",
+      "compare": "Bu parmak izini (SHA-256) cihazın gösterdiğiyle karşılaştırın. Proxmox’ta düğümü, ardından Sistem → Sertifikalar bölümünü ve orada pveproxy-ssl.pem dosyasını, listede yoksa pve-ssl.pem dosyasını açın. Başka cihazlar bunu ayarlarında sertifika, HTTPS veya güvenlik altında gösterir. Farklıysa veya bulamıyorsanız cihaza güvenmeyin: biri anahtarınızın peşinde olabilir.",
+      "act": "Aynı: bu cihaza güven"
+    },
     "name": {
       "copy": "İlkinden ayırt edebilmeniz için."
     },

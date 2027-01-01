@@ -822,6 +822,7 @@ fn all_problems() -> Vec<Problem> {
         Kind::Forbidden,
         Kind::Unreadable,
         Kind::NoAnswer,
+        Kind::Stranger,
         Kind::Setting,
         Kind::Plain,
     ];

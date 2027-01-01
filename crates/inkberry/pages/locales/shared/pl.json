@@ -43,6 +43,7 @@
     "unknown": "Tutaj to niemożliwe. Wybierz coś innego.",
     "too_long": "Za długie. Limit znaków: {{count}}.",
     "no_address": "To nie jest pełny adres. Zapisz go tak: https://example.com/feed",
+    "other_certificate": "Urządzenie pokazuje teraz inny certyfikat niż ten, który został porównany. Otwórz stronę ponownie i porównaj jeszcze raz.",
     "no_secret": "To nie może być klucz ani hasło. Musi to być jeden wiersz. Limit znaków: {{count}}.",
     "too_many": "Lista jest pełna. Najpierw usuń jakąś wtyczkę.",
     "out_of_range": "Tego miejsca nie ma na mapie.",
@@ -171,6 +172,7 @@
       "forbidden": "{{names}}: źródło odmawia danych",
       "unreadable": "{{names}}: źródło przysyła coś nieoczekiwanego",
       "no_answer": "{{names}}: źródło nie odpowiada",
+      "stranger": "{{names}}: certyfikat do porównania",
       "plain": "{{names}}: teraz nie działa",
       "calendar": "Kalendarz „{{name}}” się nie otwiera"
     },
@@ -191,6 +193,7 @@
       "no_key": "{{host}} nie daje panelowi dostępu. Nic nie wpisano w {{settings}}.",
       "unreadable": "{{host}} przysyła coś innego, niż potrzebuje wtyczka.",
       "no_answer": "{{host}} nie odpowiada.",
+      "stranger": "{{host}} pokazuje certyfikat, który samo utworzyło i któremu nikt jeszcze nie zaufał. Możesz go porównać i zaufać mu na stronie wtyczki.",
       "plain": "Nie można teraz wczytać jej danych."
     },
     "meanwhile": {

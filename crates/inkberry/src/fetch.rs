@@ -1,5 +1,6 @@
 //! The only way out to the network: allowed sites, and limits on size, time and type.
 
+pub mod device;
 pub mod exchange;
 pub mod ical;
 pub mod open_meteo;
@@ -15,7 +16,7 @@ use inkberry_core::Map;
 use inkberry_core::home::is_home;
 use inkberry_core::i18n::Locale;
 use inkberry_core::manifest::{Address, Format, Manifest, SettingKind, Source};
-use inkberry_core::settings::Screen;
+use inkberry_core::settings::{Fingerprint, Screen};
 use rustls::crypto::{CryptoProvider, ring};
 use serde_json::Value;
 use ureq::config::Config;
@@ -23,11 +24,14 @@ use ureq::http::header::{ACCEPT_ENCODING, LOCATION, RETRY_AFTER};
 use ureq::http::{Response, Uri};
 use ureq::tls::TlsConfig;
 use ureq::unversioned::resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver};
-use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
+use ureq::unversioned::transport::{
+    Connector, DefaultConnector, NextTimeout, RustlsConnector, TcpConnector,
+};
 use ureq::{Agent, Body, Error, RequestBuilder, Timeout};
 
 use crate::job::units;
 use crate::problems::{Cause, Kind};
+use device::{Device, Stranger};
 use exchange::{Answered, Exchange, Whom};
 
 /// For one fetch with all its redirects.
@@ -55,6 +59,11 @@ impl Site {
             host: uri.host().unwrap_or_default().to_ascii_lowercase(),
             port: uri.port_u16().unwrap_or(if https { 443 } else { 80 }),
         })
+    }
+
+    /// How `Screen::trusted` names it.
+    pub fn name(&self) -> String {
+        format!("{}:{}", self.host, self.port)
     }
 }
 
@@ -90,6 +99,8 @@ pub struct FetchError {
     pub retry_after: Option<Duration>,
     /// Its name is not known here, or no way leads to it. If the site exists, there is no internet.
     pub is_unreachable: bool,
+    /// It has answered, but a person has to agree to its certificate first.
+    pub stranger: Option<Stranger>,
 }
 
 /// A file that does not go through the memory.
@@ -148,6 +159,7 @@ impl FetchError {
             text: text.into(),
             retry_after: None,
             is_unreachable: false,
+            stranger: None,
         }
     }
 }
@@ -247,6 +259,16 @@ struct Guard {
     resolver: DefaultResolver,
 }
 
+impl Guard {
+    fn new(reach: Reach, at_home: bool) -> Guard {
+        Guard {
+            reach,
+            at_home,
+            resolver: DefaultResolver::default(),
+        }
+    }
+}
+
 impl Resolver for Guard {
     fn resolve(
         &self,
@@ -288,6 +310,8 @@ pub struct Live {
     /// For sites, and for what may be at home.
     internet: Agent,
     home: Agent,
+    config: Config,
+    reach: Reach,
     limit: Duration,
 }
 
@@ -314,18 +338,25 @@ impl Live {
             .output_buffer_size(BUFFER)
             .build();
         let agent = |at_home| {
-            let guard = Guard {
-                reach,
-                at_home,
-                resolver: DefaultResolver::default(),
-            };
+            let guard = Guard::new(reach, at_home);
             Agent::with_parts(config.clone(), DefaultConnector::default(), guard)
         };
         Live {
             internet: agent(false),
             home: agent(true),
+            config,
+            reach,
             limit,
         }
+    }
+
+    /// For one request to an address that a person has typed. At home it may have this certificate.
+    fn device(&self, trusted: Option<Fingerprint>) -> Agent {
+        let reach = self.reach;
+        let connector = TcpConnector::default()
+            .chain(Device { trusted, reach })
+            .chain(RustlsConnector::default());
+        Agent::with_parts(self.config.clone(), connector, Guard::new(reach, true))
     }
 }
 
@@ -736,6 +767,7 @@ pub fn for_script(manifest: &Manifest, screen: &Screen) -> Whom {
     Whom {
         named: manifest.sites.clone(),
         typed: typed.collect(),
+        trusted: screen.trusted.clone(),
     }
 }
 

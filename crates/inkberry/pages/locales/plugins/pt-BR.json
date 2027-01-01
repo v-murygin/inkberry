@@ -55,6 +55,14 @@
       "forget": "Remover o que está salvo",
       "again": "A chave ou senha que você digitou não foi salva. Digite de novo: nenhuma página a mostra."
     },
+    "trust": {
+      "title": "Este é mesmo o seu dispositivo?",
+      "what": "{{host}} mostra um certificado, uma espécie de passaporte, que ele mesmo criou. O painel não tem como saber se é verdadeiro, mas você tem. Enquanto você não confiar nele, o painel não envia nada a ele, nem a sua chave.",
+      "changed": "Este ainda é o seu dispositivo?",
+      "what_changed": "{{host}} mostra agora um certificado, uma espécie de passaporte, diferente daquele em que você confiou. Isso acontece depois de uma renovação ou se outro dispositivo responde no lugar dele. Enquanto você não confiar nele, o painel não envia nada a ele.",
+      "compare": "Compare esta impressão digital (SHA-256) com a que o dispositivo mostra. No Proxmox, abra o nó, depois Sistema → Certificados e ali pveproxy-ssl.pem ou, se não estiver na lista, pve-ssl.pem. Outros dispositivos a mostram nos ajustes, em certificado, HTTPS ou segurança. Se for diferente ou se você não a encontrar, não confie no dispositivo: alguém pode estar atrás da sua chave.",
+      "act": "É a mesma: confiar neste dispositivo"
+    },
     "name": {
       "copy": "Para você distingui-lo do primeiro."
     },

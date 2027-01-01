@@ -41,6 +41,7 @@
     "unknown": "Bu burada mümkün değil. Başka bir şey seçin.",
     "too_long": "Bu çok uzun. En fazla {{count}} karakter olabilir.",
     "no_address": "Bu tam bir adres değil. Şöyle yazın: https://example.com/feed",
+    "other_certificate": "Cihaz artık karşılaştırdığınızdan farklı bir sertifika gösteriyor. Sayfayı yeniden açıp bir daha karşılaştırın.",
     "no_secret": "Bu bir anahtar veya parola olamaz. En fazla {{count}} karakterlik tek bir satır olmalı.",
     "too_many": "Liste dolu. Önce bir eklentiyi silin.",
     "out_of_range": "Bu yer haritada yok.",
@@ -165,6 +166,7 @@
       "forbidden": "{{names}}: kaynak veriyi vermiyor",
       "unreadable": "{{names}}: kaynaktan beklenmedik bir şey geliyor",
       "no_answer": "{{names}}: kaynak yanıt vermiyor",
+      "stranger": "{{names}}: karşılaştırılacak bir sertifika",
       "plain": "{{names}}: şu anda çalışmıyor",
       "calendar": "“{{name}}” takvimi açılmıyor"
     },
@@ -185,6 +187,7 @@
       "no_key": "{{host}} panele erişim vermiyor. Boş bırakılmış: {{settings}}.",
       "unreadable": "{{host}} eklentinin ihtiyacından başka bir şey gönderiyor.",
       "no_answer": "{{host}} yanıt vermiyor.",
+      "stranger": "{{host}} kendi oluşturduğu ve henüz kimsenin güvenmediği bir sertifika gösteriyor. Onu eklentinin sayfasında karşılaştırıp ona güvenebilirsiniz.",
       "plain": "Verileri şu anda yüklenemiyor."
     },
     "meanwhile": {

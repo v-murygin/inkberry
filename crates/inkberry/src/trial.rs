@@ -9,7 +9,7 @@ use inkberry_core::app::{Feed, Setup};
 use inkberry_core::data::Place;
 use inkberry_core::manifest::{Manifest, SettingKind};
 use inkberry_core::panel::known;
-use inkberry_core::settings::{Screen, Secret, Settings, Turn};
+use inkberry_core::settings::{Fingerprint, Screen, Secret, Settings, Turn};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use serde_json::{Value, json};
@@ -18,14 +18,16 @@ use crate::dev::{STARTER, secret_name, secrets, workshop};
 use crate::fetch::{Live, Reach, TIME_LIMIT};
 use crate::pictures::Kept;
 use crate::plugins::{self, Plugin, is_plain, read_sample, visible};
+use crate::problems::Cause;
 use crate::run::{Workshop, ask, load};
 use crate::themes;
 
 /// Of the pictures in a sample: enough for the panels that people have, and small enough for a plugin.
 const PIXELS_IN_SAMPLE: u64 = 800 * 480;
 
-/// `set` has pairs like `city=Berlin`. With `sample` it writes what came into the sample of that name.
-pub fn run(name: &str, set: &[&str], sample: Option<&str>) -> Result<(), String> {
+/// `set` has pairs like `city=Berlin`, and `trust` like `192.168.1.20:8006=AB:CD:…`. With `sample` it
+/// writes what came into the sample of that name.
+pub fn run(name: &str, set: &[&str], trust: &[&str], sample: Option<&str>) -> Result<(), String> {
     if let Some(sample) = sample.filter(|sample| !is_plain(sample)) {
         return Err(format!("`{sample}` cannot be the name of a file"));
     }
@@ -35,7 +37,11 @@ pub fn run(name: &str, set: &[&str], sample: Option<&str>) -> Result<(), String>
     }
     let plugin = plugins::open(name)?;
     let now = Timestamp::now();
-    let screen = screen(&plugin, set, sample)?;
+    let mut screen = screen(&plugin, set, sample)?;
+    for pair in trust {
+        let (site, fingerprint) = trusted(pair)?;
+        screen.trusted.insert(site, fingerprint);
+    }
     let setup = setup(&plugin, screen);
     let workshop = Workshop {
         pixels: match sample {
@@ -67,7 +73,7 @@ pub fn run(name: &str, set: &[&str], sample: Option<&str>) -> Result<(), String>
                 ask(&fetch, &feed, &setup, Some(now))
             }
         };
-        let value = came.map_err(|cause| format!("{}: {}", source.name, visible(&cause.text)))?;
+        let value = came.map_err(|cause| told(&source.name, &cause))?;
         data.insert(source.name.clone(), value);
     }
     match sample {
@@ -82,6 +88,27 @@ pub fn run(name: &str, set: &[&str], sample: Option<&str>) -> Result<(), String>
         )?,
     }
     Ok(())
+}
+
+fn trusted(pair: &str) -> Result<(String, Fingerprint), String> {
+    let (site, fingerprint) = pair
+        .split_once('=')
+        .ok_or_else(|| format!("`{pair}` has no `=`"))?;
+    let fingerprint = fingerprint.parse();
+    let fingerprint = fingerprint.map_err(|error| format!("the fingerprint of {site}: {error}"))?;
+    Ok((site.to_ascii_lowercase(), fingerprint))
+}
+
+fn told(source: &str, cause: &Cause) -> String {
+    let text = format!("{source}: {}", visible(&cause.text));
+    let Some(stranger) = &cause.stranger else {
+        return text;
+    };
+    format!(
+        "{text}\nIf the device shows the same fingerprint, add --trust {}={}",
+        stranger.site.name(),
+        stranger.fingerprint
+    )
 }
 
 /// With the settings of this sample, or of the first one if there is none of that name.
@@ -222,4 +249,30 @@ fn rename(value: &mut Value, old: &str, new: &str) {
 
 fn pretty(value: &Value) -> String {
     serde_json::to_string_pretty(value).expect("JSON can always be written")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fetch::device::Stranger;
+    use crate::fetch::{ErrorKind, FetchError, Site};
+
+    #[test]
+    fn a_device_is_trusted_as_it_was_told() {
+        let stranger = Stranger {
+            site: Site::of("https://192.168.1.20:8006/nodes").unwrap(),
+            fingerprint: Fingerprint([0xab; 32]),
+        };
+        let error = FetchError {
+            stranger: Some(stranger),
+            ..FetchError::new(ErrorKind::NoAnswer, "192.168.1.20: nobody has agreed")
+        };
+        let told = told("rack", &error.into());
+        let (text, pair) = told.split_once("--trust ").unwrap();
+        assert!(text.starts_with("rack: 192.168.1.20: nobody has agreed\n"));
+        let expected = ("192.168.1.20:8006".to_owned(), Fingerprint([0xab; 32]));
+        assert_eq!(trusted(pair), Ok(expected));
+        let (site, _) = trusted(&format!("PVE.lan:8006={}", Fingerprint([1; 32]))).unwrap();
+        assert_eq!(site, "pve.lan:8006");
+    }
 }

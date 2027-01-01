@@ -8,7 +8,8 @@
 .looks :checked + .print { outline: 4px solid var(--berry); outline-offset: 3px; }
 .looks :focus-visible + .print { outline: 4px dashed var(--berry); outline-offset: 3px; }
 .never { max-width: 36rem; margin-top: 1rem; } #when:not(:has([value=always]:checked)) .never { display: none; }
-[data-tell]:not(:empty) { font-weight: 600; } .code { padding: .7rem .9rem; background: var(--paper); font: 500 .9375rem/1.45 ui-monospace, Menlo, Consolas, monospace; max-width: 44rem; }
+[data-tell]:not(:empty) { font-weight: 600; } .code { padding: .7rem .9rem; background: var(--paper); font: 500 .9375rem/1.45 ui-monospace, Menlo, Consolas, monospace; max-width: 44rem; overflow-wrap: anywhere; }
+#trust { margin-top: 1.5rem; } .duo > #trust { grid-column: 1 / -1; margin: 0; }
 /* The print goes from its nail to the shelf, while the page changes. */
 #edit .hung .print, .placed .print { view-transition-name: print; }
 .placed .shelf, .cannot .shelf { grid-template-columns: 1fr; max-width: 34rem; } .placed .stand, .cannot .stand { padding-inline: 9%; } :is(.placed, .cannot) .stand::after { margin-inline: -10.9%; } .cannot .print img { opacity: .4; }

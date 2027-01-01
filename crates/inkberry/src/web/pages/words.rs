@@ -25,7 +25,7 @@ use crate::themes;
 use crate::web::site::State;
 
 /// The fields that no page shows, so that only the line at the top can say what is wrong.
-const HIDDEN: [&str; 11] = [
+const HIDDEN: [&str; 12] = [
     "change",
     "id",
     "order",
@@ -37,6 +37,7 @@ const HIDDEN: [&str; 11] = [
     "wake",
     "out",
     "back",
+    "fingerprint",
 ];
 pub(super) const WEEK: [Weekday; 7] = [
     Weekday::Mon,
@@ -460,6 +461,7 @@ impl Visit {
             | Change::RemoveCalendar { .. }
             | Change::Rest { .. }
             | Change::Out { .. }
+            | Change::Trust { .. }
             | Change::Start
             | Change::Uninstall { .. } => Vec::new(),
         }
@@ -715,6 +717,7 @@ fn word(topic: &Topic, kind: Kind) -> &'static str {
         Kind::Withdrawn => "withdrawn",
         Kind::Gone => "gone",
         Kind::Forbidden => "forbidden",
+        Kind::Stranger => "stranger",
         Kind::Unreadable => "unreadable",
         Kind::NoAnswer => "no_answer",
         Kind::NotFound | Kind::OtherPanel | Kind::Taken | Kind::Plain => "plain",

@@ -1,11 +1,17 @@
 //! The whole program with real jobs and real HTTP: a phone in front, wires that are not there behind.
 
+#[path = "common/device.rs"]
+#[expect(dead_code, reason = "other tests use the rest")]
+mod device;
 #[path = "common/hosts.rs"]
 #[expect(dead_code, reason = "other tests use the rest")]
 mod hosts;
 #[path = "common/panel.rs"]
 #[expect(dead_code, reason = "the tests of the board use the rest")]
 mod panel;
+#[path = "common/server.rs"]
+#[expect(dead_code, reason = "other tests use the rest")]
+mod server;
 
 use std::collections::BTreeSet;
 use std::fs::{self, File};
@@ -2161,4 +2167,72 @@ fn the_panel_is_remembered() {
     place.write("panel.json", &format!("\"{}\"", other.id));
     place.start().stop();
     assert_eq!(place.read("panel.json"), format!("\"{}\"", inky().id));
+}
+
+/// From the address to the data, with a certificate that the device has made itself.
+#[cfg(feature = "scripts")]
+#[test]
+fn a_device_with_its_own_certificate() {
+    let device = device::device(r#"{ "nodes": 3 }"#);
+    let list = "\n[[screens]]\nid = \"rack\"\nplugin = \"rack\"\n";
+    let place = Place::new("device", &[BERLIN, list].concat());
+    let manifest = r#"
+        id = "rack"
+        api = 1
+        inkberry = "0.2.0"
+        name = "Rack"
+        update = "1h"
+        settings = [
+            { key = "address", type = "address", label = "Address" },
+            { key = "token", type = "secret", label = "Token" },
+        ]
+        [[sources]]
+        name = "it"
+        load = "load.js"
+        every = "1h"
+    "#;
+    let code = "export const load = async ({ settings: { address, token } }) =>
+        (await fetch(address, { headers: { Authorization: token } })).json();";
+    place.write("plugins/rack/plugin.toml", manifest);
+    place.write("plugins/rack/template.html", "{{ data.it.nodes }}");
+    place.write("plugins/rack/load.js", code);
+    let token = place.phone();
+    let start = || {
+        place.start_with(Net::default(), |board| {
+            board.fetch = Arc::new(Live::new(Reach::ThisComputerToo, LIMIT));
+        })
+    };
+    let world = start();
+    let phone = world.phone(&token);
+    let (page, trust) = ("/plugins/rack", "id=\"trust\"");
+    let typed = [("settings.address", &*device.url), ("secret.token", "k3y")];
+    let next = phone.save(page, "id=\"edit\"", &typed);
+    assert!(next.starts_with("/plugins/rack?saved"), "{next}");
+    eventually("the question", || phone.page(page).contains(trust));
+    assert!(phone.problems().contains("a certificate"));
+    assert_eq!(*device.heard.lock().unwrap(), [""; 0]);
+
+    // At once, and not at the next time of its source.
+    phone.save(page, trust, &[]);
+    let is_drawn = || {
+        let asked = place.asked("rack").pop();
+        asked.is_some_and(|its| its.data["it"] == json!({ "nodes": 3 }))
+    };
+    eventually("the data", is_drawn);
+    assert!(device.heard.lock().unwrap()[0].contains("k3y"));
+    assert!(!phone.page(page).contains(trust));
+
+    world.stop();
+    device.heard.lock().unwrap().clear();
+    *device.identity.lock().unwrap() = device::Identity::new();
+    let world = start();
+    let phone = world.phone(&token);
+    eventually("another question", || {
+        phone.page(page).contains("still your device")
+    });
+    assert_eq!(*device.heard.lock().unwrap(), [""; 0]);
+
+    phone.save(page, "value=\"remove\"", &[]);
+    assert!(!place.read("settings.toml").contains(&device.site));
+    world.stop();
 }
