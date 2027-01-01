@@ -56,6 +56,13 @@ pub struct Live {
     pub status: Status,
     /// A PNG file.
     pub picture: Vec<u8>,
+    /// As `App::is_busy` says it: the picture is about to become another one.
+    pub is_busy: bool,
+    /// Whether the panel may show the code for signing in, with Home or a notice. The page is no
+    /// measure: it is the next one before the panel has drawn it.
+    pub has_code: bool,
+    /// Whether the panel draws Home or a notice, or did so last.
+    draws_own: bool,
     /// Whether the page is one with a photo.
     is_photo: bool,
 }
@@ -131,6 +138,9 @@ impl Live {
                 buttons: buttons(&panel, &[]),
             },
             picture: blank(panel.whole(), panel.palette),
+            is_busy: false,
+            has_code: false,
+            draws_own: false,
             is_photo: false,
             panel,
         }
@@ -208,11 +218,17 @@ pub fn note(live: &Mutex<Live>, report: &Report) {
             ..
         } => live.drawn(page, plugin, request),
         Report::List { buttons: line, .. } => live.status.buttons = buttons(&live.panel, line),
-        Report::Showing { fast } => {
+        Report::Busy(is_busy) => live.is_busy = *is_busy,
+        Report::Showing { fast, is_own } => {
             live.status.drawing = Some(live.time(*fast).as_secs_f64().round() as u32);
+            live.draws_own = *is_own;
+            live.has_code |= is_own;
         }
-        Report::Shown { .. }
-        | Report::Trouble {
+        Report::Shown { .. } => {
+            live.status.drawing = None;
+            live.has_code = live.draws_own;
+        }
+        Report::Trouble {
             topic: Topic::Panel,
             cause: Some(_),
             ..

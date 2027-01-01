@@ -1286,6 +1286,42 @@ fn the_interval_holds_for_schedules_not_for_presses() {
     world.expect_runs(1000.0, &["0 run a", "101.2 run b"]);
 }
 
+/// So nobody takes the picture that still hangs there for the new one.
+#[test]
+fn it_is_known_that_a_picture_is_on_its_way() {
+    let setup = setup_with(|setup| setup.plugins.extend([plugin("a", SOURCE)]));
+    let mut world = World::new(setup.clone());
+    world.skip(1000.0);
+    assert!(!world.app.is_busy(), "the schedule only waits");
+
+    world.command(Command::Show("b".to_owned()), 1000.0);
+    for at in [1000.0, 1000.1, 1000.3, 1009.6] {
+        world.until(at);
+        assert!(world.app.is_busy(), "{at}");
+    }
+    world.until(1009.8);
+    assert!(!world.app.is_busy());
+
+    // Its data are fetched first, and until then no job runs.
+    world.command(Command::Show("a".to_owned()), 1100.0);
+    world.until(1200.0);
+    let mut other = setup;
+    set(&mut other, "a", "text", json!("other"));
+    world.number = 1;
+    world.change(1200.0, other, None);
+    for at in [1200.0, 1200.4, 1200.6, 1200.8, 1219.6] {
+        world.until(at);
+        assert!(world.app.is_busy(), "{at}");
+    }
+    world.until(1219.8);
+    assert!(!world.app.is_busy());
+
+    // Nothing can be drawn, so nothing is on its way.
+    let mut world = World::at(setup_with(|_| {}), None);
+    world.change(1.0, setup_with(|_| {}), None);
+    assert!(!world.app.is_busy());
+}
+
 #[test]
 fn presses_are_fast_and_schedules_normal() {
     let slow = setup_with(|setup| setup.settings.fast = false);

@@ -929,6 +929,7 @@ fn describe(report: Report, buttons: &[String]) -> Option<String> {
         | Report::Trouble { .. }
         | Report::Calendars { .. }
         | Report::List { .. }
+        | Report::Busy(_)
         | Report::Entered { .. }
         | Report::Photos(_)
         | Report::Due(_)

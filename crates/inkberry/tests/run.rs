@@ -271,7 +271,10 @@ impl World {
                         hangs.lock().unwrap().clone_from(due);
                         return;
                     }
-                    Report::Button { .. } | Report::Showing { .. } | Report::Told(_) => return,
+                    Report::Button { .. }
+                    | Report::Showing { .. }
+                    | Report::Busy(_)
+                    | Report::Told(_) => return,
                     Report::Failed { page, error } => {
                         Seen::Failed(format!("{}: {error}", page.name()))
                     }

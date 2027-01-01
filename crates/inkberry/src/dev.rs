@@ -648,6 +648,7 @@ fn show(report: Report, page: &Page, shared: &Shared) {
         | Report::Trouble { .. }
         | Report::Calendars { .. }
         | Report::List { .. }
+        | Report::Busy(_)
         | Report::Entered { .. }
         | Report::Photos(_)
         | Report::Due(_)

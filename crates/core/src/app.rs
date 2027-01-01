@@ -834,6 +834,14 @@ impl App {
         self.remembered.is_some()
     }
 
+    /// Whether the panel draws, or is about to.
+    pub fn is_busy(&self) -> bool {
+        self.running.is_some()
+            || self.drawing.is_some()
+            || self.asked
+            || self.renewed && self.page().is_some()
+    }
+
     /// That of a screen in the list, by its id.
     pub fn state(&self, screen: &str) -> Option<&Map> {
         self.memories.get(screen).map(|memory| &memory.state)

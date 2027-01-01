@@ -214,6 +214,8 @@ pub enum Report<'a> {
     /// The panel begins to refresh.
     Showing {
         fast: bool,
+        /// Home or a notice, which have the code.
+        is_own: bool,
     },
     /// The panel shows the picture.
     Shown {
@@ -254,6 +256,8 @@ pub enum Report<'a> {
         waits: bool,
         buttons: Vec<(String, String)>,
     },
+    /// What `App::is_busy` says now, if it is something new. Before anything that comes of it.
+    Busy(bool),
     /// What has come of an entry, for whoever waits for it. After the `State` that belongs to it.
     Entered {
         answer: Answer<Result<bool, Refusal>>,
@@ -347,6 +351,7 @@ pub fn run(
             missing: BTreeMap::new(),
             troubles: BTreeMap::new(),
             list: Default::default(),
+            is_drawing_soon: false,
             is_working: false,
             next: None,
             album: Album::new(outside.data),
@@ -414,6 +419,8 @@ struct Loop {
     troubles: BTreeMap<Topic, Kind>,
     /// The content of the last `Report::List`.
     list: List,
+    /// As it was reported last.
+    is_drawing_soon: bool,
     /// Whether a short process runs, for the panel, an upload or a draft. There is never a second
     /// one.
     is_working: bool,
@@ -601,6 +608,9 @@ impl Loop {
         let effects = self.app.handle(now, event);
         self.report_list();
         self.report_due();
+        if mem::replace(&mut self.is_drawing_soon, self.app.is_busy()) != self.app.is_busy() {
+            (self.report)(Report::Busy(self.app.is_busy()));
+        }
         effects
     }
 
@@ -665,7 +675,7 @@ impl Loop {
                             // Not afterwards: what ends the program meanwhile could do so each time.
                             (self.report)(Report::Told(address));
                         }
-                        (self.report)(Report::Showing { fast });
+                        (self.report)(Report::Showing { fast, is_own });
                         let turn = self.app.setup().settings.rotation;
                         let _ = self.frames.send((frame, turn, fast)); // its thread lives as long as the loop
                     }
@@ -1331,6 +1341,7 @@ mod tests {
             missing: BTreeMap::new(),
             troubles: BTreeMap::new(),
             list: Default::default(),
+            is_drawing_soon: false,
             is_working: false,
             next: None,
             album: Album::new(None),
@@ -1607,7 +1618,7 @@ mod tests {
         main.report = Box::new(move |report| {
             let text = match report {
                 Report::State { screen, state } => format!("{screen}: {}", json(state)),
-                Report::Showing { fast } => format!("showing, fast: {fast}"),
+                Report::Showing { fast, .. } => format!("showing, fast: {fast}"),
                 Report::Shown { fast, took } => format!("fast: {fast}, {took:?}"),
                 _ => return,
             };
@@ -1636,6 +1647,37 @@ mod tests {
             "weather: {\"n\":1}",
             "showing, fast: true",
             "fast: true, 10s",
+        ];
+        assert_eq!(reports, expected);
+    }
+
+    /// Whoever hears what has come of a press finds it in `Live` already.
+    #[test]
+    fn a_picture_on_its_way_is_reported_first() {
+        let (mut main, messages) = main_loop();
+        let (seen, reports) = channel();
+        main.report = Box::new(move |report| {
+            let text = match report {
+                Report::Busy(is_busy) => format!("busy: {is_busy}"),
+                Report::Light(on) => format!("light: {on}"),
+                Report::Blink(_) => "blink".to_owned(),
+                _ => return,
+            };
+            seen.send(text).unwrap();
+        });
+        fetch_all(&mut main);
+        let drawn = messages
+            .iter()
+            .find(|its| matches!(its, Message::Drawn { .. }));
+        main.take(drawn.unwrap()); // there is no program that could draw
+        main.tell(Event::Command(app::Command::Refresh));
+        let reports: Vec<_> = reports.try_iter().collect();
+        let expected = [
+            "busy: true",
+            "busy: false",
+            "blink",
+            "busy: true",
+            "light: true",
         ];
         assert_eq!(reports, expected);
     }
