@@ -27,7 +27,7 @@ The category is one word: `calendar`, `weather`, `news`, `work`, `finance`, `tra
 
 Fetch the address once before you write, and look at the real answer. If it needs a key, read the documentation of the service instead, and see the real answer in step 4. If you can do neither, say so and ask the user for an answer without private parts. Never invent an address or the shape of its data. If the wish cannot be fulfilled with what `format.md` describes, for example because the service wants a sign-in on its own page (OAuth), say that now.
 
-Then choose the simplest way: a source with `url` for one plain GET, also with a key in the address; a source with `load` for a header, a POST, several requests, a picture, or an address that the user types as a whole. Write scripts in JavaScript, unless the user prefers Python.
+Then choose the simplest way: a source with `url` for one plain GET, also with a key in the address; a source with `load` for a header, a POST, several requests, a picture, or an address that the user types as a whole. Write scripts in JavaScript. Take Python only if the user prefers it, or if the service wants each request signed (HMAC), which JavaScript cannot do here.
 
 To change a plugin that exists, read all of its files first. Keep its `id` and the keys of its settings, because people would lose what they have entered.
 
