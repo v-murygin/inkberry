@@ -505,7 +505,7 @@ fn every_notice_says_what_to_do() {
             [
                 ["There is nothing to show yet", "choose what it shows"],
                 ["The panel does not know the time", "takes the time from"],
-                ["No data have arrived yet", "internet"],
+                ["No data have arrived yet", "on a phone to see why"],
                 ["The panel has no place yet", "where it hangs"],
                 ["No calendar is connected yet", "connect one"],
                 ["A calendar or a place is missing", "choose a place"],
@@ -518,7 +518,7 @@ fn every_notice_says_what_to_do() {
             [
                 ["Показывать пока нечего", "выберите, что показывать"],
                 ["Панель не знает, который час", "возьмёт время"],
-                ["Данные ещё не пришли", "интернет"],
+                ["Данные ещё не пришли", "чтобы узнать почему"],
                 ["У панели ещё нет места", "где она висит"],
                 ["Календарь ещё не подключён", "подключите его"],
                 ["Не хватает календаря или места", "выберите место"],
@@ -600,7 +600,10 @@ fn small_panels_can_be_read() {
         assert_eq!(page_surface(&request), request.surface, "there is no line");
         assert_eq!(scan(&request), Some(3), "{}", request.plugin.id);
         let page = page(&request);
-        assert!(!page.contains("rem"), "a rem is smaller than a letter here");
+        let mut units = page.match_indices("rem");
+        let is_unit =
+            |(at, _): (usize, &str)| page[..at].ends_with(|sign: char| sign.is_ascii_digit());
+        assert!(!units.any(is_unit), "a rem is smaller than a letter here");
         for size in page.split("font-size:").skip(1) {
             let (size, _) = size.split_once("px").unwrap();
             assert!(size.trim().parse::<f32>().unwrap() >= 11.0, "{size}");
