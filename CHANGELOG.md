@@ -24,7 +24,7 @@ Weather and Calendar can do much more by themselves, the store has fewer plugins
 - Settings that do not belong to the chosen service are hidden
 - Above the field for a key stand what it costs, a button to the right site and the steps, as far as the service describes them
 
-Tried on a Raspberry Pi Zero 2 W with an Inky Impression 7.3" (Spectra 6): the update from 0.2.0, and that Today is drawn with the settings from before. **Not tried yet:** the new pages and the store on a real board; calendars of real iCloud, Nextcloud, Fastmail and Synology accounts; Pollen with a real key of Atmospore; most other plugins with a real key. No native speaker has read the new translations. Please tell how it went.
+Tried on a Raspberry Pi Zero 2 W with an Inky Impression 7.3" (Spectra 6): the update from 0.2.0, and that Today is drawn with the settings from before. Pollen was tried with real keys of Google and Atmospore. **Not tried yet:** the new pages and the store on a real board; calendars of real iCloud, Nextcloud, Fastmail and Synology accounts; most other plugins with a real key. No native speaker has read the new translations. Please tell how it went.
 
 To install or update, follow [docs/install.md](https://github.com/v-murygin/inkberry/blob/main/docs/install.md).
 

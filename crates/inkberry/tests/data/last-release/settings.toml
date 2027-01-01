@@ -11,12 +11,37 @@ rotation = 90
 time_zone = "Europe/Berlin"
 twelve_hours = false
 
+[[accounts]]
+address = "https://dav.example/"
+id = "5f3a9c1e"
+password = "not a real one"
+user = "anna"
+
 [buttons]
 B = "refresh"
 
 [[calendars]]
 link = "https://calendar.example/family.ics"
 name = "Family"
+
+[[calendars]]
+name = "Anna"
+
+[calendars.account]
+address = "https://dav.example/calendars/anna/home/"
+id = "5f3a9c1e"
+
+[[calendars]]
+file = "3b7e20d4.ics"
+name = "School"
+
+[[calendars]]
+name = "Holidays"
+
+[calendars.holidays]
+country = "DE"
+region = "DE-BE"
+school = true
 
 [margins]
 bottom = 0
