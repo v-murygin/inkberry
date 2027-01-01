@@ -33,8 +33,8 @@ Inkberry has no app: its pages open in the browser of an iPhone, an Android phon
 ## Plugins
 
 - **Today:** the date, the weather until the evening and what comes next
-- **Weather:** the temperature now, when rain comes, and the next days
-- **Calendar:** a list or a month, from Google, Apple, Outlook or any iCal link
+- **Weather:** the temperature now, when rain comes, the next days, the air with pollen, and the wind
+- **Calendar:** a list or a month, from Google, Apple, Outlook or any iCal link, from a service with a password such as iCloud or Nextcloud, from a file, and public and school holidays
 - **Photos:** your own, moved and scaled on the phone until they fit the frame
 - **Tasks:** a list that everybody at home can edit, ticked off with a button
 - **Note:** a few words that are on the panel as soon as you send them

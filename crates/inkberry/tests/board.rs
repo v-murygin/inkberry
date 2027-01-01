@@ -24,6 +24,7 @@ use panel::{Refresh, Seen, commands, is_closed, wires};
 const LIST: &str = include_str!("../starter/list.toml");
 const YOURS: &str = "\n[buttons]\nD = { screen = \"three\" }\n";
 const FORECAST: &str = include_str!("data/open-meteo.json");
+const AIR: &str = include_str!("data/open-meteo-air.json");
 const LIMIT: Duration = Duration::from_secs(20);
 /// Two pixels of red.
 const RED: u8 = 0x33;
@@ -32,8 +33,9 @@ const WHITE: u8 = 0x11;
 struct Recorded;
 
 impl Fetch for Recorded {
-    fn fetch(&self, _: &FetchRequest) -> Result<Vec<u8>, FetchError> {
-        Ok(FORECAST.as_bytes().to_vec())
+    fn fetch(&self, request: &FetchRequest) -> Result<Vec<u8>, FetchError> {
+        let is_air = request.url.contains("air-quality");
+        Ok(if is_air { AIR } else { FORECAST }.as_bytes().to_vec())
     }
 }
 

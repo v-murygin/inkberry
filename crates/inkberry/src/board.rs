@@ -19,7 +19,7 @@ use inkberry_core::app::{Blink, Event, Now, Setup};
 use inkberry_core::image::{Edge, Frame};
 use inkberry_core::job::{JobError, JobRequest, Output, PluginEvent, PluginText, Surface};
 use inkberry_core::panel::{Description, Plan, eeprom_number, known};
-use inkberry_core::settings::{Document, Link, Settings};
+use inkberry_core::settings::{Account, Document, Settings, Source};
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
 use serde_json::json;
@@ -27,8 +27,10 @@ use signal_hook::consts::{SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGTSTP};
 use signal_hook::iterator::Signals;
 
 use crate::display::{Display, UNPLUGGED, Unplugged, Wires, carry_out};
-use crate::fetch::ical::{self, Fault};
-use crate::fetch::{Fetch, places, whereabouts};
+use crate::fetch::calendars;
+use crate::fetch::holidays::{self, Known};
+use crate::fetch::ical::Fault;
+use crate::fetch::{Fetch, caldav, places, whereabouts};
 use crate::job::{own_program, run_job};
 use crate::keeper::{Keeper, Order, all, manifests, titles};
 use crate::light::{self, Signal};
@@ -252,6 +254,12 @@ pub fn run(
         log.line(&format!("{}: {error}", copied.display()));
     }
     let settings = document.settings.clone();
+    // Older settings do not know every file that belongs to those that someone may still repair.
+    if store.has_good_settings()
+        && let Err(error) = calendars::tidy_up(folder, &settings)
+    {
+        log.line(&format!("calendars: {error}"));
+    }
     let (plugins, refused) = plugins::all(&copied, settings.language());
     let panel = board.description.panel(settings.rotation);
     let panel = panel.with_margins(&settings.margins);
@@ -566,12 +574,34 @@ impl Ways {
                 });
             }),
             save_again: Box::new(move || again.order(Order::SaveAgain)),
-            try_link: link(ways, |ways, (link, answer): (Link, _)| {
-                let zone = lock(&ways.shared.state).setup.zone();
-                let now = ways.shared.clock.now().wall;
+            try_calendar: link(ways, |ways, (source, answer): (Source, _)| {
+                let its = ways.clone();
                 ways.aside(answer, move |fetch| {
-                    // Without a clock nothing can be loaded.
-                    ical::try_link(fetch, &link, &zone, now.ok_or(Fault::NoAnswer)?)
+                    let setup = lock(&its.shared.state).setup.clone();
+                    let around = calendars::Around {
+                        fetch,
+                        accounts: &setup.settings.accounts,
+                        data: &its.folder,
+                        lang: setup.settings.language(),
+                        place: &setup.zone(),
+                        // Without a clock nothing can be loaded.
+                        now: its.shared.clock.now().wall.ok_or(Fault::NoAnswer)?,
+                        kept: &Known::default(),
+                    };
+                    calendars::try_one(&around, &source)
+                });
+            }),
+            find_calendars: link(ways, |ways, (account, answer): (Account, _)| {
+                ways.aside(answer, move |fetch| caldav::find(fetch, &account));
+            }),
+            regions: link(ways, |ways, (country, answer): (String, _)| {
+                let lang = lock(&ways.shared.state)
+                    .setup
+                    .settings
+                    .language()
+                    .to_owned();
+                ways.aside(answer, move |fetch| {
+                    holidays::regions(fetch, &country, &lang)
                 });
             }),
             check_plugin: link(ways, |ways, (wanted, answer): (Wanted, _)| {

@@ -12,23 +12,28 @@
 {%- macro new_link() -%}
 {{ l.box(from, t("calendars.one.new_link"), answer, name) }}
 {%- endmacro -%}
+{#- Of a calendar without a link: the way to the page where it gets another source. -#}
+{%- macro other_source() -%}
+{{ l.no(answer) }}<p class="gap">{{ t("calendars.anew." ~ kind ~ ".text") }}</p><p class="gap dos"><a class="do" href="{{ anew }}">{{ t("calendars.anew." ~ kind ~ ".act") }}</a></p>
+{%- endmacro -%}
 {%- block title %}{{ t("calendars.one.title", name=quoted) }}{% endblock -%}
 {%- block up %}{{ p.up(back, title) }}{% endblock -%}
 {%- block content -%}
 {%- if broken -%}
 {{ p.head(broken.title, broken.since) }}
-{%- if checked == false %}<div class="answer no gap" role="status"><h2>{{ t("calendars.still.title") }}</h2><p>{{ t("calendars.still.silent") if broken.is_silent else t("calendars.still.link") }}</p></div>{% endif %}
-<div class="two wide gap2"><section><h2>{{ t("calendars.one.happened") }}</h2><p class="gap">{{ broken.what }}{% if broken.is_silent %}{{ t("space") }}{{ t("calendars.one.passes") }}{% elif broken.is_gone %}{{ t("space") }}{{ t("calendars.one.unpublished") }}{% endif %}</p><p class="gap">{{ broken.meanwhile }}</p>
+{%- if checked == false %}<div class="answer no gap" role="status"><h2>{{ t("calendars.still.title") }}</h2><p>{{ t("calendars.still.silent" if broken.is_silent else "calendars.still.other" if anew else "calendars.still.link") }}</p></div>{% endif %}
+<div class="two wide gap2"><section><h2>{{ t("calendars.one.happened") }}</h2><p class="gap">{{ broken.what }}{% if broken.is_silent %}{{ t("space") }}{{ t("calendars.one.passes" if kind == "link" else "calendars.still.passes") }}{% elif broken.is_gone and not anew %}{{ t("space") }}{{ t("calendars.one.unpublished") }}{% endif %}</p><p class="gap">{{ broken.meanwhile }}</p>
 <form class="gap" method="post" action="/calendars/again"><input type="hidden" name="from" value="{{ from }}"><button class="do" name="name" value="{{ name }}">{{ t("calendars.one.check") }}</button></form></section>
-<section class="part"><h2>{{ t("calendars.one.do") }}</h2>{% if broken.is_silent %}<p class="gap">{{ t("calendars.one.wait") }}</p>{% endif %}<p class="gap">{{ t("calendars.one.copy") }}{{ t("space") }}<a href="{{ connect }}">{{ t("calendars.link.where") }}</a></p>{{ new_link() }}</section></div>
+<section class="part"><h2>{{ t("calendars.one.do") }}</h2>{% if anew %}{% if broken.is_silent %}<p class="gap">{{ t("calendars.still.wait") }}</p>{% endif %}{{ other_source() }}{% else %}{% if broken.is_silent %}<p class="gap">{{ t("calendars.one.wait") }}</p>{% endif %}<p class="gap">{{ t("calendars.one.copy") }}{{ t("space") }}<a href="{{ connect }}">{{ t("calendars.link.where") }}</a></p>{{ new_link() }}{% endif %}</section></div>
 <div class="part">{{ rename() }}</div>
 {%- else -%}
 {{ p.head(name, lead) }}
 {%- if checked %}<div class="answer gap" role="status"><h2>{{ t("calendars.found.again", name=quoted) }}</h2><p>{{ t("calendars.one.checked") }}</p></div>{% endif %}
-<div class="two wide gap2"><section>{% if events %}{{ l.events(events) }}{% elif has_events %}<p>{{ t("calendars.found.ahead", days=days) }}</p>{% else %}<p>{{ t("calendars.one.loads") }}</p>{% endif %}</section><div class="part">{{ rename() }}<details class="set newlink"{% if answer %} open{% endif %}><summary>{{ t("calendars.replace") }}</summary><p class="gap"><a href="{{ connect }}">{{ t("calendars.link.where") }}</a></p>{{ new_link() }}</details></div></div>
+<div class="two wide gap2"><section>{% if events %}{{ l.events(events) }}{% elif has_events %}<p>{{ t("calendars.found.ahead", days=days) }}</p>{% else %}<p>{{ t("calendars.one.loads") }}</p>{% endif %}</section><div class="part">{{ rename() }}{% if anew %}<div class="set"><h2>{{ t("calendars.anew." ~ kind ~ ".title") }}</h2>{{ other_source() }}</div>{% else %}<details class="set newlink"{% if answer %} open{% endif %}><summary>{{ t("calendars.replace") }}</summary><p class="gap"><a href="{{ connect }}">{{ t("calendars.link.where") }}</a></p>{{ new_link() }}</details>{% endif %}</div></div>
 {%- endif -%}
+{%- if kind == "holidays" %}{{ l.holidays_from() }}{% endif %}
 <p class="gap2">{{ p.asks("ask", t("calendars.disconnect")) }}</p>
 {%- endblock -%}
 {%- block popovers -%}
-{% call p.ask("ask", t("calendars.ask.title", name=quoted), "/change", t("calendars.disconnect"), disconnect) %}<p>{% if shown_by %}{{ t("calendars.ask.events", names=shown_by) }}{{ t("space") }}{% endif %}{{ t("calendars.ask.link") }}</p>{% endcall %}
+{% call p.ask("ask", t("calendars.ask.title", name=quoted), "/change", t("calendars.disconnect"), disconnect) %}<p>{% if shown_by %}{{ t("calendars.ask.events", names=shown_by) }}{{ t("space") }}{% endif %}{{ t("calendars.ask." ~ kind) }}</p>{% endcall %}
 {% endblock -%}

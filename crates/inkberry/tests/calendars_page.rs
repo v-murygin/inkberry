@@ -3,19 +3,27 @@
 #[path = "common/site.rs"]
 mod common;
 
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use axum::http::StatusCode;
 use axum::http::header::LOCATION;
+use inkberry::fetch::Site;
+use inkberry::fetch::caldav::{Found, Listed, Unfound};
+use inkberry::fetch::device::Stranger;
 use inkberry::fetch::ical::{Fault, Trial};
 use inkberry::problems::Kind;
 use inkberry::web::advice::{address, source};
 use inkberry_core::app::{Event, Feed};
 use inkberry_core::change::Refusal;
 use inkberry_core::manifest::Manifest;
-use inkberry_core::settings::{Calendar, Link, Settings};
+use inkberry_core::settings::{Calendar, Fingerprint, Holidays, Link, Settings, Source};
 use serde_json::{Value, json};
+use tokio::runtime::{Builder, Runtime};
+use tokio::time::{sleep, timeout};
 
 use common::{
     ADDRESSES, Answer, CLUB, Call, FAMILY, WORK, World, lose_panel, screen, trial, with_calendars,
@@ -173,7 +181,10 @@ fn a_calendar_is_added() {
     let calls = world.calls();
     assert!(matches!(&calls[..], [Call::Change(_)]), "{calls:?}");
     let added = settings(&world).calendars.pop().unwrap();
-    assert_eq!((&*added.name, added.link.url()), ("Rowing", CLUB));
+    assert_eq!(
+        (&*added.name, added.source.link().unwrap().url()),
+        ("Rowing", CLUB)
+    );
     let list = world.get("/plugins/calendar/calendars?saved=draws");
     assert_eq!(
         list.header(LOCATION),
@@ -464,7 +475,10 @@ fn mistakes_are_explained() {
             "https://www.icloud.com/calendar",
             "Switch “Public Calendar” on",
         ),
-        ("https://me:word@club.example/x.ics", "without a sign-in"),
+        (
+            "https://me:word@club.example/x.ics",
+            "let the panel sign in",
+        ),
         (
             "ftp://club.example/x.ics",
             "It begins with https or webcal.",
@@ -603,17 +617,24 @@ fn names_are_free_and_short() {
         "the trial still counts"
     );
 
-    for count in 4..=10 {
+    for count in 4..=20 {
         let link = Link::new(&format!("https://club.example/{count}")).unwrap();
         let name = count.to_string();
         let calendars = &mut world.state.lock().unwrap().setup.settings.calendars;
-        calendars.push(Calendar { name, link });
+        calendars.push(Calendar {
+            name,
+            source: Source::Link(link),
+        });
     }
-    let number = self::number(&paste(&world, "https://club.example/11"));
-    let fields = [("from", "calendar"), ("tried", &*number), ("name", "11")];
-    let eleventh = post(&world, "/calendars/add", &fields);
-    assert_eq!(eleventh.status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert!(eleventh.text().contains("There are ten calendars already."));
+    let number = self::number(&paste(&world, "https://club.example/21"));
+    let fields = [("from", "calendar"), ("tried", &*number), ("name", "21")];
+    let one_more = post(&world, "/calendars/add", &fields);
+    assert_eq!(one_more.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(
+        one_more
+            .text()
+            .contains("The list holds at most 20 calendars.")
+    );
 }
 
 #[test]
@@ -694,7 +715,7 @@ fn a_trial_belongs_to_its_phone() {
     let is_refused = |token: &str, number: &str| {
         let (status, text) = add(token, number);
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
-        assert!(text.contains("Check the link again") && text.contains("/calendars/try"));
+        assert!(text.contains("Begin once more") && text.contains("/calendars/try"));
         assert_eq!(world.calls(), []);
     };
     let first = number(&paste(&world, CLUB));
@@ -762,7 +783,10 @@ fn a_new_link_keeps_the_name() {
         "/plugins/today/calendar?name=Work&saved"
     );
     let after = settings(&world);
-    assert_eq!(after.calendar("Work").unwrap().link.url(), CLUB);
+    assert_eq!(
+        after.calendar("Work").unwrap().source.link().unwrap().url(),
+        CLUB
+    );
     assert_eq!(names(&world), ["Family", "Work"]);
     assert_eq!(
         (chosen(&world, "calendar"), chosen(&world, "today")),
@@ -783,7 +807,16 @@ fn a_new_link_keeps_the_name() {
         said.contains("club.example") && said.contains("town.example"),
         "{said}"
     );
-    assert_eq!(settings(&world).calendar("Work").unwrap().link.url(), CLUB);
+    assert_eq!(
+        settings(&world)
+            .calendar("Work")
+            .unwrap()
+            .source
+            .link()
+            .unwrap()
+            .url(),
+        CLUB
+    );
     assert_eq!(
         save(&number).status,
         StatusCode::SEE_OTHER,
@@ -1215,4 +1248,321 @@ fn a_plugin_chooses_its_calendars() {
         "<a class=\"do main\" href=\"{}\"",
         ADD.replacen("calendar/", "today/", 1)
     )));
+}
+
+const PASSWORD: &str = "pass-wörd";
+
+fn sign_in(world: &World, more: &[(&str, &str)]) -> Answer {
+    let fields = [("from", "calendar"), ("user", "mila")];
+    post(world, "/calendars/sign-in", &[&fields, more].concat())
+}
+
+/// What a sign-in at "cloud.example" finds.
+fn at_server(names: &[&str]) -> Listed {
+    let found = |name: &&str| Found {
+        name: (*name).to_owned(),
+        address: Link::new(&format!("https://cloud.example/{name}/")).unwrap(),
+    };
+    Listed {
+        calendars: names.iter().map(found).collect(),
+        is_all: true,
+    }
+}
+
+/// No answer may have the password, whatever comes of it.
+fn without_password(answer: &Answer) -> String {
+    let text = plain(&answer.text());
+    assert!(
+        !text.contains(PASSWORD) && !text.contains("w%C3%B6rd"),
+        "{text}"
+    );
+    text
+}
+
+#[test]
+fn a_password_is_typed_once_and_shown_to_nobody() {
+    let world = with_calendars();
+    let typed = [("address", "cloud.example"), ("secret.password", PASSWORD)];
+    for (fault, expected) in [
+        (Fault::Forbidden, "The name or the password is not right"),
+        (Fault::Digest, "The panel cannot sign in there"),
+        (Fault::NoAnswer, "cloud.example does not answer"),
+        (Fault::Status(500), "Its answer: 500"),
+        (Fault::NotFound, "No calendars were found"),
+    ] {
+        *world.server.lock().unwrap() = Err(fault.into());
+        let answer = sign_in(&world, &typed);
+        assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY);
+        let text = without_password(&answer);
+        assert!(words(&text).contains(expected), "{text}");
+        assert!(text.contains("value=\"cloud.example\"") && text.contains("value=\"mila\""));
+    }
+    for (field, value, expected) in [
+        ("address", "two words", "This is not a full address."),
+        ("user", "", "Enter your name at this service."),
+        ("secret.password", "", "Enter the password."),
+    ] {
+        world.calls();
+        let mut fields = vec![("user", "mila"), typed[0], typed[1]];
+        fields.iter_mut().find(|its| its.0 == field).unwrap().1 = value;
+        fields.push(("from", "calendar"));
+        let answer = post(&world, "/calendars/sign-in", &fields);
+        assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY);
+        let text = without_password(&answer);
+        assert!(words(&text).contains(expected), "{field}: {text}");
+        assert_eq!(world.calls(), [], "{field}");
+    }
+
+    *world.server.lock().unwrap() = Ok(at_server(&["Choir", "Family", "Trips"]));
+    let answer = sign_in(&world, &typed);
+    let calls = world.calls();
+    assert!(matches!(&calls[..], [Call::SignIn(_, password)] if password == PASSWORD));
+    let text = without_password(&answer);
+    let is_on = |on: [bool; 3]| [0, 1, 2].map(|at| (at.to_string(), on[at])).to_vec();
+    assert_eq!(boxes(&text, "calendar"), is_on([false; 3]));
+    let number = number(&answer);
+    let choose = |number: &str, ticked: &[&str]| {
+        let mut fields = vec![("from", "calendar"), ("tried", number), ("in", "calendar")];
+        fields.extend(ticked.iter().map(|&place| ("calendar", place)));
+        post(&world, "/calendars/choose", &fields)
+    };
+    let none = choose(&number, &[]);
+    assert!(words(&without_password(&none)).contains("Tick at least one calendar."));
+    let saved = choose(&number, &["0", "1"]);
+    assert_eq!(saved.header(LOCATION), "/plugins/calendar/calendars?saved");
+    let names = |world: &World| {
+        let calendars = settings(world).calendars.into_iter();
+        calendars.map(|its| its.name).collect::<Vec<_>>()
+    };
+    assert_eq!(names(&world), ["Family", "Work", "Choir", "Family 2"]);
+    let account = settings(&world).accounts.remove(0);
+    assert_eq!(account.password.reveal(), PASSWORD);
+    let twice = choose(&number, &["0"]);
+    assert!(words(&without_password(&twice)).contains("Begin once more"));
+
+    let own = page(&world, "/plugins/calendar/calendar?name=Choir");
+    let again = format!("{ADD}/sign-in?account={}", account.id);
+    assert!(own.contains(&format!("href=\"{again}\"")), "{own}");
+    let form = world.get(&again);
+    let text = without_password(&form);
+    assert!(
+        words(&text).contains("Saved. No page shows it again."),
+        "{text}"
+    );
+    assert!(text.contains("value=\"https://cloud.example\""), "{text}");
+
+    // The saved password goes to the old site only.
+    world.calls();
+    let known = ("account", &*account.id);
+    let moved = [
+        known,
+        ("address", "https://evil.example"),
+        ("secret.password", ""),
+    ];
+    let moved = sign_in(&world, &moved);
+    assert!(words(&without_password(&moved)).contains("So enter the password for it"));
+    assert_eq!(world.calls(), []);
+    *world.server.lock().unwrap() = Ok(at_server(&["Choir", "Trips"]));
+    let same = [
+        known,
+        ("address", "https://cloud.example/"),
+        ("secret.password", ""),
+    ];
+    let answer = sign_in(&world, &same);
+    assert!(matches!(&world.calls()[..], [Call::SignIn(_, password)] if password == PASSWORD));
+    let text = without_password(&answer);
+    assert_eq!(boxes(&text, "calendar"), is_on([true, false, false])[..2]);
+    assert!(
+        words(&text).contains("No longer there: “Family 2”."),
+        "{text}"
+    );
+    choose(&self::number(&answer), &["1"]);
+    assert_eq!(names(&world), ["Family", "Work", "Trips"]);
+    for address in ADDRESSES {
+        without_password(&world.get(address));
+    }
+    assert!(!format!("{:?}", settings(&world)).contains(PASSWORD));
+}
+
+/// Each has an address of its own, and the server does not say what else there is.
+#[test]
+fn single_calendars_of_an_account_stay() {
+    let world = with_calendars();
+    let connect = |name: &str, account: Option<&str>| {
+        let address = format!("https://cloud.example/{name}/");
+        *world.server.lock().unwrap() = Ok(Listed {
+            is_all: false,
+            ..at_server(&[name])
+        });
+        let mut fields = vec![("address", &*address), ("secret.password", PASSWORD)];
+        fields.extend(account.map(|id| ("account", id)));
+        let found = sign_in(&world, &fields);
+        let text = without_password(&found);
+        assert!(!words(&text).contains("No longer there"), "{text}");
+        let number = number(&found);
+        let boxes = boxes(&text, "calendar");
+        assert!(boxes.iter().all(|(_, is_on)| *is_on), "{boxes:?}");
+        let mut fields = vec![("from", "calendar"), ("tried", &*number)];
+        fields.extend(boxes.iter().map(|(place, _)| ("calendar", &**place)));
+        post(&world, "/calendars/choose", &fields).next();
+    };
+    connect("Choir", None);
+    connect("Trips", None);
+    let id = settings(&world).accounts[0].id.clone();
+    connect("School", Some(&id));
+    let settings = settings(&world);
+    assert_eq!(settings.accounts.len(), 1);
+    let mut own: Vec<_> = settings
+        .calendars
+        .iter()
+        .filter_map(|its| match &its.source {
+            Source::Account(at) => Some((&*its.name, at.address.url())),
+            _ => None,
+        })
+        .collect();
+    own.sort_unstable();
+    assert_eq!(
+        own,
+        [
+            ("Choir", "https://cloud.example/Choir/"),
+            ("School", "https://cloud.example/School/"),
+            ("Trips", "https://cloud.example/Trips/"),
+        ]
+    );
+}
+
+/// With a folder of its own. Gives that of the uploaded calendars.
+fn with_folder(test: &str) -> (World, PathBuf) {
+    let world = with_calendars();
+    let data = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("calendars-{test}"));
+    let _ = fs::remove_dir_all(&data); // an error means that there was none
+    world.state.lock().unwrap().data.clone_from(&data);
+    *world.trial.lock().unwrap() = Ok(trial(None));
+    (world, data.join("calendars"))
+}
+
+fn paused() -> Runtime {
+    let mut runtime = Builder::new_current_thread();
+    runtime.enable_time().start_paused(true).build().unwrap()
+}
+
+const UPLOAD: &str = "/calendars/file/calendar";
+
+#[test]
+fn a_file_stays_when_the_phone_goes() {
+    let (world, files) = with_folder("gone");
+    paused().block_on(async {
+        let found = world.send_calendar(UPLOAD, "a calendar").await;
+        let number = number(&found);
+        let fields = [("from", "calendar"), ("tried", &*number), ("name", "Club")];
+        world.is_slow.store(true, Ordering::SeqCst);
+        let form = encoded(&fields);
+        let saving = world.send("POST", "/calendars/add", &form);
+        let gone = timeout(Duration::from_secs(1), saving).await;
+        assert!(gone.is_err());
+        let late = std::mem::take(&mut *world.late.lock().unwrap());
+        assert_eq!(late.len(), 1);
+        late.into_iter().for_each(|answer| answer());
+        sleep(Duration::from_secs(1)).await;
+        let saved = settings(&world).calendars.pop().unwrap();
+        let Source::File(file) = saved.source else {
+            panic!("{saved:?}")
+        };
+        assert!(files.join(file).exists());
+    });
+}
+
+/// Like a password, which goes the same way.
+#[test]
+fn a_file_goes_without_a_visit() {
+    let (world, files) = with_folder("unused");
+    let count = || fs::read_dir(&files).unwrap().count();
+    paused().block_on(async {
+        number(&world.send_calendar(UPLOAD, "a calendar").await);
+        for (seconds, left) in [(590, 1), (20, 0)] {
+            let passed = Duration::from_secs(seconds);
+            world.now.lock().unwrap().steady += passed;
+            sleep(passed).await;
+            assert_eq!(count(), left, "after {seconds}");
+        }
+    });
+}
+
+#[test]
+fn a_server_at_home_is_compared_before_it_gets_a_password() {
+    let world = with_calendars();
+    let site = Site::of("https://192.168.1.5:5232").unwrap();
+    let fingerprint: Fingerprint = ["AB"; 32].join(":").parse().unwrap();
+    *world.server.lock().unwrap() = Err(Unfound {
+        fault: Fault::Stranger,
+        stranger: Some(Stranger { site, fingerprint }),
+    });
+    let typed = [
+        ("address", "https://192.168.1.5:5232"),
+        ("secret.password", PASSWORD),
+    ];
+    let answer = sign_in(&world, &typed);
+    let text = without_password(&answer);
+    assert!(text.contains(&fingerprint.to_string()), "{text}");
+    assert!(words(&text).contains("neither your name nor your password"));
+    world.calls();
+    *world.server.lock().unwrap() = Ok(at_server(&["Choir"]));
+    let agreed = [("from", "calendar"), ("tried", &*number(&answer))];
+    let answer = post(&world, "/calendars/trust", &agreed);
+    let calls = world.calls();
+    let [Call::SignIn(account, _)] = &calls[..] else {
+        panic!("{calls:?}")
+    };
+    let trusted = account.trusted.values().collect::<Vec<_>>();
+    assert_eq!(trusted, [&fingerprint]);
+    assert_eq!(boxes(&without_password(&answer), "calendar").len(), 1);
+    let twice = post(&world, "/calendars/trust", &agreed);
+    assert_eq!(twice.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(world.calls(), []);
+}
+
+#[test]
+fn holidays_are_chosen_by_country_and_region() {
+    let world = with_calendars();
+    *world.trial.lock().unwrap() = Ok(trial(None));
+    let first = page(&world, &format!("{ADD}/holidays"));
+    assert!(
+        first.contains(">Germany</option>") && first.contains("ODbL"),
+        "{first}"
+    );
+    let ask = |fields: &[(&str, &str)]| {
+        let fields = [&[("from", "calendar")], fields].concat();
+        post(&world, "/calendars/holidays", &fields)
+    };
+    let second = plain(&ask(&[("country", "DE")]).text());
+    assert!(second.contains(">Bavaria</option>") && second.contains("name=\"school\""));
+    assert_eq!(world.calls(), []);
+    let school = [("country", "DE"), ("chosen", ""), ("school", "on")];
+    let refused = ask(&[&school[..], &[("region", "")]].concat());
+    assert_eq!(refused.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(words(&refused.text()).contains("Choose a region"));
+    let found = ask(&[&school[..], &[("region", "DE-BY ")]].concat());
+    let fields = [
+        ("from", "calendar"),
+        ("tried", &*number(&found)),
+        ("name", "Holidays"),
+    ];
+    post(&world, "/calendars/add", &fields);
+    let saved = settings(&world).calendars.pop().unwrap();
+    let expected = Holidays {
+        country: "DE".to_owned(),
+        region: Some("DE-BY".to_owned()),
+        group: None,
+        school: true,
+    };
+    assert_eq!(saved.source, Source::Holidays(expected));
+    let own = page(&world, "/plugins/calendar/calendar?name=Holidays");
+    assert!(own.contains("ODbL") && own.contains("/holidays?replace=Holidays"));
+    let anew = format!("{ADD}/holidays?replace=Holidays");
+    assert!(page(&world, &anew).contains("<option value=\"DE\" selected>"));
+    let again = ask(&[("country", "DE"), ("replace", "Holidays")]).text();
+    assert!(plain(&again).contains("<option value=\"DE-BY \" selected>"));
+    assert_eq!(boxes(&again, "school"), [("on".to_owned(), true)]);
+    // Without regions and school holidays there is nothing more to choose.
+    number(&ask(&[("country", "JP")]));
 }

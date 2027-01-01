@@ -17,7 +17,7 @@ use super::{
 };
 use crate::photos::intake::is_picture;
 
-/// Of an answer that is not a picture, in bytes.
+/// For scripts, see `Exchange::largest`.
 pub const LARGEST_ANSWER: usize = 1 << 20;
 /// Of a JPEG or PNG.
 pub const LARGEST_PICTURE: u64 = 10 << 20;
@@ -39,6 +39,8 @@ pub struct Exchange<'a> {
     pub asked: &'a Asked,
     pub whom: &'a Whom,
     pub end: Instant,
+    /// Of an answer that is not a picture, in bytes.
+    pub largest: usize,
 }
 
 /// An answer, whatever its status is.
@@ -132,7 +134,12 @@ impl Live {
         exchange: &Exchange,
         picture: &mut dyn Write,
     ) -> Result<Answered, FetchError> {
-        let Exchange { asked, whom, end } = *exchange;
+        let Exchange {
+            asked,
+            whom,
+            end,
+            largest,
+        } = *exchange;
         let mistake = |text: String| FetchError::new(ErrorKind::Refused, text);
         let method = Method::from_bytes(asked.method.as_bytes());
         let mut method = method.map_err(|_| mistake(format!("no method: {}", asked.method)))?;
@@ -155,7 +162,7 @@ impl Live {
                 sent => sent.map_err(|error| at(&site.host, error))?,
             };
             let Some(location) = location(&response) else {
-                let answered = read(response, url, picture);
+                let answered = read(response, url, largest, picture);
                 return answered.map_err(|error| at(&site.host, error));
             };
             let next = join(&url, location).map_err(|error| at(&site.host, error.into()))?;
@@ -262,6 +269,7 @@ fn headers(asked: &[(String, String)]) -> Result<HeaderMap, String> {
 fn read(
     mut response: Response<Body>,
     url: String,
+    largest: usize,
     picture: &mut dyn Write,
 ) -> Result<Answered, FetchError> {
     let mut headers: Vec<(String, String)> = Vec::new();
@@ -297,7 +305,7 @@ fn read(
     let is_picture = is_picture(&body);
     let largest = match is_picture {
         true => LARGEST_PICTURE,
-        false => LARGEST_ANSWER as u64,
+        false => largest as u64,
     };
     let mut rest = reader.take(largest + 1 - body.len() as u64);
     let length = if is_picture {

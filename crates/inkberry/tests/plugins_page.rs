@@ -26,7 +26,7 @@ use inkberry_core::data::Place;
 use inkberry_core::image::Palette;
 use inkberry_core::manifest::Manifest;
 use inkberry_core::settings::{
-    Calendar, Fingerprint, Hours, Link, Role, Screen, Secret, Settings, Weekday,
+    Calendar, Fingerprint, Hours, Link, Role, Screen, Secret, Settings, Source, Weekday,
 };
 use jiff::Timestamp;
 use jiff::civil::time;
@@ -945,7 +945,7 @@ fn a_plugin_waits_for_a_calendar() {
     set(&world, |settings| {
         settings.calendars = vec![Calendar {
             name: "Family".to_owned(),
-            link: Link::new("https://example.com/a.ics").unwrap(),
+            source: Source::Link(Link::new("https://example.com/a.ics").unwrap()),
         }];
     });
     let html = page(&world, "/plugins/calendar");
@@ -1115,6 +1115,191 @@ fn a_plugin_can_be_added_and_removed() {
         });
         assert!(page(&world, "/plugins/one").contains(words), "{words}");
     }
+}
+
+/// A plugin whose script needs a town.
+const AIR: &str = r#"
+id = "air"
+api = 1
+name = "Air"
+update = "1h"
+sites = ["air.example"]
+
+[[settings]]
+key = "town"
+label = "Town"
+type = "text"
+default = ""
+prefill = "place"
+
+[[sources]]
+name = "quality"
+load = "load.js"
+every = "1h"
+"#;
+
+#[test]
+fn the_town_of_the_panel_is_filled_in_and_can_be_changed() {
+    let world = sample(|setup| {
+        setup.settings.place = Some(Place {
+            name: "Portland".to_owned(),
+            latitude: 45.52345,
+            longitude: -122.67621,
+            time_zone: "America/Los_Angeles".to_owned(),
+        });
+        setup.settings.region = Some("US".to_owned());
+    });
+    install(&world, AIR, &[]);
+    let html = page(&world, "/plugins/add/air");
+    let form = sent(&html, EDIT);
+    let town = "Portland, US (45.52, -122.68)";
+    assert_eq!(field(&form, "settings.town"), town);
+    let note = "The town of your panel.";
+    assert!(html.contains(note), "{html}");
+    let of = |form: &[(String, String)]| {
+        let settings = applied(&world, form);
+        settings.screens.last().unwrap().settings["town"].clone()
+    };
+    assert_eq!(of(&form), town);
+    assert_eq!(of(&with(&form, &[("settings.town", "Oslo")])), "Oslo");
+
+    // One that is there keeps what it has, also nothing.
+    let screen = Screen {
+        id: "air".to_owned(),
+        plugin: "air".to_owned(),
+        ..Screen::default()
+    };
+    list(&world, screen);
+    let html = page(&world, "/plugins/air");
+    assert_eq!(field(&sent(&html, EDIT), "settings.town"), "");
+    let missing = "Not filled in, or not in the right way: “Town”.";
+    assert!(html.contains(missing) && !html.contains(note), "{html}");
+}
+
+#[test]
+fn without_a_place_no_town_is_filled_in() {
+    let world = sample(|setup| setup.settings.place = None);
+    install(&world, AIR, &[]);
+    let html = page(&world, "/plugins/add/air");
+    assert_eq!(field(&sent(&html, EDIT), "settings.town"), "");
+    assert!(!html.contains("The town of your panel."), "{html}");
+}
+
+/// A plugin for two makers, of which one wants a key and the other an address.
+const SOLAR: &str = r#"
+id = "solar"
+api = 1
+name = "Solar"
+update = "1h"
+sites = ["solar.example"]
+
+[[settings]]
+key = "maker"
+type = "choice"
+options = ["near", "far"]
+default = "near"
+
+[[settings]]
+key = "address"
+label = "Address"
+type = "address"
+needs = { maker = ["near"] }
+
+[[settings]]
+key = "key"
+label = "Key"
+type = "secret"
+needs = { maker = ["far"] }
+
+[[settings]]
+key = "night"
+type = "bool"
+default = false
+needs = { maker = ["far"] }
+
+[[sources]]
+name = "solar"
+load = "load.js"
+every = "1h"
+"#;
+
+#[test]
+fn only_what_applies_is_missing() {
+    let world = sample(|_| {});
+    install(&world, SOLAR, &[]);
+    let screen = Screen {
+        id: "solar".to_owned(),
+        plugin: "solar".to_owned(),
+        ..Screen::default()
+    };
+    list(&world, screen);
+    let choose = |maker: &str| {
+        set(&world, |settings| {
+            let screen = settings.screens.last_mut().unwrap();
+            let maker = ("maker".to_owned(), json!(maker));
+            screen.settings = [maker].into_iter().collect();
+        });
+        page(&world, "/plugins/solar")
+    };
+    let missing = |name: &str| format!("Not filled in, or not in the right way: “{name}”.");
+    for (maker, misses, other) in [("near", "Address", "Key"), ("far", "Key", "Address")] {
+        let html = choose(maker);
+        assert!(html.contains(&missing(misses)), "{html}");
+        assert!(!html.contains(&missing(other)), "{html}");
+        // The form has all of them, and says to the script when each of them counts.
+        let needs = |value: &str| {
+            let needs = format!("data-needs=\"settings.maker\" data-values=\"{value}\"");
+            html.matches(&needs).count()
+        };
+        assert_eq!((needs("near"), needs("far")), (1, 2));
+        assert!(html.contains("needs.js"));
+    }
+    // What is hidden stays.
+    set(&world, |settings| {
+        let secrets = &mut settings.screens.last_mut().unwrap().secrets;
+        secrets.insert("key".to_owned(), Secret::new("k3y").unwrap());
+    });
+    let form = sent(&choose("far"), EDIT);
+    let form = with(&form, &[("settings.maker", "near")]);
+    let settings = applied(&world, &form);
+    let screen = settings.screens.last().unwrap();
+    assert_eq!(screen.settings["maker"], "near");
+    assert!(screen.secrets.contains_key("key"));
+}
+
+#[test]
+fn a_key_comes_with_help() {
+    let world = sample(|_| {});
+    let help = r#"type = "secret"
+help = { cost = "Free <b>", link = "https://far.example/keys", steps = ["Sign in", "Copy it"] }"#;
+    install(&world, &SOLAR.replace("type = \"secret\"", help), &[]);
+    let html = page(&world, "/plugins/add/solar");
+    let button = "href=\"https://far.example/keys\" target=\"_blank\" \
+                  rel=\"noopener noreferrer\">Open far.example</a>";
+    in_order(
+        &html,
+        &[
+            "Free &lt;b&gt;",
+            button,
+            "Show the steps",
+            "Sign in",
+            "Copy it",
+        ],
+    );
+    let screen = Screen {
+        id: "solar".to_owned(),
+        plugin: "solar".to_owned(),
+        settings: [("maker".to_owned(), json!("far"))].into_iter().collect(),
+        secrets: [("key".to_owned(), Secret::new("k3y").unwrap())].into(),
+        ..Screen::default()
+    };
+    list(&world, screen);
+    // Whoever has a key finds all of it folded.
+    let html = page(&world, "/plugins/solar");
+    in_order(
+        &html,
+        &["<summary>Where to get it", "Free &lt;b&gt;", button],
+    );
 }
 
 #[test]
@@ -1482,9 +1667,10 @@ fn a_refused_folder() {
 fn credits_stand_at_the_foot() {
     let world = tides();
     let open_meteo = "Weather: <a href=\"https:&#x2f;&#x2f;open-meteo.com&#x2f;\" rel=\"noopener noreferrer\">Open-Meteo.com</a>, <a href=\"https:&#x2f;&#x2f;creativecommons.org&#x2f;licenses&#x2f;by&#x2f;4.0&#x2f;\" rel=\"noopener noreferrer\">CC BY 4.0</a>";
+    let with_air = open_meteo.replace("Open-Meteo.com<", "Open-Meteo.com, CAMS ENSEMBLE<");
     let office = "Data: <a href=\"https:&#x2f;&#x2f;tides.example&#x2f;\" rel=\"noopener noreferrer\">Tide Office</a>, <a href=\"https:&#x2f;&#x2f;licences.example&#x2f;zero\" rel=\"noopener noreferrer\">CC0</a>";
     for (id, credits) in [
-        ("weather", vec![open_meteo]),
+        ("weather", vec![with_air.as_str()]),
         ("tides", vec![open_meteo, office]),
         ("card", vec![]),
     ] {
@@ -1961,6 +2147,11 @@ fn another_address_wants_the_secret_again() {
     assert_eq!(html.matches(hint).count(), 1, "{html}");
     let (_, after) = html.split_once("id=\"secret.token\"").unwrap();
     assert!(after.split("class=\"set\"").next().unwrap().contains(hint));
+    // Also at the address, because `needs` can hide the key.
+    let goes = "If you enter another address here, \
+                the saved keys and passwords of this plugin are deleted.";
+    let (_, after) = html.split_once("id=\"settings.address\"").unwrap();
+    assert!(after.split("class=\"set\"").next().unwrap().contains(goes));
     assert!(!html.contains(gone));
 
     // Right after it, when the panel has not tried yet, the page says what is missing.
@@ -1968,7 +2159,7 @@ fn another_address_wants_the_secret_again() {
     assert_eq!(secrets(&world), []);
     let lead = between(&html, "<p class=\"lead\">", "</p>");
     assert_eq!(lead, gone);
-    assert!(!html.contains(hint));
+    assert!(!html.contains(hint) && !html.contains(goes));
     let html = send(&[("secret.token", KEY)]);
     assert!(html.contains(hint) && !html.contains(gone));
 

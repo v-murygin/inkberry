@@ -89,7 +89,7 @@ One filled button per part of a page, the others outlined. A red outline is for 
 - A plugin that never comes by itself is "Not in the schedule". The page names the one that has all the time and offers hours of its own, or to show it instead of that one.
 - **A problem** says what happened and since when, what the panel shows meanwhile, and one thing to do. The mark, the list under Settings and the page of a calendar take their sentences from one place, by kind, for plugins of any author. Only the line for the author is in English.
 - A text that speaks of buttons is shown only on a panel that has some. Otherwise word it so that it is true for both.
-- Before asking for a calendar's link, say who can read the calendar. Never show the link again, and no key for a plugin either.
+- Before asking for a calendar's link, say who can read the calendar. Never show the link again, and no password or key for a plugin either.
 - Data whose licence asks for a name have it at the foot of the plugin's page.
 - Times follow the clock that was chosen for the panel: 18:30 or 6:30 PM. Write them with `Visit::time_of_day`, or `hm` in `site.js`. Fields understand both, and the words of the language: `6`, `630`, `6.30`, `6,30` and `6:30` are read as 06:30, `6:30 PM`, `6.30pm` and `630p` as 18:30, `24:00` and `12 AM` as midnight. The settings file, addresses and queries keep HH:MM.
 - No "please", "oops" or exclamation marks. Quotation marks are those of the language: “ ” in English, « » in Russian, which uses small «вы» and «ё».

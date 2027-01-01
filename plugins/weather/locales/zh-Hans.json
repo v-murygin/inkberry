@@ -1,13 +1,17 @@
 {
   "name": "天气",
-  "about": "现在的气温、什么时候下雨，以及未来几天的天气。",
+  "about": "现在的气温、什么时候下雨、未来几天的天气，以及空气和风。",
   "views": {
     "days": "每日",
-    "hours": "每小时"
+    "hours": "每小时",
+    "air": "空气",
+    "details": "详情"
   },
   "first": {
     "days": "未来几天",
-    "hours": "今天每小时"
+    "hours": "今天每小时",
+    "air": "空气、紫外线和花粉",
+    "details": "风、太阳和月亮"
   },
   "credit": "天气数据：{{name}}",
   "feels_like": "体感",
@@ -22,5 +26,40 @@
   "sunrise": "日出",
   "sunset": "日落",
   "by_day": "最高",
-  "by_night": "夜间最低"
+  "by_night": "夜间最低",
+  "gusts": "阵风",
+  "pressure": "气压",
+  "dew_point": "露点",
+  "visibility": "能见度",
+  "moon": "月亮",
+  "no_air": "暂无空气数据",
+  "air_now": "当前空气",
+  "uv": "紫外线指数",
+  "pollen": "花粉",
+  "no_pollen": "无",
+  "quality": {
+    "good": "优",
+    "fair": "良",
+    "moderate": "中等",
+    "poor": "差",
+    "very_poor": "很差",
+    "extremely_poor": "极差",
+    "sensitive": "轻度污染",
+    "unhealthy": "中度污染",
+    "very_unhealthy": "重度污染",
+    "hazardous": "严重污染"
+  },
+  "amount": {
+    "low": "低",
+    "moderate": "中等",
+    "high": "高"
+  },
+  "kind": {
+    "alder": "桤木",
+    "birch": "桦树",
+    "grass": "禾本科",
+    "mugwort": "艾蒿",
+    "olive": "油橄榄",
+    "ragweed": "豚草"
+  }
 }

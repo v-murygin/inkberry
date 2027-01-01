@@ -24,6 +24,22 @@
     "thunderstorm": "Temporale",
     "unknown": "Sconosciuto"
   },
+  "wind": {
+    "calm": "Calma",
+    "light": "Vento debole",
+    "moderate": "Vento moderato",
+    "fresh": "Vento teso",
+    "strong": "Vento forte",
+    "gale": "Burrasca",
+    "storm": "Tempesta"
+  },
+  "uv": {
+    "low": "basso",
+    "moderate": "moderato",
+    "high": "alto",
+    "very_high": "molto alto",
+    "extreme": "estremo"
+  },
   "headline": {
     "rain": "Pioggia",
     "snow": "Neve",

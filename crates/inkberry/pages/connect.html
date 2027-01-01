@@ -1,4 +1,4 @@
-{#- The field for the link of a calendar, and where to find one. -#}
+{#- The field for the link of a calendar, where to find one, and the ways without a link. -#}
 {%- extends "layout.html" -%}
 {%- import "parts.html" as p -%}
 {%- import "link.html" as l -%}
@@ -12,6 +12,10 @@
 <section class="part"><h2>{{ t("calendars.link.where") }}</h2><ul class="where">
 {%- for its in ["apple", "google", "outlook", "other"] -%}
 <li><a href="{{ back }}/calendars/add/{{ its }}"><b>{{ t("calendars.sources." ~ its ~ ".name") }}</b><small>{{ t("calendars.sources." ~ its ~ ".about") }}</small></a></li>
+{%- endfor -%}
+</ul><h2 class="gap2">{{ t("calendars.without.title") }}</h2><ul class="where">
+{%- for its, page in [("account", "sign-in"), ("file", "file"), ("holidays", "holidays")] -%}
+<li><a href="{{ back }}/calendars/add/{{ page }}"><b>{{ t("calendars.sources." ~ its ~ ".name") }}</b><small>{{ t("calendars.sources." ~ its ~ ".about") }}</small></a></li>
 {%- endfor -%}
 </ul></section></div>
 {%- endblock -%}

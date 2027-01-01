@@ -11,8 +11,10 @@ use crate::Map;
 use crate::input::FITS;
 use crate::job::Part;
 
+mod air;
 mod calendars;
 
+pub use air::{Air, AirDay, AirHour, Pollen};
 pub use calendars::{CalendarEvent, Calendars, MOST_EVENTS};
 
 /// The kinds of shared data that a plugin can ask for with `uses`.
@@ -20,6 +22,8 @@ pub use calendars::{CalendarEvent, Calendars, MOST_EVENTS};
 #[serde(rename_all = "lowercase")]
 pub enum Shared {
     Weather,
+    /// Beside the weather, which has its place.
+    Air,
     Calendars,
     Photos,
     Place,
@@ -75,8 +79,13 @@ pub struct Conditions {
     /// In percent, like `rain_chance`.
     pub humidity: Option<f64>,
     pub wind_kmh: Option<f64>,
+    pub gusts_kmh: Option<f64>,
     /// In degrees; 0 is north, 90 is east.
     pub wind_from: Option<f64>,
+    /// At the height of the sea.
+    pub pressure_hpa: Option<f64>,
+    pub dew_point: Option<f64>,
+    pub visibility_km: Option<f64>,
     pub rain_chance: Option<f64>,
     pub rain_mm: Option<f64>,
 }
@@ -89,6 +98,8 @@ pub struct Day {
     pub low: f64,
     pub rain_chance: Option<f64>,
     pub rain_mm: Option<f64>,
+    /// The highest UV index of the day.
+    pub uv: Option<f64>,
     pub sunrise: Option<Timestamp>,
     pub sunset: Option<Timestamp>,
 }

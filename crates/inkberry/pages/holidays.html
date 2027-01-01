@@ -1,0 +1,24 @@
+{#- Holidays as a calendar: first the country, then what there is to choose in it. -#}
+{%- extends "layout.html" -%}
+{%- import "parts.html" as p -%}
+{%- import "link.html" as l -%}
+{%- set css = ["form", "parts", "calendar"] -%}
+{%- set key = "calendars.holidays." -%}
+{%- block title %}{{ answer.title or t(key ~ "title") }}{% endblock -%}
+{%- block up %}{{ p.up(back, t("calendars.one.title", name=name) if replace else t("calendars.connect")) }}{% endblock -%}
+{%- block content -%}
+{{ p.head(t(key ~ "title"), t(key ~ "lead")) }}
+<form class="linkbox slip gap2" method="post" action="/calendars/holidays"><input type="hidden" name="from" value="{{ from }}">
+{%- if replace %}<input type="hidden" name="replace" value="{{ replace }}">{% endif -%}
+{{ l.no(answer) }}
+{%- if chosen_country %}
+<input type="hidden" name="country" value="{{ chosen_country.code }}"><input type="hidden" name="chosen" value=""><h2>{{ chosen_country.name }}</h2>
+{%- if regions %}<div class="field"><label for="region">{{ t(key ~ "region") }}</label><select id="region" name="region"><option value="">{{ t(key ~ "whole") }}</option>{% for its in regions %}<option value="{{ its.value }}"{% if chosen("region", its.value, its.is_on) %} selected{% endif %}>{{ its.name }}</option>{% endfor %}</select><small>{{ t(key ~ "region_note") }}</small></div>{% endif %}
+{%- if has_schools %}<div class="pick">{{ p.choice("checkbox", "school", "on", t(key ~ "school"), school) }}</div>{% endif %}
+<p class="dos"><button class="do main">{{ t(key ~ "show") }}</button><a class="do" href="{{ here }}">{{ t(key ~ "other") }}</a></p>
+{%- else %}
+<div class="field"><label for="country">{{ t(key ~ "country") }}</label><select id="country" name="country">{% for its in countries %}<option value="{{ its.code }}"{% if chosen("country", its.code, its.code == country) %} selected{% endif %}>{{ its.name }}</option>{% endfor %}</select></div>
+<p class="dos"><button class="do main">{{ t(key ~ "go_on") }}</button></p>
+{%- endif %}</form>
+{{ l.holidays_from() }}
+{%- endblock -%}

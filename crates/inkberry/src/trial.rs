@@ -142,7 +142,7 @@ fn screen(plugin: &Plugin, set: &[&str], sample: Option<&str>) -> Result<Screen,
         return Err(misfit.clone());
     }
     let secrets = secrets(manifest);
-    if let Some(key) = lacking(manifest, &secrets) {
+    if let Some(key) = lacking(manifest, &settings, &secrets) {
         eprintln!(
             "`{key}` is empty. It comes from the environment: {}",
             secret_name(key)
@@ -164,9 +164,11 @@ fn zone() -> String {
 
 fn lacking<'a>(
     manifest: &'a Manifest,
+    settings: &Map,
     secrets: &std::collections::BTreeMap<String, Secret>,
 ) -> Option<&'a str> {
-    let mut all = manifest.secrets();
+    let settings = manifest.settings_with(settings);
+    let mut all = manifest.secrets().filter(|its| its.applies(&settings));
     let lacking = all.find(|setting| !setting.optional && !secrets.contains_key(&setting.key));
     lacking.map(|setting| setting.key.as_str())
 }

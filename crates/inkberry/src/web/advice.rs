@@ -83,7 +83,7 @@ pub fn source(link: &Link) -> &str {
 pub fn advice(link: &Link, fault: Option<&Fault>) -> Option<&'static str> {
     let (site, path) = parts(link);
     if site.contains('@') {
-        return Some("forbidden"); // the panel sends no name and no password
+        return Some("forbidden"); // a link is no place for a name and a password
     }
     let its_own = match (source(link), fault) {
         ("Google", None) if !path.contains("/ical/") => Some("google"),
@@ -101,12 +101,12 @@ pub fn advice(link: &Link, fault: Option<&Fault>) -> Option<&'static str> {
     }
     Some(match fault? {
         Fault::NoAnswer if link.url().starts_with("http://") => "http",
-        Fault::NoAnswer => "no_answer",
+        Fault::NoAnswer | Fault::Stranger => "no_answer",
         Fault::Status(_) => "status",
         Fault::WebPage => "page",
         Fault::NotACalendar => "other",
         Fault::NotFound => "not_found",
-        Fault::Forbidden => "forbidden",
+        Fault::Forbidden | Fault::Digest => "forbidden",
         Fault::TooLarge => "too_large",
     })
 }

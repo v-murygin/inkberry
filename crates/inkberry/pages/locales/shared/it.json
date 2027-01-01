@@ -191,6 +191,7 @@
       "unreadable": "{{host}} invia qualcosa di diverso da ciò che serve al plugin.",
       "no_answer": "{{host}} non risponde.",
       "stranger": "{{host}} mostra un certificato che ha creato da solo e che nessuno ha ancora accettato. Puoi confrontarlo e accettarlo nella pagina del plugin.",
+      "unknown": "{{host}} mostra un certificato che nessuno ha ancora accettato. Accedi di nuovo nella pagina del calendario per confrontarlo.",
       "plain": "Per ora non è possibile caricare i suoi dati."
     },
     "meanwhile": {
@@ -198,6 +199,7 @@
       "misfit": "Finché non viene corretto, il plugin usa il valore abituale.",
       "old_data": "Il pannello tiene i dati del giorno {{date}}, ore {{time}}. Il plugin continua a riprovare da solo.",
       "no_data": "Finché i dati non arrivano, il plugin non disegna nulla e il programma lo salta. Continua a riprovare da solo.",
+      "no_air": "Il plugin va avanti senza i dati sull’aria e continua a riprovare da solo.",
       "no_setting": "Fino ad allora il plugin non disegna nulla e il programma lo salta.",
       "calendar": "Il pannello tiene gli ultimi eventi caricati. Nuovo tentativo entro {{pause}}.",
       "no_events": "Finché non si apre, i suoi eventi mancano sul pannello. Nuovo tentativo entro {{pause}}.",

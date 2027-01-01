@@ -114,6 +114,23 @@ fn six_entries_and_the_way_to_all() {
 }
 
 #[test]
+fn the_chosen_ones_stand_first() {
+    let world = with(9);
+    let first = ["plugin-7", "plugin-2", "gone", "plugin-9"];
+    news(&world, |news| {
+        news.list.first = first.map(str::to_owned).to_vec();
+    });
+    let shown = || names(&get(&world, "/plugins"));
+    let plugins = |numbers: [u8; 6]| numbers.map(|number| format!("Plugin {number}"));
+    // The others fill up as ever: one of each category.
+    assert_eq!(shown(), plugins([7, 2, 9, 1, 3, 5]));
+    let manifest = RATES.replace("\"rates\"", "\"plugin-2\"");
+    let source = Some(from_link(RATES_PLACE, "1a"));
+    have(&world, plugin(&manifest, RATES_TEXTS), source);
+    assert_eq!(shown(), plugins([7, 9, 1, 3, 4, 5]));
+}
+
+#[test]
 fn an_entry_has_what_one_needs_to_choose() {
     let world = with(2);
     let html = get(&world, "/plugins");

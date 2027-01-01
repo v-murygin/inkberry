@@ -47,10 +47,17 @@
       "lead_none": "Seulement pour le plugin {{name}}.",
       "back": "Revenir à {{name}} sans changer de lieu"
     },
+    "town": "La ville de votre panneau. Pour une autre, remplacez tout, les chiffres aussi.",
     "units": "Les mêmes que pour tout le panneau : {{units}}",
+    "help": {
+      "open": "Ouvrir {{host}}",
+      "steps": "Voir les étapes",
+      "again": "Où l’obtenir"
+    },
     "secret": {
       "saved": "Enregistré. Aucune page ne l’affiche plus. Ce que vous saisissez ici le remplace.",
       "moved": "Si vous changez l’adresse, saisissez-le aussi de nouveau.",
+      "goes": "Si vous saisissez ici une autre adresse, les clés et mots de passe enregistrés de ce plugin sont supprimés.",
       "optional": "Le plugin fonctionne aussi sans cela.",
       "forget": "Retirer ce qui est enregistré",
       "again": "La clé ou le mot de passe que vous avez saisi n’est pas enregistré. Saisissez-le de nouveau, car aucune page ne l’affiche."

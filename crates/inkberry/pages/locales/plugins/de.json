@@ -45,10 +45,17 @@
       "lead_none": "Nur für das Plugin {{name}}.",
       "back": "Zurück zu {{name}} ohne anderen Ort"
     },
+    "town": "Der Ort deines Panels. Für einen anderen ersetze alles, auch die Zahlen.",
     "units": "Wie das ganze Panel: {{units}}",
+    "help": {
+      "open": "{{host}} öffnen",
+      "steps": "Schritte zeigen",
+      "again": "Woher man das bekommt"
+    },
     "secret": {
       "saved": "Gespeichert. Keine Seite zeigt es wieder an. Was du hier eingibst, tritt an seine Stelle.",
       "moved": "Wenn du die Adresse änderst, gib auch das hier neu ein.",
+      "goes": "Wenn du hier eine andere Adresse eingibst, werden die gespeicherten Schlüssel und Passwörter dieses Plugins gelöscht.",
       "optional": "Das Plugin funktioniert auch ohne.",
       "forget": "Gespeichertes entfernen",
       "again": "Dein eingegebener Schlüssel oder dein Passwort ist nicht gespeichert. Gib es noch einmal ein, denn keine Seite zeigt es an."

@@ -17,6 +17,8 @@ use axum::http::header::{
 };
 use axum::http::{Request, StatusCode};
 use inkberry::display::png;
+use inkberry::fetch::caldav::{self, Unfound};
+use inkberry::fetch::holidays::Region;
 use inkberry::fetch::ical::{Fault, Trial};
 use inkberry::fetch::places::Found;
 use inkberry::languages::LOCALES;
@@ -42,7 +44,7 @@ use inkberry_core::input::{self, Entry};
 use inkberry_core::manifest::{Category, Manifest};
 use inkberry_core::panel::Panel;
 use inkberry_core::rights::Rights;
-use inkberry_core::settings::{Calendar, Link, Screen, Settings};
+use inkberry_core::settings::{self, Account, Calendar, Link, Screen, Settings};
 use jiff::Timestamp;
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -116,6 +118,8 @@ pub enum Call {
     SaveAgain,
     /// The address behind a link.
     Try(String),
+    /// With its password, which nothing else prints.
+    SignIn(Account, String),
     /// A link, `listed ID`, `newer ID`, or `file NAME` with what is in it.
     Check(String),
     /// The place of an offer.
@@ -145,6 +149,8 @@ pub struct World {
     pub places: Arc<Mutex<Result<Vec<Found>, String>>>,
     /// Where the board seems to be.
     pub located: Arc<Mutex<Result<Vec<Found>, String>>>,
+    /// What a sign-in finds.
+    pub server: Arc<Mutex<Result<caldav::Listed, Unfound>>>,
     /// What is behind every link.
     pub trial: Arc<Mutex<Result<Trial, Fault>>>,
     /// What every plugin looks like.
@@ -164,7 +170,7 @@ pub struct World {
     pub kind: String,
     /// Whether somebody says what the newest version is.
     pub knows_newest: Arc<AtomicBool>,
-    /// Whether entries, photos, checks and looks are answered only by what is in `late`.
+    /// Whether changes, entries, photos, checks and looks are answered only by what is in `late`.
     pub is_slow: Arc<AtomicBool>,
     pub late: Late,
 }
@@ -344,6 +350,10 @@ impl World {
         let located = Arc::new(Mutex::new(Ok(Vec::new())));
         let drawn = Arc::new(Mutex::new(picture()));
         let trial = Arc::new(Mutex::new(Err(Fault::NoAnswer)));
+        let server = Arc::new(Mutex::new(Ok(caldav::Listed {
+            calendars: Vec::new(),
+            is_all: true,
+        })));
         let mut auth = Auth::new(Vec::new());
         let code = auth.code(Duration::ZERO, true, false);
         let (from, today) = (IpAddr::V4(Ipv4Addr::LOCALHOST), "2026-12-29".parse().ok());
@@ -361,6 +371,7 @@ impl World {
         let (locate, here) = (log(&calls), located.clone());
         let drawing = drawn.clone();
         let (tries, behind) = (log(&calls), trial.clone());
+        let (signs, at_server) = (log(&calls), server.clone());
         let (again, newest, save) = (log(&calls), log(&calls), log(&calls));
         let knows_newest = Arc::new(AtomicBool::new(true));
         let is_known = knows_newest.clone();
@@ -380,7 +391,7 @@ impl World {
             }
         };
         let (enter_later, upload_later) = (later(), later());
-        let (check_later, look_later) = (later(), later());
+        let (check_later, look_later, change_later) = (later(), later(), later());
         let (time, result, found) = (now.clone(), saved.clone(), places.clone());
         let state = Arc::new(Mutex::new(State {
             setup: setup.clone(),
@@ -430,7 +441,7 @@ impl World {
                         Err(refusal) => result = Err(refusal),
                     }
                 }
-                answer(result);
+                change_later(Box::new(move || answer(result)));
             }),
             enter: Box::new(move |(id, entry, answer)| {
                 enter(Call::Enter(id.clone(), entry.clone()));
@@ -504,9 +515,27 @@ impl World {
                 }
             }),
             save_again: Box::new(move || save(Call::SaveAgain)),
-            try_link: Box::new(move |(link, answer)| {
-                tries(Call::Try(link.url().to_owned()));
+            try_calendar: Box::new(move |(source, answer)| {
+                tries(Call::Try(match source {
+                    settings::Source::Link(link) => link.url().to_owned(),
+                    other => format!("{other:?}"),
+                }));
                 answer(behind.lock().unwrap().clone());
+            }),
+            find_calendars: Box::new(move |(account, answer)| {
+                let password = account.password.reveal().to_owned();
+                signs(Call::SignIn(account, password));
+                answer(at_server.lock().unwrap().clone());
+            }),
+            regions: Box::new(|(country, answer)| {
+                answer(Ok(match &*country {
+                    "DE" => vec![Region {
+                        code: Some("DE-BY".to_owned()),
+                        group: None,
+                        name: "Bavaria".to_owned(),
+                    }],
+                    _ => Vec::new(),
+                }));
             }),
             check_plugin: Box::new(move |(wanted, answer)| {
                 check(Call::Check(match wanted {
@@ -599,6 +628,7 @@ impl World {
             is_real,
             places,
             located,
+            server,
             trial,
             drawn,
             offers,
@@ -690,6 +720,17 @@ impl World {
         let cookies = format!("inkberry={}", self.token);
         self.answer(method, address, &cookies, "text/plain", body)
             .await
+    }
+
+    /// Sends the file of a calendar as a browser does, in a runtime that goes on.
+    pub async fn send_calendar(&self, address: &str, content: &str) -> Answer {
+        let body = format!(
+            "--edge\r\nContent-Disposition: form-data; name=\"calendar\"; filename=\"club.ics\"\r\n\r\n\
+             {content}\r\n--edge--\r\n"
+        );
+        let kind = "multipart/form-data; boundary=edge";
+        let cookies = format!("inkberry={}", self.token);
+        self.answer("POST", address, &cookies, kind, &body).await
     }
 
     async fn answer(
@@ -865,7 +906,7 @@ pub fn with_calendars() -> World {
     }
     let calendar = |name: &str, link| Calendar {
         name: name.to_owned(),
-        link: Link::new(link).unwrap(),
+        source: settings::Source::Link(Link::new(link).unwrap()),
     };
     let settings = &mut state.setup.settings;
     settings.calendars = vec![calendar("Family", FAMILY), calendar("Work", WORK)];

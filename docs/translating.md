@@ -14,7 +14,7 @@ You need no Rust. To improve a text, change it where it stands and open a pull r
 | `crates/inkberry/own/*/locales/` | Home and the notices on the panel |
 | `crates/inkberry/pages/locales/*/` | the phone pages |
 | `plugins/*/locales/` | the built-in plugins |
-| `locales/cldr/` | dates, numbers, units and lists. `tools/cldr` writes them from Unicode's [CLDR](https://cldr.unicode.org/); do not edit them |
+| `locales/cldr/` and `crates/inkberry/pages/locales/countries/` | dates, numbers, units and lists, and the names of countries. `tools/cldr` writes them from Unicode's [CLDR](https://cldr.unicode.org/); do not edit them |
 
 All other plugins are in [inkberry-plugins](https://github.com/v-murygin/inkberry-plugins), each with its own `locales/`. Correct their texts there.
 
@@ -87,11 +87,13 @@ Fill in the column of your language first and then use these words everywhere. T
 | Show it for 10 minutes | on the panel, now; then the schedule goes on | 10 Minuten lang zeigen | Mostrarlo 10 minutos | Afficher pendant 10 minutes | Mostra per 10 minuti | 10 minuten tonen | Pokaż na 10 minut | Mostrar por 10 minutos | Показать на 10 минут | 10 dakika göster | 显示10分钟 |
 | The panel is drawing | it is making a new picture, which takes some seconds | Das Panel zeichnet | El panel está dibujando | Le panneau dessine | Il pannello sta disegnando | Het paneel tekent | Panel rysuje | O painel está desenhando | Панель рисует | Panel çiziyor | 看板正在绘制 |
 | place | the town for the weather and the time | Ort | lugar | lieu | luogo | plaats | miejsce | local | место | konum | 地点 |
-| calendar | a list of events that is connected by a link; Calendar is the plugin that shows it | Kalender | calendario | calendrier; “agenda” only in the steps for Google | calendario | agenda | kalendarz; Kalendarz | calendário; “agenda” only in the steps for Google | календарь; Календарь | takvim; Takvim | 日历 |
+| calendar | a list of events that is connected by a link, a sign-in or a file; Calendar is the plugin that shows it | Kalender | calendario | calendrier; “agenda” only in the steps for Google | calendario | agenda | kalendarz; Kalendarz | calendário; “agenda” only in the steps for Google | календарь; Календарь | takvim; Takvim | 日历 |
 | event | one entry of a calendar | Termin | evento | événement | evento | afspraak | wydarzenie | evento | событие | etkinlik | 日程 |
 | busy | an event whose title is hidden | Beschäftigt | ocupado | occupé | occupato | Bezet | zajęte | ocupado | занято | meşgul | 忙碌 |
 | link | the address of a calendar or of a plugin's page | Link | enlace | lien | link | link | link | link | ссылка | bağlantı | 链接 |
 | connect, disconnect | a calendar | verbinden, trennen | conectar, desconectar | connecter, déconnecter | collegare, scollegare | koppelen, ontkoppelen | podłącz, odłącz | conectar, desconectar | подключить, отключить | bağla, kaldır | 连接、断开 |
+| password | of a service with calendars; an app password is one that a service makes for a single app | Passwort | contraseña | mot de passe | password | wachtwoord | hasło | senha | пароль | parola | 密码 |
+| public holidays, school holidays | the days off of a country, and the weeks without school | Feiertage, Schulferien | días festivos, vacaciones escolares | jours fériés, vacances scolaires | festività, vacanze scolastiche | feestdagen, schoolvakanties | święta, ferie szkolne | feriados, férias escolares | праздники, школьные каникулы | tatiller, okul tatilleri | 节假日、学校假期 |
 | note | a few words for those at home; Note is the plugin | Notiz | nota | petit mot | biglietto | briefje | notatka; Notatka | recado | записка; Записка | not; Not | 留言 |
 | Got it | the button that takes a note from the panel: "I have read it" | Gelesen | Entendido | J’ai lu | Ho letto | Gelezen | Rozumiem | Entendi | Прочитано | Okudum | 知道了 |
 | task | one thing to do on the list of Tasks | Aufgabe | tarea | tâche | attività | taak | zadanie | tarefa | дело; Задачи | görev | 待办 |
@@ -113,7 +115,7 @@ Fill in the column of your language first and then use these words everywhere. T
 | install | to add a plugin by somebody else to the panel | installieren | instalar | installer | installare | installeren | zainstaluj | instalar | установить | yükle | 安装 |
 | update | to put a new version in the place of the old one | aktualisieren | actualizar | mettre à jour | aggiornare | bijwerken | zaktualizuj | atualizar | обновить | güncelle | 更新 |
 | version | the state of a plugin, with a number | Version | versión | version | versione | versie | wersja | versão | версия | sürüm | 版本 |
-| file | a ZIP file with a plugin in it | Datei | archivo | fichier | file | bestand | plik | arquivo | файл | dosya | 文件 |
+| file | a ZIP file with a plugin in it, or an exported calendar | Datei | archivo | fichier | file | bestand | plik | arquivo | файл | dosya | 文件 |
 | From a link or a file | the part of the page where one adds such a plugin | Per Link oder Datei | Desde un enlace o un archivo | Depuis un lien ou un fichier | Da un link o da un file | Via link of bestand | Z linku lub pliku | De um link ou arquivo | По ссылке или из файла | Bağlantıdan veya dosyadan | 通过链接或文件安装 |
 | More plugins | the list of the plugins in the store | Weitere Plugins | Más plugins | D’autres plugins | Altri plugin | Meer plug-ins | Więcej wtyczek | Mais plugins | Другие плагины | Diğer eklentiler | 更多插件 |
 | author | who has written the plugin | Autor | autor; “Creado por” before the name | auteur; “Créé par” before the name | autore; “Creato da” before the name | maker | autor | autor; “Criado por” before the name | автор | yazar; “Hazırlayan” before the name | 作者 |

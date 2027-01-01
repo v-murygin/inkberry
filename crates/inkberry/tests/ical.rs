@@ -6,9 +6,12 @@ mod share_feed;
 
 use std::iter;
 use std::ops::Range;
+use std::path::Path;
 use std::slice;
 use std::time::{Duration, Instant};
 
+use inkberry::fetch::calendars::{Around, load_all, try_one};
+use inkberry::fetch::holidays;
 use inkberry::fetch::ical::{self, Broken, DAYS, Fault, LARGEST, Trial};
 use inkberry::fetch::{
     ErrorKind, Fetch, FetchError, FetchRequest, Reach, Site, may_connect, where_is,
@@ -16,8 +19,7 @@ use inkberry::fetch::{
 use inkberry_core::data::{CalendarEvent, Calendars, MOST_EVENTS};
 use inkberry_core::i18n::zone;
 use inkberry_core::manifest::Format;
-use inkberry_core::settings::{Calendar, Link};
-use jiff::Timestamp;
+use inkberry_core::settings::{Calendar, Link, Source};
 use jiff::civil::Date;
 
 const BERLIN: &str = "Europe/Berlin";
@@ -520,6 +522,26 @@ fn zones_by_every_name() {
             assert_eq!(events[0].start.unwrap().to_string(), expected, "{name}");
         }
     }
+}
+
+/// The events of an account come as many files in one feed.
+#[test]
+fn every_file_has_its_own_zones() {
+    let own = |offset: &str| {
+        let part = format!("DTSTART:19700101T000000\nTZOFFSETFROM:{offset}\nTZOFFSETTO:{offset}");
+        let zone = "BEGIN:VTIMEZONE\nTZID:Customized Time Zone\nBEGIN:STANDARD";
+        let event = event("DTSTART;TZID=Customized Time Zone:20261230T090000");
+        calendar(&format!(
+            "{zone}\n{part}\nEND:STANDARD\nEND:VTIMEZONE\n{event}"
+        ))
+    };
+    let feed = own("-0500") + &own("+0100");
+    let events = read(feed.as_bytes(), BERLIN, NEW_YEAR);
+    let starts = events.iter().map(|event| event.start.unwrap().to_string());
+    assert_eq!(
+        starts.collect::<Vec<_>>(),
+        ["2026-12-30T08:00:00Z", "2026-12-30T14:00:00Z"]
+    );
 }
 
 // Repeats
@@ -1126,17 +1148,29 @@ fn fetch_all(
         .iter()
         .map(|(name, _)| Calendar {
             name: (*name).to_owned(),
-            link: link(name),
+            source: Source::Link(link(name)),
         })
         .collect();
-    let now = NOW.parse().unwrap();
-    ical::fetch_all(&Known(answers), &calendars, &zone(BERLIN).unwrap(), now)
+    around(&Known(answers), |around| load_all(around, &calendars))
 }
 
 fn try_link(answer: Result<String, ErrorKind>) -> Result<Trial, Fault> {
-    let now: Timestamp = NOW.parse().unwrap();
-    let place = zone(BERLIN).unwrap();
-    ical::try_link(&Known(vec![("x", answer)]), &link("x"), &place, now)
+    let source = Source::Link(link("x"));
+    around(&Known(vec![("x", answer)]), |around| {
+        try_one(around, &source)
+    })
+}
+
+fn around<T>(fetch: &dyn Fetch, ask: impl FnOnce(&Around) -> T) -> T {
+    ask(&Around {
+        fetch,
+        accounts: &[],
+        data: Path::new(""),
+        lang: "en",
+        place: &zone(BERLIN).unwrap(),
+        now: NOW.parse().unwrap(),
+        kept: &holidays::Known::default(),
+    })
 }
 
 const PAGE: &str = "\r\n<!DOCTYPE html><html><body>Sign in</body></html>";
@@ -1194,12 +1228,8 @@ fn a_link_is_tried() {
     ] {
         assert_eq!(try_link(answer), Err(fault));
     }
-    let nobody = ical::try_link(
-        &Known(Vec::new()),
-        &Link::new("https:///secret").unwrap(),
-        &zone(BERLIN).unwrap(),
-        NOW.parse().unwrap(),
-    );
+    let nobody = Source::Link(Link::new("https:///secret").unwrap());
+    let nobody = around(&Known(Vec::new()), |around| try_one(around, &nobody));
     assert_eq!(nobody, Err(Fault::NoAnswer));
 }
 

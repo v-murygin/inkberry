@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use crate::Map;
 use crate::buttons::{Buttons, Press, meaning};
 use crate::change::Refusal;
-use crate::data::Shared;
+use crate::data::{Place, Shared};
 use crate::i18n;
 use crate::input::{self, Entry, FITS, Note};
 use crate::job::{JobError, PluginEvent};
@@ -31,6 +31,8 @@ const RETRY: Duration = MINUTE;
 const PATIENCE: u32 = 3;
 const LONG_RETRY: Duration = Duration::from_secs(30 * 60);
 const WEATHER_MINUTES: u32 = 30;
+/// Its forecast is made twice a day.
+const AIR_MINUTES: u32 = 180;
 pub const CALENDAR_MINUTES: u32 = 60;
 /// How often to look whether the wall clock is set.
 const CLOCK_CHECK: Duration = Duration::from_secs(5);
@@ -231,6 +233,8 @@ pub struct Drawn {
 pub enum Feed {
     /// Of the place of this screen, by its id; none: of that of the panel.
     Weather(Option<String>),
+    /// Of the same place.
+    Air(Option<String>),
     /// All of them together.
     Calendars,
     Source {
@@ -580,6 +584,14 @@ impl Setup {
         i18n::zone(&locale.time_zone).unwrap_or(TimeZone::UTC)
     }
 
+    /// That of this screen; none: that of the panel.
+    pub fn place(&self, screen: Option<&str>) -> Option<&Place> {
+        match screen.and_then(|id| self.screen(id)) {
+            Some((screen, _)) => self.settings.place_of(screen),
+            None => self.settings.place.as_ref(),
+        }
+    }
+
     /// The look of Home and notices: that of the first screen. `known` as for `look`.
     pub fn own_look<'a>(&'a self, known: &[&'a str]) -> &'a str {
         let first = self.list().next();
@@ -600,6 +612,8 @@ impl Setup {
 pub fn feeds(settings: &Settings, screen: &Screen, manifest: &Manifest) -> Vec<(Feed, u32)> {
     let weather = manifest.uses.contains(&Shared::Weather);
     let weather = weather.then(|| (weather_of(screen), WEATHER_MINUTES));
+    let air = manifest.uses.contains(&Shared::Air);
+    let air = air.then(|| (air_of(screen), AIR_MINUTES));
     let calendars = manifest.uses.contains(&Shared::Calendars) && !settings.calendars.is_empty();
     let calendars = calendars.then_some((Feed::Calendars, CALENDAR_MINUTES));
     let sources = manifest.sources.iter().map(|source| {
@@ -609,7 +623,7 @@ pub fn feeds(settings: &Settings, screen: &Screen, manifest: &Manifest) -> Vec<(
         };
         (feed, source.every_minutes)
     });
-    let shared = weather.into_iter().chain(calendars);
+    let shared = weather.into_iter().chain(air).chain(calendars);
     shared.chain(sources).collect()
 }
 
@@ -618,11 +632,17 @@ pub fn weather_of(screen: &Screen) -> Feed {
     Feed::Weather(screen.place.as_ref().map(|_| screen.id.clone()))
 }
 
+/// The feed with the air of a screen.
+pub fn air_of(screen: &Screen) -> Feed {
+    Feed::Air(screen.place.as_ref().map(|_| screen.id.clone()))
+}
+
 /// Whether a page with these feeds cannot be drawn because of what has failed: any of its own
-/// sources, or weather and calendars together.
+/// sources, or weather and calendars together. Air only adds to the weather.
 pub fn lacks_data(feeds: &[Feed], has_failed: impl Fn(&Feed) -> bool) -> bool {
     let is_own = |feed: &&Feed| matches!(feed, Feed::Source { .. });
-    let (own, shared): (Vec<_>, Vec<_>) = feeds.iter().partition(is_own);
+    let needed = feeds.iter().filter(|feed| !matches!(feed, Feed::Air(_)));
+    let (own, shared): (Vec<_>, Vec<_>) = needed.partition(is_own);
     own.into_iter().any(&has_failed) || !shared.is_empty() && shared.into_iter().all(has_failed)
 }
 
@@ -644,13 +664,22 @@ pub fn missing(settings: &Settings, screen: &Screen, manifest: &Manifest) -> Mis
 /// Whether data that were fetched for one setup are right for another.
 pub fn same_data(feed: &Feed, old: &Setup, new: &Setup) -> bool {
     match feed {
-        Feed::Weather(None) => old.settings.place == new.settings.place,
-        Feed::Weather(Some(screen)) => {
+        Feed::Weather(None) | Feed::Air(None) => old.settings.place == new.settings.place,
+        Feed::Weather(Some(screen)) | Feed::Air(Some(screen)) => {
             let place = |setup: &Setup| setup.screen(screen).map(|(its, _)| its.place.clone());
             place(old) == place(new)
         }
         Feed::Calendars => {
-            old.settings.calendars == new.settings.calendars && old.zone() == new.zone()
+            // Holidays have names in the language of the panel.
+            let all = |setup: &Setup| {
+                let Settings {
+                    calendars,
+                    accounts,
+                    ..
+                } = &setup.settings;
+                (calendars.clone(), accounts.clone(), setup.zone())
+            };
+            all(old) == all(new) && old.settings.language() == new.settings.language()
         }
         Feed::Source { screen, name } => {
             let both = old.screen(screen).zip(new.screen(screen));

@@ -1,0 +1,18 @@
+{#- The calendars that a sign-in has found. Those that are connected already have a tick. -#}
+{%- extends "layout.html" -%}
+{%- import "parts.html" as p -%}
+{%- import "link.html" as l -%}
+{%- set css = ["form", "parts", "calendar"] -%}
+{%- set key = "calendars.choose." -%}
+{%- block title %}{{ t(key ~ "title") }}{% endblock -%}
+{%- block up %}{{ p.up(back, t("calendars.sign_in.title")) }}{% endblock -%}
+{%- block content -%}
+{{ p.head(t(key ~ "title"), t(key ~ "lead", host=host)) }}
+<form class="linkbox slip gap2" id="edit" method="post" action="/calendars/choose"><input type="hidden" name="from" value="{{ from }}"><input type="hidden" name="tried" value="{{ number }}">
+<fieldset><legend>{{ t(key ~ "calendars", count=rows|length) }}</legend><div class="pick">
+{%- for its in rows %}{{ p.choice("checkbox", "calendar", its.place, its.name, its.is_on, t(key ~ "known", name=its.known) if its.known else "") }}{% endfor -%}
+</div>{{ complaint("calendar") }}{{ complaint("name") }}</fieldset>
+{%- if gone %}<p>{{ t(key ~ "gone", names=gone) }}</p>{% endif -%}
+{{ l.where(screens, asks) }}
+<p class="dos"><button class="do main">{{ t(key ~ "act") }}</button></p><p class="small quiet">{{ t(key ~ "note") }}</p></form>
+{%- endblock -%}

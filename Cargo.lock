@@ -984,9 +984,10 @@ dependencies = [
 
 [[package]]
 name = "inkberry"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "axum",
+ "base64",
  "flate2",
  "form_urlencoded",
  "gpiocdev",
@@ -998,6 +999,7 @@ dependencies = [
  "minijinja",
  "monty",
  "monty-types",
+ "percent-encoding",
  "png",
  "qrcode",
  "rawzip",
@@ -1017,7 +1019,7 @@ dependencies = [
 
 [[package]]
 name = "inkberry-core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "icu_locale_core",
  "icu_plurals",

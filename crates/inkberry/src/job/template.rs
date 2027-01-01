@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use inkberry_core::Map;
 use inkberry_core::data::{CalendarEvent, Calendars, Weather};
-use inkberry_core::i18n::{Formats, Locale, Texts, first_weekday, lower, sky_icon, upper};
+use inkberry_core::i18n::{Formats, Locale, Texts, first_weekday, lower, moon, sky_icon, upper};
 use inkberry_core::job::{JobRequest, PluginText, page_lang};
 use jiff::civil::{Date, Weekday};
 use jiff::{Span, Timestamp};
@@ -187,6 +187,24 @@ fn add_filters(env: &mut Environment, formats: Arc<Formats>, now: Timestamp) {
             let speed = f.speed(kmh, unit);
             speed.ok_or_else(|| wrong(format!("no unit of speed is called `{unit}`")))
         })
+    });
+    type Write = fn(&Formats, f64) -> String;
+    let measures: [(&str, Write); 5] = [
+        ("rain", Formats::rain),
+        ("distance", Formats::distance),
+        ("pressure", Formats::pressure),
+        ("wind_word", Formats::wind_word),
+        ("uv_word", Formats::uv_word),
+    ];
+    for (name, write) in measures {
+        let f = Arc::clone(&formats);
+        env.add_filter(name, move |value: Option<f64>| {
+            or_dash(value, |value| Ok(write(&f, value)))
+        });
+    }
+    env.add_filter("moon", |time: &str| {
+        let (lit, grows) = moon(parse_time(time)?);
+        Ok::<_, Error>(context! { lit, grows })
     });
     let f = Arc::clone(&formats);
     env.add_filter("compass", move |value: Option<f64>| {

@@ -5,13 +5,14 @@ use std::sync::Arc;
 
 use inkberry_core::Map;
 use inkberry_core::app::Setup;
-use inkberry_core::change::{Change, Edit, Refusal};
+use inkberry_core::change::{Change, Edit, MOST_CALENDARS, Refusal, SignIn};
 use inkberry_core::data::Place;
 use inkberry_core::image::Palette;
 use inkberry_core::manifest::Manifest;
 use inkberry_core::panel::known;
 use inkberry_core::settings::{
-    Calendar, Fingerprint, Hours, Link, Margins, Role, Screen, Secret, Settings, Turn, Weekday,
+    Account, Calendar, Fingerprint, Hours, Link, Margins, Role, Screen, Secret, Settings, Source,
+    Turn, Weekday,
 };
 use jiff::civil::time;
 use serde_json::json;
@@ -1054,7 +1055,7 @@ fn the_place_brings_its_region() {
 fn calendar(name: &str, link: &str) -> Calendar {
     Calendar {
         name: name.to_owned(),
-        link: Link::new(&format!("https://a.example/{link}")).unwrap(),
+        source: Source::Link(Link::new(&format!("https://a.example/{link}")).unwrap()),
     }
 }
 
@@ -1235,14 +1236,14 @@ fn names_of_calendars_are_free_and_short() {
         }
     }
     let mut full = after(&start, connect(&long[2..], "3", &[]));
-    for number in 4..=10 {
+    for number in 4..=MOST_CALENDARS {
         full = after(&full, connect(&number.to_string(), "x", &[]));
     }
     let many = Refusal::Wrong {
         field: "name".to_owned(),
         reason: "too_many",
     };
-    let edit = form(&full, connect("11", "x", &[]));
+    let edit = form(&full, connect("one more", "x", &[]));
     assert_eq!(apply(&full, edit), Err(many));
     after(&full, new_link("10", "y"));
 }
@@ -1404,4 +1405,137 @@ fn what_a_page_has_seen_says_nothing_of_a_secret() {
     };
     assert_eq!(seen(Some("one")), seen(Some("two")));
     assert_ne!(seen(Some("one")), seen(None));
+}
+
+fn account(id: &str, address: &str, password: &str) -> Account {
+    Account {
+        id: id.to_owned(),
+        address: Link::new(address).unwrap(),
+        user: "mila".to_owned(),
+        password: Secret::new(password).unwrap(),
+        trusted: BTreeMap::from([(
+            "cloud.example:443".to_owned(),
+            ["AB"; 32].join(":").parse().unwrap(),
+        )]),
+    }
+}
+
+const CLOUD: &str = "https://cloud.example/dav";
+
+/// Ticks these calendars, each with its address.
+fn tick(account: Account, calendars: &[(&str, &str)]) -> Change {
+    let calendars = calendars.iter().map(|(name, path)| {
+        let address = format!("https://cloud.example/{path}");
+        ((*name).to_owned(), Link::new(&address).unwrap())
+    });
+    Change::Account {
+        account,
+        calendars: calendars.collect(),
+        shown_by: vec!["home".to_owned()],
+    }
+}
+
+fn refused<T>(field: &str, reason: &'static str) -> Result<T, Refusal> {
+    let field = field.to_owned();
+    Err(Refusal::Wrong { field, reason })
+}
+
+fn names(setup: &Setup) -> Vec<&str> {
+    let calendars = setup.settings.calendars.iter();
+    calendars.map(|its| its.name.as_str()).collect()
+}
+
+#[test]
+fn an_account_has_the_calendars_with_a_tick() {
+    let start = with_calendars();
+    let both = [("Choir", "choir/"), ("Trips", "trips/")];
+    let made = after(&start, tick(account("", CLOUD, "old"), &both));
+    assert_eq!(names(&made), ["Home", "Work", "Choir", "Trips"]);
+    assert_eq!(made.settings.accounts, [account("1", CLOUD, "old")]);
+    let shown = json!(["Home", "Choir", "Trips"]);
+    assert_eq!(chosen(&made)[2], ("home", shown));
+
+    // A new password, and another choice.
+    let less = [("Trips", "moved/"), ("Rowing", "rowing/")];
+    let changed = after(&made, tick(account("1", CLOUD, "new"), &less));
+    assert_eq!(names(&changed), ["Home", "Work", "Trips", "Rowing"]);
+    assert_eq!(changed.settings.accounts, [account("1", CLOUD, "new")]);
+    let shown = json!(["Home", "Trips", "Rowing"]);
+    assert_eq!(chosen(&changed)[2], ("home", shown));
+    let Source::Account(moved) = &changed.settings.calendars[2].source else {
+        panic!("it is no longer one of the account")
+    };
+    assert_eq!(moved.address.url(), "https://cloud.example/moved/");
+
+    let none = form(&made, tick(account("1", CLOUD, "new"), &[]));
+    assert_eq!(apply(&made, none), refused("calendar", "none"));
+    let late = form(&made, tick(account("1", CLOUD, "old"), &both));
+    assert_eq!(apply(&changed, late), Err(Refusal::Changed));
+    let taken = form(
+        &start,
+        tick(account("", CLOUD, "old"), &[("Work", "work/")]),
+    );
+    assert_eq!(apply(&start, taken), refused("name", "taken"));
+}
+
+#[test]
+fn a_password_goes_with_the_last_calendar() {
+    let both = [("Choir", "choir/"), ("Trips", "trips/")];
+    let made = after(&with_calendars(), tick(account("", CLOUD, "old"), &both));
+    let one = after(&made, disconnect("Choir"));
+    assert_eq!(one.settings.accounts.len(), 1);
+    assert!(
+        after(&one, disconnect("Trips"))
+            .settings
+            .accounts
+            .is_empty()
+    );
+    let other = after(&one, new_link("Trips", "9"));
+    assert!(other.settings.accounts.is_empty());
+}
+
+#[test]
+fn a_password_stays_with_its_site() {
+    let settings = Settings {
+        accounts: vec![account("1", CLOUD, "old")],
+        ..Settings::default()
+    };
+    let sign_in = |id: Option<&str>, address: &str, password: Option<&str>| {
+        SignIn {
+            id: id.map(str::to_owned),
+            address: address.to_owned(),
+            user: " mila ".to_owned(),
+            password: password.map(|typed| Secret::new(typed).unwrap()),
+        }
+        .account(&settings)
+    };
+    for same in [CLOUD, "cloud.example/other", "https://CLOUD.example"] {
+        let account = sign_in(Some("1"), same, None).unwrap();
+        assert_eq!(account.password.reveal(), "old", "{same}");
+        assert_eq!(account.trusted.len(), 1, "{same}");
+    }
+    for other in [
+        "https://cloud.example:8443/dav",
+        "https://a.cloud.example/dav",
+        "https://cloud.example.net/dav",
+        "https://192.168.1.5/dav",
+        "http://192.168.1.5/dav",
+    ] {
+        let moved = refused("secret.password", "moved");
+        assert_eq!(sign_in(Some("1"), other, None), moved, "{other}");
+        let account = sign_in(Some("1"), other, Some("new")).unwrap();
+        assert_eq!(account.password.reveal(), "new", "{other}");
+        assert!(account.trusted.is_empty(), "{other}");
+    }
+    // Who signs in once more gets the same account, and nobody else gets its password.
+    let again = sign_in(None, CLOUD, Some("new")).unwrap();
+    assert_eq!((&*again.id, again.password.reveal()), ("1", "new"));
+    let other = sign_in(None, "https://b.example", None);
+    assert_eq!(other, refused("secret.password", "no_password"));
+    assert_eq!(sign_in(Some("2"), CLOUD, None), Err(Refusal::Gone));
+    // Without encryption only at home.
+    let far = sign_in(None, "http://b.example/dav", Some("new")).unwrap();
+    assert_eq!(far.address.url(), "https://b.example/dav");
+    let home = sign_in(None, "192.168.1.5:5232", Some("new")).unwrap();
+    assert_eq!(home.address.url(), "http://192.168.1.5:5232");
 }

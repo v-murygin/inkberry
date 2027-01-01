@@ -47,10 +47,17 @@
       "lead_none": "Solo para el plugin {{name}}.",
       "back": "Volver a {{name}} sin otro lugar"
     },
+    "town": "La localidad de tu panel. Para otra, cámbialo todo, también los números.",
     "units": "Las mismas que todo el panel: {{units}}",
+    "help": {
+      "open": "Abrir {{host}}",
+      "steps": "Ver los pasos",
+      "again": "Dónde se consigue"
+    },
     "secret": {
       "saved": "Guardado. Ninguna página lo vuelve a mostrar. Lo que escribas aquí lo sustituye.",
       "moved": "Si cambias la dirección, escribe también esto otra vez.",
+      "goes": "Si escribes aquí otra dirección, se borran las claves y contraseñas guardadas de este plugin.",
       "optional": "El plugin también funciona sin esto.",
       "forget": "Quitar lo guardado",
       "again": "La clave o contraseña que escribiste no está guardada. Escríbela otra vez: ninguna página la muestra."

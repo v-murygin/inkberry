@@ -35,6 +35,44 @@ pub fn sky_icon(code: u8, is_day: bool) -> &'static str {
     if is_day { day } else { night }
 }
 
+/// A word for the wind, and from how many km/h on. The limits are those of the scale of Beaufort.
+const WINDS: [(f64, &str); 7] = [
+    (89.0, "storm"),
+    (62.0, "gale"),
+    (39.0, "strong"),
+    (29.0, "fresh"),
+    (20.0, "moderate"),
+    (1.0, "light"),
+    (0.0, "calm"),
+];
+/// The same for the UV index, as the World Health Organization names it.
+const UV: [(f64, &str); 5] = [
+    (11.0, "extreme"),
+    (8.0, "very_high"),
+    (6.0, "high"),
+    (3.0, "moderate"),
+    (0.0, "low"),
+];
+
+fn word(scale: &[(f64, &'static str)], value: f64) -> &'static str {
+    let reached = scale.iter().find(|(from, _)| value.round() >= *from);
+    reached.or(scale.last()).map_or("", |(_, word)| word)
+}
+
+/// How much of the moon is lit, from 0 to 1, and whether it grows.
+pub fn moon(now: Timestamp) -> (f64, bool) {
+    // Jean Meeus, "Astronomical Algorithms", chapter 48: the angles in degrees.
+    let centuries = (now.as_second() - 946_728_000) as f64 / (36_525.0 * 86_400.0);
+    let from_sun = 297.850 + 445_267.111_4 * centuries;
+    let of_sun = 357.529 + 35_999.050_3 * centuries;
+    let of_moon = 134.963 + 477_198.867_5 * centuries;
+    let sin = |angle: f64| angle.to_radians().sin();
+    let angle = from_sun + 6.289 * sin(of_moon) - 2.100 * sin(of_sun)
+        + 1.274 * sin(2.0 * from_sun - of_moon)
+        + 0.658 * sin(2.0 * from_sun);
+    ((1.0 - angle.to_radians().cos()) / 2.0, sin(angle) > 0.0)
+}
+
 /// Hours in a row in which something falls.
 struct Spell {
     start: Timestamp,
@@ -62,6 +100,16 @@ impl Formats {
     /// The name of a WMO weather code.
     pub fn sky(&self, code: u8) -> String {
         self.text(&format!("sky.{}", find(code).0), NONE)
+    }
+
+    /// The wind in words: "Fresh wind".
+    pub fn wind_word(&self, kmh: f64) -> String {
+        self.text(&format!("wind.{}", word(&WINDS, kmh)), NONE)
+    }
+
+    /// What a UV index means: "very high".
+    pub fn uv_word(&self, uv: f64) -> String {
+        self.text(&format!("uv.{}", word(&UV, uv)), NONE)
     }
 
     /// Says when it rains or snows today, from `now` on. Without a forecast for the next hours it

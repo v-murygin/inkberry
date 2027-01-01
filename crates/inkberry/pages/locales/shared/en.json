@@ -188,6 +188,7 @@
       "unreadable": "{{host}} sends something other than what the plugin needs.",
       "no_answer": "{{host}} does not answer.",
       "stranger": "{{host}} shows a certificate that it has made itself and that nobody has trusted yet. You can compare and trust it on the page of the plugin.",
+      "unknown": "{{host}} shows a certificate that nobody has trusted yet. Sign in again on the page of the calendar to compare it.",
       "plain": "Its data cannot be loaded now."
     },
     "meanwhile": {
@@ -195,6 +196,7 @@
       "misfit": "Until this is corrected, the plugin uses the usual value.",
       "old_data": "The panel keeps the data from {{date}}, {{time}}. The plugin keeps trying by itself.",
       "no_data": "Until the data arrive, the plugin draws nothing and the schedule skips it. It keeps trying by itself.",
+      "no_air": "The plugin goes on without the data on the air and keeps trying by itself.",
       "no_setting": "Until then the plugin draws nothing and the schedule skips it.",
       "calendar": "The panel keeps the events that it loaded last. It tries again within {{pause}}.",
       "no_events": "Until it opens, its events are missing on the panel. It tries again within {{pause}}.",

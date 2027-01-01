@@ -29,7 +29,11 @@
     "wrong": {
       "no_name": "Give the calendar a name.",
       "taken": "There is a calendar with this name already. Give this one another.",
-      "too_many": "There are ten calendars already. Disconnect one first."
+      "too_many": "The list holds at most 20 calendars. Disconnect one first.",
+      "none": "Tick at least one calendar.",
+      "no_user": "Enter your name at this service.",
+      "no_password": "Enter the password.",
+      "moved": "The address is another one. So enter the password for it: the saved one goes only to the old address."
     },
     "link": {
       "lead": "Paste its link once, and its events appear on the panel.",
@@ -45,7 +49,13 @@
       "apple": { "name": "Apple", "about": "iPhone, iPad or icloud.com" },
       "google": { "name": "Google", "about": "One step needs a computer" },
       "outlook": { "name": "Outlook", "about": "In the browser, not in the app" },
-      "other": { "name": "Another calendar", "about": "A school, a club, a town, holidays" }
+      "other": { "name": "Another calendar", "about": "A school, a club or a town" },
+      "account": { "name": "With a name and a password", "about": "iCloud, Nextcloud, Fastmail, Synology, Radicale" },
+      "file": { "name": "A file", "about": "An exported calendar that ends in .ics" },
+      "holidays": { "name": "Holidays", "about": "Public holidays and school holidays, by country" }
+    },
+    "without": {
+      "title": "Without a link"
     },
     "no": {
       "where": "Where to find it",
@@ -60,8 +70,8 @@
         "text": "It is called {{name}}."
       },
       "old": {
-        "title": "Check the link again",
-        "text": "Its check was more than 10 minutes ago, or it is saved already. Nothing has changed now."
+        "title": "Begin once more",
+        "text": "The check was more than 10 minutes ago, or the calendar is saved already. Nothing has changed now."
       },
       "google": {
         "title": "This is a page of Google, not a calendar",
@@ -89,7 +99,7 @@
       },
       "forbidden": {
         "title": "This link needs a sign-in",
-        "text": "{{host}} asks for a name and a password, and the panel cannot enter them. It needs a link that opens without a sign-in. “Share” or “Publish” usually gives one."
+        "text": "{{host}} asks for a name and a password. “Share” or “Publish” usually gives a link that opens without them. Or let the panel sign in."
       },
       "not_found": {
         "title": "There is nothing at this link",
@@ -110,6 +120,54 @@
       "status": {
         "title": "{{host}} has a problem",
         "text": "It answered with an error of its own. The link may be right: try again later."
+      },
+      "sign_in": {
+        "title": "The name or the password is not right",
+        "text": "{{host}} did not let the panel in. Many services want a password of its own for each app instead of your usual one."
+      },
+      "digest": {
+        "title": "The panel cannot sign in there",
+        "text": "{{host}} accepts only an old way to sign in, called Digest. If it is your own server, switch “Basic” on in its settings."
+      },
+      "server": {
+        "title": "{{host}} does not answer",
+        "text": "Check the address. If it is right, see whether the device is on, or try again in a few minutes."
+      },
+      "silent": {
+        "title": "{{host}} does not answer",
+        "text": "Try again in a few minutes. If nothing else loads either, check the internet at home."
+      },
+      "error": {
+        "title": "{{host}} has a problem",
+        "text": "It answered with an error of its own. Try again later."
+      },
+      "nothing": {
+        "title": "No calendars were found",
+        "text": "The panel asked {{host}} and found no calendars at this address. Look at the service for the address for CalDAV."
+      },
+      "region": {
+        "title": "Choose a region",
+        "text": "School holidays differ from region to region."
+      },
+      "no_file": {
+        "title": "No file is chosen",
+        "text": "Choose the file of the calendar first."
+      },
+      "other_file": {
+        "title": "This file is not a calendar",
+        "text": "{{host}} has something else in it. Export the calendar again as “iCal” or “ICS”. If the export is a ZIP file, unpack it first."
+      },
+      "large_file": {
+        "title": "This file is too large",
+        "text": "{{host}} has more than the panel can read. Export only the coming year."
+      },
+      "lost_file": {
+        "title": "The file did not arrive whole",
+        "text": "Try again in a moment."
+      },
+      "card_full": {
+        "title": "The memory card is full",
+        "text": "The panel has no room for this file. Delete photos or a plugin first."
       }
     },
     "found": {
@@ -121,6 +179,11 @@
       "ahead": "It has no events in the next {{days}} days.",
       "anyway": "You can add it all the same: new ones appear by themselves.",
       "replaces": "Check that this is the right calendar. The old link is replaced when you press the button.",
+      "anew": "This is what {{name}} will show",
+      "takes": "Check that it is right. Nothing has changed yet.",
+      "take": "Show this",
+      "choose": "Choose again",
+      "old_file": "A file does not update itself, so none would appear later either. Is there a newer one?",
       "name": "Its name on the panel",
       "any_name": "You can change it.",
       "where": "Where to show it",
@@ -133,6 +196,7 @@
       "today": "Working. Source: {{source}}. Last checked at {{time}}.",
       "day": "Working. Source: {{source}}. Last checked on {{date}}, {{time}}.",
       "new": "Source: {{source}}. Not checked since the last change.",
+      "file": "From a file. It does not update itself.",
       "loads": "The events are not here yet. The panel loads them for a plugin that shows this calendar.",
       "checked": "The panel has just checked. The events come in a moment.",
       "name": "Name on the panel",
@@ -149,12 +213,96 @@
     "still": {
       "title": "It still does not open",
       "link": "The panel has just checked. It needs a new link.",
-      "silent": "The panel has just checked. Try again in a few minutes."
+      "silent": "The panel has just checked. Try again in a few minutes.",
+      "other": "The panel has just checked. What helps is below.",
+      "wait": "Wait until tomorrow. If it does not work by then, go on here.",
+      "passes": "This will probably pass by itself."
+    },
+    "anew": {
+      "account": {
+        "title": "The sign-in",
+        "text": "Here you change the address, the name or the password, and choose which calendars of this sign-in are shown.",
+        "act": "Sign in again"
+      },
+      "file": {
+        "title": "The file",
+        "text": "Has something changed in the calendar? Export it again and give the panel the new file. The name and everything else stay.",
+        "act": "Take a newer file"
+      },
+      "holidays": {
+        "title": "The holidays",
+        "text": "Choose another country or region, with or without school holidays. The name and everything else stay.",
+        "act": "Choose anew"
+      }
     },
     "ask": {
       "title": "Disconnect {{name}}?",
       "events": "Its events leave these plugins: {{names}}.",
-      "link": "The link is deleted. The calendar itself does not change."
+      "link": "The link is deleted. The calendar itself does not change.",
+      "account": "The calendar itself does not change. With the last calendar of a sign-in its password is deleted, too.",
+      "file": "The file is deleted from the panel.",
+      "holidays": "You can add them again at any time."
+    },
+    "sign_in": {
+      "title": "With a name and a password",
+      "icloud": "iCloud with a password",
+      "again": "The sign-in at {{host}}",
+      "act": "Sign in with a name and a password",
+      "lead": "The panel signs in, shows the calendars that it finds, and you choose. It only reads them.",
+      "address": "Address of the service",
+      "address_note": "The address for CalDAV. At home it may begin with http: then the password goes through your network without encryption.",
+      "user": "Name",
+      "apple_user": "Email address of your Apple Account",
+      "password": "Password",
+      "app_password": "App-specific password",
+      "kept": "Stays on the panel, and only this service gets it. No page shows it again.",
+      "look": "Look for calendars",
+      "takes": "This can take a minute.",
+      "help": "What to enter",
+      "own_password": "If the service offers it, make a password only for the panel. You can withdraw it there at any time, and your usual one stays with you.",
+      "apple": "Apple does not accept your usual password here. Sign in at account.apple.com, open “App-Specific Passwords” and make one for the panel. With this way the calendar need not be public.",
+      "apple_go": "Open account.apple.com",
+      "at": {
+        "nextcloud": { "name": "Nextcloud", "text": "The address at which you open it. Under “Security” in its settings you can make an app password." },
+        "fastmail": { "name": "Fastmail", "text": "caldav.fastmail.com, your email address and an app password." },
+        "synology": { "name": "Synology", "text": "The address of the calendar under “CalDAV” in Synology Calendar." },
+        "radicale": { "name": "Radicale", "text": "Its address with the port, such as http://192.168.1.20:5232." }
+      }
+    },
+    "trust": {
+      "what": "{{host}} shows a certificate, a kind of passport, that no official body has confirmed. The panel cannot tell whether it is real, but you can. Until you trust it, the panel sends it neither your name nor your password.",
+      "compare": "Compare this fingerprint (SHA-256) with the one that the device shows in its settings, under certificate, HTTPS or security. If it is another one or you do not find it, do not trust the device: somebody could be after your password."
+    },
+    "choose": {
+      "title": "Which calendars?",
+      "lead": "These are at {{host}}. Each one you tick becomes a calendar of its own in the list.",
+      "calendars_one": "{{count}} calendar found",
+      "calendars_other": "{{count}} calendars found",
+      "known": "On the panel: {{name}}",
+      "gone": "No longer there: {{names}}. They leave the panel when you save.",
+      "act": "Save the choice",
+      "note": "Those without a tick are not shown."
+    },
+    "file": {
+      "title": "A calendar from a file",
+      "anew": "A newer file for {{name}}",
+      "lead": "The panel keeps the file and shows its events. A file does not update itself: after changes, give the panel a new one.",
+      "label": "Take the file",
+      "note": "It ends in .ics and has at most {{most}} MB. Most calendars have “Export” in their settings."
+    },
+    "holidays": {
+      "title": "Holidays",
+      "lead": "The panel gets them by itself, also for the coming years.",
+      "country": "Country",
+      "go_on": "Go on",
+      "region": "Region",
+      "region_note": "Without a region there are only the days of the whole country.",
+      "whole": "The whole country",
+      "school": "School holidays, too",
+      "show": "Show the days",
+      "other": "Another country",
+      "service": "The service for holidays",
+      "from": "The dates come from"
     },
     "google": {
       "title": "Google calendar",
@@ -178,6 +326,7 @@
       "step1": "In the Calendar app tap the calendars button. Then tap the “i” beside the calendar.",
       "step2": "Switch “Public Calendar” on.",
       "step3": "Tap “Share Link”, then “Copy”.",
+      "private": "Without a public link: with an app-specific password",
       "last": "It has to be a calendar in iCloud. To end access, switch “Public Calendar” off again."
     },
     "icloud": {

@@ -35,6 +35,9 @@ const TIME_LIMIT: Duration = Duration::from_secs(60);
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct File {
     pub format: u64,
+    /// See `List::first`.
+    #[serde(default)]
+    pub first: Vec<String>,
     pub plugins: Vec<Line>,
     #[serde(default)]
     pub withdrawn: Vec<Taken>,
@@ -79,6 +82,8 @@ pub struct Taken {
 struct Unread<'a> {
     format: u64,
     #[serde(borrow)]
+    first: Option<&'a RawValue>,
+    #[serde(borrow)]
     plugins: Option<&'a RawValue>,
     #[serde(borrow)]
     withdrawn: Option<&'a RawValue>,
@@ -99,10 +104,12 @@ pub fn read(json: &[u8], program: Version, lang: &str) -> Result<List, String> {
         in_language(&mut entry.about, lang);
         entry
     });
+    let first = parts(file.first).filter_map(|id| serde_json::from_str(id.get()).ok());
     let taken = parts(file.withdrawn);
     let taken = taken.filter_map(|its| serde_json::from_str::<Taken>(its.get()).ok());
     Ok(List {
         entries: entries.collect(),
+        first: first.collect(),
         withdrawn: taken.filter_map(|its| withdrawn(&its)).collect(),
         is_newer,
     })

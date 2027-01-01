@@ -1,30 +1,24 @@
-{#- What the board has found behind a link: a new calendar, or a new link for the one that `replaces`
-    names. Nothing is saved yet. -#}
+{#- What is in a calendar that opens: a new one, or a new source for the one that `replaces` names.
+    `kind`: that of the source. Nothing is saved yet. -#}
 {%- extends "layout.html" -%}
 {%- import "parts.html" as p -%}
 {%- import "link.html" as l -%}
 {%- set css = ["form", "parts", "calendar"] -%}
-{%- set head = "calendars.found.again" if was_broken else "calendars.found.link" if replaces else "calendars.found.title" if events else "calendars.found.empty" -%}
+{%- set head = "calendars.found.again" if was_broken else "calendars.found.link" if replaces and kind == "link" else "calendars.found.anew" if replaces else "calendars.found.title" if events else "calendars.found.empty" -%}
 {%- set none_ahead = t("calendars.found.ahead", days=days) -%}
 {%- block title %}{{ t(head, name=name) }}{% endblock -%}
 {%- block up %}{{ p.up(back, t("calendars.one.title", name=name) if replaces else t("calendars.connect")) }}{% endblock -%}
 {%- block content -%}
 {%- if replaces -%}
-{{ p.head(t(head, name=name), t("calendars.found.replaces")) }}
+{{ p.head(t(head, name=name), t("calendars.found.replaces" if kind == "link" else "calendars.found.takes")) }}
 <div class="two wide gap2"><section>{% if events %}{{ l.events(events) }}{% else %}<p>{{ none_ahead }}</p>{% endif %}</section>
-<form class="dos" id="edit" method="post" action="/calendars/new-link"><input type="hidden" name="from" value="{{ from }}"><input type="hidden" name="tried" value="{{ number }}"><input type="hidden" name="replace" value="{{ replaces }}"><button class="do main">{{ t("calendars.replace") }}</button><a class="do" href="{{ back }}">{{ t("calendars.found.other") }}</a></form></div>
+<form class="dos" id="edit" method="post" action="/calendars/new-link"><input type="hidden" name="from" value="{{ from }}"><input type="hidden" name="tried" value="{{ number }}"><input type="hidden" name="replace" value="{{ replaces }}"><button class="do main">{{ t("calendars.replace" if kind == "link" else "calendars.found.take") }}</button><a class="do" href="{{ back }}">{{ t("calendars.found.other" if kind == "link" else "calendars.found.choose") }}</a></form></div>
 {%- else -%}
-{{ p.head(t(head), t("calendars.found.check") if events else none_ahead ~ t("space") ~ t("calendars.found.anyway")) }}
+{{ p.head(t(head), t("calendars.found.check") if events else none_ahead ~ t("space") ~ t("calendars.found.old_file" if kind == "file" else "calendars.found.anyway")) }}
 <div class="two wide gap2"><form class="linkbox slip" id="edit" method="post" action="/calendars/add"><input type="hidden" name="from" value="{{ from }}"><input type="hidden" name="tried" value="{{ number }}">
 <div class="field"><label for="name">{{ t("calendars.found.name") }}</label><input id="name" name="name" type="text" value="{{ value('name', proposed) }}" maxlength="40" autocomplete="off"{% if complaint("name") %} aria-invalid="true"{% endif %}><small>{{ t("calendars.found.any_name") }}</small>{{ complaint("name") }}</div>
-{%- if asks -%}
-<fieldset><legend>{{ t("calendars.found.where") }}</legend><div class="pick">
-{%- for its in screens %}{{ p.choice("checkbox", "in", its.id, its.title, true) }}{% endfor -%}
-</div></fieldset>
-{%- else -%}
-{%- for its in screens %}<input type="hidden" name="in" value="{{ its.id }}">{% endfor -%}
-{%- endif -%}
-<p class="dos"><button class="do main">{{ t("calendars.found.add") }}</button><a class="do" href="{{ back }}">{{ t("calendars.found.another") }}</a></p></form>
+{{ l.where(screens, asks) }}
+<p class="dos"><button class="do main">{{ t("calendars.found.add") }}</button><a class="do" href="{{ back }}">{{ t("calendars.found.another" if kind == "link" else "calendars.found.choose") }}</a></p></form>
 {% if events %}<section>{{ l.events(events) }}</section>{% endif %}</div>
 {%- endif -%}
 {%- endblock -%}
