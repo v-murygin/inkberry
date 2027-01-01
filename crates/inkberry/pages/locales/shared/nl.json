@@ -188,6 +188,7 @@
       "unreadable": "{{host}} stuurt iets anders dan de plug-in nodig heeft.",
       "no_answer": "{{host}} antwoordt niet.",
       "stranger": "{{host}} toont een certificaat dat het zelf heeft gemaakt en dat nog niemand vertrouwt. Op de pagina van de plug-in kun je het vergelijken en vertrouwen.",
+      "unknown": "{{host}} toont een certificaat dat nog niemand vertrouwt. Log op de pagina van de agenda opnieuw in om het te vergelijken.",
       "plain": "De gegevens kunnen nu niet worden geladen."
     },
     "meanwhile": {
@@ -195,6 +196,7 @@
       "misfit": "Tot dit is verbeterd, gebruikt de plug-in de gebruikelijke waarde.",
       "old_data": "Het paneel houdt de gegevens van {{date}}, {{time}}. De plug-in blijft het vanzelf proberen.",
       "no_data": "Tot de gegevens er zijn, tekent de plug-in niets en slaat het schema hem over. Hij blijft het vanzelf proberen.",
+      "no_air": "De plug-in gaat door zonder de gegevens over de lucht en blijft het vanzelf proberen.",
       "no_setting": "Tot die tijd tekent de plug-in niets en slaat het schema hem over.",
       "calendar": "Het paneel houdt de afspraken die het laatst zijn geladen. Het probeert het binnen {{pause}} opnieuw.",
       "no_events": "Tot hij opent, ontbreken de afspraken op het paneel. Het paneel probeert het binnen {{pause}} opnieuw.",

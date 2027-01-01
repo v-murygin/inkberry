@@ -118,6 +118,8 @@ fn a_row_stands_for_both_its_hours() {
     // Rows begin at 07:00.
     let mut sample = falling(61, &[8, 11]);
     assert_eq!(rows(&sample), (6, times(&["07:00", "11:00"]), 2));
+    hours(&mut sample)[2]["wind_kmh"] = json!(63);
+    assert!(html(&request(&sample, "calendar", "hours")).contains("<div class=\"wind\">63<"));
     hours(&mut sample).truncate(6); // the last one is 11:00
     assert_eq!(rows(&sample), (3, times(&["07:00", "11:00"]), 2));
 }
@@ -126,7 +128,7 @@ fn a_row_stands_for_both_its_hours() {
 fn hours_have_rain_and_wind_only_if_the_data_have_them() {
     let classes = |sample: &Sample| {
         let html = html(&request(sample, "calendar", "hours"));
-        let wind = html.contains(">31 km/h<");
+        let wind = html.contains("<div class=\"wind\">31<");
         (
             all_between(&html, "<div class=\"rows", "\">")[0].to_owned(),
             wind,

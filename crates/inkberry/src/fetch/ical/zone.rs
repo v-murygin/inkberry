@@ -13,7 +13,10 @@ use super::{When, Work, find, windows};
 
 pub struct Zones {
     place: TimeZone,
-    known: HashMap<String, TimeZone>,
+    /// By the names in all of the feed. None: only the feed itself may know it.
+    known: HashMap<String, Option<TimeZone>>,
+    /// What the feed describes and nobody else knows, by the number of its calendar and the name.
+    own: HashMap<(usize, String), TimeZone>,
 }
 
 /// A zone that the feed itself describes. It changes its clocks by the latest rules only.
@@ -42,14 +45,18 @@ impl Zones {
         let mut zones = Zones {
             place: place.clone(),
             known: HashMap::new(),
+            own: HashMap::new(),
         };
+        let mut calendar = 0;
         let mut definition = None;
         let mut part = Vec::new();
         for line in lines(feed) {
             if line.is("BEGIN") {
                 part.clear();
-                if line.value() == "VTIMEZONE" {
-                    definition = Some(Definition::default());
+                match &*line.value() {
+                    "VCALENDAR" => calendar += 1,
+                    "VTIMEZONE" => definition = Some(Definition::default()),
+                    _ => {}
                 }
                 continue;
             }
@@ -71,7 +78,11 @@ impl Zones {
                         let own = zone.zone();
                         let name = mem::take(&mut zone.name);
                         definition = None;
-                        zones.learn(name, own);
+                        if let Some(own) = own
+                            && zones.learn(&name).is_none()
+                        {
+                            zones.own.insert((calendar, name), own);
+                        }
                     }
                 }
             }
@@ -79,20 +90,31 @@ impl Zones {
         Ok(zones)
     }
 
-    /// The zone of the place if nobody knows this one.
-    pub(super) fn get(&mut self, name: &str, work: &mut Work) -> Result<TimeZone, String> {
+    /// The zone of the place if nobody knows this one. `calendar`: the number of the one that asks,
+    /// from 1. Its own description counts only for a name that nobody else knows.
+    pub(super) fn get(
+        &mut self,
+        calendar: usize,
+        name: &str,
+        work: &mut Work,
+    ) -> Result<TimeZone, String> {
         let name = cleaned(name);
-        if let Some(zone) = self.known.get(&name) {
-            return Ok(zone.clone());
+        if !self.known.contains_key(&name) {
+            work.take(Work::LARGE)?;
         }
-        work.take(Work::LARGE)?;
-        Ok(self.learn(name, None))
+        if let Some(zone) = self.learn(&name) {
+            return Ok(zone);
+        }
+        let own = self.own.get(&(calendar, name));
+        Ok(own.unwrap_or(&self.place).clone())
     }
 
-    /// The feed's own description counts only for a name that nobody else knows.
-    fn learn(&mut self, name: String, own: Option<TimeZone>) -> TimeZone {
-        let zone = named(&name).or(own).unwrap_or_else(|| self.place.clone());
-        self.known.insert(name, zone.clone());
+    fn learn(&mut self, name: &str) -> Option<TimeZone> {
+        if let Some(zone) = self.known.get(name) {
+            return zone.clone();
+        }
+        let zone = named(name);
+        self.known.insert(name.to_owned(), zone.clone());
         zone
     }
 }

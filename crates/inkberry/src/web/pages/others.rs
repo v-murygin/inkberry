@@ -23,7 +23,7 @@ use crate::fetch::escape_all;
 use crate::job::confine::CONFINES;
 use crate::languages::base;
 use crate::others::{
-    Entry, Fault, Follow, From, Host, MINUTES, Offer, Place, Seen, Source, Staged, Why,
+    Entry, Fault, Follow, From, Host, List, MINUTES, Offer, Place, Seen, Source, Staged, Why,
 };
 use crate::plugins::{LONGEST_ABOUT, LONGEST_NAME, Plugin, cut, tidy};
 use crate::release::own_version;
@@ -587,9 +587,9 @@ fn by_name<'a>(entries: impl Iterator<Item = &'a Entry>, lang: &str) -> Vec<&'a 
     entries
 }
 
-/// The first of every category, then the second ones, as long as there is room. In the same order as
-/// before.
-fn some_of_each<'a>(entries: &[&'a Entry]) -> Vec<&'a Entry> {
+/// The first of every category, then the second ones, as long as there is room for `most`. In the same
+/// order as before.
+fn some_of_each<'a>(entries: &[&'a Entry], most: usize) -> Vec<&'a Entry> {
     let place = |number: usize| {
         let kind = entries[number].category;
         let before = entries[..number].iter();
@@ -597,7 +597,7 @@ fn some_of_each<'a>(entries: &[&'a Entry]) -> Vec<&'a Entry> {
     };
     let mut numbers: Vec<_> = (0..entries.len()).collect();
     numbers.sort_by_key(|&number| place(number));
-    numbers.truncate(FEW);
+    numbers.truncate(most);
     numbers.sort_unstable();
     numbers.into_iter().map(|number| entries[number]).collect()
 }
@@ -1064,7 +1064,8 @@ impl Visit {
         self.text_with(key, json!({ "count": count }))
     }
 
-    /// The names of these settings, as they stand on the page of the plugin.
+    /// The names of these settings, as they stand on the page of the plugin. Settings of which only one
+    /// is shown at a time can share a name, which is said once.
     fn labels<'a>(&self, plugin: &Plugin, keys: impl IntoIterator<Item = &'a String>) -> String {
         let settings = &plugin.manifest.settings;
         let label = |key: &String| {
@@ -1072,7 +1073,9 @@ impl Visit {
             let label = setting.map(|setting| self.label(plugin, setting));
             self.quoted(label.as_ref().unwrap_or(key))
         };
-        let labels: Vec<_> = keys.into_iter().map(label).collect();
+        let mut labels: Vec<_> = keys.into_iter().map(label).collect();
+        let mut seen = BTreeSet::new();
+        labels.retain(|label| seen.insert(label.clone()));
         self.formats().list_with_and(&labels)
     }
 
@@ -1205,12 +1208,17 @@ impl Visit {
     /// The part "More plugins" of the page "Plugins". None: there is no list.
     pub(super) fn more(&self) -> Option<Value> {
         let state = self.list_state();
-        let entries = &self.state.news.list.entries;
+        let List { entries, first, .. } = &self.state.news.list;
         if state.is_none() && entries.is_empty() {
             return None;
         }
         let open = entries.iter().filter(|entry| !self.has(entry));
-        let open = some_of_each(&by_name(open, &self.lang));
+        let (mut open, rest): (Vec<_>, Vec<_>) = by_name(open, &self.lang)
+            .into_iter()
+            .partition(|entry| first.contains(&entry.id));
+        open.sort_by_key(|entry| first.iter().position(|id| *id == entry.id));
+        open.truncate(FEW);
+        open.extend(some_of_each(&rest, FEW - open.len()));
         let open: Vec<_> = open.into_iter().map(|entry| self.entry(entry)).collect();
         let count = entries.len();
         let has_more = count > FEW || open.is_empty() && count > 0;

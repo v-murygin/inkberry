@@ -4,6 +4,7 @@ use std::ops::Not;
 
 use serde::{Deserialize, Serialize};
 
+use crate::Map;
 use crate::data::Shared;
 use crate::home::{Host, host_of};
 use crate::manifest::{Address, Manifest, Origin, SettingKind};
@@ -38,11 +39,21 @@ pub enum Key {
 impl Key {
     /// None: it asks for none.
     pub fn of(manifest: &Manifest) -> Option<Key> {
-        let mut secrets = manifest.secrets().peekable();
-        secrets.peek()?;
-        Some(match secrets.all(|secret| secret.optional) {
-            true => Key::Optional,
-            false => Key::Needed,
+        manifest.secrets().next()?;
+        let with = |settings: Map| {
+            let mut secrets = manifest.secrets();
+            secrets.any(|secret| !secret.optional && secret.applies(&settings))
+        };
+        // Or it needs one whatever is chosen, perhaps another one each time.
+        let is_needed = with(Map::new())
+            || manifest.settings.iter().any(|setting| {
+                let mut values = setting.choices().into_iter().peekable();
+                let has_choices = values.peek().is_some();
+                has_choices && values.all(|its| with(Map::from_iter([(setting.key.clone(), its)])))
+            });
+        Some(match is_needed {
+            true => Key::Needed,
+            false => Key::Optional,
         })
     }
 }
@@ -79,6 +90,11 @@ impl Rights {
             script: manifest.has_code(),
             ..Rights::default()
         };
+        let knows_place = [Shared::Place, Shared::Weather].map(|its| rights.uses.contains(&its));
+        let is_told = manifest.settings.iter().any(|its| its.prefill.is_some());
+        if is_told && knows_place == [false; 2] {
+            rights.uses.push(Shared::Place);
+        }
         for source in &manifest.sources {
             match &source.from {
                 Origin::Address(address) => {

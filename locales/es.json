@@ -24,6 +24,22 @@
     "thunderstorm": "Tormenta",
     "unknown": "Desconocido"
   },
+  "wind": {
+    "calm": "Calma",
+    "light": "Viento flojo",
+    "moderate": "Viento moderado",
+    "fresh": "Viento bastante fuerte",
+    "strong": "Viento fuerte",
+    "gale": "Temporal",
+    "storm": "Temporal fuerte"
+  },
+  "uv": {
+    "low": "bajo",
+    "moderate": "moderado",
+    "high": "alto",
+    "very_high": "muy alto",
+    "extreme": "extremo"
+  },
   "headline": {
     "rain": "Lluvia",
     "snow": "Nieve",

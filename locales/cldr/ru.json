@@ -86,6 +86,12 @@
   "speed_metric": "{{value}} км/ч",
   "speed_imperial": "{{value}} ми/ч",
   "speed_ms": "{{value}} м/с",
+  "rain_metric": "{{value}} мм",
+  "rain_imperial": "{{value}}″",
+  "distance_metric": "{{value}} км",
+  "distance_imperial": "{{value}} ми",
+  "pressure_metric": "{{value}} гПа",
+  "pressure_imperial": "{{value}} д. рт. ст.",
   "list": ", ",
   "list_end": " и "
 }

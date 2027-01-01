@@ -24,6 +24,22 @@
     "thunderstorm": "雷雨",
     "unknown": "未知"
   },
+  "wind": {
+    "calm": "无风",
+    "light": "微风",
+    "moderate": "和风",
+    "fresh": "清风",
+    "strong": "强风",
+    "gale": "大风",
+    "storm": "狂风"
+  },
+  "uv": {
+    "low": "低",
+    "moderate": "中等",
+    "high": "高",
+    "very_high": "很高",
+    "extreme": "极高"
+  },
   "headline": {
     "rain": "雨",
     "snow": "雪",

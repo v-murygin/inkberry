@@ -21,7 +21,7 @@ use inkberry_core::app::{Feed, Setup};
 use inkberry_core::data::Place;
 use inkberry_core::job::JobError;
 use inkberry_core::manifest::Manifest;
-use inkberry_core::settings::{Calendar, Link, Screen, Secret};
+use inkberry_core::settings::{Calendar, Link, Screen, Secret, Source};
 use jiff::Timestamp;
 use serde_json::{Value, json};
 
@@ -176,7 +176,7 @@ fn full() -> Setup {
     let mut setup = with_source("https://rates.example/latest?key={{text}}");
     let calendar = |name: &str| Calendar {
         name: name.to_owned(),
-        link: Link::new("https://calendars.example/secret/basic.ics").unwrap(),
+        source: Source::Link(Link::new("https://calendars.example/secret/basic.ics").unwrap()),
     };
     setup.settings.calendars = vec![calendar("Work"), calendar("Family")];
     let agenda = Manifest::parse(
@@ -356,19 +356,31 @@ fn offline(setup: &Setup, answers: &[(Topic, Kind)]) -> bool {
 fn no_internet_is_when_nobody_answers() {
     use Kind::{Gone, NoAnswer, Setting};
     let weather = || Topic::Data(Feed::Weather(None));
+    let air = || Topic::Data(Feed::Air(None));
     let rates = || Topic::Data(rates());
     let far = with_source("https://rates.example/latest");
     for (answers, expected) in [
         (&[][..], false),
         (&[(weather(), NoAnswer)], false), // of the rates nothing is known yet, or they came
         (&[(weather(), NoAnswer), (rates(), Gone)], false),
-        (&[(weather(), NoAnswer), (rates(), NoAnswer)], true),
+        (&[(weather(), NoAnswer), (rates(), NoAnswer)], false), // the air came
+        (
+            &[
+                (weather(), NoAnswer),
+                (air(), NoAnswer),
+                (rates(), NoAnswer),
+            ],
+            true,
+        ),
     ] {
         assert_eq!(offline(&far, answers), expected, "{answers:?}");
     }
 
     let at_home = with_source("http://192.168.1.7/latest");
-    assert!(offline(&at_home, &[(weather(), NoAnswer)]));
+    assert!(offline(
+        &at_home,
+        &[(weather(), NoAnswer), (air(), NoAnswer)]
+    ));
     let mut nowhere = with_source("http://192.168.1.7/latest");
     nowhere.settings.place = None;
     assert!(!offline(

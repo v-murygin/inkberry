@@ -16,11 +16,13 @@ pub fn request(place: &Place) -> FetchRequest {
         "https://api.open-meteo.com/v1/forecast?latitude={}&longitude={}&timezone={}\
         &timeformat=unixtime\
         &current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,\
-        wind_direction_10m,precipitation,weather_code,is_day\
-        &hourly=temperature_2m,precipitation_probability,precipitation,weather_code,is_day\
+        wind_direction_10m,wind_gusts_10m,precipitation,weather_code,is_day,pressure_msl,\
+        dew_point_2m,visibility\
+        &hourly=temperature_2m,precipitation_probability,precipitation,weather_code,is_day,\
+        wind_speed_10m,pressure_msl\
         &forecast_hours=48\
         &daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,\
-        precipitation_sum,sunrise,sunset&forecast_days=7",
+        precipitation_sum,uv_index_max,sunrise,sunset&forecast_days=7",
         place.latitude,
         place.longitude,
         escape_all(&place.time_zone)
@@ -50,9 +52,14 @@ struct Current {
     relative_humidity_2m: Option<f64>,
     wind_speed_10m: Option<f64>,
     wind_direction_10m: Option<f64>,
+    wind_gusts_10m: Option<f64>,
     precipitation: Option<f64>,
     weather_code: u8,
     is_day: u8,
+    pressure_msl: Option<f64>,
+    dew_point_2m: Option<f64>,
+    /// In metres.
+    visibility: Option<f64>,
 }
 
 #[derive(Deserialize)]
@@ -63,6 +70,8 @@ struct Hourly {
     precipitation: Vec<Option<f64>>,
     weather_code: Vec<Option<u8>>,
     is_day: Vec<Option<u8>>,
+    wind_speed_10m: Vec<Option<f64>>,
+    pressure_msl: Vec<Option<f64>>,
 }
 
 #[derive(Deserialize)]
@@ -73,6 +82,7 @@ struct Daily {
     temperature_2m_min: Vec<Option<f64>>,
     precipitation_probability_max: Vec<Option<f64>>,
     precipitation_sum: Vec<Option<f64>>,
+    uv_index_max: Vec<Option<f64>>,
     sunrise: Vec<Option<i64>>,
     sunset: Vec<Option<i64>>,
 }
@@ -93,7 +103,11 @@ pub fn read(json: &[u8], place: &Place) -> Result<Weather, String> {
             feels_like: current.apparent_temperature,
             humidity: current.relative_humidity_2m,
             wind_kmh: current.wind_speed_10m,
+            gusts_kmh: current.wind_gusts_10m,
             wind_from: current.wind_direction_10m,
+            pressure_hpa: current.pressure_msl,
+            dew_point: current.dew_point_2m,
+            visibility_km: current.visibility.map(|metres| metres / 1000.0),
             rain_chance: reply
                 .hourly
                 .precipitation_probability
@@ -121,6 +135,8 @@ fn hours(hourly: &Hourly) -> Result<Vec<Conditions>, String> {
             hourly.precipitation.len(),
             hourly.weather_code.len(),
             hourly.is_day.len(),
+            hourly.wind_speed_10m.len(),
+            hourly.pressure_msl.len(),
         ],
     )?;
     let hour = |at: usize| {
@@ -131,8 +147,12 @@ fn hours(hourly: &Hourly) -> Result<Vec<Conditions>, String> {
             temperature: hourly.temperature_2m[at]?,
             feels_like: None,
             humidity: None,
-            wind_kmh: None,
+            wind_kmh: hourly.wind_speed_10m[at],
+            gusts_kmh: None,
             wind_from: None,
+            pressure_hpa: hourly.pressure_msl[at],
+            dew_point: None,
+            visibility_km: None,
             rain_chance: hourly.precipitation_probability[at],
             rain_mm: hourly.precipitation[at],
         })
@@ -150,6 +170,7 @@ fn days(daily: &Daily, offset: Offset) -> Result<Vec<Day>, String> {
             daily.temperature_2m_min.len(),
             daily.precipitation_probability_max.len(),
             daily.precipitation_sum.len(),
+            daily.uv_index_max.len(),
             daily.sunrise.len(),
             daily.sunset.len(),
         ],
@@ -166,6 +187,7 @@ fn days(daily: &Daily, offset: Offset) -> Result<Vec<Day>, String> {
             low: daily.temperature_2m_min[at]?,
             rain_chance: daily.precipitation_probability_max[at],
             rain_mm: daily.precipitation_sum[at],
+            uv: daily.uv_index_max[at],
             sunrise: sun(daily.sunrise[at]),
             sunset: sun(daily.sunset[at]),
         })
@@ -173,13 +195,13 @@ fn days(daily: &Daily, offset: Offset) -> Result<Vec<Day>, String> {
     Ok((0..count).filter_map(day).collect())
 }
 
-fn same_length(count: usize, others: &[usize]) -> Result<(), String> {
+pub(super) fn same_length(count: usize, others: &[usize]) -> Result<(), String> {
     match others.iter().all(|&other| other == count) {
         true => Ok(()),
         false => Err(wrong("lists of different length")),
     }
 }
 
-fn instant(seconds: Option<i64>) -> Option<Timestamp> {
+pub(super) fn instant(seconds: Option<i64>) -> Option<Timestamp> {
     Timestamp::from_second(seconds?).ok()
 }

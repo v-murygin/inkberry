@@ -15,7 +15,7 @@ fn inkberry(arg: impl AsRef<OsStr>) -> Output {
 #[test]
 fn version_is_printed() {
     let output = inkberry("--version");
-    assert_eq!(String::from_utf8_lossy(&output.stdout), "inkberry 0.2.0\n");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "inkberry 0.2.1\n");
     assert_eq!(output.status.code(), Some(0));
 }
 

@@ -78,6 +78,8 @@ Set variables on `html` or `body`, not on `:root`: every drawing in the page tak
 
 `degrees` takes °C and `speed` km/h. Both write what the user has chosen, at home or for this plugin alone: the page of every plugin with `uses = ["weather"]` offers that choice by itself. `speed` can also take a unit, as Weather does with its own setting: `speed("ms")`.
 
+`rain` takes mm, `distance` km and `pressure` hPa, and they become inches, miles and inches of mercury with °F: "7 mm" or "0.28″", "14 km" or "8.7 mi", "1009 hPa" or "29.80 inHg".
+
 ## The date in parts
 
 `now|date("full")` is "Tuesday 29 December" and `now|date("short")` is "Tue 29 December", which leaves more room for the title of a header in portrait. For a page that sets it in several sizes, `date` also gives `"weekday"` ("Tue"), `"weekday_long"` ("Tuesday"), `"day"` ("29") and `"month"` as it stands after the day ("December", "декабря"). Where the parts stand on one line, take a style that has them all: other languages have another order, "12月29日".
@@ -145,6 +147,10 @@ For a plugin with `uses = ["weather"]`:
 | `data.weather\|low_tonight` | the lowest temperature of the coming night, up to 08:00; `none` before sunset |
 | `code\|sky` | the name of a weather code: "Overcast" |
 | `code\|sky_icon(is_day)` | the name of its icon |
+| `wind_kmh\|wind_word` | the wind in words: "Light wind" |
+| `uv\|uv_word` | what a UV index means: "very high" |
+
+`now|moon` needs no weather: `lit` is the part of the moon that is lit, from 0 to 1, and `grows` says whether it becomes more. North of the equator a growing moon is lit on the right, south of it on the left: `data.place.latitude` tells which.
 
 ## A layout for one theme
 

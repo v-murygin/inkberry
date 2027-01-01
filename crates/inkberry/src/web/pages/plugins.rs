@@ -7,7 +7,9 @@ use inkberry_core::change::{Change, offered};
 use inkberry_core::data::Shared;
 use inkberry_core::home::is_home;
 use inkberry_core::i18n::zone;
-use inkberry_core::manifest::{Action, InputKind, Manifest, Ready, Setting, SettingKind};
+use inkberry_core::manifest::{
+    Action, Help, InputKind, Manifest, Needs, Ready, Setting, SettingKind,
+};
 use inkberry_core::rights::Rights;
 use inkberry_core::schedule::stretches;
 use inkberry_core::settings::{Screen, Settings, look};
@@ -102,6 +104,20 @@ fn preview_with(form: &Form, field: &str, value: &str) -> String {
 /// The id of the plugin that is being added, where the setup already has it. No screen can have it.
 const NEW: &str = "add";
 
+/// The field that decides whether a setting shows, and with which values, as the form sends them.
+fn needs(needs: &Needs) -> Option<Value> {
+    let Needs::Setting { key, values } = needs else {
+        return None; // the panel decides, see `offered`
+    };
+    let word = |value: &serde_json::Value| match value.as_bool() {
+        Some(true) => "on".to_owned(),
+        Some(false) => "off".to_owned(),
+        None => value.as_str().unwrap_or_default().to_owned(),
+    };
+    let values: Vec<_> = values.iter().map(word).collect();
+    Some(context! { field => format!("settings.{key}"), values => values.join(" ") })
+}
+
 impl Visit {
     fn listed(&self, id: &str) -> Option<Its<'_>> {
         let (screen, _) = self.state.setup.screen(id)?;
@@ -133,11 +149,16 @@ impl Visit {
 
     fn unlisted(&self, plugin: &str) -> Option<Its<'_>> {
         let its = self.state.plugins.get(plugin)?;
+        let town = self.state.setup.settings.town();
+        let settings = its.manifest.settings.iter();
+        let settings = settings.filter(|setting| setting.prefill.is_some());
+        let settings = settings.filter_map(|its| Some((its.key.clone(), town.clone()?.into())));
         Some(Its {
             plugin: its,
             screen: Screen {
                 id: NEW.to_owned(),
                 plugin: plugin.to_owned(),
+                settings: settings.collect(),
                 ..Screen::default()
             },
             is_new: true,
@@ -435,8 +456,9 @@ impl Visit {
         let takes_over = input.and_then(|input| input.takes_over.as_ref());
         // With another one the secrets go, see `Change::Screen`.
         let rights = Rights::of(manifest);
-        let mut asks = rights.home.iter().chain(&rights.sites);
-        let has_address = asks.any(|asks| asks.host_from.is_some());
+        let asks = rights.home.iter().chain(&rights.sites);
+        let hosts: Vec<_> = asks.filter_map(|asks| asks.host_from.as_ref()).collect();
+        let has_address = !hosts.is_empty();
         for setting in offered(manifest, &setup.panel) {
             if takes_over == Some(&setting.key) {
                 continue; // it stands with the message
@@ -449,6 +471,12 @@ impl Visit {
                     self.word(plugin, &[format!("t:{}.{value}", setting.key)], value);
                 option(&field, value, name, lang)
             });
+            let needs = setting.needs.as_ref().and_then(needs);
+            let help = setting.help.as_ref();
+            let help = help.map(|help| self.help(plugin, help));
+            // The key says so too, but `needs` can hide it.
+            let goes = !screen.secrets.is_empty() && hosts.contains(&&setting.key);
+            let goes = goes.then(|| self.text("plugins.secret.goes"));
             match setting.kind {
                 SettingKind::Choice => {
                     let options: Vec<_> = options.collect();
@@ -458,16 +486,23 @@ impl Visit {
                         &mut fields
                     };
                     list.push(
-                        context! { field, label, lang, options, note => self.next_photo(manifest, setting) },
+                        context! { field, label, lang, needs, options, note => self.next_photo(manifest, setting) },
                     );
                 }
-                SettingKind::Text => fields.push(context! { field, label, lang }),
+                SettingKind::Text => {
+                    let town = setup.settings.town().filter(|_| setting.prefill.is_some());
+                    let is_ours = town.is_some() && form.get(&field) == town.as_deref();
+                    let note = is_ours.then(|| self.text("plugins.town")).or(goes);
+                    fields.push(context! { field, label, lang, needs, note });
+                }
                 SettingKind::Date => {
-                    fields.push(context! { field, label, lang, kind => "date" });
+                    fields.push(context! { field, label, lang, needs, kind => "date" });
                 }
                 SettingKind::Address => {
                     let optional = setting.optional;
-                    fields.push(context! { field, label, lang, kind => "url", optional });
+                    fields.push(
+                        context! { field, label, lang, needs, help, kind => "url", optional, note => goes },
+                    );
                 }
                 SettingKind::Secret => fields.push(context! {
                     field => format!("secret.{}", setting.key),
@@ -475,16 +510,18 @@ impl Visit {
                     is_lost => form.get(&format!("{}{}", form::AGAIN, setting.key)).is_some(),
                     label,
                     lang,
+                    needs,
+                    help,
                     kind => "secret",
                     is_there => screen.secrets.contains_key(&setting.key),
                     has_address,
                     optional => setting.optional,
                 }),
-                SettingKind::Bool => boxes.push(context! { field, label, lang }),
+                SettingKind::Bool => boxes.push(context! { field, label, lang, needs }),
                 SettingKind::Calendar => {
                     let from = (!its.is_new).then_some(&*screen.id);
                     let part = self.calendar_boxes(from, &field, &form);
-                    calendars.push(context! { label, lang, ..part });
+                    calendars.push(context! { label, lang, needs, ..part });
                 }
             }
         }
@@ -963,6 +1000,21 @@ impl Visit {
         cut(label.as_ref().unwrap_or(&setting.key), LONGEST_ABOUT)
     }
 
+    /// How one gets a key, as plain text of the plugin.
+    fn help(&self, plugin: &Plugin, help: &Help) -> Value {
+        let say = |text: &String| {
+            let said = written(&plugin.texts, text, &self.lang)?;
+            let lang = self.foreign(&plugin.texts, Some(text));
+            Some(context! { text => cut(&said, LONGEST_ABOUT), lang })
+        };
+        context! {
+            cost => help.cost.as_ref().and_then(say),
+            link => help.link.clone(),
+            host => help.host(),
+            steps => help.steps.iter().filter_map(say).collect::<Vec<_>>(),
+        }
+    }
+
     /// The first text that the plugin has of these keys, and its language if it is `foreign`.
     fn word(&self, plugin: &Plugin, keys: &[String], or: &str) -> (String, Option<String>) {
         let mut keys = keys.iter();
@@ -1014,11 +1066,14 @@ fn hidden(form: &Form) -> Vec<(String, String)> {
 
 /// Whom the licences of its data want to be named. The shared weather is that of the program.
 fn credits(plugin: &Plugin, weather: &str, data: &str) -> Vec<Value> {
-    let has_weather = plugin.manifest.uses.contains(&Shared::Weather);
-    let weather = has_weather.then(|| {
+    let uses = |shared| plugin.manifest.uses.contains(&shared);
+    let weather = uses(Shared::Weather).then(|| {
         context! {
             label => weather,
-            name => "Open-Meteo.com",
+            name => match uses(Shared::Air) {
+                true => "Open-Meteo.com, CAMS ENSEMBLE",
+                false => "Open-Meteo.com",
+            },
             url => "https://open-meteo.com/",
             licence => "CC BY 4.0",
             licence_url => "https://creativecommons.org/licenses/by/4.0/",

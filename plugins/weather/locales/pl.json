@@ -1,13 +1,17 @@
 {
   "name": "Pogoda",
-  "about": "Temperatura teraz, kiedy spadnie deszcz i co w następnych dniach.",
+  "about": "Temperatura teraz, kiedy spadnie deszcz, następne dni, powietrze i wiatr.",
   "views": {
     "days": "Dni",
-    "hours": "Godziny"
+    "hours": "Godziny",
+    "air": "Powietrze",
+    "details": "Szczegóły"
   },
   "first": {
     "days": "Następne dni",
-    "hours": "Dziś godzina po godzinie"
+    "hours": "Dziś godzina po godzinie",
+    "air": "Powietrze, UV i pyłki",
+    "details": "Wiatr, słońce i księżyc"
   },
   "credit": "Dane pogodowe: {{name}}",
   "feels_like": "Odczuwalna",
@@ -22,5 +26,40 @@
   "sunrise": "Wschód",
   "sunset": "Zachód",
   "by_day": "W dzień do",
-  "by_night": "W nocy do"
+  "by_night": "W nocy do",
+  "gusts": "Porywy",
+  "pressure": "Ciśnienie",
+  "dew_point": "Punkt rosy",
+  "visibility": "Widoczność",
+  "moon": "Księżyc",
+  "no_air": "Brak danych o powietrzu",
+  "air_now": "Powietrze teraz",
+  "uv": "Indeks UV",
+  "pollen": "Pyłki",
+  "no_pollen": "brak",
+  "quality": {
+    "good": "Dobre",
+    "fair": "Dość dobre",
+    "moderate": "Umiarkowane",
+    "poor": "Złe",
+    "very_poor": "Bardzo złe",
+    "extremely_poor": "Skrajnie złe",
+    "sensitive": "Niezdrowe dla wrażliwych",
+    "unhealthy": "Niezdrowe",
+    "very_unhealthy": "Bardzo niezdrowe",
+    "hazardous": "Niebezpieczne"
+  },
+  "amount": {
+    "low": "niskie",
+    "moderate": "średnie",
+    "high": "wysokie"
+  },
+  "kind": {
+    "alder": "Olsza",
+    "birch": "Brzoza",
+    "grass": "Trawy",
+    "mugwort": "Bylica",
+    "olive": "Oliwka",
+    "ragweed": "Ambrozja"
+  }
 }

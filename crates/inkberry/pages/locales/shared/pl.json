@@ -194,6 +194,7 @@
       "unreadable": "{{host}} przysyła coś innego, niż potrzebuje wtyczka.",
       "no_answer": "{{host}} nie odpowiada.",
       "stranger": "{{host}} pokazuje certyfikat, który samo utworzyło i któremu nikt jeszcze nie zaufał. Możesz go porównać i zaufać mu na stronie wtyczki.",
+      "unknown": "{{host}} pokazuje certyfikat, któremu nikt jeszcze nie zaufał. Zaloguj się ponownie na stronie kalendarza, żeby go porównać.",
       "plain": "Nie można teraz wczytać jej danych."
     },
     "meanwhile": {
@@ -201,6 +202,7 @@
       "misfit": "Do czasu poprawki wtyczka używa zwykłej wartości.",
       "old_data": "Na panelu zostają dane z {{date}}, {{time}}. Wtyczka sama próbuje dalej.",
       "no_data": "Dopóki nie ma danych, wtyczka nic nie rysuje, a plan ją pomija. Sama próbuje dalej.",
+      "no_air": "Wtyczka działa dalej bez danych o powietrzu i sama próbuje ponownie.",
       "no_setting": "Do tego czasu wtyczka nic nie rysuje, a plan ją pomija.",
       "calendar": "Na panelu zostają ostatnio wczytane wydarzenia. Do następnej próby najwyżej {{pause}}.",
       "no_events": "Dopóki się nie otworzy, na panelu nie ma jego wydarzeń. Do następnej próby najwyżej {{pause}}.",

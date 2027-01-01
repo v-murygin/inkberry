@@ -45,10 +45,17 @@
       "lead_none": "Alleen voor de plug-in {{name}}.",
       "back": "Terug naar {{name}} zonder andere plaats"
     },
+    "town": "De plaats van je paneel. Vervang voor een andere alles, ook de getallen.",
     "units": "Dezelfde als het hele paneel: {{units}}",
+    "help": {
+      "open": "{{host}} openen",
+      "steps": "Stappen tonen",
+      "again": "Waar je dit krijgt"
+    },
     "secret": {
       "saved": "Opgeslagen. Geen enkele pagina toont het nog. Wat je hier invult, komt ervoor in de plaats.",
       "moved": "Verander je het adres, vul dit dan ook opnieuw in.",
+      "goes": "Vul je hier een ander adres in, dan worden de opgeslagen sleutels en wachtwoorden van deze plug-in verwijderd.",
       "optional": "De plug-in werkt ook zonder.",
       "forget": "Verwijder wat is opgeslagen",
       "again": "De sleutel of het wachtwoord dat je invulde, is niet opgeslagen. Vul het opnieuw in: geen enkele pagina toont het."

@@ -1,7 +1,11 @@
 //! The only way out to the network: allowed sites, and limits on size, time and type.
 
+pub mod air;
+pub mod caldav;
+pub mod calendars;
 pub mod device;
 pub mod exchange;
+pub mod holidays;
 pub mod ical;
 pub mod open_meteo;
 pub mod places;
@@ -783,10 +787,16 @@ pub(crate) fn unfilled(
     if let Some(address) = source.address() {
         return values.fill(address).err();
     }
-    let mut settings = manifest.settings.iter().filter(|its| !its.optional);
+    let is_empty = |key: &String| {
+        let value = values.settings[key].as_str();
+        value.is_none_or(|value| value.trim().is_empty())
+    };
+    let settings = manifest.settings.iter().filter(|its| !its.optional);
+    let mut settings = settings.filter(|its| its.applies(&values.settings));
     let empty = settings.find(|its| match its.kind {
         SettingKind::Secret => !screen.secrets.contains_key(&its.key),
-        SettingKind::Address => values.settings[&its.key].as_str().is_none_or(str::is_empty),
+        SettingKind::Address => is_empty(&its.key),
+        SettingKind::Text => its.prefill.is_some() && is_empty(&its.key),
         _ => false,
     });
     empty.map(|setting| setting.key.clone())
@@ -825,7 +835,7 @@ impl<'a> Values<'a> {
             if self
                 .manifest
                 .secrets()
-                .any(|its| its.key == key && its.optional)
+                .any(|its| its.key == key && (its.optional || !its.applies(&self.settings)))
             {
                 let secret = self.screen.secrets.get(key);
                 return Ok(secret.map_or_else(String::new, |its| escape_all(its.reveal())));

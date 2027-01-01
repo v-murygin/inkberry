@@ -1,11 +1,15 @@
 {#- A departure board: the present as large as it can be, then the hours and the days in lines. -#}
-{%- from "parts.html" import icon -%}
+{%- from "parts.html" import icon, phase, trend -%}
 {%- set weather = data.weather -%}
 {%- set current = weather.now -%}
 {%- set today = weather.days|first|default({}) -%}
 {#- Without the present hour, which the number shows. Compared without fractions of a second. -#}
 {%- set ahead = weather.hours|selectattr("time", "gt", now[:19] ~ "Z")|list -%}
-{%- set temperature = current.temperature|degrees -%}
+{%- set wind = (current.wind_kmh|speed(settings.speed)|split|list)[0] -%}
+{%- set unit = (0|speed(settings.speed)|split|list)[1] -%}
+{%- set number = wind if view == "details" else current.temperature|degrees -%}
+{%- set air = data.air.hours|default([]) if view == "air" and data.air else [] -%}
+{%- set hour = air|first|default({}) -%}
 {%- set is_portrait = panel.height > panel.width -%}
 {%- set has_wind = ahead|selectattr("wind_kmh", "number")|list|length > 0 -%}
 {#- Whether something falls in one of the hours: as text, which is empty if not. -#}
@@ -15,7 +19,15 @@
 {%- set is_dry = ahead[:12 if view == "hours" else 24]|selectattr("rain_chance", "ge", 10)|list|length == 0 -%}
 {%- set tonight = weather|low_tonight -%}
 {%- macro percent(value) -%}{{ value|number(0) }}{% if value is number %}%{% endif %}{%- endmacro -%}
-{%- macro credit() -%}<div class="credit">{{ t("credit", name=weather.credit) }}</div>{%- endmacro -%}
+{%- macro credit() -%}<div class="credit">{{ t("credit", name=data.air.credit if air else weather.credit) }}</div>{%- endmacro -%}
+{#- All kinds that fly, those with the same word together. -#}
+{%- macro flying(pollen) -%}
+<div class="flying">{{ t("pollen") }}: {% for word in ["high", "moderate", "low"] %}{% set kinds = pollen|selectattr("word", "eq", word)|list %}{% if kinds %}{% if word != pollen[0].word %}&nbsp;· {% endif %}<b{% if word == "high" %} class="much"{% endif %}>{{ t("amount." ~ word) }}</b>&nbsp;{% for its in kinds %}{{ t("kind." ~ its.kind) }}{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}{% endfor %}</div>
+{%- endmacro -%}
+
+{%- macro entry(name, value, note="", much=false) -%}
+<div class="entry"><span>{{ name }}</span>{% if note %}<em>{{ note }}</em>{% endif %}<b{% if much %} class="much"{% endif %}>{{ value }}</b></div>
+{%- endmacro -%}
 <!doctype html>
 <html>
 <head>
@@ -54,6 +66,36 @@ body { padding: 1.6rem 2.4rem; line-height: .66; }
 .day b:lang(zh) { font-size: 3.2rem; }
 .day .icon { width: 5.2rem; height: 5.2rem; }
 .range { display: flex; flex-direction: column; row-gap: 1rem; }
+.name { display: flex; flex-direction: column; row-gap: 1.1rem; }
+.amount { max-width: 6.2rem; font-size: 2.8rem; text-fit: shrink; }
+
+/* The air in a word, with the levels below it. */
+.air { align-items: center; justify-content: space-between; }
+.word { --room: 58rem; margin-top: .8rem; color: var(--mark); font-size: clamp(5rem, calc(var(--room) * 2.3 / var(--letters)), 14rem); font-weight: 800; white-space: nowrap; }
+.word.long { font-size: 8rem; line-height: .8; white-space: normal; }
+.word:lang(zh) { font-size: 9.6rem; }
+.index { font-size: 2.6rem; text-align: right; white-space: nowrap; }
+.index b { display: block; margin-top: 1.6rem; font-size: 7rem; }
+.levels { flex: none; display: flex; column-gap: .6rem; margin-top: 3.2rem; }
+.levels i { flex: 1; height: 1.6rem; box-sizing: border-box; border: .2rem solid var(--ink); }
+.levels .full { border-color: var(--mark); background: var(--mark); }
+.entries { flex: none; display: grid; grid-template-columns: 1.25fr 1fr 1fr 1fr; column-gap: 2rem; margin-top: 2rem; }
+.entries + .entries { margin-top: 0; }
+.particles { grid-template-columns: repeat(4, 1fr); }
+.particles em { order: 1; }
+.entry { min-width: 0; box-sizing: border-box; height: 4.4rem; display: flex; align-items: center; column-gap: .8rem; border-top: .2rem solid var(--ink); font-size: 2.8rem; white-space: nowrap; }
+.entry span, .entry em { min-width: 0; text-fit: shrink; }
+.entry span { flex: 1; min-width: 36%; }
+.entry b { font-size: 3.4rem; }
+.much { color: var(--mark); }
+.flying { width: 100%; text-fit: shrink; }
+.flying b { font-size: 2.8rem; }
+.entry .icon { width: 3.2rem; height: 3.2rem; }
+.trend { display: block; width: 1.8rem; height: 1.8rem; }
+.is-details .tile b { font-size: 6rem; }
+.number small { margin-left: .08em; font-size: 4.2rem; letter-spacing: 0; }
+.number .wide { font-size: 3.2rem; }
+.dial { flex: none; width: 9rem; height: 9rem; }
 
 .is-hours .number { font-size: 17rem; }
 .is-hours .number.long { font-size: 16rem; }
@@ -67,7 +109,7 @@ body { padding: 1.6rem 2.4rem; line-height: .66; }
 .hours .row > div { min-width: 5rem; text-align: right; }
 .hours .row > div:first-child { width: {{ "9.6rem" if panel.clock == 12 else "6.6rem" }}; text-align: left; text-fit: shrink; }
 .dry b { font-size: 4.2rem; }
-.hours .wind { font-size: 3.2rem; }
+.hours .row > .wind { width: 7.8rem; font-size: 3.2rem; text-fit: shrink; }
 .hours .icon { width: 3.6rem; height: 3.6rem; }
 
 /* A panel of 4 to 3 has more height. */
@@ -93,9 +135,17 @@ body { padding: 1.6rem 2.4rem; line-height: .66; }
   .days { grid-template-columns: 100%; }
   .day { height: 4.6rem; column-gap: 1rem; border-top: .2rem solid var(--ink); font-size: 3.4rem; }
   .day b { font-size: 3.8rem; }
-  .day b:first-child { min-width: 5.4rem; }
+  .name { min-width: 5.4rem; }
   .day .icon { width: 4rem; height: 4rem; }
-  .chance { flex: 1; margin-left: .4rem; }
+  .chance { width: 6rem; margin-left: .4rem; }
+  .amount { flex: 1; max-width: none; font-size: 3.4rem; }
+  .air { align-items: flex-end; }
+  .word, .word.long { --room: 43rem; width: 100%; }
+  .index { width: 100%; display: flex; align-items: center; justify-content: space-between; }
+  .index b { margin: 0; font-size: 5rem; }
+  .entries { grid-template-columns: repeat(2, 1fr); }
+  .several { height: auto; padding: .8rem 0; line-height: 1.25; white-space: normal; }
+  .facts .dial { align-self: flex-end; }
   .likely { color: var(--mark); }
   .range { flex-direction: row; column-gap: 0; }
   .range > * { min-width: 5.6rem; text-align: right; }
@@ -107,11 +157,48 @@ body { padding: 1.6rem 2.4rem; line-height: .66; }
 </head>
 <body class="is-{{ view }}">
 <header class="header"><b>{{ weather.place }}</b>{% if not is_portrait %}{{ credit() }}{% endif %}<span>{{ now|date("full") }}</span></header>
+{%- if view == "air" %}
+{%- set word = t("quality." ~ hour.word) if hour else t("no_air") %}
+<section class="top air">
+  <div class="word{% if word|length > 17 %} long{% endif %}" style="--letters: {{ word|length }}">{{ word }}</div>
+  {%- if hour %}<div class="index">{{ t("air_now") }}<b>{{ hour.index|number(0) }}</b></div>{% endif %}
+</section>
+{%- if hour %}
+<div class="levels">{% for level in range(data.air.levels) %}<i{% if level < hour.level %} class="full"{% endif %}></i>{% endfor %}</div>
+<section class="tiles">
+  {#- A tile stands for the worst of three hours. #}
+  {%- for hours in air[1:25]|batch(3) %}
+  {%- set worst = hours|sort(attribute="index")|last %}
+  <div class="tile{% if worst.level > 2 %} on{% endif %}"><div class="time">{{ hours[0].time|time }}</div><b>{{ worst.index|number(0) }}</b></div>
+  {%- endfor %}
+</section>
+{%- endif %}
+{%- set pollen = (data.air.days|first|default({})).pollen if data.air %}
+{%- set many = pollen|default([], true)|length > 1 %}
+{%- set none_flies = pollen is defined and pollen is not none and not pollen %}
+<section class="entries" style="grid-template-columns: {{ "1fr" if many and is_portrait or not pollen and not none_flies else "20rem 1fr" if many else "1fr 1fr" }}">
+  {{ entry(t("uv"), today.uv|number(0), today.uv|uv_word if today.uv is number) }}
+  {%- if many %}<div class="entry several">{{ flying(pollen) }}</div>
+  {%- elif pollen %}{{ entry(t("kind." ~ pollen[0].kind), t("amount." ~ pollen[0].word), much=pollen[0].word == "high") }}
+  {%- elif none_flies %}{{ entry(t("pollen"), t("no_pollen")) }}{% endif %}
+</section>
+{%- if hour %}
+<section class="entries particles">
+  {%- for name, value in [("PM2.5", hour.pm2_5), ("PM10", hour.pm10), ("O₃", hour.ozone), ("NO₂", hour.nitrogen_dioxide)] %}{{ entry(name, value|number(0), "µg/m³") }}{% endfor %}
+</section>
+{%- endif %}
+{%- else %}
 <section class="top">
-  <div class="number{% if temperature|length > 3 %} long{% endif %}">{{ temperature }}</div>
+  <div class="number{% if number|length > (2 if view == "details" else 3) %} long{% endif %}">{{ number }}{% if view == "details" %}<small{% if unit|length > 5 %} class="wide"{% endif %}>{{ unit }}</small>{% endif %}</div>
   <div class="words">
-    <div class="headline">{{ weather|headline }}</div>
+    <div class="headline">{{ current.wind_kmh|wind_word if view == "details" else weather|headline }}</div>
     <div class="facts">
+      {%- if view == "details" %}
+      <svg class="dial" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="5"><circle cx="50" cy="50" r="46"/>
+        {%- if current.wind_from is number %}<path transform="rotate({{ current.wind_from + 180 }} 50 50)" d="M50 14L70 50H57V86H43V50H30z" fill="var(--mark)" stroke="none"/>{% endif %}</svg>
+      <div>{{ t("wind") }}<b>{{ current.wind_from|compass }}</b></div>
+      <div>{{ t("gusts") }}<b>{{ (current.gusts_kmh|speed(settings.speed)|split|list)[0] }}</b></div>
+      {%- else %}
       {{ icon(weather|icon_today) }}
       <div>{{ t("feels_like") }}<b>{{ current.feels_like|degrees }}</b></div>
       {%- if view == "hours" %}
@@ -121,8 +208,9 @@ body { padding: 1.6rem 2.4rem; line-height: .66; }
       {%- endif %}
       <div>{{ t("wind") }}<b>{{ current.wind_kmh|speed(settings.speed) }}</b></div>
       {#- Beside a short number there is room for it. #}
-      {%- if tonight is none and today.sunset and not is_portrait and temperature|length < (4 if view == "hours" else 3) %}
+      {%- if tonight is none and today.sunset and not is_portrait and number|length < (4 if view == "hours" else 3) %}
       <div>{{ t("sunset") }}<b>{{ today.sunset|time }}</b></div>
+      {%- endif %}
       {%- endif %}
     </div>
   </div>
@@ -143,6 +231,26 @@ body { padding: 1.6rem 2.4rem; line-height: .66; }
   </div>
   {%- endfor %}
 </section>
+{%- elif view == "details" %}
+{%- set later = weather.hours[3] %}
+{%- set change = later.pressure_hpa - current.pressure_hpa if later and later.pressure_hpa is number and current.pressure_hpa is number else 0 %}
+<section class="tiles">
+  {#- A tile stands for the strongest wind of three hours. #}
+  {%- for hours in ahead[:24]|batch(3) %}
+  {%- set most = hours|map(attribute="wind_kmh")|select("number")|max %}
+  <div class="tile{% if most|default(0, true) >= 39 %} on{% endif %}"><div class="time">{{ hours[0].time|time }}</div><b>{{ (most|speed(settings.speed)|split|list)[0] }}</b></div>
+  {%- endfor %}
+</section>
+<section class="entries">
+  {{ entry(t("pressure"), current.pressure_hpa|pressure, trend(change) if change|abs >= 1) }}
+  {{ entry(t("humidity"), percent(current.humidity)) }}
+  {{ entry(t("dew_point"), current.dew_point|degrees) }}
+  {{ entry(t("visibility"), current.visibility_km|distance) }}
+  {{ entry(t("uv"), today.uv|number(0), today.uv|uv_word if today.uv is number) }}
+  {{ entry(t("sunrise"), today.sunrise|time) }}
+  {{ entry(t("sunset"), today.sunset|time) }}
+  {{ entry(t("moon"), phase(now|moon, south=data.place is defined and data.place.latitude < 0)) }}
+</section>
 {%- else %}
 <section class="tiles">
   {%- for hour in ahead[:24:3] %}
@@ -159,12 +267,14 @@ body { padding: 1.6rem 2.4rem; line-height: .66; }
 <section class="days">
   {%- for day in weather.days[1:5] %}
   <div class="day">
-    <b>{{ day.date|date("weekday") }}</b>{{ icon(day.code|sky_icon(true)) }}
-    {%- if is_portrait %}{% set chance = day.rain_chance|default(0, true) %}<span class="chance{% if chance >= 50 %} likely{% endif %}">{% if chance >= 10 %}{{ percent(chance) }}{% endif %}</span>{% endif %}
+    {%- set amount %}{% if day.rain_mm|default(0, true) >= 0.2 %}{{ day.rain_mm|rain }}{% endif %}{% endset %}
+    <div class="name"><b>{{ day.date|date("weekday") }}</b>{% if amount and not is_portrait %}<span class="amount">{{ amount }}</span>{% endif %}</div>{{ icon(day.code|sky_icon(true)) }}
+    {%- if is_portrait %}{% set chance = day.rain_chance|default(0, true) %}<span class="chance{% if chance >= 50 %} likely{% endif %}">{% if chance >= 10 %}{{ percent(chance) }}{% endif %}</span><span class="amount">{{ amount }}</span>{% endif %}
     <div class="range"><b>{{ day.high|degrees }}</b><span>{{ day.low|degrees }}</span></div>
   </div>
   {%- endfor %}
 </section>
+{%- endif %}
 {%- endif %}
 {%- if is_portrait %}{{ credit() }}{% endif %}
 </body>

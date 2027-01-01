@@ -6,12 +6,14 @@ use inkberry_core::change::offered;
 use inkberry_core::data::Shared;
 use inkberry_core::job::JobError;
 use inkberry_core::manifest::Manifest;
-use inkberry_core::settings::Screen;
+use inkberry_core::settings::{Screen, Source};
 use jiff::Timestamp;
 
 use crate::fetch::device::Stranger;
 use crate::fetch::ical::{Broken, Fault};
-use crate::fetch::{ErrorKind, FetchError, Site, for_script, for_source, open_meteo, unfilled};
+use crate::fetch::{
+    ErrorKind, FetchError, Site, air, for_script, for_source, holidays, open_meteo, unfilled,
+};
 use crate::plugins::cut;
 
 /// What a problem is about. There is at most one problem for each.
@@ -137,7 +139,8 @@ impl From<Broken> for Cause {
     fn from((fault, text): Broken) -> Cause {
         let kind = match fault {
             Fault::NotFound => Kind::Gone,
-            Fault::Forbidden => Kind::Forbidden,
+            Fault::Forbidden | Fault::Digest => Kind::Forbidden,
+            Fault::Stranger => Kind::Stranger,
             Fault::WebPage | Fault::NotACalendar | Fault::TooLarge => Kind::Unreadable,
             Fault::NoAnswer | Fault::Status(_) => Kind::NoAnswer,
         };
@@ -315,7 +318,9 @@ pub(crate) fn keys(problem: &Problem, setup: &Setup) -> Option<Keys> {
         Some(address) => address.keys().any(|its| its == key),
         None => true, // a script gets all
     };
-    let secrets = manifest.secrets().filter(|its| gets(&its.key));
+    let settings = manifest.settings_with(&screen.settings);
+    let secrets = manifest.secrets();
+    let secrets = secrets.filter(|its| gets(&its.key) && its.applies(&settings));
     let (there, missing): (Vec<_>, Vec<_>) =
         secrets.partition(|its| screen.secrets.contains_key(&its.key));
     // It works without an optional one, so one that is there is more likely wrong.
@@ -399,13 +404,9 @@ fn of_script(manifest: &Manifest, screen: &Screen) -> Option<String> {
 fn url(topic: &Topic, setup: &Setup) -> Option<String> {
     Some(match topic {
         Topic::Data(Feed::Weather(screen)) => {
-            let screen = screen.as_ref().and_then(|id| setup.screen(id));
-            let place = match screen {
-                Some((screen, _)) => setup.settings.place_of(screen),
-                None => setup.settings.place.as_ref(),
-            };
-            open_meteo::request(place?).url
+            open_meteo::request(setup.place(screen.as_deref())?).url
         }
+        Topic::Data(Feed::Air(screen)) => air::request(setup.place(screen.as_deref())?).url,
         Topic::Data(Feed::Source { screen, name }) => {
             let (screen, manifest) = setup.screen(screen)?;
             let locale = setup.settings.locale_of(screen, manifest);
@@ -418,7 +419,12 @@ fn url(topic: &Topic, setup: &Setup) -> Option<String> {
         Topic::Calendar(name) => {
             let mut calendars = setup.settings.calendars.iter();
             let calendar = calendars.find(|calendar| calendar.name == *name)?;
-            calendar.link.url().to_owned()
+            match &calendar.source {
+                Source::Link(link) => link.url().to_owned(),
+                Source::Account(its) => its.address.url().to_owned(),
+                Source::Holidays(_) => holidays::OPEN.to_owned(),
+                Source::File(_) => return None,
+            }
         }
         _ => return None,
     })

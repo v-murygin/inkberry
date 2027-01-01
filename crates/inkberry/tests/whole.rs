@@ -49,6 +49,7 @@ use serde_json::{Value, json};
 use takumi::prelude::{Bitmap, ImageSource, OutputFormat};
 
 const FORECAST: &str = include_str!("data/open-meteo.json");
+const AIR: &str = include_str!("data/open-meteo-air.json");
 const PLACES: &str = include_str!("data/places.json");
 const CALENDAR: &str = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:1\r\n\
     DTSTART:20261230T090000Z\r\nDTEND:20261230T100000Z\r\nSUMMARY:Dentist\r\nEND:VEVENT\r\n\
@@ -115,6 +116,7 @@ impl Fetch for Net {
         }
         let known = [
             ("//api.open-meteo.com", FORECAST),
+            ("//air-quality-api.open-meteo.com", AIR),
             ("geocoding-api.open-meteo.com", PLACES),
             ("//example.com/rates", "{}"),
             ("//example.com/family.ics", CALENDAR),
@@ -892,8 +894,11 @@ longitude = -21.94
 time_zone = \"Atlantic/Reykjavik\"
 ";
     let (place, world, phone) = dashboard("places", second);
-    for latitude in ["latitude=52.52", "latitude=64.15"] {
-        assert_eq!(world.net.asked(latitude).len(), 1, "{latitude}");
+    for place in ["latitude=52.52", "latitude=64.15"] {
+        for of in ["forecast", "air-quality"] {
+            let asked = world.net.asked(&format!("/{of}?{place}"));
+            assert_eq!(asked.len(), 1, "{of} {place}");
+        }
     }
     let near = place.last("weather");
     phone.show("far");
@@ -902,6 +907,7 @@ time_zone = \"Atlantic/Reykjavik\"
     let zone = |job: &JobRequest| job.locale.time_zone.clone();
     assert_eq!(zone(&near), "Europe/Berlin");
     assert_eq!(zone(&far), "Atlantic/Reykjavik");
+    assert_eq!(far.data["place"]["latitude"], 64.15); // for the side of the moon that is lit
     world.stop();
 
     let net = Net::default();
@@ -1459,6 +1465,77 @@ fn a_calendar_comes_from_the_phone() {
     phone.show("calendar");
     world.shown();
     assert!(has_event(&place));
+    world.stop();
+}
+
+#[test]
+fn a_calendar_comes_from_a_file() {
+    let list = "\n[[screens]]\nid = \"calendar\"\nplugin = \"calendar\"\n";
+    let (place, world, phone) = dashboard("calendar-file", list);
+    let send = |address: &str, title: &str| {
+        let page = phone.page(address);
+        let form = page
+            .split("<form")
+            .find(|form| form.contains("type=\"file\""));
+        let action = attribute(form.unwrap(), "action").unwrap();
+        let day = "20261230";
+        let body = format!(
+            "--edge\r\nContent-Disposition: form-data; name=\"calendar\"; filename=\"club.ics\"\r\n\r\n\
+             BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART;VALUE=DATE:{day}\r\nSUMMARY:{title}\r\n\
+             END:VEVENT\r\nEND:VCALENDAR\r\n\r\n--edge--\r\n"
+        );
+        let kind = "Content-Type: multipart/form-data; boundary=edge\r\n";
+        phone.send("POST", &action, kind, body.as_bytes()).unwrap()
+    };
+    let files = || {
+        let files = fs::read_dir(place.file("calendars")).unwrap();
+        files.map(|its| its.unwrap().path()).collect::<Vec<_>>()
+    };
+    let add = "/plugins/calendar/calendars/add/file";
+    let found = send(add, "Regatta").text();
+    assert!(said(&found).contains("Regatta"), "{}", said(&found));
+    phone.post(&Form::of(&found, "id=\"edit\"")).next();
+    assert_eq!(place.settings().calendars[0].name, "club");
+    let first = files();
+    assert_eq!(first.len(), 1);
+    assert!(
+        said(&phone.page("/plugins/calendar/calendar?name=club"))
+            .contains("does not update itself")
+    );
+
+    let newer = send(&format!("{add}?replace=club"), "Training").text();
+    assert_eq!(files().len(), 2);
+    phone.post(&Form::of(&newer, "id=\"edit\"")).next();
+    let second = files();
+    assert!(second.len() == 1 && second != first);
+    send(add, "Never saved");
+    world.stop();
+
+    // A slip in the settings: those before them are used, which name another file.
+    let settings = place.read("settings.toml");
+    place.write("settings.toml", &format!("{settings}\n["));
+    let world = place.start();
+    world.shown();
+    world.stop();
+    assert!(files().contains(&second[0]));
+    place.write("settings.toml", &settings);
+
+    let world = place.start();
+    world.shown();
+    assert_eq!(files(), second, "the next start tidies up");
+    let phone = world.phone(phone.token.as_ref().unwrap());
+    phone.show("calendar");
+    assert_eq!(world.shown().0, "calendar");
+    let data = serde_json::to_string(&place.last("calendar").data).unwrap();
+    assert!(
+        data.contains("Training") && !data.contains("Regatta"),
+        "{data}"
+    );
+    let page = phone.page("/plugins/calendar/calendar?name=club");
+    phone
+        .post(&Form::of(&page, "value=\"calendar-remove\""))
+        .next();
+    assert!(files().is_empty());
     world.stop();
 }
 

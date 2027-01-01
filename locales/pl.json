@@ -24,6 +24,22 @@
     "thunderstorm": "Burza",
     "unknown": "Brak danych"
   },
+  "wind": {
+    "calm": "Bezwietrznie",
+    "light": "Słaby wiatr",
+    "moderate": "Umiarkowany wiatr",
+    "fresh": "Dość silny wiatr",
+    "strong": "Silny wiatr",
+    "gale": "Wichura",
+    "storm": "Silna wichura"
+  },
+  "uv": {
+    "low": "niski",
+    "moderate": "umiarkowany",
+    "high": "wysoki",
+    "very_high": "bardzo wysoki",
+    "extreme": "ekstremalny"
+  },
   "headline": {
     "rain": "Deszcz",
     "snow": "Śnieg",

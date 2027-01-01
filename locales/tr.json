@@ -24,6 +24,22 @@
     "thunderstorm": "Gök gürültülü fırtına",
     "unknown": "Bilinmiyor"
   },
+  "wind": {
+    "calm": "Rüzgârsız",
+    "light": "Hafif rüzgâr",
+    "moderate": "Orta rüzgâr",
+    "fresh": "Sert rüzgâr",
+    "strong": "Kuvvetli rüzgâr",
+    "gale": "Fırtına",
+    "storm": "Kuvvetli fırtına"
+  },
+  "uv": {
+    "low": "düşük",
+    "moderate": "orta",
+    "high": "yüksek",
+    "very_high": "çok yüksek",
+    "extreme": "aşırı"
+  },
   "headline": {
     "rain": "Yağmur",
     "snow": "Kar",

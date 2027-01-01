@@ -33,7 +33,9 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::display::Display;
-use crate::fetch::{Fetch, for_source, ical, open_meteo, spellings};
+use crate::fetch::calendars::{Around, load_all};
+use crate::fetch::holidays::Known;
+use crate::fetch::{Fetch, air, for_source, ical, open_meteo, spellings};
 use crate::job::{self, Shown};
 use crate::photos::{Held, Refusal as PhotoRefusal};
 use crate::pictures::Kept;
@@ -1012,6 +1014,8 @@ impl Loop {
                 (Topic::Calendar(name), _) => format!("calendar `{name}`"),
                 (_, Feed::Weather(None)) => "weather".to_owned(),
                 (_, Feed::Weather(Some(screen))) => format!("weather of `{screen}`"),
+                (_, Feed::Air(None)) => "air".to_owned(),
+                (_, Feed::Air(Some(screen))) => format!("air of `{screen}`"),
                 (_, Feed::Calendars) => "calendars".to_owned(),
                 (_, Feed::Source { screen, name }) => {
                     format!("{}: source `{name}`", self.name(screen))
@@ -1137,10 +1141,19 @@ static READING: Mutex<()> = Mutex::new(());
 
 /// Data from the network. Scripts of plugins ask in the `workshop`.
 pub fn live(fetch: Arc<dyn Fetch>, workshop: Workshop) -> Supply {
+    let kept = Known::default();
     Arc::new(move |feed, setup, now| match (feed, now) {
         (Feed::Calendars, Some(now)) => {
-            let calendars = &setup.settings.calendars;
-            let (calendars, broken) = ical::fetch_all(&*fetch, calendars, &setup.zone(), now);
+            let around = Around {
+                fetch: &*fetch,
+                accounts: &setup.settings.accounts,
+                data: &workshop.folder,
+                lang: setup.settings.language(),
+                place: &setup.zone(),
+                now,
+                kept: &kept,
+            };
+            let (calendars, broken) = load_all(&around, &setup.settings.calendars);
             let problems = broken.into_iter();
             Delivery {
                 value: calendars.map(|calendars| json(&calendars)),
@@ -1185,18 +1198,19 @@ pub(crate) fn ask(
 ) -> Result<Value, Cause> {
     let unreadable = |error: String| Cause::new(Kind::Unreadable, error);
     let no_clock = || Cause::new(Kind::Plain, NO_CLOCK);
+    let no_place = || Cause::new(Kind::Setting, "the settings have no place");
     match feed {
         Feed::Weather(screen) => {
-            let screen = screen.as_ref().and_then(|id| setup.screen(id));
-            let place = match screen {
-                Some((screen, _)) => setup.settings.place_of(screen),
-                None => setup.settings.place.as_ref(),
-            };
-            let none = || Cause::new(Kind::Setting, "the settings have no place");
-            let place = place.ok_or_else(none)?;
+            let place = setup.place(screen.as_deref()).ok_or_else(no_place)?;
             let reply = fetch.fetch(&open_meteo::request(place))?;
             let weather = open_meteo::read(&reply, place).map_err(unreadable)?;
             Ok(json(&weather))
+        }
+        Feed::Air(screen) => {
+            let place = setup.place(screen.as_deref()).ok_or_else(no_place)?;
+            let reply = fetch.fetch(&air::request(place))?;
+            let air = air::read(&reply, place).map_err(unreadable)?;
+            Ok(json(&air))
         }
         Feed::Calendars => Err(no_clock()),
         Feed::Source { screen, name } => {
@@ -1262,7 +1276,7 @@ mod tests {
     use inkberry_core::data::{Place, Shared};
     use inkberry_core::image::{Edge, Palette};
     use inkberry_core::panel::Panel;
-    use inkberry_core::settings::{Calendar, Link};
+    use inkberry_core::settings::{Calendar, Link, Source};
     use serde_json::json;
 
     use super::*;
@@ -1273,10 +1287,12 @@ mod tests {
 
     const LIST: &str = include_str!("../starter/list.toml");
 
-    /// Weather alone, with a source of its own.
+    /// Weather alone, with a source of its own in place of the air.
     fn setup() -> (Setup, Plugins) {
         let mut plugin = open("weather").unwrap();
-        Arc::make_mut(&mut plugin.manifest).sources = serde_json::from_value(serde_json::json!([
+        let manifest = Arc::make_mut(&mut plugin.manifest);
+        manifest.uses.retain(|shared| *shared == Shared::Weather);
+        manifest.sources = serde_json::from_value(serde_json::json!([
             { "name": "rates", "url": "https://example.com", "format": "json", "every": "1h" }
         ]))
         .unwrap();
@@ -1338,7 +1354,7 @@ mod tests {
             program: PathBuf::from("no such program"),
             supply: Arc::new(|feed, _, _| {
                 let value = match feed {
-                    Feed::Weather(_) => sample(),
+                    Feed::Weather(_) | Feed::Air(_) => sample(),
                     Feed::Calendars => json!(Calendars::default()),
                     Feed::Source { .. } => 5.into(),
                 };
@@ -1515,7 +1531,10 @@ mod tests {
         let mut setup = setup().0;
         let link = Link::new("https://a.example/secret").unwrap();
         let name = "Work".to_owned();
-        setup.settings.calendars = vec![Calendar { name, link }];
+        setup.settings.calendars = vec![Calendar {
+            name,
+            source: Source::Link(link),
+        }];
         let weather = setup.plugins.get_mut("weather").unwrap();
         Arc::make_mut(weather).uses.push(Shared::Calendars);
         main.app = App::new(setup.clone(), BTreeMap::new());

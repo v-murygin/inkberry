@@ -89,6 +89,15 @@
   "speed_imperial_many": "{{value}} mil/h",
   "speed_imperial_other": "{{value}} mili/h",
   "speed_ms": "{{value}} m/s",
+  "rain_metric": "{{value}} mm",
+  "rain_imperial": "{{value}}″",
+  "distance_metric": "{{value}} km",
+  "distance_imperial_one": "{{value}} mila",
+  "distance_imperial_few": "{{value}} mile",
+  "distance_imperial_many": "{{value}} mil",
+  "distance_imperial_other": "{{value}} mili",
+  "pressure_metric": "{{value}} hPa",
+  "pressure_imperial": "{{value}} inHg",
   "list": ", ",
   "list_end": " i "
 }

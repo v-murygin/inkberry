@@ -24,6 +24,22 @@
     "thunderstorm": "Thunderstorm",
     "unknown": "Unknown"
   },
+  "wind": {
+    "calm": "Calm",
+    "light": "Light wind",
+    "moderate": "Moderate wind",
+    "fresh": "Fresh wind",
+    "strong": "Strong wind",
+    "gale": "Gale",
+    "storm": "Storm"
+  },
+  "uv": {
+    "low": "low",
+    "moderate": "moderate",
+    "high": "high",
+    "very_high": "very high",
+    "extreme": "extreme"
+  },
   "headline": {
     "rain": "Rain",
     "snow": "Snow",

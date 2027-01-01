@@ -104,8 +104,9 @@ every change of a file. Ctrl+C ends it.
         "catalog",
         &[
             "catalog picture <plugin>",
-            "catalog check <plugins> [--before FILE]",
-            "catalog make <plugins> <list> --link LINK --commit COMMIT [--withdrawn FILE]",
+            "catalog check <plugins> [--before FILE] [--first FILE]",
+            "catalog make <plugins> <list> --link LINK --commit COMMIT [--withdrawn FILE]
+                      [--first FILE]",
             "catalog take <link> <plugins>",
         ],
         "For a repository that offers plugins to all boards, with a folder for each of them.
@@ -122,7 +123,8 @@ repository of its author. Only take asks the internet.
   --commit COMMIT
                 the one that has the plugins as they are here
   --withdrawn FILE
-                what nobody should have any more",
+                what nobody should have any more
+  --first FILE  the ids of the plugins that a board offers first, in this order",
     ),
 ];
 const WRONG_USAGE: u8 = 2;
@@ -395,19 +397,29 @@ fn catalog(args: &[&str]) -> ExitCode {
         ["picture", plugin] => {
             print(publish::picture(&program, Path::new(plugin)).map(|it| vec![it]))
         }
-        ["check", plugins] => check_all(&program, plugins, None),
-        ["check", plugins, "--before", before] => check_all(&program, plugins, Some(before)),
+        ["check", plugins, options @ ..] => {
+            let (mut before, mut first) = (None, None);
+            for option in options.chunks(2) {
+                match option {
+                    ["--before", file] => before = Some(Path::new(file)),
+                    ["--first", file] => first = Some(Path::new(file)),
+                    _ => return usage(),
+                }
+            }
+            check_all(publish::check(&program, Path::new(plugins), before, first))
+        }
         ["take", link, plugins] => {
             let fetch = Live::new(Reach::Home, TIME_LIMIT);
             print(publish::take(&program, link, Path::new(plugins), &fetch))
         }
         ["make", plugins, list, options @ ..] => {
-            let (mut link, mut commit, mut withdrawn) = (None, None, None);
+            let (mut link, mut commit, mut withdrawn, mut first) = (None, None, None, None);
             for option in options.chunks(2) {
                 match option {
                     ["--link", value] => link = Some(*value),
                     ["--commit", value] => commit = Some(*value),
                     ["--withdrawn", file] => withdrawn = Some(Path::new(file)),
+                    ["--first", file] => first = Some(Path::new(file)),
                     _ => return usage(),
                 }
             }
@@ -415,14 +427,14 @@ fn catalog(args: &[&str]) -> ExitCode {
                 return usage();
             };
             let (plugins, list) = (Path::new(plugins), Path::new(list));
-            print(publish::make(plugins, list, link, commit, withdrawn))
+            print(publish::make(plugins, list, link, commit, withdrawn, first))
         }
         _ => usage(),
     }
 }
 
-fn check_all(program: &Path, plugins: &str, before: Option<&str>) -> ExitCode {
-    let report = match publish::check(program, Path::new(plugins), before.map(Path::new)) {
+fn check_all(report: Result<publish::Report, String>) -> ExitCode {
+    let report = match report {
         Ok(report) => report,
         Err(error) => return fail(&error),
     };

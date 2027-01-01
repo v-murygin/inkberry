@@ -392,6 +392,20 @@ fn numbers_and_units() {
         assert_eq!(formats.speed(19.1, unit).as_deref(), Some(expected));
     }
     assert_eq!(en.speed(19.1, "knots"), None);
+    for (formats, rain, distance, pressure) in [
+        (&en, ["0.3 mm", "3 mm"], ["0.3 km", "14 km"], "1009 hPa"),
+        (&ru, ["0,3 мм", "3 мм"], ["0,3 км", "14 км"], "1009 гПа"),
+        (
+            &imperial,
+            ["0.01″", "0.13″"],
+            ["0.2 mi", "8.7 mi"],
+            "29.80 inHg",
+        ),
+    ] {
+        assert_eq!([0.3, 3.2].map(|mm| formats.rain(mm)), rain);
+        assert_eq!([0.3, 14.0].map(|km| formats.distance(km)), distance);
+        assert_eq!(formats.pressure(1009.2), pressure);
+    }
 
     assert_eq!(en.number(1234.5, 1), "1234.5");
     assert_eq!(ru.number(1234.5, 1), "1234,5");

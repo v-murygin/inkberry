@@ -1,13 +1,17 @@
 {
   "name": "Clima",
-  "about": "La temperatura de ahora, cuándo lloverá y los próximos días.",
+  "about": "La temperatura de ahora, cuándo lloverá, los próximos días, el aire y el viento.",
   "views": {
     "days": "Días",
-    "hours": "Horas"
+    "hours": "Horas",
+    "air": "Aire",
+    "details": "Detalles"
   },
   "first": {
     "days": "Los próximos días",
-    "hours": "Hoy, hora por hora"
+    "hours": "Hoy, hora por hora",
+    "air": "Aire, UV y polen",
+    "details": "Viento, sol y luna"
   },
   "credit": "Datos del clima: {{name}}",
   "feels_like": "Sensación",
@@ -22,5 +26,40 @@
   "sunrise": "Amanece",
   "sunset": "Atardece",
   "by_day": "Máxima",
-  "by_night": "Mín. noche"
+  "by_night": "Mín. noche",
+  "gusts": "Rachas",
+  "pressure": "Presión",
+  "dew_point": "Punto de rocío",
+  "visibility": "Visibilidad",
+  "moon": "Luna",
+  "no_air": "Aún sin datos del aire",
+  "air_now": "Calidad del aire",
+  "uv": "Índice UV",
+  "pollen": "Polen",
+  "no_pollen": "nada",
+  "quality": {
+    "good": "Buena",
+    "fair": "Razonablemente buena",
+    "moderate": "Regular",
+    "poor": "Desfavorable",
+    "very_poor": "Muy desfavorable",
+    "extremely_poor": "Extremadamente desfavorable",
+    "sensitive": "Dañina para sensibles",
+    "unhealthy": "Dañina",
+    "very_unhealthy": "Muy dañina",
+    "hazardous": "Peligrosa"
+  },
+  "amount": {
+    "low": "bajo",
+    "moderate": "moderado",
+    "high": "alto"
+  },
+  "kind": {
+    "alder": "Aliso",
+    "birch": "Abedul",
+    "grass": "Gramíneas",
+    "mugwort": "Artemisa",
+    "olive": "Olivo",
+    "ragweed": "Ambrosía"
+  }
 }

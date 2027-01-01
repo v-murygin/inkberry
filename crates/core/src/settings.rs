@@ -46,6 +46,9 @@ pub struct Settings {
     pub margins: Margins,
     /// By the button's name.
     pub buttons: BTreeMap<String, Role>,
+    /// Each has at least one of the calendars.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub accounts: Vec<Account>,
     pub calendars: Vec<Calendar>,
     pub screens: Vec<Screen>,
 }
@@ -67,6 +70,7 @@ impl Default for Settings {
             rotation: Turn::None,
             margins: Margins::default(),
             buttons: BTreeMap::new(),
+            accounts: Vec::new(),
             calendars: Vec::new(),
             screens: Vec::new(),
         }
@@ -84,19 +88,33 @@ impl Settings {
         }
     }
 
-    /// Two screens or calendars with the same name could not be told apart.
+    /// Two screens, accounts or calendars with the same name could not be told apart.
     fn check_names(&self) -> Result<(), String> {
         let mut ids = HashSet::new();
         let mut screens = self.screens.iter();
         if let Some(screen) = screens.find(|screen| !ids.insert(&screen.id)) {
             return Err(format!("two screens are called `{}`", screen.id));
         }
-        let mut names = HashSet::new();
-        let mut calendars = self.calendars.iter();
-        match calendars.find(|calendar| !names.insert(&calendar.name)) {
-            Some(calendar) => Err(format!("two calendars are called `{}`", calendar.name)),
-            None => Ok(()),
+        let mut ids = HashSet::new();
+        if !self.accounts.iter().all(|account| ids.insert(&account.id)) {
+            return Err("two accounts have the same id".to_owned());
         }
+        let mut names = HashSet::new();
+        for Calendar { name, source } in &self.calendars {
+            if !names.insert(name) {
+                return Err(format!("two calendars are called `{name}`"));
+            }
+            if let Source::Account(its) = source
+                && self.account(&its.id).is_none()
+            {
+                return Err(format!("the calendar `{name}` has no account"));
+            }
+        }
+        Ok(())
+    }
+
+    pub fn account(&self, id: &str) -> Option<&Account> {
+        self.accounts.iter().find(|account| account.id == id)
     }
 
     pub fn calendar(&self, name: &str) -> Option<&Calendar> {
@@ -107,6 +125,20 @@ impl Settings {
     /// None: neither the screen nor the panel has one.
     pub fn place_of<'a>(&'a self, screen: &'a Screen) -> Option<&'a Place> {
         screen.place.as_ref().or(self.place.as_ref())
+    }
+
+    /// The town of the panel as a text in which a script finds the right one of several with the same
+    /// name, and not exactly where the panel is: "Portland, US (45.52, -122.68)".
+    pub fn town(&self) -> Option<String> {
+        let place = self.place.as_ref()?;
+        let region = self.region.iter().map(|region| format!(", {region}"));
+        Some(format!(
+            "{}{} ({:.2}, {:.2})",
+            place.name,
+            region.collect::<String>(),
+            place.latitude,
+            place.longitude
+        ))
     }
 
     /// English until the user chooses.
@@ -176,7 +208,7 @@ struct Other {
 #[derive(Clone, Debug)]
 enum Step {
     Key(String),
-    /// A screen by its id or a calendar by its name, because they change places.
+    /// A screen or an account by its id or a calendar by its name, because they change places.
     Entry(&'static str, String),
 }
 
@@ -219,7 +251,10 @@ impl Document {
     pub fn replace(&mut self, settings: Settings) {
         let is_there = |step: &Step| match step {
             Step::Key(_) => true,
-            Step::Entry("id", id) => settings.screens.iter().any(|screen| screen.id == *id),
+            Step::Entry("id", id) => {
+                settings.account(id).is_some()
+                    || settings.screens.iter().any(|screen| screen.id == *id)
+            }
             Step::Entry(_, name) => settings.calendar(name).is_some(),
         };
         self.others.retain(|other| other.path.iter().all(is_there));
@@ -375,11 +410,131 @@ fn on_one_line(message: &str) -> String {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "WrittenCalendar", into = "WrittenCalendar")]
 pub struct Calendar {
     /// Has 1 to 40 letters and differs from those of the others.
-    #[serde(deserialize_with = "calendar_name")]
     pub name: String,
-    pub link: Link,
+    pub source: Source,
+}
+
+/// Where the events of a calendar come from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Source {
+    Link(Link),
+    /// One of the calendars of an account.
+    Account(Collection),
+    /// The name of a file in the folder `calendars`, which the program has given it.
+    File(String),
+    Holidays(Holidays),
+}
+
+impl Source {
+    pub fn link(&self) -> Option<&Link> {
+        match self {
+            Source::Link(link) => Some(link),
+            _ => None,
+        }
+    }
+}
+
+/// A calendar as the file has it: with one of its sources.
+#[derive(Clone, Serialize, Deserialize)]
+struct WrittenCalendar {
+    #[serde(deserialize_with = "calendar_name")]
+    name: String,
+    link: Option<Link>,
+    account: Option<Collection>,
+    #[serde(default, deserialize_with = "file_name")]
+    file: Option<String>,
+    holidays: Option<Holidays>,
+}
+
+impl TryFrom<WrittenCalendar> for Calendar {
+    type Error = &'static str;
+
+    fn try_from(its: WrittenCalendar) -> Result<Calendar, &'static str> {
+        let source = match (its.link, its.account, its.file, its.holidays) {
+            (Some(link), None, None, None) => Source::Link(link),
+            (None, Some(collection), None, None) => Source::Account(collection),
+            (None, None, Some(file), None) => Source::File(file),
+            (None, None, None, Some(holidays)) => Source::Holidays(holidays),
+            _ => return Err("not one source"),
+        };
+        Ok(Calendar {
+            name: its.name,
+            source,
+        })
+    }
+}
+
+impl From<Calendar> for WrittenCalendar {
+    fn from(calendar: Calendar) -> WrittenCalendar {
+        let mut its = WrittenCalendar {
+            name: calendar.name,
+            link: None,
+            account: None,
+            file: None,
+            holidays: None,
+        };
+        match calendar.source {
+            Source::Link(link) => its.link = Some(link),
+            Source::Account(collection) => its.account = Some(collection),
+            Source::File(file) => its.file = Some(file),
+            Source::Holidays(holidays) => its.holidays = Some(holidays),
+        }
+        its
+    }
+}
+
+/// A sign-in to a server with calendars (CalDAV). The password is here once, however many of its
+/// calendars are connected.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Account {
+    pub id: String,
+    /// As a person has typed it. Only its site gets the password.
+    pub address: Link,
+    pub user: String,
+    pub password: Secret,
+    /// Like `Screen::trusted`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub trusted: BTreeMap<String, Fingerprint>,
+}
+
+/// A calendar of an account.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Collection {
+    /// That of the account.
+    pub id: String,
+    pub address: Link,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Holidays {
+    /// Like "DE".
+    pub country: String,
+    /// Like "DE-BY". Without one only the days of the whole country count.
+    pub region: Option<String>,
+    /// Like "DE-MV-BBS": some have school holidays for each group of schools.
+    pub group: Option<String>,
+    /// Whether school holidays are wanted.
+    #[serde(default)]
+    pub school: bool,
+}
+
+/// It can lead to no other folder.
+fn file_name<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    let name = Option::<String>::deserialize(deserializer)?;
+    let is_plain = |name: &String| {
+        let stem = name.strip_suffix(".ics").unwrap_or_default();
+        !stem.is_empty() && stem.bytes().all(|byte| byte.is_ascii_alphanumeric())
+    };
+    match name.as_ref().is_none_or(is_plain) {
+        true => Ok(name),
+        false => Err(D::Error::invalid_value(
+            Unexpected::Other("text"),
+            &"the name of a file in the folder `calendars`",
+        )),
+    }
 }
 
 fn calendar_name<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
@@ -431,7 +586,7 @@ impl<'de> Deserialize<'de> for Link {
     }
 }
 
-/// A key or password that a plugin needs for a service. It never prints itself, and nothing that draws
+/// A key or password that a plugin or an account needs for a service. It never prints itself, and nothing that draws
 /// or shows gets it: only the request that needs it.
 #[derive(Clone, PartialEq, Eq, Serialize)]
 pub struct Secret(String);
@@ -665,6 +820,7 @@ mod tests {
             rotation: Turn::None,
             margins: Margins::default(),
             buttons: BTreeMap::new(),
+            accounts: Vec::new(),
             calendars: Vec::new(),
             screens: Vec::new(),
         };

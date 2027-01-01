@@ -313,16 +313,36 @@ fn a_plugin_needs_a_key_if_one_of_its_secrets_is_not_optional() {
         format!("\n[[settings]]\nkey = \"{key}\"\nlabel = \"Key\"\ntype = \"secret\"\n{more}")
     };
     let (needed, optional) = (secret("one", ""), secret("two", "optional = true"));
+    let service = "\n[[settings]]\nkey = \"service\"\ntype = \"choice\"\ndefault = \"a\"\n\
+                   options = [\"a\", \"b\", \"c\"]\n";
+    let some = service.to_owned() + &secret("one", "needs = { service = [\"a\", \"b\"] }");
+    let all = some.clone() + &secret("two", "needs = { service = [\"c\"] }");
     let load = "\n[[sources]]\nname = \"rates\"\nload = \"load.js\"\nevery = \"1h\"\n";
     for (secrets, expected) in [
         (String::new(), None),
         (optional.clone(), Some(Key::Optional)),
         (format!("{optional}{needed}"), Some(Key::Needed)),
+        // Without a key for `c`, but with one for each of the three.
+        (some, Some(Key::Optional)),
+        (all, Some(Key::Needed)),
     ] {
         let text = format!(
             "id = \"rates\"\napi = 1\nname = \"Rates\"\nupdate = \"1h\"\n\
              sites = [\"api.example.com\"]\n{secrets}{load}"
         );
         assert_eq!(Key::of(&Manifest::parse(&text).unwrap()), expected);
+    }
+}
+
+#[test]
+fn whoever_gets_the_town_filled_in_knows_the_place() {
+    let text = MANIFEST.replacen("default = \"\"", "default = \"\"\nprefill = \"place\"", 1);
+    for (uses, expected) in [
+        ("", vec![Shared::Place]),
+        ("\"place\"", vec![Shared::Place]),
+        ("\"weather\"", vec![Shared::Weather]),
+    ] {
+        let text = text.replace("\"calendars\", \"place\"", uses);
+        assert_eq!(rights(&text).uses, expected);
     }
 }

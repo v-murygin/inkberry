@@ -1,4 +1,4 @@
-//! Fetches calendars in the iCalendar format (RFC 5545) and turns them into shared events.
+//! Turns calendars in the iCalendar format (RFC 5545) into shared events.
 //!
 //! A feed comes from outside. Whatever is in it costs a limited amount of work and memory, and no
 //! error repeats any of it, because calendars are private.
@@ -14,12 +14,12 @@ use std::ops::Range;
 
 use inkberry_core::data::{CalendarEvent, Calendars};
 use inkberry_core::manifest::Format;
-use inkberry_core::settings::{Calendar, Link};
+use inkberry_core::settings::Link;
 use jiff::civil::{Date, DateTime, Time};
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Span, Timestamp, ToSpan};
 
-use super::{ErrorKind, Fetch, FetchError, FetchRequest, Site};
+use super::{ErrorKind, FetchError, FetchRequest, Site};
 use line::{Line, lines};
 use rule::Rule;
 use zone::Zones;
@@ -31,7 +31,7 @@ pub const DAYS: i64 = SHOWN_DAYS + 1;
 /// In bytes.
 pub const LARGEST: usize = 8 << 20;
 
-/// What a link leads to, before it is saved.
+/// What a calendar has, before it is saved.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Trial {
     /// What the calendar calls itself.
@@ -42,13 +42,17 @@ pub struct Trial {
     pub last: Option<Date>,
 }
 
-/// Why a link leads to no calendar.
+/// Why there is no calendar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fault {
     WebPage,
     NotACalendar,
     NotFound,
     Forbidden,
+    /// The server wants the way to sign in called Digest.
+    Digest,
+    /// A server at home has a certificate that nobody has agreed to.
+    Stranger,
     TooLarge,
     /// The site has an error of its own, with this status.
     Status(u16),
@@ -71,76 +75,28 @@ pub fn request(link: &Link) -> Result<FetchRequest, String> {
     })
 }
 
-/// Fetches a link once, before it is saved.
-pub fn try_link(
-    fetch: &dyn Fetch,
-    link: &Link,
-    place: &TimeZone,
-    now: Timestamp,
-) -> Result<Trial, Fault> {
-    let loaded = load(fetch, link, "", place, now);
-    let (feed, events) = loaded.map_err(|(fault, _)| fault)?;
-    let last = match events.is_empty() {
-        true => last_day(&feed, place, now),
-        false => None,
-    };
-    Ok(Trial {
-        name: name(&feed),
-        events,
-        last,
-    })
-}
-
-/// Why a link leads to no calendar, and the same in words that name its host at most.
+/// Why there is no calendar, and the same in words that name its host at most.
 pub type Broken = (Fault, String);
 
-/// Fetches one calendar after another and says what went wrong with which, by its name. None if
-/// nothing came at all.
-pub fn fetch_all(
-    fetch: &dyn Fetch,
-    calendars: &[Calendar],
-    place: &TimeZone,
-    now: Timestamp,
-) -> (Option<Calendars>, Vec<(String, Broken)>) {
-    let mut problems = Vec::new();
-    let mut found = Vec::new();
-    for Calendar { name, link } in calendars {
-        let events = match load(fetch, link, name, place, now) {
-            Ok((_, events)) => Some(events),
-            Err(broken) => {
-                problems.push((name.clone(), broken));
-                None
-            }
-        };
-        found.push((name.clone(), events));
-    }
-    let is_any_there = problems.len() < calendars.len();
-    let calendars = is_any_there.then(|| Calendars::new(found));
-    (calendars, problems)
-}
-
-/// The feed and its coming events.
-fn load(
-    fetch: &dyn Fetch,
-    link: &Link,
+/// Its coming events. `whence` is the host at most.
+pub(super) fn understood(
+    feed: &[u8],
+    whence: &str,
     calendar: &str,
     place: &TimeZone,
     now: Timestamp,
-) -> Result<(Vec<u8>, Vec<CalendarEvent>), Broken> {
-    let request = request(link).map_err(|text| (Fault::NoAnswer, text))?;
-    let feed = fetch.fetch(&request).map_err(unanswered)?;
-    let events = coming(&feed, calendar, place, now).map_err(|text| {
-        let host = &request.sites[0].host;
-        if feed.len() > LARGEST || is_calendar(&feed) {
-            (Fault::TooLarge, format!("{host}: {text}"))
-        } else if without_mark(&feed).trim_ascii_start().starts_with(b"<") {
-            let text = format!("{host}: this is a web page, {PUBLISHED}");
+) -> Result<Vec<CalendarEvent>, Broken> {
+    coming(feed, calendar, place, now).map_err(|text| {
+        if feed.len() > LARGEST || is_calendar(feed) {
+            (Fault::TooLarge, format!("{whence}: {text}"))
+        } else if without_mark(feed).trim_ascii_start().starts_with(b"<") {
+            let text = format!("{whence}: this is a web page, {PUBLISHED}");
             (Fault::WebPage, text)
         } else {
-            (Fault::NotACalendar, format!("{host}: {text}, {PUBLISHED}"))
+            let text = format!("{whence}: {text}, {PUBLISHED}");
+            (Fault::NotACalendar, text)
         }
-    })?;
-    Ok((feed, events))
+    })
 }
 
 /// The events of the next [`DAYS`] that are not over, in the order of `Calendars` and as many as it
@@ -165,8 +121,10 @@ pub fn coming(
 
 const PUBLISHED: &str = "check that the calendar is still published";
 
-fn unanswered(FetchError { kind, text, .. }: FetchError) -> Broken {
+pub(super) fn unanswered(error: FetchError) -> Broken {
+    let FetchError { kind, text, .. } = error;
     let fault = match kind {
+        _ if error.stranger.is_some() => Fault::Stranger,
         ErrorKind::Status(404 | 410) => Fault::NotFound,
         ErrorKind::Status(401 | 403) => Fault::Forbidden,
         // Who is not signed in is often sent to another site.
@@ -185,7 +143,7 @@ fn unanswered(FetchError { kind, text, .. }: FetchError) -> Broken {
 }
 
 /// The day on which the last event ended that is over, within a hundred years.
-fn last_day(feed: &[u8], place: &TimeZone, now: Timestamp) -> Option<Date> {
+pub(super) fn last_day(feed: &[u8], place: &TimeZone, now: Timestamp) -> Option<Date> {
     let tomorrow = place.to_datetime(now).date().saturating_add(1.day());
     // Step by step, because all events of a long life can be too much work.
     [1, 10, 100].into_iter().find_map(|years| {
@@ -239,6 +197,7 @@ pub fn read(
     let mut work = Work(Work::MOST);
     let mut reader = Reader {
         zones: Zones::read(feed, place, days.start, &mut work)?,
+        number: 0,
         calendar,
         place,
         days,
@@ -313,6 +272,8 @@ struct Series {
 
 struct Reader<'a> {
     zones: Zones,
+    /// Of the calendar that is read, from 1. A feed can have many.
+    number: usize,
     calendar: &'a str,
     place: &'a TimeZone,
     days: Range<Date>,
@@ -329,6 +290,7 @@ impl Reader<'_> {
         let mut inner = 0_usize;
         for line in lines(feed) {
             if line.is("BEGIN") {
+                self.number += usize::from(line.value() == "VCALENDAR");
                 if line.value() == "VEVENT" {
                     event = Some(Vec::new());
                     inner = 0;
@@ -423,7 +385,7 @@ impl Reader<'_> {
     /// Leaves out what is not a time.
     fn read_times(&mut self, line: &Line, found: &mut Vec<When>) -> Result<(), String> {
         let zone = match line.parameter("TZID") {
-            Some(name) => self.zones.get(&name, &mut self.work)?,
+            Some(name) => self.zones.get(self.number, &name, &mut self.work)?,
             None => self.place.clone(),
         };
         let value = line.value();

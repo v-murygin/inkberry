@@ -5,8 +5,8 @@ use inkberry_core::Map;
 use inkberry_core::data::Shared;
 use inkberry_core::image::Profile;
 use inkberry_core::manifest::{
-    Ability, Category, Credit, Format, Head, Input, InputKind, Manifest, PhotoKeys, Ready,
-    SettingKind, came_later,
+    Ability, Category, Credit, Format, Head, Input, InputKind, Manifest, Needs, PhotoKeys, Prefill,
+    Ready, SettingKind, came_later,
 };
 use inkberry_core::settings::Screen;
 use inkberry_core::version::Version;
@@ -206,7 +206,7 @@ fn the_manifest_of_the_spec() {
     assert_eq!(setting.key, "large");
     assert_eq!(setting.kind, SettingKind::Bool);
     assert_eq!(setting.default, Value::Bool(false));
-    assert_eq!((&setting.label, setting.needs), (&None, None));
+    assert_eq!((&setting.label, &setting.needs), (&None, &None));
     assert!(!setting.pictures);
     assert_eq!(setting.options, [""; 0]);
 
@@ -558,11 +558,31 @@ fn no_calendar_in_an_address() {
     }
 }
 
+/// The source would be asked all the same, and would wait for a field that the page hides.
+#[test]
+fn a_url_has_only_what_always_applies() {
+    let source = SOURCE.replace("https://example.com", "https://example.com/?a={{station}}");
+    for kind in ["type = \"text\"\ndefault = \"\"", "type = \"secret\""] {
+        let setting = format!("[[settings]]\nkey = \"station\"\n{kind}");
+        let with = |more: &str| with_more(&format!("{SETTING}\n{setting}\n{more}\n{source}"));
+        Manifest::parse(&with("")).expect(kind);
+        let expected = "source `rates`: `station` needs another setting, so only a script can ask \
+                        with it, see `load`";
+        assert_eq!(error(&with("needs = { large = [true] }")), expected);
+    }
+}
+
 #[test]
 fn a_calendar_setting_needs_calendars() {
     let without = CALENDAR.replace("\"calendars\"", "");
     let expected = "setting `calendar`: `uses` does not name `calendars`";
     assert_eq!(error(&with_more(&without)), expected);
+}
+
+#[test]
+fn the_air_comes_only_with_the_weather() {
+    let alone = with_more("uses = [\"air\"]");
+    assert_eq!(error(&alone), "`uses`: `air` comes only with `weather`");
 }
 
 #[test]
@@ -879,7 +899,7 @@ fn options_may_be_pictures() {
 fn needs_is_read() {
     let manifest = Manifest::parse(&with_more(CHOICE)).unwrap();
     let setting = &manifest.settings[0];
-    assert_eq!(setting.needs, Some(Ability::Color));
+    assert_eq!(setting.needs, Some(Needs::Panel(Ability::Color)));
     assert_eq!(setting.kind, SettingKind::Choice);
     assert_eq!(setting.options, ["red", "blue"]);
     assert_eq!(setting.label.as_deref(), Some("t:label.color"));
@@ -912,6 +932,130 @@ fn a_choice_needs_its_options() {
     // The key of a text is made of it.
     let name = changed(options, r#"options = ["red", "A b"]"#);
     assert!(name.starts_with("line 9: "), "{name}");
+}
+
+/// A plugin that asks one of two services.
+const SERVICES: &str = r#"[[settings]]
+key = "service"
+type = "choice"
+options = ["near", "far"]
+default = "near"
+
+[[settings]]
+key = "loud"
+type = "bool"
+default = false
+
+[[settings]]
+key = "key"
+type = "secret"
+needs = { service = ["far"] }
+
+[[settings]]
+key = "tone"
+type = "text"
+default = "a"
+needs = { loud = [true] }"#;
+
+#[test]
+fn a_setting_can_need_a_choice() {
+    let manifest = Manifest::parse(&with_more(SERVICES)).unwrap();
+    let applying = |chosen: Value| -> Vec<&str> {
+        let values = manifest.settings_with(&keep(chosen));
+        let settings = manifest.settings.iter();
+        let settings = settings.filter(|its| its.applies(&values));
+        settings.map(|its| &*its.key).collect()
+    };
+    assert_eq!(applying(json!({})), ["service", "loud"]);
+    let far = json!({ "service": "far", "loud": true });
+    assert_eq!(applying(far), ["service", "loud", "key", "tone"]);
+}
+
+#[test]
+fn a_key_can_have_help() {
+    let help = |its: &str| {
+        let needs = r#"needs = { service = ["far"] }"#;
+        let first = SERVICES.replacen(needs, &format!("{needs}\nhelp = {{ {its} }}"), 1);
+        with_more(&first)
+    };
+    let text = help(r#"cost = "Free", link = "https://far.example/keys", steps = ["Sign in"]"#);
+    let manifest = Manifest::parse(&text).unwrap();
+    let key = manifest.settings.iter().find(|its| its.key == "key");
+    let found = key.unwrap().help.as_ref().unwrap();
+    assert_eq!(found.host(), Some("far.example"));
+    assert_eq!(found.texts().collect::<Vec<_>>(), ["Free", "Sign in"]);
+    for (its, problem) in [
+        (
+            r#"link = "http://far.example/""#,
+            "does not start with https://",
+        ),
+        (
+            r#"link = "javascript:alert(1)""#,
+            "does not start with https://",
+        ),
+        (r#"link = "https://{{town}}/""#, "link: "),
+        (r#"link = "https://bank.example@far.example/""#, "link: "),
+        (r#"steps = ["1", "2", "3", "4", "5"]"#, "at most 4 steps"),
+    ] {
+        let error = error(&help(its));
+        assert!(error.contains(problem), "{its}: {error}");
+    }
+    let elsewhere = SERVICES.replacen("type = \"bool\"", "type = \"bool\"\nhelp = {}", 1);
+    let error = error(&with_more(&elsewhere));
+    assert!(error.contains("only a secret or an address"), "{error}");
+}
+
+#[test]
+fn what_is_needed_is_there() {
+    let needs = r#"needs = { service = ["far"] }"#;
+    for (other, problem) in [
+        (r#"needs = { town = ["far"] }"#, "a choice or a box `town`"),
+        (r#"needs = { tone = ["a"] }"#, "a choice or a box `tone`"),
+        (r#"needs = { service = ["gone"] }"#, "never \"gone\""),
+        ("needs = { loud = [\"on\"] }", "never \"on\""),
+        ("needs = { service = [] }", "at least one value"),
+        (
+            r#"needs = { service = ["far"], loud = [true] }"#,
+            "names one setting",
+        ),
+        (
+            r#"needs = "buttons""#,
+            "`needs` is \"color\", or one setting",
+        ),
+        (r#"needs = "color""#, "cannot have `needs = \"color\"`"),
+    ] {
+        let error = error(&with_more(&SERVICES.replace(needs, other)));
+        assert!(error.contains(problem), "{other}: {error}");
+    }
+    let chain = SERVICES.replace(
+        "type = \"bool\"",
+        "type = \"bool\"\nneeds = { service = [\"far\"] }",
+    );
+    let error = error(&with_more(&chain));
+    assert!(
+        error.contains("`loud`, which has `needs` itself"),
+        "{error}"
+    );
+}
+
+#[test]
+fn only_an_empty_text_can_be_filled_in() {
+    let setting = |lines: &str| {
+        with_more(&format!(
+            "[[settings]]\nkey = \"town\"\nprefill = \"place\"\n{lines}"
+        ))
+    };
+    let manifest = Manifest::parse(&setting("type = \"text\"\ndefault = \"\"")).unwrap();
+    assert_eq!(manifest.settings[0].prefill, Some(Prefill::Place));
+    for lines in [
+        "type = \"text\"\ndefault = \"Berlin\"",
+        "type = \"text\"\ndefault = \"\"\nneeds = \"color\"",
+        "type = \"date\"\ndefault = \"\"",
+        "type = \"secret\"",
+    ] {
+        let error = error(&setting(lines));
+        assert!(error.contains("`town`: `prefill` is for a text"), "{error}");
+    }
 }
 
 #[test]
@@ -1178,7 +1322,7 @@ fn parts_that_do_not_fit_together_are_refused() {
     ] {
         assert_eq!(error(&text), message);
     }
-    for name in ["weather", "calendars", "photos", "place"] {
+    for name in ["weather", "air", "calendars", "photos", "place"] {
         assert_eq!(
             error(&with_more(&SOURCE.replace("rates", name))),
             format!("source `{name}`: shared data has this name")
@@ -1386,6 +1530,21 @@ fn an_older_program_names_what_it_lacks() {
     };
     assert_eq!(script("main.py", ""), ["script=*.py"]);
     assert_eq!(script("main.py", "inkberry = \"0.2.0\""), [""; 0]);
+    let town = "[[settings]]\nkey = \"town\"\ntype = \"text\"\ndefault = \"\"\nprefill = \"place\"";
+    assert_eq!(script("main.js", town), ["settings.prefill"]);
+    let needs = SERVICES.replace("\"secret\"", "\"text\"\ndefault = \"\"");
+    assert_eq!(script("main.js", &needs), ["settings.needs.*"]);
+    assert_eq!(script("main.js", CHOICE), [""; 0]);
+    let uses = |more: &str| {
+        let text = with_more(&format!("uses = [\"weather\"{more}]"));
+        let later = came_later(&text, |_| false, inkberry_core::manifest::LATER);
+        later
+            .iter()
+            .map(|its| format!("{} {}", its.0, its.1))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(uses(", \"air\""), ["uses=air 0.2.1"]);
+    assert_eq!(uses(""), [""; 0]);
     let none = came_later(SPEC, |_| false, inkberry_core::manifest::LATER);
     assert!(none.is_empty());
 }

@@ -59,6 +59,11 @@ impl Store {
         Ok((document, problems))
     }
 
+    /// Not if `settings` gives a copy or nothing instead.
+    pub fn has_good_settings(&self) -> bool {
+        read(&self.settings_path(), parse_settings).is_ok()
+    }
+
     pub fn save_settings(&self, document: &Document) -> Result<(), String> {
         write(&self.settings_path(), &document.text()?, parse_settings)
     }

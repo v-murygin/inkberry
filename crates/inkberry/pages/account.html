@@ -1,0 +1,40 @@
+{#- The name and the password for calendars at a server. `account`: the one that is there already.
+    `stranger`: a device whose certificate has to be compared first. No page has the password. -#}
+{%- extends "layout.html" -%}
+{%- import "parts.html" as p -%}
+{%- import "link.html" as l -%}
+{%- set css = ["form", "parts", "calendar", "plugin"] -%}
+{%- set key = "calendars.sign_in." -%}
+{%- set name = t(key ~ "again", host=account.host) if account else t(key ~ ("icloud" if is_icloud else "title")) -%}
+{%- set is_wrong = complaint("secret.password") -%}
+{%- block title %}{{ answer.title or name }}{% endblock -%}
+{%- block up %}{{ p.up(back, title if account else t("calendars.connect")) }}{% endblock -%}
+{%- block content -%}
+{{ p.head(name, "" if answer or stranger else t(key ~ "lead")) }}
+{%- if stranger %}
+<section class="alarm slip gap2" id="trust" role="alert"><h2>{{ t("plugins.trust." ~ ("changed" if stranger.is_changed else "title")) }}</h2>
+<p>{{ t("calendars.trust.what", host=stranger.host) }}</p><p class="code">{{ stranger.fingerprint }}</p><p>{{ t("calendars.trust.compare") }}</p>
+<form class="dos" method="post" action="/calendars/trust"><input type="hidden" name="from" value="{{ from }}"><input type="hidden" name="tried" value="{{ stranger.number }}"><button class="do main">{{ t("plugins.trust.act") }}</button></form></section>
+{%- endif %}
+<div class="two gap2"><form class="linkbox slip" id="edit" method="post" action="/calendars/sign-in"><input type="hidden" name="from" value="{{ from }}">
+{%- if account %}<input type="hidden" name="account" value="{{ account.id }}">{% endif %}
+{%- if is_icloud %}<input type="hidden" name="icloud" value=""><input type="hidden" name="address" value="{{ icloud }}">{% endif -%}
+{{ l.no(answer) }}
+{%- if not is_icloud %}
+<div class="field"><label for="address">{{ t(key ~ "address") }}</label><input id="address" name="address" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="1000" placeholder="https://" value="{{ value('address', account.address if account else '') }}" aria-describedby="address-note"{% if complaint("address") %} aria-invalid="true"{% endif %}><small id="address-note">{{ t(key ~ "address_note") }}</small>{{ complaint("address") }}</div>
+{%- endif %}
+<div class="field"><label for="user">{{ t(key ~ ("apple_user" if is_icloud else "user")) }}</label><input id="user" name="user" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="1000" value="{{ value('user', account.user if account else '') }}"{% if complaint("user") %} aria-invalid="true"{% endif %}>{{ complaint("user") }}</div>
+<div class="field"><label for="password">{{ t(key ~ ("app_password" if is_icloud else "password")) }}</label><input id="password" name="secret.password" type="password" autocomplete="off" aria-describedby="password-note"{% if is_wrong %} aria-invalid="true"{% endif %}><small id="password-note">{% if account %}{{ t("plugins.secret.saved") }}{{ t("space") }}{{ t("plugins.secret.moved") }}{% else %}{{ t(key ~ "kept") }}{% endif %}</small>{{ is_wrong }}</div>
+<p class="dos"><button class="do main">{{ t(key ~ "look") }}</button></p><p class="small quiet">{{ t(key ~ "takes") }}</p></form>
+<section class="part"><h2>{{ t(key ~ "help") }}</h2>
+{%- if is_icloud -%}
+<p class="gap">{{ t(key ~ "apple") }}</p><p class="gap dos"><a class="do" href="https://account.apple.com" target="_blank" rel="noopener noreferrer">{{ t(key ~ "apple_go") }}</a></p>
+{%- else -%}
+<dl class="helps">
+{%- for its in ["nextcloud", "fastmail", "synology", "radicale"] -%}
+<div><dt>{{ t(key ~ "at." ~ its ~ ".name") }}</dt><dd>{{ t(key ~ "at." ~ its ~ ".text") }}</dd></div>
+{%- endfor -%}
+<div><dt>iCloud</dt><dd><a href="{{ for_icloud }}">{{ t(key ~ "icloud") }}</a></dd></div></dl>
+<p class="gap">{{ t(key ~ "own_password") }}</p>
+{%- endif %}</section></div>
+{%- endblock -%}

@@ -1,13 +1,17 @@
 {
   "name": "Hava durumu",
-  "about": "Şu anki sıcaklık, yağmurun saati ve önümüzdeki günler.",
+  "about": "Şu anki sıcaklık, yağmurun saati, önümüzdeki günler, hava kalitesi ve rüzgâr.",
   "views": {
     "days": "Günler",
-    "hours": "Saatler"
+    "hours": "Saatler",
+    "air": "Hava kalitesi",
+    "details": "Ayrıntılar"
   },
   "first": {
     "days": "Önümüzdeki günler",
-    "hours": "Saat saat bugün"
+    "hours": "Saat saat bugün",
+    "air": "Hava kalitesi, UV ve polen",
+    "details": "Rüzgâr, güneş ve ay"
   },
   "credit": "Hava durumu: {{name}}",
   "feels_like": "Hissedilen",
@@ -22,5 +26,40 @@
   "sunrise": "Doğuş",
   "sunset": "Batış",
   "by_day": "En yüksek",
-  "by_night": "Gece en düşük"
+  "by_night": "Gece en düşük",
+  "gusts": "Hamle",
+  "pressure": "Basınç",
+  "dew_point": "Çiy noktası",
+  "visibility": "Görüş",
+  "moon": "Ay",
+  "no_air": "Hava kalitesi verisi henüz yok",
+  "air_now": "Şu an hava",
+  "uv": "UV indeksi",
+  "pollen": "Polen",
+  "no_pollen": "yok",
+  "quality": {
+    "good": "İyi",
+    "fair": "Makul",
+    "moderate": "Orta",
+    "poor": "Kötü",
+    "very_poor": "Çok kötü",
+    "extremely_poor": "Aşırı kötü",
+    "sensitive": "Hassaslar için sağlıksız",
+    "unhealthy": "Sağlıksız",
+    "very_unhealthy": "Çok sağlıksız",
+    "hazardous": "Tehlikeli"
+  },
+  "amount": {
+    "low": "düşük",
+    "moderate": "orta",
+    "high": "yüksek"
+  },
+  "kind": {
+    "alder": "Kızılağaç",
+    "birch": "Huş",
+    "grass": "Çimen",
+    "mugwort": "Pelin",
+    "olive": "Zeytin",
+    "ragweed": "Ambrosia"
+  }
 }

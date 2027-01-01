@@ -1,0 +1,15 @@
+/* numbered steps: to the link of a calendar, and to a key on the page of a plugin */
+.steps { counter-reset: s; margin-top: 1rem; }
+.steps > li { counter-increment: s; display: grid; grid-template-columns: minmax(0, 1fr); gap: .9rem; padding: 1.25rem 0; border-top: 1px solid var(--line); }
+.steps > li:last-child { border-bottom: 1px solid var(--line); }
+.steps > li > div { position: relative; padding-left: 2.4rem; }
+.steps > li > div::before { content: counter(s); position: absolute; left: 0; top: -.15rem; font: 800 2.25rem/1 var(--sign); }
+.steps .dos, .steps .small { margin-top: .75rem; }
+@media (min-width: 37.5em) { .steps > li { grid-template-columns: 1fr minmax(0, 19rem); gap: 1.5rem; } }
+
+.get { max-width: 40rem; padding: 1rem 1.1rem; background: var(--paper); } .get > * + *, .get details > * + * { margin-top: .75rem; }
+.get summary { display: flex; align-items: center; min-height: 2.75rem; color: var(--berry); font-weight: 600; text-decoration: underline; text-decoration-thickness: 1px; cursor: pointer; }
+.get > details:last-child { margin-bottom: -.6rem; } .get > details:first-child { margin-block: -.6rem; } .get [open] { padding-bottom: .6rem; }
+.get .do { overflow-wrap: anywhere; }
+.get .steps { margin-top: .25rem; } .get .steps > li { grid-template-columns: minmax(0, 1fr); padding: .8rem 0; } .get .steps > li:last-child { border-bottom: 0; padding-bottom: 0; }
+.get .steps > li > div { padding-left: 1.9rem; } .get .steps > li > div::before { top: 0; font-size: 1.5rem; }

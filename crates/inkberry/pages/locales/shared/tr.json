@@ -188,6 +188,7 @@
       "unreadable": "{{host}} eklentinin ihtiyacından başka bir şey gönderiyor.",
       "no_answer": "{{host}} yanıt vermiyor.",
       "stranger": "{{host}} kendi oluşturduğu ve henüz kimsenin güvenmediği bir sertifika gösteriyor. Onu eklentinin sayfasında karşılaştırıp ona güvenebilirsiniz.",
+      "unknown": "{{host}} henüz kimsenin güvenmediği bir sertifika gösteriyor. Karşılaştırmak için takvimin sayfasında yeniden giriş yapın.",
       "plain": "Verileri şu anda yüklenemiyor."
     },
     "meanwhile": {
@@ -195,6 +196,7 @@
       "misfit": "Bu düzeltilene kadar eklenti olağan değeri kullanır.",
       "old_data": "Panelde kalan verilerin tarihi: {{date}}, {{time}}. Eklenti kendiliğinden yeniden dener.",
       "no_data": "Veriler gelene kadar eklenti bir şey çizmez ve program onu atlar. Kendiliğinden yeniden dener.",
+      "no_air": "Eklenti hava kalitesi verileri olmadan çalışmaya devam eder ve kendiliğinden yeniden dener.",
       "no_setting": "O zamana kadar eklenti bir şey çizmez ve program onu atlar.",
       "calendar": "Panelde son yüklenen etkinlikler kalır. En geç {{pause}} içinde yeniden denenir.",
       "no_events": "Açılana kadar etkinlikleri panelde görünmez. En geç {{pause}} içinde yeniden denenir.",

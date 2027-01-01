@@ -191,6 +191,7 @@
       "unreadable": "{{host}} não envia o que o plugin precisa.",
       "no_answer": "{{host}} não responde.",
       "stranger": "{{host}} mostra um certificado que ele mesmo criou e em que ninguém confiou ainda. Você pode comparar e confiar nele na página do plugin.",
+      "unknown": "{{host}} mostra um certificado em que ninguém confiou ainda. Entre de novo na página do calendário para compará-lo.",
       "plain": "Não é possível carregar os dados dele agora."
     },
     "meanwhile": {
@@ -198,6 +199,7 @@
       "misfit": "Até isso ser corrigido, o plugin usa o valor normal.",
       "old_data": "O painel mantém os dados de {{date}}, {{time}}. O plugin continua tentando sozinho.",
       "no_data": "Até os dados chegarem, o plugin não desenha nada e a programação o pula. Ele continua tentando sozinho.",
+      "no_air": "O plugin continua sem os dados do ar e segue tentando sozinho.",
       "no_setting": "Até lá, o plugin não desenha nada e a programação o pula.",
       "calendar": "O painel mantém os últimos eventos que carregou. Ele tenta de novo em até {{pause}}.",
       "no_events": "Até ele abrir, os eventos dele faltam no painel. O painel tenta de novo em até {{pause}}.",

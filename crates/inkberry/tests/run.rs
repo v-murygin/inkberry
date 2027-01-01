@@ -37,7 +37,7 @@ use inkberry_core::input::Entry;
 use inkberry_core::job::{JobReply, JobRequest, Surface};
 use inkberry_core::manifest::Manifest;
 use inkberry_core::panel::{Panel, known};
-use inkberry_core::settings::{Calendar, Link, Margins, Role, Screen, Settings, Turn};
+use inkberry_core::settings::{Calendar, Link, Margins, Role, Screen, Settings, Source, Turn};
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp, ToSpan};
@@ -49,6 +49,7 @@ use supply::live;
 
 const STARTER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/starter");
 const FORECAST: &str = include_str!("data/open-meteo.json");
+const AIR: &str = include_str!("data/open-meteo-air.json");
 /// Five minutes after the first hour of the recorded forecast; 20:05 in Berlin.
 const START: &str = "2026-12-29T19:05:00Z";
 const LIMIT: Duration = Duration::from_secs(20);
@@ -665,9 +666,17 @@ fn list(plugins: &Plugins, screens: &[&str]) -> Settings {
 }
 
 fn recorded() -> Supply {
-    live(Arc::new(Answer(|_: &FetchRequest| {
-        Ok(FORECAST.as_bytes().to_vec())
-    })))
+    forecasts(|| Ok(FORECAST.as_bytes().to_vec()))
+}
+
+/// `weather` answers for the weather, and the air is always the same.
+fn forecasts(weather: impl Fn() -> Result<Vec<u8>, String> + Send + Sync + 'static) -> Supply {
+    live(Arc::new(Answer(
+        move |request: &FetchRequest| match request.url.contains("air-quality") {
+            true => Ok(AIR.as_bytes().to_vec()),
+            false => weather(),
+        },
+    )))
 }
 
 fn nothing() -> Supply {
@@ -743,7 +752,7 @@ fn the_label_of_a_switch_names_the_view_it_leads_to() {
     let mut world = World::new(setup, plugins, recorded());
     assert_eq!(world.until_drawn().line[1].1, "Hours");
     world.press(100.0, 1);
-    assert_eq!(world.until_drawn().line[1].1, "Days");
+    assert_eq!(world.until_drawn().line[1].1, "Air");
 }
 
 #[test]
@@ -788,14 +797,14 @@ fn commands_reach_a_panel_without_buttons() {
 fn the_same_forecast_again_does_not_touch_the_panel() {
     let (settings, plugins) = only_weather();
     let count = AtomicUsize::new(0);
-    let supply = live(Arc::new(Answer(move |_: &FetchRequest| {
+    let supply = forecasts(move || {
         let nth = count.fetch_add(1, Ordering::SeqCst);
         let mut reply: Value = serde_json::from_str(FORECAST).unwrap();
         reply["generationtime_ms"] = json!(0.5 + nth as f64);
         let time = reply["current"]["time"].as_i64().unwrap();
         reply["current"]["time"] = json!(time + 900 * nth as i64);
         Ok(reply.to_string().into_bytes())
-    })));
+    });
     let setup = setup(settings, &plugins, 4);
     let mut world = World::new(setup, plugins, supply);
     let first = weather(&world.until_drawn());
@@ -832,6 +841,9 @@ fn an_old_fetch_does_not_win() {
         let mut setup = setup(settings, &plugins, 4);
         let (ask, questions) = channel::<(String, Sender<Value>)>();
         let supply: Supply = Arc::new(move |feed, setup, _| {
+            if *feed == Feed::Air(None) {
+                return Delivery::of(feed, Err(Cause::new(Kind::NoAnswer, "no network")));
+            }
             assert_eq!(*feed, Feed::Weather(None));
             let (sender, answer) = channel();
             let place = setup.settings.place.as_ref().unwrap();
@@ -890,12 +902,10 @@ fn an_old_forecast_is_cut_to_the_present() {
         weather.template = page.to_owned();
         weather.layouts.clear();
         let first = AtomicUsize::new(0);
-        let supply = live(Arc::new(Answer(move |_: &FetchRequest| {
-            match first.fetch_add(1, Ordering::SeqCst) {
-                0 => Ok(FORECAST.as_bytes().to_vec()),
-                _ => Err("no network".to_owned()),
-            }
-        })));
+        let supply = forecasts(move || match first.fetch_add(1, Ordering::SeqCst) {
+            0 => Ok(FORECAST.as_bytes().to_vec()),
+            _ => Err("no network".to_owned()),
+        });
         let setup = setup(settings, &plugins, 4);
         let mut world = World::new(setup, plugins, supply);
         world.until_picture();
@@ -1215,7 +1225,8 @@ fn a_panic_in_a_thread_is_a_failure() {
     let mut world = World::starting(start, setup, plugins, supply, |_| Box::new(Broken));
 
     let is_failed = |seen: &Seen| matches!(seen, Seen::Blink(Blink::Failed));
-    let seen = names(&world.until(is_failed));
+    let mut seen = names(&world.until(is_failed));
+    seen.retain(|name| !name.starts_with("problem: air: ")); // sooner or later
     assert!(seen[0].starts_with("problem: weather: "), "{seen:?}");
     assert_eq!(seen[1], "one");
     assert!(seen[2].starts_with("problem: panel: "), "{seen:?}");
@@ -2473,7 +2484,7 @@ fn what_the_buttons_do_is_reported() {
 
     world.press(100.0, 1);
     world.until_dark();
-    let hours = ["Next", "Days", "", ""];
+    let hours = ["Next", "Air", "", ""];
     assert_eq!(seen(&world).last(), Some(&list(Some(700), hours)));
     world.command(200.0, Command::Show("one".to_owned()));
     world.until_dark();
@@ -2515,7 +2526,7 @@ fn ics(events: &[(&str, &str, &str)]) -> String {
 fn calendars(names: &[&str]) -> Vec<Calendar> {
     let calendar = |name: &&str| Calendar {
         name: (*name).to_owned(),
-        link: Link::new(&format!("https://a.example/secret/{name}")).unwrap(),
+        source: Source::Link(Link::new(&format!("https://a.example/secret/{name}")).unwrap()),
     };
     names.iter().map(calendar).collect()
 }
@@ -2655,7 +2666,8 @@ fn data_of_an_old_setup_are_never_shown() {
     type Change = fn(&mut Settings);
     let place: Change = |settings| settings.place.as_mut().unwrap().latitude = 50.0;
     let link: Change = |settings| {
-        settings.calendars[1].link = Link::new("https://a.example/secret/other").unwrap();
+        settings.calendars[1].source =
+            Source::Link(Link::new("https://a.example/secret/other").unwrap());
     };
     let zone: Change =
         |settings| settings.place.as_mut().unwrap().time_zone = "Europe/London".to_owned();
@@ -2866,12 +2878,12 @@ fn links_stay_secret() {
         _ => reply("404 Not Found", "s3cret"),
     });
     let (mut setup, plugins) = only("calendar", &["good", "page", "moved", "gone"]);
-    for Calendar { name, link } in &mut setup.settings.calendars {
-        *link = Link::new(&format!("{}/s3cret/{name}", site.url)).unwrap();
+    for Calendar { name, source } in &mut setup.settings.calendars {
+        *source = Source::Link(Link::new(&format!("{}/s3cret/{name}", site.url)).unwrap());
     }
     let broken = Calendar {
         name: "broken".to_owned(),
-        link: Link::new("https://s3cret@s3cret/ s3cret").unwrap(),
+        source: Source::Link(Link::new("https://s3cret@s3cret/ s3cret").unwrap()),
     };
     setup.settings.calendars.push(broken);
     let supply = live(Arc::new(Live::new(Reach::ThisComputerToo, LIMIT)));

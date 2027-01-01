@@ -2,8 +2,8 @@ use inkberry_core::data::Place;
 use inkberry_core::i18n::Locale;
 use inkberry_core::manifest::Manifest;
 use inkberry_core::settings::{
-    Calendar, Document, Fingerprint, Hours, Link, Margins, Role, Screen, Secret, Settings, Turn,
-    Weekday, look,
+    Calendar, Document, Fingerprint, Hours, Link, Margins, Role, Screen, Secret, Settings, Source,
+    Turn, Weekday, look,
 };
 use jiff::civil::{date, time};
 use serde_json::json;
@@ -88,9 +88,10 @@ fn new_settings_are_written_and_read() {
             ("C".to_owned(), Role::Action(1)),
         ]
         .into(),
+        accounts: Vec::new(),
         calendars: vec![Calendar {
             name: "Family".to_owned(),
-            link: Link::new("https://calendar.example/family.ics").unwrap(),
+            source: Source::Link(Link::new("https://calendar.example/family.ics").unwrap()),
         }],
         screens: vec![Screen {
             id: "morning".to_owned(),
@@ -596,7 +597,10 @@ fn calendars_are_read() {
     let read = document(&(calendar("Work") + &calendar(&longest))).settings;
     let names: Vec<_> = read.calendars.iter().map(|one| one.name.as_str()).collect();
     assert_eq!(names, ["Work", &longest]);
-    assert_eq!(read.calendars[0].link.url(), "https://a.example/x");
+    assert_eq!(
+        read.calendars[0].source.link().unwrap().url(),
+        "https://a.example/x"
+    );
 
     assert_eq!(
         error(&calendar("Work").repeat(2)),
@@ -632,7 +636,7 @@ fn a_link_is_never_printed() {
     let settings = Settings {
         calendars: vec![Calendar {
             name: "Work".to_owned(),
-            link: link.clone(),
+            source: Source::Link(link.clone()),
         }],
         ..Settings::default()
     };
@@ -699,4 +703,77 @@ fn a_fingerprint_is_written_in_pairs() {
     );
     let written = toml::to_string(&settings).unwrap();
     assert_eq!(toml::from_str(&written), Ok(settings));
+}
+
+const SOURCES: &str = r#"[[accounts]]
+id = "1"
+address = "https://cloud.example/dav"
+user = "mila"
+password = "s3cret"
+color = "red"
+
+[[calendars]]
+name = "Choir"
+account = { id = "1", address = "https://cloud.example/dav/choir/" }
+
+[[calendars]]
+name = "Club"
+file = "0f3a.ics"
+
+[[calendars]]
+name = "Holidays"
+holidays = { country = "DE", region = "DE-BY", school = true }
+"#;
+
+#[test]
+fn calendars_have_one_source_each() {
+    let mut read = document(SOURCES);
+    assert_eq!(read.unknown(), ["line 6: unknown key `accounts.color`"]);
+    let calendars = &read.settings.calendars;
+    assert!(matches!(&calendars[0].source, Source::Account(its) if its.id == "1"));
+    assert_eq!(calendars[1].source, Source::File("0f3a.ics".to_owned()));
+    assert!(matches!(&calendars[2].source, Source::Holidays(its) if its.school));
+    let text = read.text().unwrap();
+    assert_eq!(document(&text).settings, read.settings);
+    assert!(text.contains("color = \"red\""), "{text}");
+    assert!(!format!("{:?}", read.settings).contains("s3cret"));
+    read.settings.accounts[0].user = "rosa".to_owned();
+    assert!(read.text().unwrap().contains("color = \"red\""));
+
+    let error = |text: &str| Document::parse(text, &THEMES).expect_err(text);
+    let calendar = |source: &str| format!("[[calendars]]\nname = \"x\"\n{source}\n");
+    for wrong in [
+        "",
+        "file = \"a.ics\"\nlink = \"https://a.example/x\"",
+        "file = \"../settings.toml\"",
+        "file = \"../a.ics\"",
+        "file = \".ics\"",
+        "account = { id = \"1\", address = \"https://cloud.example/s3cret\" }",
+    ] {
+        let error = error(&calendar(wrong));
+        assert!(
+            !error.contains("s3cret") && !error.contains(".."),
+            "{error}"
+        );
+    }
+}
+
+#[test]
+fn the_town_is_told_from_others_of_its_name() {
+    let place = |name: &str, latitude, longitude| {
+        Some(Place {
+            name: name.to_owned(),
+            latitude,
+            longitude,
+            time_zone: "America/New_York".to_owned(),
+        })
+    };
+    let mut settings = Settings::default();
+    assert_eq!(settings.town(), None);
+    settings.place = place("Portland", 45.52345, -122.67621);
+    assert_eq!(settings.town().unwrap(), "Portland (45.52, -122.68)");
+    settings.region = Some("US".to_owned());
+    assert_eq!(settings.town().unwrap(), "Portland, US (45.52, -122.68)");
+    settings.place = place("Portland", 43.66147, -70.25533);
+    assert_eq!(settings.town().unwrap(), "Portland, US (43.66, -70.26)");
 }

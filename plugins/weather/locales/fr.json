@@ -1,13 +1,17 @@
 {
   "name": "Météo",
-  "about": "La température actuelle, l’heure de la pluie et les prochains jours.",
+  "about": "La température actuelle, l’heure de la pluie, les prochains jours, l’air et le vent.",
   "views": {
     "days": "Jours",
-    "hours": "Heures"
+    "hours": "Heures",
+    "air": "Air",
+    "details": "Détails"
   },
   "first": {
     "days": "Les prochains jours",
-    "hours": "Aujourd’hui, heure par heure"
+    "hours": "Aujourd’hui, heure par heure",
+    "air": "Air, UV et pollens",
+    "details": "Vent, soleil et lune"
   },
   "credit": "Données météo : {{name}}",
   "feels_like": "Ressenti",
@@ -22,5 +26,40 @@
   "sunrise": "Lever",
   "sunset": "Coucher",
   "by_day": "Jusqu’à",
-  "by_night": "Cette nuit"
+  "by_night": "Cette nuit",
+  "gusts": "Rafales",
+  "pressure": "Pression",
+  "dew_point": "Point de rosée",
+  "visibility": "Visibilité",
+  "moon": "Lune",
+  "no_air": "Pas encore de données sur l’air",
+  "air_now": "Air en ce moment",
+  "uv": "Indice UV",
+  "pollen": "Pollens",
+  "no_pollen": "aucun",
+  "quality": {
+    "good": "Bon",
+    "fair": "Moyen",
+    "moderate": "Dégradé",
+    "poor": "Mauvais",
+    "very_poor": "Très mauvais",
+    "extremely_poor": "Extrêmement mauvais",
+    "sensitive": "Mauvais pour les sensibles",
+    "unhealthy": "Malsain",
+    "very_unhealthy": "Très malsain",
+    "hazardous": "Dangereux"
+  },
+  "amount": {
+    "low": "faible",
+    "moderate": "moyen",
+    "high": "élevé"
+  },
+  "kind": {
+    "alder": "Aulne",
+    "birch": "Bouleau",
+    "grass": "Graminées",
+    "mugwort": "Armoise",
+    "olive": "Olivier",
+    "ragweed": "Ambroisie"
+  }
 }

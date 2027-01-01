@@ -29,7 +29,11 @@
     "wrong": {
       "no_name": "Geef de agenda een naam.",
       "taken": "Er is al een agenda met deze naam. Geef deze een andere.",
-      "too_many": "Er zijn al tien agenda’s. Ontkoppel er eerst een."
+      "too_many": "In de lijst passen hoogstens 20 agenda’s. Ontkoppel er eerst een.",
+      "none": "Vink minstens één agenda aan.",
+      "no_user": "Vul je naam bij deze dienst in.",
+      "no_password": "Vul het wachtwoord in.",
+      "moved": "Het adres is een ander. Vul dus het wachtwoord daarvoor in: het opgeslagen wachtwoord gaat alleen naar het oude adres."
     },
     "link": {
       "lead": "Plak de link één keer, dan verschijnen de afspraken op het paneel.",
@@ -45,7 +49,13 @@
       "apple": { "name": "Apple", "about": "iPhone, iPad of icloud.com" },
       "google": { "name": "Google", "about": "Voor één stap heb je een computer nodig" },
       "outlook": { "name": "Outlook", "about": "In de browser, niet in de app" },
-      "other": { "name": "Een andere agenda", "about": "School, club, gemeente, vakanties" }
+      "other": { "name": "Een andere agenda", "about": "School, club of gemeente" },
+      "account": { "name": "Met een naam en een wachtwoord", "about": "iCloud, Nextcloud, Fastmail, Synology, Radicale" },
+      "file": { "name": "Een bestand", "about": "Een geëxporteerde agenda die eindigt op .ics" },
+      "holidays": { "name": "Feestdagen", "about": "Feestdagen en schoolvakanties, per land" }
+    },
+    "without": {
+      "title": "Zonder link"
     },
     "no": {
       "where": "Waar je hem vindt",
@@ -60,8 +70,8 @@
         "text": "Hij heet {{name}}."
       },
       "old": {
-        "title": "Controleer de link opnieuw",
-        "text": "Hij is langer dan 10 minuten geleden gecontroleerd of al opgeslagen. Er is nu niets veranderd."
+        "title": "Begin opnieuw",
+        "text": "De controle is langer dan 10 minuten geleden of de agenda is al opgeslagen. Er is nu niets veranderd."
       },
       "google": {
         "title": "Dit is een pagina van Google, geen agenda",
@@ -89,7 +99,7 @@
       },
       "forbidden": {
         "title": "Voor deze link moet je inloggen",
-        "text": "{{host}} vraagt om een naam en een wachtwoord, en die kan het paneel niet invullen. Het heeft een link nodig die zonder inloggen opent. Meestal krijg je die via “Delen” of “Publiceren”."
+        "text": "{{host}} vraagt om een naam en een wachtwoord. Via “Delen” of “Publiceren” krijg je meestal een link die zonder opent. Of laat het paneel inloggen."
       },
       "not_found": {
         "title": "Er staat niets achter deze link",
@@ -110,6 +120,54 @@
       "status": {
         "title": "{{host}} heeft een probleem",
         "text": "Het antwoord was een fout aan de andere kant. De link kan toch goed zijn: probeer het later opnieuw."
+      },
+      "sign_in": {
+        "title": "De naam of het wachtwoord klopt niet",
+        "text": "{{host}} heeft het paneel niet binnengelaten. Veel diensten willen voor elke app een eigen wachtwoord in plaats van je gewone."
+      },
+      "digest": {
+        "title": "Het paneel kan daar niet inloggen",
+        "text": "{{host}} accepteert alleen een oude manier van inloggen, Digest genaamd. Is het je eigen server, zet dan “Basic” aan in de instellingen."
+      },
+      "server": {
+        "title": "{{host}} antwoordt niet",
+        "text": "Controleer het adres. Klopt het, kijk dan of het apparaat aanstaat of probeer het over een paar minuten opnieuw."
+      },
+      "silent": {
+        "title": "{{host}} antwoordt niet",
+        "text": "Probeer het over een paar minuten opnieuw. Als verder ook niets laadt, controleer dan het internet thuis."
+      },
+      "error": {
+        "title": "{{host}} heeft een probleem",
+        "text": "Het antwoord was een fout aan de andere kant. Probeer het later opnieuw."
+      },
+      "nothing": {
+        "title": "Geen agenda’s gevonden",
+        "text": "Het paneel heeft {{host}} gevraagd en op dit adres geen agenda’s gevonden. Zoek bij de dienst het adres voor CalDAV."
+      },
+      "region": {
+        "title": "Kies een regio",
+        "text": "Schoolvakanties verschillen per regio."
+      },
+      "no_file": {
+        "title": "Er is geen bestand gekozen",
+        "text": "Kies eerst het bestand van de agenda."
+      },
+      "other_file": {
+        "title": "Dit bestand is geen agenda",
+        "text": "In {{host}} staat iets anders. Exporteer de agenda opnieuw als “iCal” of “ICS”. Krijg je een ZIP-bestand, pak dat dan eerst uit."
+      },
+      "large_file": {
+        "title": "Dit bestand is te groot",
+        "text": "In {{host}} staat meer dan het paneel kan lezen. Exporteer alleen het komende jaar."
+      },
+      "lost_file": {
+        "title": "Het bestand is niet volledig aangekomen",
+        "text": "Probeer het zo meteen opnieuw."
+      },
+      "card_full": {
+        "title": "De geheugenkaart is vol",
+        "text": "Het paneel heeft geen plek voor dit bestand. Verwijder eerst foto’s of een plug-in."
       }
     },
     "found": {
@@ -121,6 +179,11 @@
       "ahead": "Er staan geen afspraken in voor de komende {{days}} dagen.",
       "anyway": "Je kunt hem toch toevoegen: nieuwe verschijnen vanzelf.",
       "replaces": "Controleer of dit de juiste agenda is. De oude link wordt vervangen als je op de knop drukt.",
+      "anew": "Dit toont {{name}} straks",
+      "takes": "Controleer of het klopt. Er is nog niets veranderd.",
+      "take": "Dit tonen",
+      "choose": "Opnieuw kiezen",
+      "old_file": "Een bestand werkt zichzelf niet bij, dus later komen er ook geen bij. Is er een nieuwer bestand?",
       "name": "De naam op het paneel",
       "any_name": "Je kunt hem wijzigen.",
       "where": "Waar hij te zien moet zijn",
@@ -133,6 +196,7 @@
       "today": "Werkt. Bron: {{source}}. Laatst gecontroleerd om {{time}}.",
       "day": "Werkt. Bron: {{source}}. Laatst gecontroleerd op {{date}}, {{time}}.",
       "new": "Bron: {{source}}. Niet gecontroleerd sinds de laatste wijziging.",
+      "file": "Uit een bestand. Het werkt zichzelf niet bij.",
       "loads": "De afspraken zijn er nog niet. Het paneel laadt ze voor een plug-in die deze agenda toont.",
       "checked": "Het paneel heeft net gecontroleerd. De afspraken komen zo.",
       "name": "Naam op het paneel",
@@ -149,12 +213,96 @@
     "still": {
       "title": "Hij opent nog steeds niet",
       "link": "Het paneel heeft net gecontroleerd. Het heeft een nieuwe link nodig.",
-      "silent": "Het paneel heeft net gecontroleerd. Probeer het over een paar minuten opnieuw."
+      "silent": "Het paneel heeft net gecontroleerd. Probeer het over een paar minuten opnieuw.",
+      "other": "Het paneel heeft net gecontroleerd. Wat helpt, staat hieronder.",
+      "wait": "Wacht tot morgen. Als het dan nog niet werkt, ga dan hier verder.",
+      "passes": "Dit gaat waarschijnlijk vanzelf over."
+    },
+    "anew": {
+      "account": {
+        "title": "De aanmelding",
+        "text": "Hier verander je het adres, de naam of het wachtwoord en kies je welke agenda’s van dit account te zien zijn.",
+        "act": "Opnieuw inloggen"
+      },
+      "file": {
+        "title": "Het bestand",
+        "text": "Is er iets veranderd in de agenda? Exporteer hem opnieuw en geef het paneel het nieuwe bestand. De naam en al het andere blijven.",
+        "act": "Nieuwer bestand gebruiken"
+      },
+      "holidays": {
+        "title": "De feestdagen",
+        "text": "Kies een ander land of een andere regio, met of zonder schoolvakanties. De naam en al het andere blijven.",
+        "act": "Opnieuw kiezen"
+      }
     },
     "ask": {
       "title": "{{name}} ontkoppelen?",
       "events": "De afspraken verdwijnen uit deze plug-ins: {{names}}.",
-      "link": "De link wordt verwijderd. De agenda zelf verandert niet."
+      "link": "De link wordt verwijderd. De agenda zelf verandert niet.",
+      "account": "De agenda zelf verandert niet. Met de laatste agenda van een account wordt ook het wachtwoord verwijderd.",
+      "file": "Het bestand wordt van het paneel verwijderd.",
+      "holidays": "Je kunt ze altijd weer toevoegen."
+    },
+    "sign_in": {
+      "title": "Met een naam en een wachtwoord",
+      "icloud": "iCloud met een wachtwoord",
+      "again": "Je account bij {{host}}",
+      "act": "Inloggen met naam en wachtwoord",
+      "lead": "Het paneel logt in en toont de agenda’s die het vindt, en jij kiest. Het leest ze alleen.",
+      "address": "Adres van de dienst",
+      "address_note": "Het adres voor CalDAV. Thuis mag het met http beginnen: dan gaat het wachtwoord onversleuteld door je netwerk.",
+      "user": "Naam",
+      "apple_user": "E-mailadres van je Apple Account",
+      "password": "Wachtwoord",
+      "app_password": "App-specifiek wachtwoord",
+      "kept": "Blijft op het paneel, en alleen deze dienst krijgt het. Geen enkele pagina toont het nog.",
+      "look": "Agenda’s zoeken",
+      "takes": "Dit kan een minuut duren.",
+      "help": "Wat je invult",
+      "own_password": "Als de dienst dat aanbiedt, maak dan een wachtwoord alleen voor het paneel. Je kunt het daar altijd intrekken, en je gewone wachtwoord blijft bij jou.",
+      "apple": "Je gewone wachtwoord accepteert Apple hier niet. Log in op account.apple.com, open “App-specifieke wachtwoorden” en maak er een voor het paneel. Zo hoeft de agenda niet openbaar te zijn.",
+      "apple_go": "account.apple.com openen",
+      "at": {
+        "nextcloud": { "name": "Nextcloud", "text": "Het adres waarop je het opent. Onder “Beveiliging” in de instellingen kun je een app-wachtwoord maken." },
+        "fastmail": { "name": "Fastmail", "text": "caldav.fastmail.com, je e-mailadres en een app-wachtwoord." },
+        "synology": { "name": "Synology", "text": "Het adres van de agenda onder “CalDAV” in Synology Calendar." },
+        "radicale": { "name": "Radicale", "text": "Het adres met de poort, zoals http://192.168.1.20:5232." }
+      }
+    },
+    "trust": {
+      "what": "{{host}} toont een certificaat, een soort paspoort, dat door geen officiële instantie is bevestigd. Het paneel kan niet zien of het echt is, maar jij wel. Zolang je het apparaat niet vertrouwt, stuurt het paneel er je naam en je wachtwoord niet naartoe.",
+      "compare": "Vergelijk deze vingerafdruk (SHA-256) met die in de instellingen van het apparaat, onder certificaat, HTTPS of beveiliging. Is het een andere of vind je hem niet, vertrouw het apparaat dan niet: iemand kan het op je wachtwoord gemunt hebben."
+    },
+    "choose": {
+      "title": "Welke agenda’s?",
+      "lead": "Deze staan bij {{host}}. Elke agenda die je aanvinkt, komt apart in de lijst.",
+      "calendars_one": "{{count}} agenda gevonden",
+      "calendars_other": "{{count}} agenda’s gevonden",
+      "known": "Op het paneel: {{name}}",
+      "gone": "Bestaan niet meer: {{names}}. Ze verdwijnen van het paneel als je opslaat.",
+      "act": "Keuze opslaan",
+      "note": "Agenda’s zonder vinkje zijn niet te zien."
+    },
+    "file": {
+      "title": "Een agenda uit een bestand",
+      "anew": "Een nieuwer bestand voor {{name}}",
+      "lead": "Het paneel bewaart het bestand en toont de afspraken. Een bestand werkt zichzelf niet bij: geef het paneel na wijzigingen een nieuw.",
+      "label": "Bestand gebruiken",
+      "note": "Het eindigt op .ics en is hoogstens {{most}} MB. De meeste agenda’s hebben “Exporteren” in de instellingen."
+    },
+    "holidays": {
+      "title": "Feestdagen",
+      "lead": "Het paneel haalt ze zelf op, ook voor de komende jaren.",
+      "country": "Land",
+      "go_on": "Verder",
+      "region": "Regio",
+      "region_note": "Zonder regio zijn het alleen de dagen die in het hele land gelden.",
+      "whole": "Het hele land",
+      "school": "Ook schoolvakanties",
+      "show": "Dagen tonen",
+      "other": "Een ander land",
+      "service": "De dienst voor feestdagen",
+      "from": "De datums komen van"
     },
     "google": {
       "title": "Google Agenda",
@@ -178,6 +326,7 @@
       "step1": "Tik in de Agenda-app op de knop “Agenda’s”. Tik dan op de “i” naast de agenda.",
       "step2": "Schakel “Openbare agenda” in.",
       "step3": "Tik op “Deel link” en dan op “Kopieer”.",
+      "private": "Zonder openbare link: met een app-specifiek wachtwoord",
       "last": "Het moet een agenda in iCloud zijn. Schakel “Openbare agenda” weer uit om de toegang te beëindigen."
     },
     "icloud": {

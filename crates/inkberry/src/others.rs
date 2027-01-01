@@ -340,6 +340,8 @@ pub struct Newer {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct List {
     pub entries: Vec<Entry>,
+    /// The ids of those that stand first on the page "Plugins", in this order.
+    pub first: Vec<String>,
     pub withdrawn: Vec<Withdrawn>,
     /// It needs a newer Inkberry.
     pub is_newer: bool,

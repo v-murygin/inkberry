@@ -14,7 +14,7 @@ use crate::data::Place;
 mod events;
 mod sky;
 
-pub use sky::sky_icon;
+pub use sky::{moon, sky_icon};
 
 const MILES_PER_KM: f64 = 0.621371;
 /// For a text without placeholders.
@@ -53,7 +53,8 @@ impl Texts {
         Ok(Texts { layers })
     }
 
-    /// The text for a key like `weekdays.1`. A whole number named `count` chooses the plural form.
+    /// The text for a key like `weekdays.1`. A whole number named `count` chooses the plural form;
+    /// without one it is `other`, which is also that of fractions.
     pub fn get(&self, key: &str, vars: &Map) -> Option<String> {
         let count = vars.get("count").and_then(Value::as_i64);
         let text = self
@@ -107,6 +108,7 @@ impl Layer {
                     .or_else(|| self.text(&format!("{key}_other")))
             })
             .or_else(|| self.text(key))
+            .or_else(|| self.text(&format!("{key}_other")))
     }
 
     fn text(&self, key: &str) -> Option<&str> {
@@ -425,12 +427,45 @@ impl Formats {
             "ms" => ("speed_ms", kmh / 3.6),
             _ => return None,
         };
+        Some(self.measure(key, value, 0))
+    }
+
+    /// What has fallen, from millimetres.
+    pub fn rain(&self, mm: f64) -> String {
+        match self.imperial {
+            true => match mm / 25.4 {
+                inches @ 0.005..0.995 => self.measure("rain_imperial", inches, 2),
+                inches @ 0.995.. => self.measure("rain_imperial", inches, 1),
+                _ => self.measure("rain_imperial", 0.0, 0),
+            },
+            false if (0.05..0.95).contains(&mm) => self.measure("rain_metric", mm, 1),
+            false => self.measure("rain_metric", mm, 0),
+        }
+    }
+
+    pub fn distance(&self, km: f64) -> String {
+        let (key, value) = match self.imperial {
+            true => ("distance_imperial", km * MILES_PER_KM),
+            false => ("distance_metric", km),
+        };
+        self.measure(key, value, if value < 9.95 { 1 } else { 0 })
+    }
+
+    pub fn pressure(&self, hpa: f64) -> String {
+        match self.imperial {
+            true => self.measure("pressure_imperial", hpa / 33.8639, 2),
+            false => self.measure("pressure_metric", hpa, 0),
+        }
+    }
+
+    fn measure(&self, key: &str, value: f64, digits: usize) -> String {
         // Polish has a word for miles in each of its plural forms.
-        let count = Value::from(value.round() as i64);
-        Some(self.text(
-            key,
-            [("value", self.number(value, 0).into()), ("count", count)],
-        ))
+        let count = (digits == 0).then(|| value.round() as i64);
+        let vars = [
+            ("value", self.number(value, digits).into()),
+            ("count", Value::from(count)),
+        ];
+        self.text(key, vars)
     }
 
     /// The nearest of 8 directions; 0° is north, 90° is east.

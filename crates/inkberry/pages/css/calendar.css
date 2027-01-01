@@ -12,12 +12,6 @@
 @media (max-width: 30em) { .events :is(th, td:nth-child(2)) { padding-right: .75rem; } }
 .events td:nth-child(2) { font-weight: 400; } .events td:last-child { padding-right: 0; overflow-wrap: anywhere; }
 
-.steps { counter-reset: s; margin-top: 1rem; }
-.steps > li { counter-increment: s; display: grid; grid-template-columns: minmax(0, 1fr); gap: .9rem; padding: 1.25rem 0; border-top: 1px solid var(--line); }
-.steps > li:last-child { border-bottom: 1px solid var(--line); }
-.steps > li > div { position: relative; padding-left: 2.4rem; }
-.steps > li > div::before { content: counter(s); position: absolute; left: 0; top: -.15rem; font: 800 2.25rem/1 var(--sign); }
-.steps .dos, .steps .small { margin-top: .75rem; }
 .draw { width: 100%; max-width: 21rem; height: auto; font: 500 13px Onest, system-ui, sans-serif; }
 .draw .box { fill: var(--paper); stroke: var(--edge); } .draw .bar1 { fill: var(--line); } .draw .hot { fill: var(--flag); }
 .draw text { fill: var(--ink); } .draw .hot + text, .draw .dark { fill: #1a2024; } .draw .line { stroke: var(--line); }
@@ -27,7 +21,8 @@
 summary { cursor: pointer; }
 .onpc summary, .newlink summary { display: flex; align-items: center; min-height: 2.75rem; color: var(--berry); font-weight: 600; text-decoration: underline; text-decoration-thickness: 1px; }
 .newlink .linkbox { margin-top: .75rem; }
-@media (min-width: 37.5em) { .steps > li { grid-template-columns: 1fr minmax(0, 19rem); gap: 1.5rem; } }
 .newlink .linkbox, p + .linkbox { margin-top: 1rem; }
 .linkbox legend { float: left; width: 100%; } .linkbox legend + * { clear: both; }
 @media (max-width: 55.99em) { .two > * + :not(.part) { margin-top: 2.25rem; } }
+.helps { margin-top: 1rem; } .helps > div { padding: .75rem 0; border-top: 1px solid var(--line); }
+.helps dt { font-weight: 650; } .helps dd { margin: .1rem 0 0; }

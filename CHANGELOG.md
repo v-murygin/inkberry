@@ -1,5 +1,33 @@
 # Changes
 
+## 0.2.1
+
+Weather and Calendar can do much more by themselves, the store has fewer plugins that do the same, and setting one up takes less typing. Still a beta.
+
+**Weather and Calendar**
+
+- Weather has two more pages: the air, with the index for the next 24 hours, UV and pollen, and the wind, with gusts, pressure, humidity, visibility, sun and moon. Button B goes through all four. Pollen is there only for Europe
+- The days in Weather show how much it rains, and the hours show the wind
+- Calendar takes calendars with a name and a password (iCloud, Nextcloud, Fastmail, Synology, Radicale), calendars from an `.ics` file, and public and school holidays. There can be 20 instead of 10
+
+**The store of plugins**
+
+- New: Pollen, with your own allergies, today and the next days. For Europe it needs no key. With a free key of Atmospore it works all over the world, with one of Google in more than 65 countries
+- Six plugins that many people want stand first
+- Public transport has live times from local services in Norway, London, Vienna, Hong Kong and Denver, in Stockholm if you have a free account at Trafiklab, and no longer takes a stop from another town
+- Quotes, facts and jokes are one plugin, and so are the pictures of the day from NASA and Wikimedia Commons
+- Gone, because others do the same now: facts, jokes, from space, departures in Norway, calendars with a password, and air quality
+
+**Setting up a plugin**
+
+- The town of the panel already stands in the field where a plugin asks for one. A town that you type is the largest of its name, not any place that is called like it
+- Settings that do not belong to the chosen service are hidden
+- Above the field for a key stand what it costs, a button to the right site and the steps, as far as the service describes them
+
+Tried on a Raspberry Pi Zero 2 W with an Inky Impression 7.3" (Spectra 6): the update from 0.2.0, and that Today is drawn with the settings from before. **Not tried yet:** the new pages and the store on a real board; calendars of real iCloud, Nextcloud, Fastmail and Synology accounts; Pollen with a real key of Atmospore; most other plugins with a real key. No native speaker has read the new translations. Please tell how it went.
+
+To install or update, follow [docs/install.md](https://github.com/v-murygin/inkberry/blob/main/docs/install.md).
+
 ## 0.2.0
 
 A store of plugins on the phone, plugins that can ask any web service, many more panels, and more that can be done from the phone. Still a beta.

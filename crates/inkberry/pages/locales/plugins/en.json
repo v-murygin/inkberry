@@ -45,10 +45,17 @@
       "lead_none": "Only for the plugin {{name}}.",
       "back": "Back to {{name}} without another place"
     },
+    "town": "The town of your panel. For another one, replace all of it, the numbers too.",
     "units": "The same as the whole panel: {{units}}",
+    "help": {
+      "open": "Open {{host}}",
+      "steps": "Show the steps",
+      "again": "Where to get it"
+    },
     "secret": {
       "saved": "Saved. No page shows it again. What you enter here takes its place.",
       "moved": "If you change the address, enter this again too.",
+      "goes": "If you enter another address here, the saved keys and passwords of this plugin are deleted.",
       "optional": "The plugin also works without it.",
       "forget": "Remove what is saved",
       "again": "The key or password that you typed is not saved. Enter it again: no page shows it."

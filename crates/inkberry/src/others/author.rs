@@ -141,6 +141,7 @@ pub fn rights(rights: &Rights) -> Vec<String> {
         Shared::Calendars => "reads the calendars".to_owned(),
         Shared::Place => "knows the place of the panel".to_owned(),
         Shared::Weather => "knows the place of the panel and its weather".to_owned(),
+        Shared::Air => "knows the air at this place".to_owned(),
         Shared::Photos => "shows photos that people add to it".to_owned(),
     });
     let rest = [
