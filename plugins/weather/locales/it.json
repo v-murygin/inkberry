@@ -1,13 +1,17 @@
 {
   "name": "Meteo",
-  "about": "La temperatura di adesso, quando arriva la pioggia e i prossimi giorni.",
+  "about": "La temperatura di adesso, quando arriva la pioggia, i prossimi giorni, l’aria e il vento.",
   "views": {
     "days": "Giorni",
-    "hours": "Ore"
+    "hours": "Ore",
+    "air": "Aria",
+    "details": "Dettagli"
   },
   "first": {
     "days": "I prossimi giorni",
-    "hours": "Oggi, ora per ora"
+    "hours": "Oggi, ora per ora",
+    "air": "Aria, UV e pollini",
+    "details": "Vento, sole e luna"
   },
   "credit": "Dati meteo: {{name}}",
   "feels_like": "Percepita",
@@ -22,5 +26,40 @@
   "sunrise": "Alba",
   "sunset": "Tramonto",
   "by_day": "Fino a",
-  "by_night": "Stanotte"
+  "by_night": "Stanotte",
+  "gusts": "Raffiche",
+  "pressure": "Pressione",
+  "dew_point": "Punto di rugiada",
+  "visibility": "Visibilità",
+  "moon": "Luna",
+  "no_air": "Ancora nessun dato sull’aria",
+  "air_now": "Qualità dell’aria",
+  "uv": "Indice UV",
+  "pollen": "Pollini",
+  "no_pollen": "assenti",
+  "quality": {
+    "good": "Buona",
+    "fair": "Discreta",
+    "moderate": "Moderata",
+    "poor": "Scarsa",
+    "very_poor": "Molto scarsa",
+    "extremely_poor": "Estremamente scarsa",
+    "sensitive": "Dannosa per i sensibili",
+    "unhealthy": "Dannosa",
+    "very_unhealthy": "Molto dannosa",
+    "hazardous": "Pericolosa"
+  },
+  "amount": {
+    "low": "bassa",
+    "moderate": "media",
+    "high": "alta"
+  },
+  "kind": {
+    "alder": "Ontano",
+    "birch": "Betulla",
+    "grass": "Graminacee",
+    "mugwort": "Artemisia",
+    "olive": "Olivo",
+    "ragweed": "Ambrosia"
+  }
 }

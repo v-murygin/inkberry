@@ -1,13 +1,17 @@
 {
   "name": "Weer",
-  "about": "De temperatuur nu, wanneer er regen komt en de komende dagen.",
+  "about": "De temperatuur nu, wanneer er regen komt, de komende dagen, de lucht en de wind.",
   "views": {
     "days": "Dagen",
-    "hours": "Uren"
+    "hours": "Uren",
+    "air": "Lucht",
+    "details": "Details"
   },
   "first": {
     "days": "De komende dagen",
-    "hours": "Vandaag van uur tot uur"
+    "hours": "Vandaag van uur tot uur",
+    "air": "Lucht, UV en pollen",
+    "details": "Wind, zon en maan"
   },
   "credit": "Weerdata van {{name}}",
   "feels_like": "Voelt als",
@@ -22,5 +26,40 @@
   "sunrise": "Zon op",
   "sunset": "Zon onder",
   "by_day": "Maximaal",
-  "by_night": "Vannacht"
+  "by_night": "Vannacht",
+  "gusts": "Vlagen",
+  "pressure": "Luchtdruk",
+  "dew_point": "Dauwpunt",
+  "visibility": "Zicht",
+  "moon": "Maan",
+  "no_air": "Nog geen luchtgegevens",
+  "air_now": "Lucht nu",
+  "uv": "UV-index",
+  "pollen": "Pollen",
+  "no_pollen": "geen",
+  "quality": {
+    "good": "Goed",
+    "fair": "Redelijk",
+    "moderate": "Matig",
+    "poor": "Slecht",
+    "very_poor": "Zeer slecht",
+    "extremely_poor": "Extreem slecht",
+    "sensitive": "Ongezond voor gevoeligen",
+    "unhealthy": "Ongezond",
+    "very_unhealthy": "Zeer ongezond",
+    "hazardous": "Gevaarlijk"
+  },
+  "amount": {
+    "low": "weinig",
+    "moderate": "matig",
+    "high": "veel"
+  },
+  "kind": {
+    "alder": "Els",
+    "birch": "Berk",
+    "grass": "Grassen",
+    "mugwort": "Bijvoet",
+    "olive": "Olijf",
+    "ragweed": "Ambrosia"
+  }
 }

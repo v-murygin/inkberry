@@ -8,7 +8,8 @@ use inkberry_core::data::Sample;
 use serde_json::json;
 
 use crate::{
-    at_times, falling, hours, html, problems_in_any_weather, request, request_for, with_hours,
+    at_times, berlin, falling, hours, html, problems_in_any_weather, request, request_for,
+    with_hours,
 };
 
 /// Dry and overcast from the next hour on.
@@ -40,12 +41,31 @@ fn the_field_follows_the_weather() {
         for view in ["days", "hours"] {
             let html = html(&request(&sample, "colour", view));
             for text in [
-                format!("<body class=\"{field}"),
+                format!("<body class=\"is-{view} {field}"),
                 format!("data-picture=\"{picture}\""),
             ] {
                 assert!(html.contains(&text), "{now} {is_day} {noon}: {text}");
             }
         }
+    }
+}
+
+#[test]
+fn the_field_of_the_air_follows_its_level() {
+    let mut sample = berlin();
+    for (level, field) in [
+        (1, "clean"),
+        (2, "clean"),
+        (3, "sun"),
+        (4, "bad"),
+        (6, "bad"),
+    ] {
+        sample.data["air"]["hours"][0]["level"] = json!(level);
+        let html = html(&request(&sample, "colour", "air"));
+        assert!(
+            html.contains(&format!("<body class=\"is-air {field}\"")),
+            "{level}"
+        );
     }
 }
 
@@ -116,7 +136,8 @@ fn long_headlines_leave_room_for_the_chart() {
     }
     let html = html(&request_for(&at_times(), "colour", "days", "ru", SIZES[0]));
     assert!(
-        html.contains(">Дождь временами до 21:00<") && !html.contains("<body class=\"rain crowded")
+        html.contains(">Дождь временами до 21:00<")
+            && !html.contains("<body class=\"is-days rain crowded")
     );
 }
 

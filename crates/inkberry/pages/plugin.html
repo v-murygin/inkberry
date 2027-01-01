@@ -4,8 +4,8 @@
 {%- import "parts.html" as p -%}
 {%- set input = form.input if form -%}
 {%- set on_wall = photos and id -%}
-{%- set css = ["form", "parts", "ask", "why", "plugin", "broken"] + ([input.css] if input else []) + ([photos.css] if photos else []) + (["panel"] if on_wall else []) + (["date"] if form and form.fields|selectattr("kind", "eq", "date")|list else []) -%}
-{%- set js = (["form", "hours"] + ([input.js] if input and input.js else []) + ["plugin"] + (["trust"] if asks_device else [])) if form else [] -%}
+{%- set css = ["form", "parts", "ask", "why", "plugin", "broken"] + ([input.css] if input else []) + ([photos.css] if photos else []) + (["panel"] if on_wall else []) + (["date"] if form and form.fields|selectattr("kind", "eq", "date")|list else []) + (["steps"] if form and form.fields|selectattr("help")|list else []) -%}
+{%- set js = (["form", "hours"] + ([input.js] if input and input.js else []) + ["plugin"] + (["needs"] if (form.fields + form.pictures + form.boxes + form.calendars)|selectattr("needs")|list else []) + (["trust"] if asks_device else [])) if form else [] -%}
 {%- set leave = form -%}
 {%- set modules = [photos.js] if photos else [] -%}
 {%- set send = t("inputs.text.send") if input and input.kind == "text" else "" -%}
@@ -15,8 +15,11 @@
 {% if src %}{{ p.print(src) }}{% else %}{{ p.bare(name) }}{% endif %}
 {%- endmacro -%}
 
-{%- macro looks(field, legend, options, lang="") -%}
-<fieldset class="set"><legend{{ p.tongue(lang) }}>{{ legend }}</legend><div class="looks{% if options|length in (2, 4) %} pair{% endif %}">
+{#- needs.js hides what does not count for what is chosen. Without script all of it stays. -#}
+{%- macro when(needs) -%}{% if needs %} data-needs="{{ needs.field }}" data-values="{{ needs.values }}"{% endif %}{%- endmacro -%}
+
+{%- macro looks(field, legend, options, lang="", needs=none) -%}
+<fieldset class="set"{{ when(needs) }}><legend{{ p.tongue(lang) }}>{{ legend }}</legend><div class="looks{% if options|length in (2, 4) %} pair{% endif %}">
 {%- for its in options -%}
 <label><input type="radio" name="{{ field }}" value="{{ its.value }}"{% if chosen(field, its.value, false) %} checked{% endif %}>{{ picture(its.src, its.name) }}<span{{ p.tongue(its.lang) }}>{{ its.name }}</span></label>
 {%- endfor -%}
@@ -43,7 +46,7 @@
 
 {#- All plugins with events share one list of calendars. The first part has the address `#calendars`. -#}
 {%- macro cals(it, is_first, has_label) -%}
-<fieldset class="set"{% if is_first %} id="calendars"{% endif %}><legend{{ p.tongue(it.lang if has_label) }}>{{ it.label if has_label else t("calendars.which" if it.rows else "calendars.name") }}</legend><div>
+<fieldset class="set"{% if is_first %} id="calendars"{% endif %}{{ when(it.needs) }}><legend{{ p.tongue(it.lang if has_label) }}>{{ it.label if has_label else t("calendars.which" if it.rows else "calendars.name") }}</legend><div>
 {%- for name in it.gone %}<input type="hidden" name="{{ it.field }}" value="{{ name }}">{% endfor -%}
 {%- if it.is_none %}<p class="gap">{{ t("calendars.none") }}</p>{% endif -%}
 {%- if it.rows -%}
@@ -76,9 +79,28 @@
 {%- if its.is_there %}<div class="pick">{{ p.choice("checkbox", its.forget, "on", t("plugins.secret.forget"), false) }}</div>{% endif -%}
 {%- endmacro -%}
 
+{#- How one gets a key. The words and the link are those of the plugin's author, so the button names
+    the site. It opens in a new tab: what is typed here stays. Whoever has a key finds it folded. -#}
+{%- macro pay(help) -%}
+{%- if help.cost %}<p{{ p.tongue(help.cost.lang) }}>{{ help.cost.text }}</p>{% endif -%}
+{%- if help.link %}<p class="dos"><a class="do" href="{{ help.link }}" target="_blank" rel="noopener noreferrer">{{ t("plugins.help.open", host=help.host) }}</a></p>{% endif -%}
+{%- endmacro -%}
+{%- macro in_steps(help) -%}
+{%- if help.steps %}<ol class="steps">{% for its in help.steps %}<li><div><p{{ p.tongue(its.lang) }}>{{ its.text }}</p></div></li>{% endfor %}</ol>{% endif -%}
+{%- endmacro -%}
+{%- macro get(help, is_there) -%}
+<div class="get gap">
+{%- if is_there -%}
+<details><summary>{{ t("plugins.help.again") }}</summary>{{ pay(help) }}{{ in_steps(help) }}</details>
+{%- else -%}
+{{ pay(help) }}{% if help.steps %}<details><summary>{{ t("plugins.help.steps") }}</summary>{{ in_steps(help) }}</details>{% endif %}
+{%- endif -%}
+</div>
+{%- endmacro -%}
+
 {%- macro fields() -%}
 {%- for its in form.fields -%}
-<div class="set"><h2><label for="{{ its.field }}"{{ p.tongue(its.lang) }}>{{ its.label }}</label></h2><div class="field gap">
+<div class="set"{{ when(its.needs) }}><h2><label for="{{ its.field }}"{{ p.tongue(its.lang) }}>{{ its.label }}</label></h2>{% if its.help %}{{ get(its.help, its.is_there or value(its.field, "")) }}{% endif %}<div class="field gap">
 {%- if its.options -%}
 <select id="{{ its.field }}" name="{{ its.field }}">{% for option in its.options %}<option value="{{ option.value }}"{% if chosen(its.field, option.value, false) %} selected{% endif %}{{ p.tongue(option.lang) }}>{{ option.name }}</option>{% endfor %}</select></div>
 {%- elif its.kind and its.kind == "secret" -%}
@@ -121,7 +143,7 @@
 {%- block inputs %}{% if input %}{% include "input.html" %}{% endif %}{% if photos and not id %}{% include "photos.html" %}{% endif %}{% endblock -%}
 {%- block calendars %}{% for its in form.calendars %}{{ cals(its, loop.first, form.calendars|length > 1) }}{% endfor %}{% endblock -%}
 {%- if photos %}{{ fields() }}{% endif -%}
-{%- for its in form.pictures %}{{ looks(its.field, its.label, its.options, its.lang) }}{% endfor -%}
+{%- for its in form.pictures %}{{ looks(its.field, its.label, its.options, its.lang, its.needs) }}{% endfor -%}
 {%- if form.looks|length > 1 %}{{ looks("theme", t("plugins.look"), form.looks) }}{% endif -%}
 {%- if form.views|length > 1 -%}
 <fieldset class="set"><legend>{{ t("things.view") }}</legend><div class="pick">
@@ -130,8 +152,8 @@
 {%- endif -%}
 {%- if not photos %}{{ fields() }}{% endif -%}
 {%- if form.boxes -%}
-<fieldset class="set"><legend>{{ t("plugins.boxes") }}</legend><div class="pick">
-{%- for its in form.boxes %}{{ p.choice("checkbox", its.field, "on", its.label, false, lang=its.lang) }}{% endfor -%}
+<fieldset class="set" id="boxes"><legend>{{ t("plugins.boxes") }}</legend><div class="pick">
+{%- for its in form.boxes %}{% if its.needs %}<div{{ when(its.needs) }}>{% endif %}{{ p.choice("checkbox", its.field, "on", its.label, false, lang=its.lang) }}{% if its.needs %}</div>{% endif %}{% endfor -%}
 </div></fieldset>
 {%- endif -%}
 {%- if input and input.buttons %}<div class="set"><h2>{{ t("things.buttons") }}</h2><p class="gap">{{ input.buttons }}</p></div>{% endif -%}

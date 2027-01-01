@@ -19,7 +19,7 @@ use inkberry_core::image::Palette;
 use inkberry_core::load::PICTURE;
 use inkberry_core::manifest::{InputKind, Manifest};
 use inkberry_core::panel::{Panel, known};
-use inkberry_core::settings::{Calendar, Link, Role, Screen, Secret, Settings, Turn, look};
+use inkberry_core::settings::{Calendar, Role, Screen, Secret, Settings, Source, Turn, look};
 use jiff::{SignedDuration, Timestamp};
 use serde_json::Value;
 
@@ -732,12 +732,12 @@ fn of_any(recorded: &Recordings, settings: &Settings, name: &str) -> Option<Valu
 }
 
 /// Calendars with the names of recorded ones. Without them nobody would ask for the data. Their
-/// link is never fetched.
+/// source is never asked.
 fn same_names(recorded: &Value) -> Vec<Calendar> {
     let names = recorded["names"].as_array().into_iter().flatten();
     let calendar = |name: &Value| Calendar {
         name: name.as_str().unwrap_or_default().to_owned(),
-        link: Link::new("https://example.com").expect("this is an address"),
+        source: Source::File("recorded.ics".to_owned()),
     };
     names.map(calendar).collect()
 }
@@ -745,6 +745,7 @@ fn same_names(recorded: &Value) -> Vec<Calendar> {
 fn find(recorded: &Recordings, feed: &Feed, setup: &Setup) -> Result<Value, Cause> {
     let found = match feed {
         Feed::Weather(_) => of_any(recorded, &setup.settings, "weather"),
+        Feed::Air(_) => of_any(recorded, &setup.settings, "air"),
         Feed::Calendars => of_any(recorded, &setup.settings, "calendars"),
         Feed::Source { screen: id, name } => {
             let mut screens = setup.settings.screens.iter();

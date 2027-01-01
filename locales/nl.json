@@ -24,6 +24,22 @@
     "thunderstorm": "Onweer",
     "unknown": "Onbekend"
   },
+  "wind": {
+    "calm": "Windstil",
+    "light": "Zwakke wind",
+    "moderate": "Matige wind",
+    "fresh": "Vrij krachtige wind",
+    "strong": "Krachtige wind",
+    "gale": "Stormachtig",
+    "storm": "Zware storm"
+  },
+  "uv": {
+    "low": "laag",
+    "moderate": "matig",
+    "high": "hoog",
+    "very_high": "zeer hoog",
+    "extreme": "extreem"
+  },
   "headline": {
     "rain": "Regen",
     "snow": "Sneeuw",

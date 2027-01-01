@@ -38,9 +38,9 @@ It does not try to be everything. There is no server of the project, no account,
 |---|---|---|
 | Where it runs | one self-contained program on the board that has the panel | nothing else to install, and nothing that others have to keep running |
 | Structure | two crates | logic that touches neither hardware nor network can be tested on any computer. More crates would only add ceremony |
-| Drawing | HTML and CSS through [Takumi](https://github.com/kane50613/takumi), without a browser | a browser needs far more time and memory than a small board has |
+| Drawing | HTML and CSS through Takumi, without a browser | a browser needs far more time and memory than a small board has |
 | A picture | a short process of its own | it costs about 0.1 seconds, ends hangs and crashes, and gives its memory back |
-| Code in plugins | JavaScript in QuickJS, and Python in [Monty](https://github.com/pydantic/monty) | most people know one of them. Engines have security holes, so they run only in the short process, see [Two languages](#two-languages) |
+| Code in plugins | JavaScript in QuickJS, and Python in Monty | most people know one of them. Engines have security holes, so they run only in the short process, see [Two languages](#two-languages) |
 | Web services for plugins | a script of the plugin names the requests, the program sends them | anybody can connect any service without a change of the program, and still no code of a stranger has a network |
 | Where plugins live | six are built in, all others in the repository [inkberry-plugins](https://github.com/v-murygin/inkberry-plugins) | a plugin can come or change on any day without a release of the program, and the program stays small |
 | Phone pages | finished HTML with a little script | small, and can be tested as text |
@@ -139,8 +139,8 @@ A **screen** is a plugin with its settings; the phone pages say "plugin" for it.
 Built-in plugins are folders like all others and have no private powers. What they need, every plugin can have.
 
 - **The program fetches, the plugin draws.** A manifest names sources and shared data. What draws, the page and the function `run`, makes no requests and gets only what was fetched. A source is an address, or a script that says what to ask, see [Scripts that ask](#scripts-that-ask).
-- **Shared data** are metric, sorted and the same for every provider, so that a provider can be replaced. Before each picture they are cut to the present: no past hour is called "Now".
-- **Calendars** are one list behind all plugins that show events. Each screen chooses which it shows.
+- **Shared data** are metric, sorted and the same for every provider, so that a provider can be replaced. Before each picture they are cut to the present: no past hour is called "Now". The air is a request of its own, which only plugins that show it cause. It only adds to the weather: without it the page is drawn all the same, and it is not marked as old, because its forecast reaches three days ahead. That the request failed stands under Problems.
+- **Calendars** are one list behind all plugins that show events, wherever [they come from](#calendars). Each screen chooses which it shows.
 - **A plugin says nothing about its problems.** The program finds them, sorts them by general kinds, and one function writes the sentences for all pages.
 - **A page on the phone** is made from the manifest, so a plugin by anybody gets the same one. If something is missing in the manifest, the page leaves it out, and `inkberry check` says so.
 - **Looks** are fonts, colours by meaning and shared parts. A plugin that is built from the parts is right in every theme, also in one that comes later.
@@ -167,11 +167,12 @@ A `url` in the manifest is enough for one plain GET. For a key in a header, a PO
 **What a script knows, it can send** to each of these sites. No filter could prevent that, so it gets little and people read it before:
 
 - It gets the settings of its screen with their secrets, and language, units, country, time zone, first weekday and size of the panel. Not the place, calendars, photos, what people have written, or the state.
+- A script that needs a town has a text with `prefill = "place"`. The form proposes the town of the panel there, and a person can change it. The preview on that page already asks with the proposal, so the script has it before anybody has pressed "Add". That is why `rights` names the place: "Knows your place" stands beside the sites before the plugin is installed. The proposal carries coordinates, because a name alone often leads to another town: there are 98 places called Neustadt.
 - `rights` therefore counts all settings as known to every site that a script may ask, whatever it really sends.
 
 **Keys** are settings of the type `secret`. They have a type of their own that never prints itself, like the links of calendars, and lie beside the settings of the screen, under `secrets`. So whoever gets the settings, such as a page, a template, `run`, Home or the phone, does not get them. A form shows only whether there is one, and a key that is just being typed is never tried in a preview. What a source brings and what a script prints or throws is searched for the keys, and they are replaced. In messages this happens in the short process, before a text is cut, and also finds the beginning of a key, because the engine quotes parts of what it cannot read. This is for mistakes such as a service that repeats a key: a script that wants to hide one in its data can do so, but only its own sites and the panel ever see it. A plugin of the same name that comes from somewhere else, and each one from a file, begins without the keys: they were given to somebody else, and it could send them to sites of its own. The settings file is not encrypted, since the board would need the key for that beside it.
 
-**A key belongs to the address beside it.** When the scheme, host or port of an address that a person has typed changes, the core drops the keys of that screen, unless new ones come in the same form. Otherwise anybody who is signed in could have a key that they cannot read sent to a site of their own. For the same reason a preview by GET with settings of a plugin is made only if the `Referer` is one of our own pages: a link elsewhere could have the board ask an address of its choice.
+**A key belongs to the address beside it.** When the scheme, host or port of an address that a person has typed changes, the core drops the keys of that screen, unless new ones come in the same form. The form says so at the address as long as keys are saved. Otherwise anybody who is signed in could have a key that they cannot read sent to a site of their own. For the same reason a preview by GET with settings of a plugin is made only if the `Referer` is one of our own pages: a link elsewhere could have the board ask an address of its choice.
 
 **A device that vouches for itself.** Proxmox, a NAS or a router at home answers by `https` with a certificate that it has made itself. A person can trust the certificate of one such device; the check is never switched off.
 
@@ -193,7 +194,7 @@ The ending of a file, `.js` or `.py`, tells the language. Both get the same data
 
 - **Why Python:** many who own a Raspberry Pi know it and no JavaScript.
 - **Why not the usual Python:** CPython would be a second program on the board, with a version of its own and with access to files and the network. Monty is an interpreter in Rust, so it is a part of our one program. It gives a script no files, network or environment, and the filter of the kernel holds it like the other engine.
-- **What it costs:** the program has 35.3 MB instead of 27.5, and a `load` takes up to 12.6 MB at its peak instead of 7.8. On a Zero 2 W, departures with its two requests takes 0.3 seconds of the processor and 12 MB.
+- **What it costs:** the program has 35.3 MB instead of 27.5, and a `load` takes up to 12.6 MB at its peak instead of 7.8. On a Zero 2 W, a plugin in Python with two requests takes 0.3 seconds of the processor and 12 MB.
 - **What is open:** Monty is a beta, and lacks a part of the language and most of the library. Each release changes its interface, so `Cargo.toml` names one exact version. A new one can change what a plugin may use: run the tests, and compare the list in [plugins/reference.md](plugins/reference.md#in-python).
 - `hmac` and `urllib.parse`, which Monty lacks, and `fetch` are small files of ours in `job/python/`.
 
@@ -235,7 +236,8 @@ A plugin comes from the list, from its link or from a ZIP file, and all three go
 - **The list is made, never written.** After each change of a plugin on the branch `main` there, a workflow runs `inkberry catalog make` and puts the result on the branch `catalog`: `plugins.json` and one picture for each plugin. So an entry cannot say anything but what the files say, nobody forgets it, and two authors never change the same line.
 - **An entry names a commit and the hash of the files,** so a board installs exactly what was looked through, also while the next version is being written. The picture is no part of the plugin and not in the hash, so `inkberry catalog check` names one that has changed. A plugin that has not changed keeps its entry. Everything else in it is made from the files too: texts, category, which is one of eleven words, and what the plugin may do.
 - The board fetches the list and the pictures from GitHub and keeps them; the phone asks only the board.
-- **`withdrawn.json`** in the store is the one part that people write. It warns of a plugin by its link or its hash. Then nobody can install it any more, and who has it reads the warning. Nothing is deleted from a board.
+- **`withdrawn.json`** in the store is written by people. It warns of a plugin by its link or its hash. Then nobody can install it any more, and who has it reads the warning. Nothing is deleted from a board.
+- **`first.json`** there is written by people too: the ids of the plugins that stand first under "More plugins", in this order, as long as they are not installed. The rest of the six places goes to the first of each category.
 - `inkberry catalog` is for the store and its authors, and no board needs it. It is a part of the program so that the store needs no Rust, and checks a plugin with the same code that later reads it on the board.
 
 ### One press
@@ -249,6 +251,21 @@ So a page comes before only where there is something to decide:
 - **A device at home or an address that a person types** needs its tick, also for a plugin from the list: some devices do something as soon as they are asked, and nobody but the person knows which one it is. The page with the tick comes first, and one more press installs the plugin.
 - **A link or a file from elsewhere** nobody has read. Its page comes first, with everything that it may do.
 - **An update that wants more** than the installed version shows first what is new.
+
+## Calendars
+
+A calendar has one of four sources: a link, a collection of an account, a file, or holidays. `crates/inkberry/src/fetch/calendars.rs` turns each into the same events, so no plugin learns where they come from.
+
+- **There is no way for a plugin to bring events.** It would need a place for them, rights, and an order among plugins. What people want as events is built in. A service that answers for one day, like one for name days, would need a hundred requests, and the times of prayer would push everything else out of the list.
+- **An account is there once,** with its address, name and password, and its calendars refer to it. Each one that is ticked counts as one of the 20, because each is loaded, chosen and named by itself. The memory does not grow with their number: they are read one after the other, and of all of them together only 1000 events stay. An account without calendars goes, with its password. Whoever types the address of one calendar adds it to those of the account, because the server then does not say which others there are.
+- **A password belongs to its address.** With another scheme, host or port it has to be typed again, as [a key](#scripts-that-ask) has. What a server says about where its calendars are counts only for the path: the program puts it on the host that was typed. So no server can have the password sent elsewhere, and one behind a proxy that does not know its own name works too. Only iCloud spreads accounts over hosts of its own, so from `icloud.com` it may lead to others below it, by `https`.
+- While somebody chooses among the calendars that were found, the password waits in the memory, for 10 minutes and for this one phone. No page gets it back, not even in a form with a mistake.
+- The password goes along without being asked for (Basic). Digest would need MD5 and a second request each time, for a few old servers.
+- A server at home may vouch for itself, as [a device](#scripts-that-ask) for a plugin. Its fingerprint lies with the account. A calendar by link has no such question, because its link is the secret, and it gets the message that nobody answers.
+- **The server sends only the days that are shown.** The program works out repeating events itself and not by the server, because servers differ in that.
+- **A file** is written to the card while it arrives, under a name made by chance, and goes again unless somebody saves it. What is left after a loss of power goes at the next start, but not while the settings are damaged. The reader is the same as for links, so a file can be as large as the answer to one.
+- **Holidays** come from OpenHolidays, which has school holidays and regions, and from Nager.Date for all other countries. They are asked at most once a day. Regions for which only Nager.Date has days stand in the program, because it does not name them.
+- There is no sign-in with an account of Google or Microsoft: it would need a server of the project. A link in the iCal format works with both.
 
 ## Phone pages
 
@@ -265,7 +282,6 @@ So a page comes before only where there is something to decide:
 - The port is 8080, because the program runs as an ordinary user, who may not open port 80.
 - Traffic at home is not encrypted: no public authority certifies an address there. [phone.md](phone.md#what-to-know-about-safety) tells the user what follows from it.
 - "Find my place" asks a service on the internet, because browsers tell a place only to pages over HTTPS. It asks only when someone presses the button, and sets nothing without a yes.
-- There is no sign-in with an account of Google or others for calendars: it would need a server of the project. A link in the iCal format works with all of them.
 
 ## Network and time
 
@@ -275,7 +291,7 @@ So a page comes before only where there is something to decide:
 - Only an update of Inkberry is fetched by root, with curl, and only from the project's page.
 - Without a network the last good data stay, and the program tries again.
 - The board has no clock that runs without power. Until the time is set, nothing is fetched and no schedule counts. If it stays so, a signed-in phone gives the time.
-- **Links of calendars and keys for plugins are secrets.** Their types never print themselves. The program writes them into no log, error message, page or picture.
+- **Links of calendars, passwords for them and keys for plugins are secrets.** Their types never print themselves. The program writes them into no log, error message, page or picture.
 
 ## Files
 

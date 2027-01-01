@@ -17,7 +17,9 @@ use inkberry_core::input::{Entry, Line, LineButton, Note};
 use inkberry_core::job::{JobError, PluginEvent};
 use inkberry_core::manifest::{InputKind, Manifest, Origin};
 use inkberry_core::panel::Panel;
-use inkberry_core::settings::{Calendar, Fingerprint, Hours, Link, Role, Screen, Secret, Settings};
+use inkberry_core::settings::{
+    Calendar, Fingerprint, Hours, Link, Role, Screen, Secret, Settings, Source,
+};
 use jiff::Timestamp;
 use jiff::civil::{Date, time};
 use jiff::tz::TimeZone;
@@ -710,6 +712,8 @@ fn describe(effect: &Effect) -> String {
         Effect::Blink(Blink::Failed) => "failed".to_owned(),
         Effect::Fetch(Feed::Weather(None)) => "fetch weather".to_owned(),
         Effect::Fetch(Feed::Weather(Some(screen))) => format!("fetch weather of {screen}"),
+        Effect::Fetch(Feed::Air(None)) => "fetch air".to_owned(),
+        Effect::Fetch(Feed::Air(Some(screen))) => format!("fetch air of {screen}"),
         Effect::Fetch(Feed::Calendars) => "fetch calendars".to_owned(),
         Effect::Fetch(Feed::Source { screen, name }) => format!("fetch {screen}.{name}"),
         Effect::Save { screen, state } => {
@@ -2067,6 +2071,22 @@ fn data_come_before_the_first_picture() {
 }
 
 #[test]
+fn weather_does_without_air_but_not_the_other_way_round() {
+    let setup = || {
+        setup_with(|setup| {
+            let uses = "uses = [\"weather\", \"air\"]";
+            setup.plugins.extend([plugin("a", uses)]);
+        })
+    };
+    for (dead, screen) in [(Feed::Air(None), "a"), (Feed::Weather(None), "b")] {
+        let mut world = World::new(setup());
+        world.dead.insert(dead);
+        let run = format!("0.5 run {screen}");
+        world.expect(50.0, &["0 fetch weather", "0 fetch air", &run, "0.7 show"]);
+    }
+}
+
+#[test]
 fn a_press_does_not_wait_for_a_pause() {
     let failed_an_hour_ago = || {
         let mut world = World::new(with_weather("w"));
@@ -2104,7 +2124,7 @@ fn a_press_does_not_wait_for_a_pause() {
 fn calendar(name: &str, link: &str) -> Calendar {
     Calendar {
         name: name.to_owned(),
-        link: Link::new(link).unwrap(),
+        source: Source::Link(Link::new(link).unwrap()),
     }
 }
 
@@ -3293,7 +3313,7 @@ fn a_list_without_place_and_calendars_says_what_is_missing() {
             if has_calendar {
                 setup.settings.calendars = vec![Calendar {
                     name: "Family".to_owned(),
-                    link: Link::new("https://example.com/a.ics").unwrap(),
+                    source: Source::Link(Link::new("https://example.com/a.ics").unwrap()),
                 }];
             }
         })

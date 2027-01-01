@@ -29,7 +29,11 @@
     "wrong": {
       "no_name": "Takvime bir ad verin.",
       "taken": "Bu adda bir takvim zaten var. Buna başka bir ad verin.",
-      "too_many": "Zaten on takvim var. Önce birini kaldırın."
+      "too_many": "Listede en çok 20 takvim olabilir. Önce birini kaldırın.",
+      "none": "En az bir takvim işaretleyin.",
+      "no_user": "Bu hizmetteki adınızı girin.",
+      "no_password": "Parolayı girin.",
+      "moved": "Adres artık başka. Bu yüzden onun parolasını girin: kayıtlı olan yalnızca eski adrese gider."
     },
     "link": {
       "lead": "Bağlantısını bir kez yapıştırın, etkinlikleri panelde görünür.",
@@ -45,7 +49,13 @@
       "apple": { "name": "Apple", "about": "iPhone, iPad veya icloud.com" },
       "google": { "name": "Google", "about": "Bir adım için bilgisayar gerekir" },
       "outlook": { "name": "Outlook", "about": "Uygulamada değil, tarayıcıda" },
-      "other": { "name": "Başka bir takvim", "about": "Okul, kulüp, belediye, tatiller" }
+      "other": { "name": "Başka bir takvim", "about": "Okul, kulüp veya belediye" },
+      "account": { "name": "Ad ve parola ile", "about": "iCloud, Nextcloud, Fastmail, Synology, Radicale" },
+      "file": { "name": "Dosya", "about": "Dışa aktarılmış, .ics ile biten bir takvim" },
+      "holidays": { "name": "Tatiller", "about": "Ülkeye göre resmî tatiller ve okul tatilleri" }
+    },
+    "without": {
+      "title": "Bağlantı olmadan"
     },
     "no": {
       "where": "Nerede bulunur",
@@ -60,8 +70,8 @@
         "text": "Adı {{name}}."
       },
       "old": {
-        "title": "Bağlantıyı yeniden kontrol edin",
-        "text": "Kontrolünün üzerinden 10 dakikadan fazla geçti veya zaten kaydedildi. Şu anda hiçbir şey değişmedi."
+        "title": "Yeniden başlayın",
+        "text": "Kontrolün üzerinden 10 dakikadan fazla geçti veya takvim zaten kaydedildi. Şu anda hiçbir şey değişmedi."
       },
       "google": {
         "title": "Bu bir Google sayfası, takvim değil",
@@ -89,7 +99,7 @@
       },
       "forbidden": {
         "title": "Bu bağlantı giriş gerektiriyor",
-        "text": "{{host}} ad ve parola soruyor, panel ise bunları giremez. Giriş yapmadan açılan bir bağlantı gerekir. Bunu genellikle “Paylaş” veya “Yayımla” verir."
+        "text": "{{host}} ad ve parola soruyor. “Paylaş” veya “Yayımla” genellikle bunlar olmadan açılan bir bağlantı verir. Ya da panelin giriş yapmasını sağlayın."
       },
       "not_found": {
         "title": "Bu bağlantıda bir şey yok",
@@ -110,6 +120,54 @@
       "status": {
         "title": "{{host}} sorun yaşıyor",
         "text": "Kendi tarafındaki bir hatayla yanıt verdi. Bağlantı doğru olabilir: daha sonra yeniden deneyin."
+      },
+      "sign_in": {
+        "title": "Ad veya parola doğru değil",
+        "text": "{{host}} paneli içeri almadı. Birçok hizmet, her zamanki parola yerine her uygulama için ayrı bir parola ister."
+      },
+      "digest": {
+        "title": "Panel oraya giriş yapamıyor",
+        "text": "{{host}} yalnızca Digest adlı eski bir giriş yöntemini kabul ediyor. Kendi sunucunuzsa ayarlarında “Basic” seçeneğini açın."
+      },
+      "server": {
+        "title": "{{host}} yanıt vermiyor",
+        "text": "Adresi kontrol edin. Doğruysa cihazın açık olup olmadığına bakın veya birkaç dakika sonra yeniden deneyin."
+      },
+      "silent": {
+        "title": "{{host}} yanıt vermiyor",
+        "text": "Birkaç dakika sonra yeniden deneyin. Başka hiçbir şey de yüklenmiyorsa evdeki interneti kontrol edin."
+      },
+      "error": {
+        "title": "{{host}} sorun yaşıyor",
+        "text": "Kendi tarafındaki bir hatayla yanıt verdi. Daha sonra yeniden deneyin."
+      },
+      "nothing": {
+        "title": "Takvim bulunamadı",
+        "text": "Panel {{host}} adresine sordu ve orada takvim bulamadı. Hizmette CalDAV adresine bakın."
+      },
+      "region": {
+        "title": "Bir bölge seçin",
+        "text": "Okul tatilleri bölgeden bölgeye değişir."
+      },
+      "no_file": {
+        "title": "Dosya seçilmedi",
+        "text": "Önce takvimin dosyasını seçin."
+      },
+      "other_file": {
+        "title": "Bu dosya bir takvim değil",
+        "text": "{{host}} içinde başka bir şey var. Takvimi “iCal” veya “ICS” olarak yeniden dışa aktarın. Elinize ZIP dosyası geçerse önce onu açın."
+      },
+      "large_file": {
+        "title": "Bu dosya çok büyük",
+        "text": "{{host}} içinde panelin okuyabileceğinden fazlası var. Yalnızca önümüzdeki yılı dışa aktarın."
+      },
+      "lost_file": {
+        "title": "Dosya eksik geldi",
+        "text": "Biraz sonra yeniden deneyin."
+      },
+      "card_full": {
+        "title": "Hafıza kartı dolu",
+        "text": "Panelde bu dosya için yer yok. Önce fotoğrafları veya bir eklentiyi silin."
       }
     },
     "found": {
@@ -121,6 +179,11 @@
       "ahead": "Önümüzdeki {{days}} gün içinde etkinliği yok.",
       "anyway": "Yine de ekleyebilirsiniz: yenileri kendiliğinden görünür.",
       "replaces": "Doğru takvim olduğunu kontrol edin. Düğmeye bastığınızda eski bağlantının yerini alır.",
+      "anew": "{{name}} bunu gösterecek",
+      "takes": "Doğru olduğunu kontrol edin. Henüz hiçbir şey değişmedi.",
+      "take": "Bunu göster",
+      "choose": "Yeniden seç",
+      "old_file": "Dosya kendiliğinden güncellenmez, bu yüzden sonradan da etkinlik görünmez. Daha yeni bir dosya var mı?",
       "name": "Paneldeki adı",
       "any_name": "Değiştirebilirsiniz.",
       "where": "Nerede gösterilsin",
@@ -133,6 +196,7 @@
       "today": "Çalışıyor. Kaynak: {{source}}. Son kontrol: {{time}}.",
       "day": "Çalışıyor. Kaynak: {{source}}. Son kontrol: {{date}}, {{time}}.",
       "new": "Kaynak: {{source}}. Son değişiklikten beri kontrol edilmedi.",
+      "file": "Bir dosyadan. Kendiliğinden güncellenmez.",
       "loads": "Etkinlikler henüz burada değil. Panel onları bu takvimi gösteren bir eklenti için yükler.",
       "checked": "Panel az önce kontrol etti. Etkinlikler birazdan gelir.",
       "name": "Paneldeki adı",
@@ -149,12 +213,96 @@
     "still": {
       "title": "Hâlâ açılmıyor",
       "link": "Panel az önce kontrol etti. Yeni bir bağlantı gerekiyor.",
-      "silent": "Panel az önce kontrol etti. Birkaç dakika sonra yeniden deneyin."
+      "silent": "Panel az önce kontrol etti. Birkaç dakika sonra yeniden deneyin.",
+      "other": "Panel az önce kontrol etti. Ne yapabileceğiniz aşağıda yazıyor.",
+      "wait": "Yarına kadar bekleyin. O zamana kadar çalışmazsa buradan devam edin.",
+      "passes": "Bu muhtemelen kendiliğinden geçer."
+    },
+    "anew": {
+      "account": {
+        "title": "Giriş",
+        "text": "Burada adresi, adı veya parolayı değiştirir ve bu hesabın hangi takvimlerinin gösterileceğini seçersiniz.",
+        "act": "Yeniden giriş yap"
+      },
+      "file": {
+        "title": "Dosya",
+        "text": "Takvimde bir şey mi değişti? Onu yeniden dışa aktarın ve yeni dosyayı panele verin. Adı ve geri kalan her şey aynı kalır.",
+        "act": "Daha yeni bir dosya kullan"
+      },
+      "holidays": {
+        "title": "Tatiller",
+        "text": "Okul tatilleriyle veya onlar olmadan başka bir ülke ya da bölge seçin. Adı ve geri kalan her şey aynı kalır.",
+        "act": "Yeniden seç"
+      }
     },
     "ask": {
       "title": "{{name}} kaldırılsın mı?",
       "events": "Etkinlikleri şu eklentilerden kalkar: {{names}}.",
-      "link": "Bağlantı silinir. Takvimin kendisi değişmez."
+      "link": "Bağlantı silinir. Takvimin kendisi değişmez.",
+      "account": "Takvimin kendisi değişmez. Bir hesabın son takvimiyle birlikte parolası da silinir.",
+      "file": "Dosya panelden silinir.",
+      "holidays": "Bunları istediğiniz zaman yeniden ekleyebilirsiniz."
+    },
+    "sign_in": {
+      "title": "Ad ve parola ile",
+      "icloud": "Parola ile iCloud",
+      "again": "{{host}} hesabı",
+      "act": "Ad ve parola ile giriş yap",
+      "lead": "Panel giriş yapar, bulduğu takvimleri gösterir, siz seçersiniz. Onları yalnızca okur.",
+      "address": "Hizmetin adresi",
+      "address_note": "CalDAV adresi. Evde http ile başlayabilir: o zaman parola ağınızdan şifrelenmeden geçer.",
+      "user": "Ad",
+      "apple_user": "Apple Hesabınızın e-posta adresi",
+      "password": "Parola",
+      "app_password": "Uygulamaya özgü parola",
+      "kept": "Panelde kalır ve onu yalnızca bu hizmet alır. Hiçbir sayfa onu yeniden göstermez.",
+      "look": "Takvimleri ara",
+      "takes": "Bu bir dakika sürebilir.",
+      "help": "Ne girilmeli",
+      "own_password": "Hizmet sunuyorsa yalnızca panel için bir parola oluşturun. Onu orada istediğiniz zaman iptal edebilirsiniz, her zamanki parolanız da sizde kalır.",
+      "apple": "Apple burada her zamanki parolanızı kabul etmez. account.apple.com adresinde giriş yapın, “Uygulamaya Özgü Parolalar” bölümünü açın ve panel için bir tane oluşturun. Böylece takvimin herkese açık olması gerekmez.",
+      "apple_go": "account.apple.com adresini aç",
+      "at": {
+        "nextcloud": { "name": "Nextcloud", "text": "Onu açtığınız adres. Ayarlarındaki “Güvenlik” bölümünde bir uygulama parolası oluşturabilirsiniz." },
+        "fastmail": { "name": "Fastmail", "text": "caldav.fastmail.com, e-posta adresiniz ve bir uygulama parolası." },
+        "synology": { "name": "Synology", "text": "Takvimin Synology Calendar’daki “CalDAV” bölümünde yazan adresi." },
+        "radicale": { "name": "Radicale", "text": "Bağlantı noktasıyla birlikte adresi, örneğin http://192.168.1.20:5232." }
+      }
+    },
+    "trust": {
+      "what": "{{host}}, hiçbir resmî kurumun onaylamadığı bir sertifika gösteriyor; bu bir tür pasaporttur. Panel bunun gerçek olup olmadığını anlayamaz ama siz anlayabilirsiniz. Siz güvenene kadar panel ona adınızı da parolanızı da göndermez.",
+      "compare": "Bu parmak izini (SHA-256) cihazın ayarlarında sertifika, HTTPS veya güvenlik altında gösterdiğiyle karşılaştırın. Farklıysa veya bulamıyorsanız cihaza güvenmeyin: biri parolanızın peşinde olabilir."
+    },
+    "choose": {
+      "title": "Hangi takvimler?",
+      "lead": "{{host}} üzerinde bunlar var. İşaretlediğiniz her biri listede ayrı bir takvim olur.",
+      "calendars_one": "{{count}} takvim bulundu",
+      "calendars_other": "{{count}} takvim bulundu",
+      "known": "Paneldeki adı: {{name}}",
+      "gone": "Artık yok: {{names}}. Kaydettiğinizde panelden çıkarlar.",
+      "act": "Seçimi kaydet",
+      "note": "İşaretsiz olanlar gösterilmez."
+    },
+    "file": {
+      "title": "Dosyadan takvim",
+      "anew": "{{name}} için daha yeni bir dosya",
+      "lead": "Panel dosyayı saklar ve etkinliklerini gösterir. Dosya kendiliğinden güncellenmez: değişikliklerden sonra panele yenisini verin.",
+      "label": "Dosyayı kullan",
+      "note": ".ics ile biter ve en çok {{most}} MB olabilir. Çoğu takvimin ayarlarında “Dışa aktar” bulunur."
+    },
+    "holidays": {
+      "title": "Tatiller",
+      "lead": "Panel bunları kendisi alır, sonraki yıllar için de.",
+      "country": "Ülke",
+      "go_on": "Devam et",
+      "region": "Bölge",
+      "region_note": "Bölge seçilmezse yalnızca bütün ülkede geçerli günler olur.",
+      "whole": "Bütün ülke",
+      "school": "Okul tatilleri de",
+      "show": "Günleri göster",
+      "other": "Başka bir ülke",
+      "service": "Tatil hizmeti",
+      "from": "Tarihlerin kaynağı:"
     },
     "google": {
       "title": "Google takvimi",
@@ -178,6 +326,7 @@
       "step1": "Takvim uygulamasında takvimler düğmesine dokunun. Sonra takvimin yanındaki “i” simgesine dokunun.",
       "step2": "“Herkese Açık Takvim”i açın.",
       "step3": "“Bağlantıyı Paylaş”a, sonra “Kopyala”ya dokunun.",
+      "private": "Herkese açık bağlantı olmadan: uygulamaya özgü parola ile",
       "last": "Bu bir iCloud takvimi olmalıdır. Erişimi sona erdirmek için takvimi aynı yerde yeniden herkese kapatın."
     },
     "icloud": {

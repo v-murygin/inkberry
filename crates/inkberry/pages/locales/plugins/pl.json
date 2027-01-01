@@ -49,10 +49,17 @@
       "lead_none": "Tylko dla wtyczki {{name}}.",
       "back": "Wróć do wtyczki {{name}}, bez innego miejsca"
     },
+    "town": "Miejscowość twojego panelu. Aby podać inną, zastąp wszystko, także liczby.",
     "units": "Jak cały panel: {{units}}",
+    "help": {
+      "open": "Otwórz {{host}}",
+      "steps": "Pokaż kroki",
+      "again": "Skąd to wziąć"
+    },
     "secret": {
       "saved": "Zapisane. Żadna strona już tego nie pokaże. To, co tu wpiszesz, zastąpi to, co zapisane.",
       "moved": "Jeśli zmienisz adres, wpisz ponownie także to.",
+      "goes": "Jeśli wpiszesz tu inny adres, zapisane klucze i hasła tej wtyczki zostaną usunięte.",
       "optional": "Wtyczka działa też bez tego.",
       "forget": "Usuń to, co zapisane",
       "again": "Wpisany klucz lub hasło nie zostały zapisane. Wpisz je jeszcze raz, bo żadna strona ich nie pokazuje."

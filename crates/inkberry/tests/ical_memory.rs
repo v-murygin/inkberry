@@ -1,13 +1,17 @@
 //! Alone in its file, because the limit is shared by the whole process.
 
 use std::fmt::Write;
+use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 
+use inkberry::fetch::calendars::{Around, load_all};
+use inkberry::fetch::holidays::Known;
 use inkberry::fetch::{Fetch, FetchError, FetchRequest, ical};
 use inkberry::job::limit;
+use inkberry_core::change::MOST_CALENDARS;
 use inkberry_core::data::MOST_EVENTS;
 use inkberry_core::i18n::zone;
-use inkberry_core::settings::{Calendar, Link};
+use inkberry_core::settings::{Calendar, Link, Source};
 use jiff::ToSpan;
 use jiff::civil::{Date, date};
 
@@ -94,15 +98,24 @@ impl Fetch for Full {
 #[test]
 fn full_calendars_do_not_add_up() {
     let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
-    let calendars = (0..10).map(|number| Calendar {
+    let calendars = (0..MOST_CALENDARS).map(|number| Calendar {
         name: format!("Calendar {number}"),
-        link: Link::new("https://a.example/").unwrap(),
+        source: Source::Link(Link::new("https://a.example/").unwrap()),
     });
     let calendars: Vec<_> = calendars.collect();
     let place = zone("Europe/Berlin").unwrap();
     let now = "2026-12-29T12:00:00Z".parse().unwrap();
     limit::set(16 << 20);
-    let (fetched, problems) = ical::fetch_all(&Full, &calendars, &place, now);
+    let around = Around {
+        fetch: &Full,
+        accounts: &[],
+        data: Path::new(""),
+        lang: "en",
+        place: &place,
+        now,
+        kept: &Known::default(),
+    };
+    let (fetched, problems) = load_all(&around, &calendars);
     limit::set(usize::MAX);
     let events = fetched.unwrap().events;
     assert_eq!((events.len(), problems.len()), (MOST_EVENTS, 0));

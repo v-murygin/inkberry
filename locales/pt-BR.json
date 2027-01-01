@@ -24,6 +24,22 @@
     "thunderstorm": "Tempestade",
     "unknown": "Desconhecido"
   },
+  "wind": {
+    "calm": "Calmaria",
+    "light": "Vento fraco",
+    "moderate": "Vento moderado",
+    "fresh": "Brisa forte",
+    "strong": "Vento forte",
+    "gale": "Vendaval",
+    "storm": "Tempestade"
+  },
+  "uv": {
+    "low": "baixo",
+    "moderate": "moderado",
+    "high": "alto",
+    "very_high": "muito alto",
+    "extreme": "extremo"
+  },
   "headline": {
     "rain": "Chuva",
     "snow": "Neve",

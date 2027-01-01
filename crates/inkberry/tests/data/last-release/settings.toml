@@ -9,6 +9,7 @@ light = true
 region = "DE"
 rotation = 90
 time_zone = "Europe/Berlin"
+twelve_hours = false
 
 [buttons]
 B = "refresh"
@@ -16,6 +17,12 @@ B = "refresh"
 [[calendars]]
 link = "https://calendar.example/family.ics"
 name = "Family"
+
+[margins]
+bottom = 0
+left = 0
+right = 0
+top = 0
 
 [place]
 latitude = 52.52

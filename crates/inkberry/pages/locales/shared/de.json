@@ -188,6 +188,7 @@
       "unreadable": "{{host}} schickt etwas anderes, als das Plugin braucht.",
       "no_answer": "{{host}} antwortet nicht.",
       "stranger": "{{host}} zeigt ein selbst erstelltes Zertifikat, dem noch niemand vertraut hat. Auf der Seite des Plugins kannst du es vergleichen und ihm vertrauen.",
+      "unknown": "{{host}} zeigt ein Zertifikat, dem noch niemand vertraut hat. Melde dich auf der Seite des Kalenders neu an, um es zu vergleichen.",
       "plain": "Seine Daten lassen sich gerade nicht laden."
     },
     "meanwhile": {
@@ -195,6 +196,7 @@
       "misfit": "Bis das korrigiert ist, nimmt das Plugin den üblichen Wert.",
       "old_data": "Das Panel behält die Daten vom {{date}}, {{time}}. Das Plugin versucht es von selbst weiter.",
       "no_data": "Bis die Daten da sind, zeichnet das Plugin nichts und der Zeitplan überspringt es. Es versucht es von selbst weiter.",
+      "no_air": "Das Plugin läuft ohne die Luftdaten weiter und versucht es von selbst wieder.",
       "no_setting": "Bis dahin zeichnet das Plugin nichts und der Zeitplan überspringt es.",
       "calendar": "Das Panel behält die zuletzt geladenen Termine. Innerhalb von {{pause}} versucht es das wieder.",
       "no_events": "Bis dahin fehlen seine Termine auf dem Panel. Innerhalb von {{pause}} gibt es einen neuen Versuch.",

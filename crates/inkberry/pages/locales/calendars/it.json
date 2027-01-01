@@ -29,7 +29,11 @@
     "wrong": {
       "no_name": "Dai un nome al calendario.",
       "taken": "Esiste già un calendario con questo nome. Scegline un altro per questo.",
-      "too_many": "Ci sono già dieci calendari. Prima scollegane uno."
+      "too_many": "L’elenco contiene al massimo 20 calendari. Prima scollegane uno.",
+      "none": "Spunta almeno un calendario.",
+      "no_user": "Inserisci il tuo nome in questo servizio.",
+      "no_password": "Inserisci la password.",
+      "moved": "L’indirizzo è un altro. Inserisci quindi la sua password: quella salvata va solo al vecchio indirizzo."
     },
     "link": {
       "lead": "Incolla il suo link una volta sola, e i suoi eventi appaiono sul pannello.",
@@ -45,7 +49,13 @@
       "apple": { "name": "Apple", "about": "iPhone, iPad o icloud.com" },
       "google": { "name": "Google", "about": "Per un passaggio serve un computer" },
       "outlook": { "name": "Outlook", "about": "Nel browser, non nell’app" },
-      "other": { "name": "Un altro calendario", "about": "Scuola, associazione, comune, festività" }
+      "other": { "name": "Un altro calendario", "about": "Scuola, associazione o comune" },
+      "account": { "name": "Con nome e password", "about": "iCloud, Nextcloud, Fastmail, Synology, Radicale" },
+      "file": { "name": "Un file", "about": "Un calendario esportato che finisce con .ics" },
+      "holidays": { "name": "Festività", "about": "Festività e vacanze scolastiche, per Paese" }
+    },
+    "without": {
+      "title": "Senza link"
     },
     "no": {
       "where": "Dove trovarlo",
@@ -60,8 +70,8 @@
         "text": "Si chiama {{name}}."
       },
       "old": {
-        "title": "Controlla di nuovo il link",
-        "text": "Il controllo risale a più di 10 minuti fa, o il link è già salvato. Questa volta non è cambiato nulla."
+        "title": "Ricomincia",
+        "text": "Il controllo risale a più di 10 minuti fa, o il calendario è già salvato. Questa volta non è cambiato nulla."
       },
       "google": {
         "title": "Questa è una pagina di Google, non un calendario",
@@ -89,7 +99,7 @@
       },
       "forbidden": {
         "title": "Questo link richiede l’accesso",
-        "text": "{{host}} chiede un nome e una password, e il pannello non può inserirli. Serve un link che si apra senza accesso. Di solito lo danno «Condividi» o «Pubblica»."
+        "text": "{{host}} chiede un nome e una password. Di solito «Condividi» o «Pubblica» danno un link che si apre senza. Oppure fai accedere il pannello."
       },
       "not_found": {
         "title": "A questo link non c’è nulla",
@@ -110,6 +120,54 @@
       "status": {
         "title": "{{host}} ha un problema",
         "text": "Ha risposto con un proprio errore. Il link può essere giusto: riprova più tardi."
+      },
+      "sign_in": {
+        "title": "Il nome o la password non è giusto",
+        "text": "{{host}} non ha fatto entrare il pannello. Molti servizi vogliono una password apposta per ogni app al posto di quella solita."
+      },
+      "digest": {
+        "title": "Il pannello non può accedere lì",
+        "text": "{{host}} accetta solo un vecchio modo di accedere, chiamato Digest. Se è un tuo server, attiva «Basic» nelle sue impostazioni."
+      },
+      "server": {
+        "title": "{{host}} non risponde",
+        "text": "Controlla l’indirizzo. Se è giusto, guarda se il dispositivo è acceso o riprova tra qualche minuto."
+      },
+      "silent": {
+        "title": "{{host}} non risponde",
+        "text": "Riprova tra qualche minuto. Se non si carica nient’altro, controlla internet a casa."
+      },
+      "error": {
+        "title": "{{host}} ha un problema",
+        "text": "Ha risposto con un proprio errore. Riprova più tardi."
+      },
+      "nothing": {
+        "title": "Nessun calendario trovato",
+        "text": "Il pannello ha chiesto a {{host}} e non ha trovato calendari a questo indirizzo. Cerca nel servizio l’indirizzo per CalDAV."
+      },
+      "region": {
+        "title": "Scegli una regione",
+        "text": "Le vacanze scolastiche cambiano da regione a regione."
+      },
+      "no_file": {
+        "title": "Non hai scelto nessun file",
+        "text": "Prima scegli il file del calendario."
+      },
+      "other_file": {
+        "title": "Questo file non è un calendario",
+        "text": "{{host}} contiene qualcos’altro. Esporta di nuovo il calendario come «iCal» o «ICS». Se ottieni un file ZIP, prima estrailo."
+      },
+      "large_file": {
+        "title": "Questo file è troppo grande",
+        "text": "{{host}} contiene più di quanto il pannello possa leggere. Esporta solo il prossimo anno."
+      },
+      "lost_file": {
+        "title": "Il file non è arrivato intero",
+        "text": "Riprova tra un momento."
+      },
+      "card_full": {
+        "title": "La scheda di memoria è piena",
+        "text": "Il pannello non ha posto per questo file. Prima elimina qualche foto o un plugin."
       }
     },
     "found": {
@@ -121,6 +179,11 @@
       "ahead": "Non ha eventi nei prossimi {{days}} giorni.",
       "anyway": "Puoi aggiungerlo lo stesso: quelli nuovi appariranno da soli.",
       "replaces": "Controlla che sia il calendario giusto. Il vecchio link viene sostituito quando premi il pulsante.",
+      "anew": "Ecco che cosa mostrerà {{name}}",
+      "takes": "Controlla che sia giusto. Non è ancora cambiato nulla.",
+      "take": "Mostra questo",
+      "choose": "Scegli di nuovo",
+      "old_file": "Un file non si aggiorna da solo, quindi non ne apparirebbero nemmeno più avanti. Ce n’è uno più recente?",
       "name": "Il suo nome sul pannello",
       "any_name": "Puoi cambiarlo.",
       "where": "Dove mostrarlo",
@@ -133,6 +196,7 @@
       "today": "Funziona. Fonte: {{source}}. Ultimo controllo alle {{time}}.",
       "day": "Funziona. Fonte: {{source}}. Ultimo controllo il giorno {{date}}, ore {{time}}.",
       "new": "Fonte: {{source}}. Non controllato dopo l’ultima modifica.",
+      "file": "Da un file. Non si aggiorna da solo.",
       "loads": "Gli eventi non ci sono ancora. Il pannello li carica per un plugin che mostra questo calendario.",
       "checked": "Il pannello ha appena controllato. Gli eventi arrivano tra un momento.",
       "name": "Nome sul pannello",
@@ -149,12 +213,97 @@
     "still": {
       "title": "Continua a non aprirsi",
       "link": "Il pannello ha appena controllato. Serve un nuovo link.",
-      "silent": "Il pannello ha appena controllato. Riprova tra qualche minuto."
+      "silent": "Il pannello ha appena controllato. Riprova tra qualche minuto.",
+      "other": "Il pannello ha appena controllato. Più sotto trovi che cosa fare.",
+      "wait": "Aspetta fino a domani. Se ancora non funziona, continua qui.",
+      "passes": "Probabilmente passerà da solo."
+    },
+    "anew": {
+      "account": {
+        "title": "L’accesso",
+        "text": "Qui cambi l’indirizzo, il nome o la password e scegli quali calendari di questo accesso si vedono.",
+        "act": "Accedi di nuovo"
+      },
+      "file": {
+        "title": "Il file",
+        "text": "È cambiato qualcosa nel calendario? Esportalo di nuovo e dai al pannello il nuovo file. Il nome e tutto il resto rimangono.",
+        "act": "Usa un file più recente"
+      },
+      "holidays": {
+        "title": "Le festività",
+        "text": "Scegli un altro Paese o un’altra regione, con o senza vacanze scolastiche. Il nome e tutto il resto rimangono.",
+        "act": "Scegli di nuovo"
+      }
     },
     "ask": {
       "title": "Scollegare {{name}}?",
       "events": "I suoi eventi spariscono da questi plugin: {{names}}.",
-      "link": "Il link viene eliminato. Il calendario in sé non cambia."
+      "link": "Il link viene eliminato. Il calendario in sé non cambia.",
+      "account": "Il calendario in sé non cambia. Con l’ultimo calendario di un accesso viene eliminata anche la sua password.",
+      "file": "Il file viene eliminato dal pannello.",
+      "holidays": "Puoi aggiungerle di nuovo quando vuoi."
+    },
+    "sign_in": {
+      "title": "Con nome e password",
+      "icloud": "iCloud con password",
+      "again": "L’accesso a {{host}}",
+      "act": "Accedi con nome e password",
+      "lead": "Il pannello accede e mostra i calendari che trova, poi scegli tu. Li legge soltanto.",
+      "address": "Indirizzo del servizio",
+      "address_note": "L’indirizzo per CalDAV. A casa può iniziare con http: in quel caso la password passa nella tua rete senza cifratura.",
+      "user": "Nome",
+      "apple_user": "Indirizzo email del tuo Apple Account",
+      "password": "Password",
+      "app_password": "Password specifica per l’app",
+      "kept": "Resta sul pannello e la riceve solo questo servizio. Nessuna pagina la mostra più.",
+      "look": "Cerca i calendari",
+      "takes": "Può richiedere un minuto.",
+      "help": "Che cosa inserire",
+      "own_password": "Se il servizio lo permette, crea una password solo per il pannello. Puoi revocarla lì quando vuoi, e quella solita resta a te.",
+      "apple": "Qui Apple non accetta la tua password solita. Accedi ad account.apple.com, apri «Password specifiche per le app» e creane una per il pannello. Così il calendario non deve essere pubblico.",
+      "apple_go": "Apri account.apple.com",
+      "at": {
+        "nextcloud": { "name": "Nextcloud", "text": "L’indirizzo a cui lo apri. In «Sicurezza», nelle sue impostazioni, puoi creare una password per le app." },
+        "fastmail": { "name": "Fastmail", "text": "caldav.fastmail.com, il tuo indirizzo email e una password per le app." },
+        "synology": { "name": "Synology", "text": "L’indirizzo del calendario, sotto «CalDAV» in Synology Calendar." },
+        "radicale": { "name": "Radicale", "text": "Il suo indirizzo con la porta, per esempio http://192.168.1.20:5232." }
+      }
+    },
+    "trust": {
+      "what": "{{host}} mostra un certificato, una specie di passaporto, che nessun ente ufficiale ha confermato. Il pannello non può sapere se è autentico, ma tu sì. Finché non lo consideri attendibile, il pannello non gli invia né il tuo nome né la tua password.",
+      "compare": "Confronta questa impronta (SHA-256) con quella che il dispositivo mostra nelle impostazioni, sotto certificato, HTTPS o sicurezza. Se è diversa o non la trovi, non considerare attendibile il dispositivo: qualcuno potrebbe volere la tua password."
+    },
+    "choose": {
+      "title": "Quali calendari?",
+      "lead": "Questi sono su {{host}}. Ognuno che spunti diventa un calendario a sé nell’elenco.",
+      "calendars_one": "{{count}} calendario trovato",
+      "calendars_many": "{{count}} di calendari trovati",
+      "calendars_other": "{{count}} calendari trovati",
+      "known": "Sul pannello: {{name}}",
+      "gone": "Non ci sono più: {{names}}. Spariscono dal pannello quando salvi.",
+      "act": "Salva la scelta",
+      "note": "Quelli senza spunta non si vedono."
+    },
+    "file": {
+      "title": "Un calendario da un file",
+      "anew": "Un file più recente per {{name}}",
+      "lead": "Il pannello conserva il file e ne mostra gli eventi. Un file non si aggiorna da solo: dopo una modifica, dai al pannello un file nuovo.",
+      "label": "Usa il file",
+      "note": "Finisce con .ics e ha al massimo {{most}} MB. Quasi tutti i calendari hanno «Esporta» nelle impostazioni."
+    },
+    "holidays": {
+      "title": "Festività",
+      "lead": "Il pannello le cerca da solo, anche per i prossimi anni.",
+      "country": "Paese",
+      "go_on": "Continua",
+      "region": "Regione",
+      "region_note": "Senza regione ci sono solo i giorni validi in tutto il Paese.",
+      "whole": "Tutto il Paese",
+      "school": "Anche le vacanze scolastiche",
+      "show": "Mostra i giorni",
+      "other": "Un altro Paese",
+      "service": "Il servizio delle festività",
+      "from": "Le date vengono da"
     },
     "google": {
       "title": "Google Calendar",
@@ -178,6 +327,7 @@
       "step1": "Nell’app Calendario tocca il pulsante dei calendari. Poi tocca la «i» accanto al calendario.",
       "step2": "Attiva «Calendario pubblico».",
       "step3": "Tocca «Condividi link», poi «Copia».",
+      "private": "Senza link pubblico: con una password specifica per l’app",
       "last": "Deve essere un calendario di iCloud. Per terminare l’accesso, disattiva di nuovo «Calendario pubblico»."
     },
     "icloud": {

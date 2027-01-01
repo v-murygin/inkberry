@@ -1,13 +1,17 @@
 {
   "name": "Wetter",
-  "about": "Die Temperatur jetzt, wann Regen kommt und die nächsten Tage.",
+  "about": "Die Temperatur jetzt, wann Regen kommt, die nächsten Tage, Luft und Wind.",
   "views": {
     "days": "Tage",
-    "hours": "Stunden"
+    "hours": "Stunden",
+    "air": "Luft",
+    "details": "Details"
   },
   "first": {
     "days": "Die nächsten Tage",
-    "hours": "Heute Stunde für Stunde"
+    "hours": "Heute Stunde für Stunde",
+    "air": "Luft, UV und Pollen",
+    "details": "Wind, Sonne und Mond"
   },
   "credit": "Wetterdaten von {{name}}",
   "feels_like": "Gefühlt",
@@ -22,5 +26,40 @@
   "sunrise": "Aufgang",
   "sunset": "Untergang",
   "by_day": "Bis zu",
-  "by_night": "Nachts bis"
+  "by_night": "Nachts bis",
+  "gusts": "Böen",
+  "pressure": "Luftdruck",
+  "dew_point": "Taupunkt",
+  "visibility": "Sicht",
+  "moon": "Mond",
+  "no_air": "Noch keine Luftdaten",
+  "air_now": "Luft jetzt",
+  "uv": "UV-Index",
+  "pollen": "Pollen",
+  "no_pollen": "keine",
+  "quality": {
+    "good": "Gut",
+    "fair": "Akzeptabel",
+    "moderate": "Mäßig",
+    "poor": "Schlecht",
+    "very_poor": "Sehr schlecht",
+    "extremely_poor": "Extrem schlecht",
+    "sensitive": "Ungesund für Empfindliche",
+    "unhealthy": "Ungesund",
+    "very_unhealthy": "Sehr ungesund",
+    "hazardous": "Gefährlich"
+  },
+  "amount": {
+    "low": "gering",
+    "moderate": "mittel",
+    "high": "hoch"
+  },
+  "kind": {
+    "alder": "Erle",
+    "birch": "Birke",
+    "grass": "Gräser",
+    "mugwort": "Beifuß",
+    "olive": "Olive",
+    "ragweed": "Ambrosia"
+  }
 }

@@ -229,6 +229,7 @@ impl Form {
                 format!("plugins/{}/photos/{}", id(), escape_all(photo))
             }
             "calendar" | "calendar-name" | "calendar-remove" => self.calendar(self.calendar_name()),
+            "account" => format!("{}/sign-in", self.calendar(None)),
             _ => String::new(),
         }
     }
@@ -258,6 +259,7 @@ impl Form {
             (Change::RenameCalendar { to, .. }, _) => self.calendar(Some(to.trim())),
             (
                 Change::RemoveCalendar { .. }
+                | Change::Account { .. }
                 | Change::Calendar {
                     replaces: false, ..
                 },
@@ -879,6 +881,7 @@ pub(super) fn hidden(change: &Change, settings: &Settings, path: &str) -> Vec<(S
         Change::Remove { .. } => "remove",
         Change::Start => "start",
         Change::Calendar { .. } => "calendar",
+        Change::Account { .. } => "account", // it has a form of its own
         Change::RenameCalendar { .. } => "calendar-name",
         Change::RemoveCalendar { .. } => "calendar-remove",
         Change::Uninstall { .. } => "uninstall", // no form of `/change` has it

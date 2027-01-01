@@ -1,13 +1,17 @@
 {
   "name": "Clima",
-  "about": "A temperatura agora, quando vai chover e os próximos dias.",
+  "about": "A temperatura agora, quando vai chover, os próximos dias, o ar e o vento.",
   "views": {
     "days": "Dias",
-    "hours": "Horas"
+    "hours": "Horas",
+    "air": "Ar",
+    "details": "Detalhes"
   },
   "first": {
     "days": "Os próximos dias",
-    "hours": "Hoje, hora a hora"
+    "hours": "Hoje, hora a hora",
+    "air": "Ar, UV e pólen",
+    "details": "Vento, sol e lua"
   },
   "credit": "Dados do clima: {{name}}",
   "feels_like": "Sensação",
@@ -22,5 +26,40 @@
   "sunrise": "Nascer do sol",
   "sunset": "Pôr do sol",
   "by_day": "Máxima",
-  "by_night": "Mín. noite"
+  "by_night": "Mín. noite",
+  "gusts": "Rajadas",
+  "pressure": "Pressão",
+  "dew_point": "Ponto de orvalho",
+  "visibility": "Visibilidade",
+  "moon": "Lua",
+  "no_air": "Ainda sem dados do ar",
+  "air_now": "Ar agora",
+  "uv": "Índice UV",
+  "pollen": "Pólen",
+  "no_pollen": "nenhum",
+  "quality": {
+    "good": "Boa",
+    "fair": "Razoável",
+    "moderate": "Moderada",
+    "poor": "Ruim",
+    "very_poor": "Muito ruim",
+    "extremely_poor": "Péssima",
+    "sensitive": "Ruim para sensíveis",
+    "unhealthy": "Insalubre",
+    "very_unhealthy": "Muito insalubre",
+    "hazardous": "Perigosa"
+  },
+  "amount": {
+    "low": "baixo",
+    "moderate": "moderado",
+    "high": "alto"
+  },
+  "kind": {
+    "alder": "Amieiro",
+    "birch": "Bétula",
+    "grass": "Gramíneas",
+    "mugwort": "Artemísia",
+    "olive": "Oliveira",
+    "ragweed": "Ambrósia"
+  }
 }

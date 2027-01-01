@@ -29,7 +29,11 @@
     "wrong": {
       "no_name": "Nadaj kalendarzowi nazwę.",
       "taken": "Kalendarz o tej nazwie już jest. Nadaj temu inną.",
-      "too_many": "Jest już dziesięć kalendarzy. Najpierw odłącz któryś z nich."
+      "too_many": "Na liście mieści się najwyżej 20 kalendarzy. Najpierw odłącz któryś z nich.",
+      "none": "Zaznacz co najmniej jeden kalendarz.",
+      "no_user": "Wpisz swoją nazwę w tej usłudze.",
+      "no_password": "Wpisz hasło.",
+      "moved": "Adres jest inny, więc wpisz hasło do niego: zapisane trafia tylko pod stary adres."
     },
     "link": {
       "lead": "Wklej jego link raz, a wydarzenia pojawią się na panelu.",
@@ -45,7 +49,13 @@
       "apple": { "name": "Apple", "about": "iPhone, iPad lub icloud.com" },
       "google": { "name": "Google", "about": "Jeden krok wymaga komputera" },
       "outlook": { "name": "Outlook", "about": "W przeglądarce, nie w aplikacji" },
-      "other": { "name": "Inny kalendarz", "about": "Szkoła, klub, miasto, święta" }
+      "other": { "name": "Inny kalendarz", "about": "Szkoła, klub lub miasto" },
+      "account": { "name": "Z nazwą i hasłem", "about": "iCloud, Nextcloud, Fastmail, Synology, Radicale" },
+      "file": { "name": "Plik", "about": "Wyeksportowany kalendarz z końcówką .ics" },
+      "holidays": { "name": "Święta", "about": "Dni wolne i ferie szkolne, według kraju" }
+    },
+    "without": {
+      "title": "Bez linku"
     },
     "no": {
       "where": "Gdzie go znaleźć",
@@ -60,8 +70,8 @@
         "text": "Nazywa się {{name}}."
       },
       "old": {
-        "title": "Sprawdź link ponownie",
-        "text": "Od sprawdzenia minęło ponad 10 minut albo link jest już zapisany. Teraz nic się nie zmieniło."
+        "title": "Zacznij od nowa",
+        "text": "Od sprawdzenia minęło ponad 10 minut albo kalendarz jest już zapisany. Teraz nic się nie zmieniło."
       },
       "google": {
         "title": "To strona Google, nie kalendarz",
@@ -89,7 +99,7 @@
       },
       "forbidden": {
         "title": "Ten link wymaga logowania",
-        "text": "{{host}} pyta o nazwę i hasło, a panel nie może ich wpisać. Potrzebny jest link, który otwiera się bez logowania. Zwykle daje go „Udostępnij” lub „Opublikuj”."
+        "text": "{{host}} pyta o nazwę i hasło. „Udostępnij” lub „Opublikuj” zwykle daje link, który otwiera się bez nich. Możesz też pozwolić panelowi się zalogować."
       },
       "not_found": {
         "title": "Pod tym linkiem nic nie ma",
@@ -110,6 +120,54 @@
       "status": {
         "title": "{{host}} ma problem",
         "text": "W odpowiedzi przyszedł błąd po tamtej stronie. Link może być dobry: spróbuj ponownie później."
+      },
+      "sign_in": {
+        "title": "Nazwa lub hasło się nie zgadza",
+        "text": "{{host}} nie wpuszcza panelu. Wiele usług wymaga osobnego hasła dla każdej aplikacji zamiast zwykłego."
+      },
+      "digest": {
+        "title": "Panel nie może się tam zalogować",
+        "text": "{{host}} przyjmuje tylko stary sposób logowania o nazwie Digest. Jeśli to twój własny serwer, włącz w jego ustawieniach „Basic”."
+      },
+      "server": {
+        "title": "{{host}} nie odpowiada",
+        "text": "Sprawdź adres. Jeśli jest dobry, zobacz, czy urządzenie jest włączone, albo spróbuj ponownie za kilka minut."
+      },
+      "silent": {
+        "title": "{{host}} nie odpowiada",
+        "text": "Spróbuj ponownie za kilka minut. Jeśli nic innego też się nie wczytuje, sprawdź internet w domu."
+      },
+      "error": {
+        "title": "{{host}} ma problem",
+        "text": "W odpowiedzi przyszedł błąd po tamtej stronie. Spróbuj ponownie później."
+      },
+      "nothing": {
+        "title": "Nie znaleziono kalendarzy",
+        "text": "Panel zapytał {{host}} i pod tym adresem nie znalazł kalendarzy. Poszukaj w usłudze adresu dla CalDAV."
+      },
+      "region": {
+        "title": "Wybierz region",
+        "text": "Ferie szkolne zależą od regionu."
+      },
+      "no_file": {
+        "title": "Nie wybrano pliku",
+        "text": "Najpierw wybierz plik kalendarza."
+      },
+      "other_file": {
+        "title": "Ten plik nie jest kalendarzem",
+        "text": "{{host}} zawiera coś innego. Wyeksportuj kalendarz ponownie jako „iCal” lub „ICS”. Jeśli dostaniesz plik ZIP, najpierw go rozpakuj."
+      },
+      "large_file": {
+        "title": "Ten plik jest za duży",
+        "text": "{{host}} zawiera więcej, niż panel może odczytać. Wyeksportuj tylko najbliższy rok."
+      },
+      "lost_file": {
+        "title": "Plik nie dotarł w całości",
+        "text": "Spróbuj ponownie za chwilę."
+      },
+      "card_full": {
+        "title": "Karta pamięci jest pełna",
+        "text": "Panel nie ma miejsca na ten plik. Najpierw usuń zdjęcia lub wtyczkę."
       }
     },
     "found": {
@@ -121,6 +179,11 @@
       "ahead": "Najbliższe {{days}} dni: brak wydarzeń.",
       "anyway": "Możesz go mimo to dodać: nowe pojawią się same.",
       "replaces": "Sprawdź, czy to właściwy kalendarz. Stary link zostanie zastąpiony, gdy naciśniesz przycisk.",
+      "anew": "To pokaże {{name}}",
+      "takes": "Sprawdź, czy wszystko się zgadza. Nic się jeszcze nie zmieniło.",
+      "take": "Pokaż to",
+      "choose": "Wybierz ponownie",
+      "old_file": "Plik sam się nie aktualizuje, więc później też nic się nie pojawi. Czy jest nowszy?",
       "name": "Nazwa na panelu",
       "any_name": "Możesz ją zmienić.",
       "where": "Gdzie go pokazywać",
@@ -133,6 +196,7 @@
       "today": "Działa. Źródło: {{source}}. Ostatnio sprawdzony o {{time}}.",
       "day": "Działa. Źródło: {{source}}. Ostatnio sprawdzony {{date}}, {{time}}.",
       "new": "Źródło: {{source}}. Jeszcze niesprawdzony od ostatniej zmiany.",
+      "file": "Z pliku. Sam się nie aktualizuje.",
       "loads": "Wydarzeń jeszcze tu nie ma. Panel wczytuje je dla wtyczki, która pokazuje ten kalendarz.",
       "checked": "Panel właśnie to sprawdził. Wydarzenia pojawią się za chwilę.",
       "name": "Nazwa na panelu",
@@ -149,12 +213,98 @@
     "still": {
       "title": "Nadal się nie otwiera",
       "link": "Panel właśnie to sprawdził. Potrzebny jest nowy link.",
-      "silent": "Panel właśnie to sprawdził. Spróbuj ponownie za kilka minut."
+      "silent": "Panel właśnie to sprawdził. Spróbuj ponownie za kilka minut.",
+      "other": "Panel właśnie to sprawdził. Co pomoże, jest poniżej.",
+      "wait": "Poczekaj do jutra. Jeśli nadal nie zadziała, przejdź dalej tutaj.",
+      "passes": "Pewnie samo minie."
+    },
+    "anew": {
+      "account": {
+        "title": "Logowanie",
+        "text": "Tutaj zmienisz adres, nazwę lub hasło i wybierzesz, które kalendarze z tego konta są pokazywane.",
+        "act": "Zaloguj ponownie"
+      },
+      "file": {
+        "title": "Plik",
+        "text": "Coś się zmieniło w kalendarzu? Wyeksportuj go ponownie i przekaż panelowi nowy plik. Nazwa i wszystko inne zostaną.",
+        "act": "Weź nowszy plik"
+      },
+      "holidays": {
+        "title": "Święta",
+        "text": "Wybierz inny kraj lub region, z feriami szkolnymi lub bez. Nazwa i wszystko inne zostaną.",
+        "act": "Wybierz ponownie"
+      }
     },
     "ask": {
       "title": "Odłączyć {{name}}?",
       "events": "Jego wydarzenia znikną z tych wtyczek: {{names}}.",
-      "link": "Link zostanie usunięty. Sam kalendarz się nie zmieni."
+      "link": "Link zostanie usunięty. Sam kalendarz się nie zmieni.",
+      "account": "Sam kalendarz się nie zmieni. Razem z ostatnim kalendarzem konta zostanie usunięte także jego hasło.",
+      "file": "Plik zostanie usunięty z panelu.",
+      "holidays": "Możesz je w każdej chwili dodać ponownie."
+    },
+    "sign_in": {
+      "title": "Z nazwą i hasłem",
+      "icloud": "iCloud z hasłem",
+      "again": "Konto w {{host}}",
+      "act": "Zaloguj z nazwą i hasłem",
+      "lead": "Panel loguje się i pokazuje znalezione kalendarze, a ty wybierasz. Tylko je odczytuje.",
+      "address": "Adres usługi",
+      "address_note": "Adres dla CalDAV. W domu może zaczynać się od http: hasło przechodzi wtedy przez twoją sieć bez szyfrowania.",
+      "user": "Nazwa",
+      "apple_user": "Adres e-mail twojego konta Apple",
+      "password": "Hasło",
+      "app_password": "Hasło aplikacji",
+      "kept": "Zostaje na panelu i dostaje je tylko ta usługa. Żadna strona już go nie pokaże.",
+      "look": "Szukaj kalendarzy",
+      "takes": "To może potrwać minutę.",
+      "help": "Co wpisać",
+      "own_password": "Jeśli usługa to umożliwia, utwórz hasło tylko dla panelu. Możesz je tam w każdej chwili unieważnić, a zwykłe zostaje u ciebie.",
+      "apple": "Apple nie przyjmuje tu zwykłego hasła. Zaloguj się na account.apple.com, otwórz „Hasła aplikacji” i utwórz jedno dla panelu. W ten sposób kalendarz nie musi być publiczny.",
+      "apple_go": "Otwórz account.apple.com",
+      "at": {
+        "nextcloud": { "name": "Nextcloud", "text": "Adres, pod którym go otwierasz. W jego ustawieniach, w części „Bezpieczeństwo”, możesz utworzyć hasło aplikacji." },
+        "fastmail": { "name": "Fastmail", "text": "caldav.fastmail.com, twój adres e-mail i hasło aplikacji." },
+        "synology": { "name": "Synology", "text": "Adres kalendarza z części „CalDAV” w Synology Calendar." },
+        "radicale": { "name": "Radicale", "text": "Jego adres z portem, na przykład http://192.168.1.20:5232." }
+      }
+    },
+    "trust": {
+      "what": "{{host}} pokazuje certyfikat, coś w rodzaju paszportu, którego nie potwierdziła żadna oficjalna instytucja. Panel nie może sprawdzić, czy jest prawdziwy, ale ty możesz. Dopóki nie zaufasz urządzeniu, panel nie wysyła mu ani twojej nazwy, ani hasła.",
+      "compare": "Porównaj ten odcisk (SHA-256) z tym, który urządzenie pokazuje w ustawieniach, pod nazwą certyfikat, HTTPS lub bezpieczeństwo. Jeśli jest inny albo nie możesz go znaleźć, nie ufaj urządzeniu: ktoś może chcieć zdobyć twoje hasło."
+    },
+    "choose": {
+      "title": "Które kalendarze?",
+      "lead": "Te są w {{host}}. Każdy zaznaczony będzie osobnym kalendarzem na liście.",
+      "calendars_one": "Znaleziono {{count}} kalendarz",
+      "calendars_few": "Znaleziono {{count}} kalendarze",
+      "calendars_many": "Znaleziono {{count}} kalendarzy",
+      "calendars_other": "Znaleziono {{count}} kalendarza",
+      "known": "Na panelu: {{name}}",
+      "gone": "Już ich nie ma: {{names}}. Znikną z panelu, gdy zapiszesz.",
+      "act": "Zapisz wybór",
+      "note": "Niezaznaczonych nie widać."
+    },
+    "file": {
+      "title": "Kalendarz z pliku",
+      "anew": "Nowszy plik dla {{name}}",
+      "lead": "Panel zachowuje plik i pokazuje jego wydarzenia. Plik sam się nie aktualizuje: po zmianach przekaż panelowi nowy.",
+      "label": "Weź plik",
+      "note": "Ma końcówkę .ics i najwyżej {{most}} MB. Większość kalendarzy ma w ustawieniach „Eksportuj”."
+    },
+    "holidays": {
+      "title": "Święta",
+      "lead": "Panel pobiera je sam, także na kolejne lata.",
+      "country": "Kraj",
+      "go_on": "Dalej",
+      "region": "Region",
+      "region_note": "Bez regionu są tylko dni wspólne dla całego kraju.",
+      "whole": "Cały kraj",
+      "school": "Także ferie szkolne",
+      "show": "Pokaż dni",
+      "other": "Inny kraj",
+      "service": "Usługa ze świętami",
+      "from": "Daty pochodzą z"
     },
     "google": {
       "title": "Kalendarz Google",
@@ -178,6 +328,7 @@
       "step1": "W aplikacji Kalendarz stuknij w przycisk kalendarzy. Potem stuknij w „i” obok wybranego kalendarza.",
       "step2": "Włącz „Kalendarz publiczny”.",
       "step3": "Stuknij w „Udostępnij łącze”, a potem w „Kopiuj”.",
+      "private": "Bez publicznego linku: z hasłem aplikacji",
       "last": "To musi być kalendarz w iCloud. Aby zakończyć dostęp, wyłącz „Kalendarz publiczny”."
     },
     "icloud": {

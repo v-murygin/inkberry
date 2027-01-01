@@ -16,6 +16,7 @@ mod photos;
 mod plugins;
 mod schedule;
 mod settings;
+mod sources;
 mod start;
 pub mod words;
 
@@ -57,7 +58,7 @@ const TEMPLATES: &[(&str, &str)] = &[
     ("missing.html", include_str!("../../pages/missing.html")),
 ];
 /// They are searched in this order. No name of a text is in two of them.
-const TEXTS: [&[(&str, &str)]; 11] = [
+const TEXTS: [&[(&str, &str)]; 12] = [
     texts!("crates/inkberry/pages/locales/shared"),
     texts!("crates/inkberry/pages/locales/panel"),
     texts!("crates/inkberry/pages/locales/plugins"),
@@ -67,6 +68,7 @@ const TEXTS: [&[(&str, &str)]; 11] = [
     texts!("crates/inkberry/pages/locales/schedule"),
     texts!("crates/inkberry/pages/locales/settings"),
     texts!("crates/inkberry/pages/locales/others"),
+    texts!("crates/inkberry/pages/locales/countries"),
     LOCALES,
     CLDR,
 ];
@@ -129,6 +131,11 @@ pub(super) fn open_routes() -> Router<Arc<Site>> {
 /// The forms of the calendars, beside `/change`.
 pub(super) fn routes() -> Router<Arc<Site>> {
     calendars::routes()
+}
+
+/// Those with a file, see `uploads::long_routes`.
+pub(super) fn long_routes() -> Router<Arc<Site>> {
+    sources::long_routes()
 }
 
 /// What a stranger sees, whatever the address.
@@ -427,6 +434,7 @@ fn make_ready() -> Ready {
         input::TEMPLATES,
         photos::TEMPLATES,
         calendars::TEMPLATES,
+        sources::TEMPLATES,
         schedule::TEMPLATES,
         settings::TEMPLATES,
         others::TEMPLATES,

@@ -16,6 +16,7 @@ use inkberry_core::panel::Description;
 use inkberry_core::settings::{Document, Screen, Settings};
 
 use crate::board::Shared;
+use crate::fetch::calendars;
 use crate::languages::LOCALES;
 use crate::light::Signal;
 use crate::others::{Fault, News, Seen, Staged, catalog, disk};
@@ -223,6 +224,8 @@ impl Keeper {
         self.note(saved, now).map_err(Refusal::NotSaved)?;
         self.document = document;
         self.note_settings();
+        // What stays goes with the next start.
+        let _ = calendars::forget_files(&lock(&self.shared.state).data, &old.settings, &settings);
         if settings.language() != old.settings.language() {
             self.take_plugins();
             let state = &mut *lock(&self.shared.state);

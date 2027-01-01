@@ -18,6 +18,7 @@ use serde_json::{Value, json};
 const COLD: &str = include_str!("../data/weather-cold.json");
 /// Upright panels that are shorter than 480×800: 3 to 4, and the shortest there is.
 const SHORT: [(u32, u32); 2] = [(300, 400), (480, 600)];
+const VIEWS: [&str; 4] = ["days", "hours", "air", "details"];
 const PALETTES: [Palette; 2] = [Palette::Spectra6, Palette::Mono];
 
 /// It is 06:15. The first hour is the present one, 06:00.
@@ -131,21 +132,36 @@ fn in_every_layout(request: &JobRequest) -> Vec<JobRequest> {
         .collect()
 }
 
-/// The request in each view, as it is and with a line of labels.
-fn in_both_views(request: &JobRequest) -> Vec<JobRequest> {
+/// The request in each view, as it is and with a line of labels; air and details only with it, where there is less room.
+fn in_every_view(request: &JobRequest) -> Vec<JobRequest> {
     let line = [Vec::new(), vec![("A".to_owned(), "Next".to_owned())]];
     let with = |view: &str, line| JobRequest {
         view: Some(view.to_owned()),
         line,
         ..request.clone()
     };
-    ["days", "hours"]
+    VIEWS
         .iter()
-        .flat_map(|view| line.clone().map(|line| with(view, line)))
+        .flat_map(|view| {
+            let skipped = if ["air", "details"].contains(view) {
+                1
+            } else {
+                0
+            };
+            let lines = line.iter().skip(skipped);
+            lines
+                .map(|line| with(view, line.clone()))
+                .collect::<Vec<_>>()
+        })
         .collect()
 }
 
-/// Every layout, size, palette and language, in both views.
+/// Every view but the air, which changes little with the weather.
+fn has_wind(request: &JobRequest) -> bool {
+    request.view.as_deref() != Some("air")
+}
+
+/// Every layout, size, palette and language, in every view.
 fn everywhere(sample: &Sample) -> Vec<JobRequest> {
     let mut requests = Vec::new();
     for size in SIZES {
@@ -153,14 +169,14 @@ fn everywhere(sample: &Sample) -> Vec<JobRequest> {
             for (lang, _) in LOCALES {
                 let mut request = request_for(sample, "colour", "days", lang, size);
                 request.surface.palette = palette;
-                requests.extend(in_every_layout(&request).iter().flat_map(in_both_views));
+                requests.extend(in_every_layout(&request).iter().flat_map(in_every_view));
             }
         }
     }
     requests
 }
 
-/// Draws every kind of weather at every size, in both languages and views, and gives everything that went wrong.
+/// Draws every kind of weather at every size, in every language and view, and gives everything that went wrong.
 fn problems_in_any_weather(theme: &str) -> Vec<String> {
     let mut found = Vec::new();
     // The kind, its code, the temperature now and its change each hour, the chance of rain, the wind.
@@ -199,9 +215,9 @@ fn problems_in_any_weather(theme: &str) -> Vec<String> {
                 for (lang, _) in LOCALES {
                     let mut request = request_for(&sample, theme, "days", lang, size);
                     request.locale.imperial = imperial;
-                    for request in in_both_views(&request) {
+                    for request in in_every_view(&request).iter().filter(|its| has_wind(its)) {
                         let (view, labels) = (request.view.as_ref().unwrap(), request.line.len());
-                        let problems = problems(&request).into_iter();
+                        let problems = problems(request).into_iter();
                         found.extend(problems.map(|text| {
                             format!("{name} {now} {size:?} {lang} {view} {labels}: {text}")
                         }));
@@ -224,7 +240,7 @@ fn short_upright_pages_are_whole() {
         for size in SHORT {
             for lang in ["en", "ru", "de"] {
                 let request = request_for(&sample, "colour", "days", lang, size);
-                for request in in_every_layout(&request).iter().flat_map(in_both_views) {
+                for request in in_every_layout(&request).iter().flat_map(in_every_view) {
                     let (file, view) = (&request.plugin.file, request.view.as_ref().unwrap());
                     let problems = problems(&request).into_iter();
                     found.extend(problems.map(|text| {
@@ -240,7 +256,7 @@ fn short_upright_pages_are_whole() {
 
 #[test]
 fn every_page_says_it_in_both_languages() {
-    assert_eq!(open("weather").unwrap().manifest.views, ["days", "hours"]);
+    assert_eq!(open("weather").unwrap().manifest.views, VIEWS);
     for (lang, weekday, texts) in [
         (
             "en",
@@ -266,14 +282,122 @@ fn every_page_says_it_in_both_languages() {
         ),
     ] {
         for request in in_every_layout(&request_for(&berlin(), "colour", "days", lang, SIZES[0])) {
-            for request in in_both_views(&request) {
-                let (page, theme, view) = (html(&request), &request.theme, request.view.unwrap());
+            for view in ["days", "hours"] {
+                let mut request = request.clone();
+                request.view = Some(view.to_owned());
+                let (page, theme) = (html(&request), &request.theme);
                 for text in [">Berlin<", ">6°<", ">2°<"].iter().chain(&texts) {
                     assert!(page.contains(text), "{theme} {view} {text}");
                 }
                 let has_days = page.contains(&format!(">{weekday}<")) && page.contains(">9°<");
                 assert_eq!(has_days, view == "days", "{theme} {view}");
             }
+        }
+    }
+}
+
+#[test]
+fn air_and_details_have_a_large_fact_of_their_own() {
+    for request in in_every_layout(&request(&berlin(), "colour", "air")) {
+        let page = html(&request);
+        for text in ["Fair", "24", "UV index", "Alder", "PM2.5"] {
+            assert!(page.contains(&format!(">{text}<")), "{text}");
+        }
+        assert!(page.contains("Weather data by Open-Meteo.com, CAMS ENSEMBLE"));
+    }
+    for request in in_every_layout(&request(&berlin(), "colour", "details")) {
+        let page = html(&request);
+        for text in [
+            ">19<",
+            "Light wind",
+            ">34<",
+            "1009 hPa",
+            "82%",
+            "14 km",
+            "15:59",
+        ] {
+            assert!(page.contains(text), "{text}");
+        }
+    }
+}
+
+/// South of the equator it is lit on the other side. A page without a place shows it as in the north.
+#[test]
+fn the_moon_is_lit_as_one_sees_it_there() {
+    let (wanes, grows) = ("2026-12-29T05:15:00Z", "2027-01-13T10:00:00Z");
+    for (latitude, now, is_turned) in [
+        (Some(52.52), wanes, true),
+        (Some(52.52), grows, false),
+        (Some(-33.87), wanes, false),
+        (Some(-33.87), grows, true),
+        (None, wanes, true),
+        (None, grows, false),
+    ] {
+        let mut sample = berlin();
+        if let Some(latitude) = latitude {
+            let place = json!({ "latitude": latitude });
+            sample.data.insert("place".to_owned(), place);
+        }
+        for mut request in in_every_layout(&request(&sample, "colour", "details")) {
+            request.now = now.parse().unwrap();
+            let moon = "<g transform=\"rotate(180 50 50)\"><circle";
+            let file = &request.plugin.file;
+            assert_eq!(
+                html(&request).contains(moon),
+                is_turned,
+                "{file} {latitude:?} {now}"
+            );
+        }
+    }
+}
+
+/// The hours of a forecast, which replace old conditions, do not have it.
+#[test]
+fn an_unknown_humidity_has_no_percent() {
+    let mut sample = berlin();
+    sample.data["weather"]["now"]["humidity"] = json!(null);
+    for request in in_every_layout(&request(&sample, "colour", "details")) {
+        let page = html(&request);
+        assert!(
+            page.contains('–') && !page.contains("–%"),
+            "{}",
+            request.plugin.file
+        );
+    }
+}
+
+/// The request for the air can fail alone, and pollen is known only in Europe.
+#[test]
+fn the_air_page_does_without_its_data() {
+    let mut without_pollen = berlin();
+    without_pollen.data["air"]["days"][0]["pollen"] = json!(null);
+    let mut without_air = berlin();
+    without_air.data.remove("air");
+    for (sample, has_word) in [(without_pollen, true), (without_air, false)] {
+        for (size, lang) in [(SIZES[0], "en"), (SIZES[1], "ru"), (SIZES[0], "ru")] {
+            let request = request_for(&sample, "colour", "air", lang, size);
+            for request in in_every_layout(&request) {
+                let page = html(&request);
+                assert_eq!(problems(&request), [""; 0], "{}", request.plugin.file);
+                assert_eq!(page.contains("PM2.5"), has_word);
+                assert!(!page.contains("Alder") && !page.contains("Pollen"));
+                assert!(lang != "en" || page.contains("No data on the air yet") != has_word);
+            }
+        }
+    }
+}
+
+/// The amount stands beside the chance, in the units of the panel; a few drops are not worth a number.
+#[test]
+fn days_show_how_much_it_rains() {
+    let mut sample = berlin();
+    sample.data["weather"]["days"][2]["rain_mm"] = json!(0.1);
+    for size in [SIZES[0], SIZES[1]] {
+        for mut request in in_every_layout(&request_for(&sample, "colour", "days", "en", size)) {
+            let page = html(&request);
+            assert!(page.contains("7 mm") && !page.contains("0.1 mm"));
+            request.locale.imperial = true;
+            assert!(html(&request).contains("0.28″"));
         }
     }
 }
@@ -293,11 +417,20 @@ fn the_wind_has_the_unit_that_was_chosen() {
         sample.settings.extend(unit);
         for (imperial, expected) in [(false, celsius), (true, fahrenheit)] {
             let request = request(&sample, "colour", "days");
-            for mut request in in_every_layout(&request).iter().flat_map(in_both_views) {
+            let requests = in_every_layout(&request);
+            let requests = requests.iter().flat_map(in_every_view);
+            for mut request in requests.filter(has_wind) {
                 request.locale.imperial = imperial;
                 let (file, page) = (&request.plugin.file, html(&request));
                 let units = ["km/h", "mph", "m/s"].map(|unit| page.matches(unit).count());
-                let count = page.matches(&format!(">{expected}<")).count();
+                let (number, unit) = expected.split_once(' ').unwrap();
+
+                let texts = [format!(">{expected}<"), format!(">{number}<")];
+                assert!(
+                    texts.iter().any(|text| page.contains(text)),
+                    "{file} {expected}"
+                );
+                let count = page.matches(unit).count();
                 assert!(count > 0, "{file} {expected}");
                 assert_eq!(count, units.iter().sum::<usize>(), "{file} {expected}");
             }
@@ -309,7 +442,9 @@ fn the_wind_has_the_unit_that_was_chosen() {
 fn the_largest_picture_agrees_with_the_headline() {
     let sample = falling(95, &[15, 16]);
     for request in in_every_layout(&request(&sample, "colour", "days")) {
-        for request in in_both_views(&request) {
+        for view in ["days", "hours"] {
+            let mut request = request.clone();
+            request.view = Some(view.to_owned());
             let page = html(&request);
             let (_, first) = page.split_once("-icon=\"").unwrap();
             let picture = page.split_once("data-picture=\"");
@@ -375,7 +510,7 @@ fn fetching_again_changes_nothing() {
     second.data["weather"]["now"]["time"] = json!("2026-12-29T05:45:00Z");
     let pages = |sample| {
         let layouts = in_every_layout(&request(sample, "colour", "days"));
-        let views = layouts.iter().flat_map(in_both_views);
+        let views = layouts.iter().flat_map(in_every_view);
         views.map(|request| html(&request)).collect::<Vec<_>>()
     };
     assert_eq!(pages(&second), pages(&first));
@@ -447,7 +582,7 @@ fn black_and_white_pages_use_no_colour() {
         request
     });
     let requests = requests.iter().flat_map(in_every_layout);
-    for request in requests.flat_map(|request| in_both_views(&request)) {
+    for request in requests.flat_map(|request| in_every_view(&request)) {
         let html = fill(&request, &Value::Null).unwrap().html;
         let surface = page_surface(&request);
         let rgba = draw(&html, &surface, "en", false).unwrap().rgba;
@@ -510,9 +645,10 @@ fn nothing_runs_off_the_page() {
     // The words for miles are the longest.
     let mut miles = cold();
     miles.settings.insert("speed".to_owned(), json!("mph"));
-    let samples = [berlin(), cold(), at_times(), miles];
+    let samples = [cold(), at_times(), miles];
     let requests = [samples.iter().flat_map(everywhere).collect(), imperial].concat();
-    for request in requests {
+    let requests = requests.into_iter().filter(has_wind);
+    for request in requests.chain(everywhere(&berlin())) {
         let (surface, locale, view) = (page_surface(&request), &request.locale, &request.view);
         assert_eq!(
             problems(&request),
@@ -520,5 +656,72 @@ fn nothing_runs_off_the_page() {
             "{} {surface:?} {locale:?} {view:?}",
             request.plugin.file
         );
+    }
+}
+
+/// All that flies, and that nothing does.
+#[test]
+fn the_air_page_names_the_pollen() {
+    let all = [
+        ("grass", "Grasses", "high"),
+        ("birch", "Birch", "moderate"),
+        ("olive", "Olive", "moderate"),
+        ("alder", "Alder", "low"),
+        ("mugwort", "Mugwort", "low"),
+        ("ragweed", "Ragweed", "low"),
+    ];
+    for count in 0..=all.len() {
+        let mut sample = berlin();
+        let flies = all[..count].iter();
+        let pollen =
+            flies.map(|(kind, _, word)| json!({ "kind": kind, "grains": 5, "word": word }));
+        sample.data["air"]["days"][0]["pollen"] = pollen.collect();
+        for size in [SIZES[0], SIZES[1]] {
+            for request in in_every_layout(&request_for(&sample, "colour", "air", "en", size)) {
+                let (page, file) = (html(&request), &request.plugin.file);
+                assert_eq!(problems(&request), [""; 0], "{file} {count} {size:?}");
+                let places: Vec<_> = all.iter().filter_map(|its| page.find(its.1)).collect();
+                assert_eq!(places.len(), count, "{file}");
+                assert!(places.is_sorted(), "{file}");
+                assert_eq!(page.contains(">none<"), count == 0, "{file}");
+            }
+        }
+    }
+}
+
+/// With a UV index, pollen and numbers that need the most room, and the longest name of a place.
+#[test]
+fn every_word_for_the_air_fits() {
+    let mut sample = berlin();
+    let pollen = |kind: &str| json!({ "kind": kind, "grains": 1234, "word": "moderate" });
+    let kinds = ["ragweed", "mugwort", "birch", "grass", "alder", "olive"];
+    sample.data["air"]["days"][0]["pollen"] = json!(kinds.map(pollen));
+    sample.data["weather"]["days"][0]["uv"] = json!(8.2);
+    sample.data["weather"]["place"] =
+        json!("Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogoch");
+    for (level, word) in [
+        (1, "good"),
+        (2, "fair"),
+        (3, "moderate"),
+        (4, "poor"),
+        (5, "very_poor"),
+        (6, "extremely_poor"),
+        (3, "sensitive"),
+        (4, "unhealthy"),
+        (5, "very_unhealthy"),
+        (6, "hazardous"),
+    ] {
+        let hour = &mut sample.data["air"]["hours"][0];
+        (hour["index"], hour["level"], hour["word"]) = (json!(312), json!(level), json!(word));
+        (hour["pm2_5"], hour["pm10"], hour["ozone"]) = (json!(1108), json!(1164), json!(318));
+        for size in [SIZES[0], SIZES[1], SHORT[0]] {
+            for (lang, _) in LOCALES {
+                let request = request_for(&sample, "colour", "air", lang, size);
+                for request in in_every_layout(&request) {
+                    let file = &request.plugin.file;
+                    assert_eq!(problems(&request), [""; 0], "{file} {word} {size:?} {lang}");
+                }
+            }
+        }
     }
 }

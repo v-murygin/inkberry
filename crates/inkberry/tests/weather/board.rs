@@ -129,6 +129,9 @@ fn small_chances_are_left_out_of_the_hours() {
 #[test]
 fn hours_show_wind_if_the_data_have_it() {
     let mut sample = dry();
+    for hour in hours(&mut sample) {
+        hour["wind_kmh"] = json!(null);
+    }
     let rows = |sample: &Sample| parts(&html(&request(sample, "board", "hours")), "row");
     assert!(
         rows(&sample)

@@ -11,17 +11,19 @@ use serde_json::{Value, json};
 use crate::Map;
 use crate::app::Setup;
 use crate::data::{Place, Shared};
+use crate::home::{Host, host_of, is_home, whole};
 use crate::i18n;
 use crate::image::Palette;
-use crate::manifest::{Ability, Manifest, Setting, SettingKind};
+use crate::manifest::{Ability, Manifest, Needs, Setting, SettingKind};
 use crate::panel::Panel;
 use crate::rights::Rights;
 use crate::settings::{
-    Calendar, Fingerprint, Hours, Margins, Role, Screen, Secret, Settings, Turn,
+    Account, Calendar, Collection, Fingerprint, Hours, Link, Margins, Role, Screen, Secret,
+    Settings, Source, Turn,
 };
 
 const MOST_SCREENS: usize = 40;
-const MOST_CALENDARS: usize = 10;
+pub const MOST_CALENDARS: usize = 20;
 const LONGEST_TEXT: usize = 1000;
 const LONGEST_NAME: usize = 40;
 /// In minutes.
@@ -112,10 +114,19 @@ pub enum Change {
     Start,
     Calendar {
         calendar: Calendar,
-        /// A new link for the calendar with this name.
+        /// A new source for the calendar with this name.
         replaces: bool,
         /// The ids of the screens that shall show the new one. Those that ask for only some
         /// calendars get its name too.
+        shown_by: Vec<String>,
+    },
+    /// Signs in to a server with calendars, or anew to one that is there.
+    Account {
+        /// From `SignIn`. An empty id is a new account.
+        account: Account,
+        /// The names and addresses of all calendars that it has from now on.
+        calendars: Vec<(String, Link)>,
+        /// As above, for those that are new.
         shown_by: Vec<String>,
     },
     /// Also in the setting of every screen that names it.
@@ -148,7 +159,8 @@ pub enum Refusal {
         /// Like `theme`, `days`, `days.weather`, `buttons.B` or `settings.text`.
         field: String,
         /// The key of a text: `unknown`, `no_address`, `too_long`, `too_many`, `out_of_range`, `no_day`,
-        /// `no_name`, `taken` or `first`, for the button that has no other role.
+        /// `no_name`, `taken`, `none`, `no_user`, `no_password`, `moved` or `first`, for the button that
+        /// has no other role.
         reason: &'static str,
     },
     NotSaved(String),
@@ -223,6 +235,14 @@ impl Change {
             Change::Screen { id, .. } => json!(id.as_ref().and_then(screen)),
             Change::Remove { id } => json!(screen(id)),
             Change::Calendar { calendar, .. } => json!(settings.calendar(&calendar.name)),
+            Change::Account { account, .. } => {
+                let known = settings.account(&account.id);
+                let calendars = settings.calendars.iter().filter(|its| its.is_of(account));
+                json!([
+                    known.map(|its| (&its.address, &its.user)),
+                    calendars.collect::<Vec<_>>()
+                ])
+            }
             Change::RenameCalendar { name, .. } | Change::RemoveCalendar { name } => {
                 json!(settings.calendar(name))
             }
@@ -416,26 +436,53 @@ impl Change {
                 calendar,
                 replaces: true,
                 ..
-            } => find_calendar(&mut settings, &calendar.name)?.link = calendar.link,
-            Change::Calendar {
-                mut calendar,
-                shown_by,
-                ..
             } => {
-                let calendars = &settings.calendars;
-                calendar.name = free_name(calendars, &calendar.name, "name")?;
-                check(calendars.len() < MOST_CALENDARS, "name", "too_many")?;
-                let others: Vec<_> = calendars.iter().map(|its| its.name.clone()).collect();
-                choose(&mut settings, &setup.plugins, |id, names| {
-                    let shows_it = shown_by.iter().any(|screen| screen == id);
-                    if shows_it && !names.is_empty() {
-                        names.retain(|name| others.contains(name));
-                        names.push(calendar.name.clone());
-                    } else if !shows_it && names.is_empty() {
-                        names.clone_from(&others);
+                find_calendar(&mut settings, &calendar.name)?.source = calendar.source;
+                settings.drop_accounts();
+            }
+            Change::Calendar {
+                calendar, shown_by, ..
+            } => connect(&mut settings, &setup.plugins, calendar, &shown_by)?,
+            Change::Account {
+                mut account,
+                calendars,
+                shown_by,
+            } => {
+                check(!calendars.is_empty(), "calendar", "none")?;
+                let mut accounts = settings.accounts.iter_mut();
+                if account.id.is_empty() {
+                    let mut ids = (1..).map(|number: usize| number.to_string());
+                    let id = ids.find(|id| setup.settings.account(id).is_none());
+                    account.id = id.expect("the list has an end");
+                    settings.accounts.push(account.clone());
+                } else {
+                    let known = accounts.find(|its| its.id == account.id);
+                    *known.ok_or(Refusal::Changed)? = account.clone();
+                }
+                let is_wanted =
+                    |its: &Calendar| calendars.iter().any(|(name, _)| *name == its.name);
+                let its_own = setup
+                    .settings
+                    .calendars
+                    .iter()
+                    .filter(|its| its.is_of(&account));
+                for gone in its_own.filter(|its| !is_wanted(its)) {
+                    disconnect(&mut settings, &setup.plugins, &gone.name);
+                }
+                for (name, address) in calendars {
+                    let source = Source::Account(Collection {
+                        id: account.id.clone(),
+                        address,
+                    });
+                    let mut known = settings.calendars.iter_mut();
+                    match known.find(|its| its.name == name && its.is_of(&account)) {
+                        Some(known) => known.source = source,
+                        None => {
+                            let calendar = Calendar { name, source };
+                            connect(&mut settings, &setup.plugins, calendar, &shown_by)?;
+                        }
                     }
-                });
-                settings.calendars.push(calendar);
+                }
             }
             Change::RenameCalendar { name, to } => {
                 let mut others = settings.calendars.clone();
@@ -449,12 +496,8 @@ impl Change {
                 });
             }
             Change::RemoveCalendar { name } => {
-                settings.calendars.retain(|calendar| calendar.name != name);
-                choose(&mut settings, &setup.plugins, |_, names| {
-                    if names.iter().any(|its| *its != name) {
-                        names.retain(|its| *its != name);
-                    }
-                });
+                disconnect(&mut settings, &setup.plugins, &name);
+                settings.drop_accounts();
             }
         }
         Ok(settings)
@@ -478,6 +521,107 @@ impl Edit {
             result => result,
         }
     }
+}
+
+/// What a person types to sign in to a server with calendars.
+#[derive(Clone, Debug)]
+pub struct SignIn {
+    /// Of the account that is there already.
+    pub id: Option<String>,
+    pub address: String,
+    pub user: String,
+    /// None: the saved one.
+    pub password: Option<Secret>,
+}
+
+impl SignIn {
+    /// The account as it would be saved. The saved password and the trust in a certificate belong to
+    /// the site that they were meant for: whoever changes the address could send the password to one
+    /// of their own.
+    pub fn account(self, settings: &Settings) -> Result<Account, Refusal> {
+        let address = whole(&self.address).ok_or_else(|| wrong("address", "no_address"))?;
+        // Nobody else may read the password on its way.
+        let address = match (host_of(&address), address.strip_prefix("http://")) {
+            (Ok(Host::Fixed(host)), Some(rest)) if !is_home(host) => format!("https://{rest}"),
+            _ => address,
+        };
+        let user = self.user.trim();
+        check(!user.is_empty(), "user", "no_user")?;
+        check_text(user, "user")?;
+        let is_same_site = |its: &Account| site_of(its.address.url()) == site_of(&address);
+        let known = match &self.id {
+            Some(id) => Some(settings.account(id).ok_or(Refusal::Gone)?),
+            // Whoever signs in once more gets no second account.
+            None => {
+                let mut accounts = settings.accounts.iter();
+                accounts.find(|its| its.user == user && is_same_site(its))
+            }
+        };
+        let same = known.filter(|known| is_same_site(known));
+        let password = self.password.or(same.map(|same| same.password.clone()));
+        let missing = if known.is_some() {
+            "moved"
+        } else {
+            "no_password"
+        };
+        Ok(Account {
+            id: known.map(|known| known.id.clone()).unwrap_or_default(),
+            address: Link::new(&address).map_err(|_| wrong("address", "no_address"))?,
+            user: user.to_owned(),
+            password: password.ok_or_else(|| wrong("secret.password", missing))?,
+            trusted: same.map(|same| same.trusted.clone()).unwrap_or_default(),
+        })
+    }
+}
+
+impl Calendar {
+    /// Whether it is one of this account.
+    pub fn is_of(&self, account: &Account) -> bool {
+        matches!(&self.source, Source::Account(its) if its.id == account.id)
+    }
+}
+
+impl Settings {
+    /// Without calendars an account has no use, and nobody would see that its password is still there.
+    fn drop_accounts(&mut self) {
+        let calendars = &self.calendars;
+        self.accounts
+            .retain(|account| calendars.iter().any(|its| its.is_of(account)));
+    }
+}
+
+/// Adds a calendar. `shown_by` as in `Change::Calendar`.
+fn connect(
+    settings: &mut Settings,
+    plugins: &BTreeMap<String, Arc<Manifest>>,
+    mut calendar: Calendar,
+    shown_by: &[String],
+) -> Result<(), Refusal> {
+    let calendars = &settings.calendars;
+    calendar.name = free_name(calendars, &calendar.name, "name")?;
+    check(calendars.len() < MOST_CALENDARS, "name", "too_many")?;
+    let others: Vec<_> = calendars.iter().map(|its| its.name.clone()).collect();
+    choose(settings, plugins, |id, names| {
+        let shows_it = shown_by.iter().any(|screen| screen == id);
+        if shows_it && !names.is_empty() {
+            names.retain(|name| others.contains(name));
+            names.push(calendar.name.clone());
+        } else if !shows_it && names.is_empty() {
+            names.clone_from(&others);
+        }
+    });
+    settings.calendars.push(calendar);
+    Ok(())
+}
+
+/// Takes a calendar away, also out of the settings. A screen that showed only this one then shows none.
+fn disconnect(settings: &mut Settings, plugins: &BTreeMap<String, Arc<Manifest>>, name: &str) {
+    settings.calendars.retain(|calendar| calendar.name != name);
+    choose(settings, plugins, |_, names| {
+        if names.iter().any(|its| *its != name) {
+            names.retain(|its| *its != name);
+        }
+    });
 }
 
 fn find_calendar<'a>(settings: &'a mut Settings, name: &str) -> Result<&'a mut Calendar, Refusal> {
@@ -651,14 +795,18 @@ fn leads_elsewhere(manifest: &Manifest, old: &Map, new: &Map) -> bool {
         };
         let site = |settings: &Map| {
             let typed = manifest.settings_with(settings).remove(key);
-            let typed = typed.and_then(|typed| Some(typed.as_str()?.trim().to_ascii_lowercase()));
-            let typed = typed.unwrap_or_default();
-            let (scheme, rest) = typed.split_once("://").unwrap_or(("", &typed));
-            let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
-            format!("{scheme}://{host}")
+            site_of(typed.as_ref().and_then(Value::as_str).unwrap_or_default())
         };
         site(old) != site(new)
     })
+}
+
+/// Scheme, host and port of a typed address.
+fn site_of(typed: &str) -> String {
+    let typed = typed.trim().to_ascii_lowercase();
+    let (scheme, rest) = typed.split_once("://").unwrap_or(("", &typed));
+    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    format!("{scheme}://{host}")
 }
 
 fn check_values(values: &Map, manifest: &Manifest, panel: &Panel) -> Result<(), Refusal> {
@@ -687,7 +835,8 @@ pub fn offered<'a>(manifest: &'a Manifest, panel: &Panel) -> impl Iterator<Item 
     let has_color = panel.palette != Palette::Mono;
     let settings = manifest.settings.iter();
     settings.filter(move |setting| match setting.needs {
-        Some(Ability::Color) => has_color,
-        None => true,
+        Some(Needs::Panel(Ability::Color)) => has_color,
+        // The form holds it also while it does not apply, so that its value stays.
+        Some(Needs::Setting { .. }) | None => true,
     })
 }

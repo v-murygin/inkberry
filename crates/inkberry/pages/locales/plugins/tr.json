@@ -45,10 +45,17 @@
       "lead_none": "Yalnızca {{name}} eklentisi için.",
       "back": "Başka konum seçmeden {{name}} eklentisine dön"
     },
+    "town": "Panelinizin bulunduğu yer. Başka bir yer için sayılar dahil hepsini değiştirin.",
     "units": "Bütün panelle aynı: {{units}}",
+    "help": {
+      "open": "{{host}} adresini aç",
+      "steps": "Adımları göster",
+      "again": "Nereden alınır"
+    },
     "secret": {
       "saved": "Kaydedildi. Hiçbir sayfa bunu yeniden göstermez. Buraya girdiğiniz onun yerine geçer.",
       "moved": "Adresi değiştirirseniz bunu da yeniden girin.",
+      "goes": "Buraya başka bir adres girerseniz bu eklentinin kayıtlı anahtarları ve parolaları silinir.",
       "optional": "Eklenti bu olmadan da çalışır.",
       "forget": "Kaydedileni kaldır",
       "again": "Yazdığınız anahtar veya parola kaydedilmedi. Yeniden girin, çünkü hiçbir sayfa onu göstermez."

@@ -2,12 +2,12 @@
 //! the page of each. All plugins share one list. The plugin in the address, `from` in a form, says
 //! where one came from and which way leads back.
 //!
-//! The forms with a link of a calendar, beside those of `form`:
+//! The forms with a link of a calendar, beside those of `form` and `sources`:
 //!
 //! - `/calendars/try`: `link` and, if it is a new one for a calendar, `replace`, its name
 //! - `/calendars/add`: `tried`, the number of what was found; `name`; `in`, the id of each plugin
 //!   that shall show it
-//! - `/calendars/new-link`: `tried` and `replace`
+//! - `/calendars/new-link`: `tried` and `replace`; also for a source that is no link
 //! - `/calendars/again`: `name`
 
 use std::collections::BTreeMap;
@@ -26,18 +26,20 @@ use inkberry_core::app::{Event, Feed};
 use inkberry_core::change::{Change, Edit};
 use inkberry_core::data::{CalendarEvent, Shared};
 use inkberry_core::i18n::lower;
-use inkberry_core::settings::{Calendar, Link};
+use inkberry_core::settings::{Calendar, Link, Source};
 use jiff::Timestamp;
 use jiff::civil::Date;
 use minijinja::context;
 use minijinja::value::{Serde, Value};
 use serde_json::json;
 use tokio::sync::oneshot;
+use tokio::time::sleep;
 
 use super::form::Form;
+use super::sources::{self, Attempt, Uploaded};
 use super::{Visit, again, missing, words};
 use crate::fetch::escape_all;
-use crate::fetch::ical::{Fault, SHOWN_DAYS};
+use crate::fetch::ical::{Fault, SHOWN_DAYS, Trial};
 use crate::plugins::{LONGEST_NAME, cut};
 use crate::problems::{Cause, Kind, Problem, Topic, shows_calendar};
 use crate::web::advice::{self, advice, host, source};
@@ -65,70 +67,90 @@ const MOST: usize = 10;
 /// Between two looks at the same calendar.
 const CHECK_EVERY: Duration = Duration::from_secs(60);
 
-/// What was found behind a link that is not saved yet.
-pub struct Tried {
+/// What a phone can save, but has not yet.
+pub(super) struct Waiting<T> {
     /// Its name in the form.
-    number: String,
+    pub number: String,
     /// The one that has sent it, and nobody else can save it.
     phone: u32,
     at: Duration,
-    link: Link,
-    name: Option<String>,
+    pub what: T,
+}
+
+/// A calendar that opens.
+pub(super) struct Tried {
+    pub source: Source,
+    pub name: Option<String>,
     events: Vec<CalendarEvent>,
-    /// The name of the calendar that gets the link, and what its change has seen.
+    /// The name of the calendar that gets the source, and what its change has seen.
     replaces: Option<(String, u64)>,
+    /// That of the source. Without being saved it goes with this.
+    file: Option<Uploaded>,
 }
 
 /// The last look at a saved calendar.
 struct Checked {
-    link: Link,
+    source: Source,
     at: Duration,
     /// None: it is still going on.
     result: Option<Result<(), Fault>>,
 }
 
-/// What the program has seen behind links, on the clock of `Now::steady`.
+/// What the program has seen of calendars, on the clock of `Now::steady`.
 #[derive(Default)]
 pub struct Trials {
-    tried: Vec<Tried>,
+    tried: Vec<Waiting<Tried>>,
+    /// Sign-ins, with their passwords.
+    attempts: Vec<Waiting<Attempt>>,
     /// By the names of the calendars.
     checked: BTreeMap<String, Checked>,
 }
 
+impl<T> Waiting<T> {
+    pub fn new(site: &Site, phone: u32, what: T) -> Waiting<T> {
+        Waiting {
+            number: hex(&random::<16>()),
+            phone,
+            at: (site.links.now)().steady,
+            what,
+        }
+    }
+}
+
 impl Trials {
-    fn keep(&mut self, tried: Tried) {
-        self.tried.push(tried);
-        let old = self.tried.len().saturating_sub(MOST);
-        self.tried.drain(..old);
+    fn tried(&mut self) -> &mut Vec<Waiting<Tried>> {
+        &mut self.tried
     }
 
-    fn take(&mut self, number: &str, phone: u32, now: Duration) -> Option<Tried> {
-        self.tried.retain(|its| now.saturating_sub(its.at) < KEEP);
-        let mut all = self.tried.iter();
-        let place = all.position(|its| its.number == number && its.phone == phone)?;
-        Some(self.tried.remove(place))
+    pub(super) fn attempts(&mut self) -> &mut Vec<Waiting<Attempt>> {
+        &mut self.attempts
+    }
+
+    fn forget_old(&mut self, now: Duration) {
+        forget_old(&mut self.tried, now);
+        forget_old(&mut self.attempts, now);
     }
 
     /// What came of the last look, or None after noting that a new one begins.
-    fn check(&mut self, name: &str, link: &Link, now: Duration) -> Option<Checked> {
+    fn check(&mut self, name: &str, source: &Source, now: Duration) -> Option<Checked> {
         self.checked
             .retain(|_, its| now.saturating_sub(its.at) < CHECK_EVERY);
         if let Some(Checked {
-            link: old,
+            source: old,
             at,
             result,
         }) = self.checked.get(name)
-            && old == link
+            && old == source
         {
-            let link = link.clone();
+            let source = source.clone();
             return Some(Checked {
-                link,
+                source,
                 at: *at,
                 result: *result,
             });
         }
         let begun = Checked {
-            link: link.clone(),
+            source: source.clone(),
             at: now,
             result: None,
         };
@@ -137,8 +159,45 @@ impl Trials {
     }
 }
 
+fn forget_old<T>(all: &mut Vec<Waiting<T>>, now: Duration) {
+    all.retain(|its| now.saturating_sub(its.at) < KEEP);
+}
+
+/// Until its time is over, although nobody opens a page then: it can have a password, or a file on
+/// the card.
+pub(super) fn keep<T>(
+    site: &Arc<Site>,
+    list: fn(&mut Trials) -> &mut Vec<Waiting<T>>,
+    one: Waiting<T>,
+) {
+    let mut trials = lock(&site.trials);
+    let all = list(&mut trials);
+    forget_old(all, one.at);
+    all.push(one);
+    let old = all.len().saturating_sub(MOST);
+    all.drain(..old);
+    let site = site.clone();
+    tokio::spawn(async move {
+        sleep(KEEP).await;
+        let now = (site.links.now)().steady;
+        lock(&site.trials).forget_old(now);
+    });
+}
+
+pub(super) fn take<T>(
+    all: &mut Vec<Waiting<T>>,
+    number: &str,
+    phone: u32,
+    now: Duration,
+) -> Option<Waiting<T>> {
+    forget_old(all, now);
+    let mut each = all.iter();
+    let place = each.position(|its| its.number == number && its.phone == phone)?;
+    Some(all.remove(place))
+}
+
 pub(super) fn routes() -> Router<Arc<Site>> {
-    Router::new()
+    sources::routes()
         .route("/calendars/try", post(try_link))
         .route("/calendars/add", post(save))
         .route("/calendars/new-link", post(save))
@@ -150,7 +209,27 @@ pub(super) fn address(from: &str, name: &str) -> String {
     format!("{}/calendar?name={}", plugin(from), escape_all(name))
 }
 
-fn plugin(from: &str) -> String {
+/// The page with the form for this kind of source, if that is not the one for a link.
+fn source_address(from: &str, source: &Source) -> Option<String> {
+    let page = match kind(source) {
+        "link" => return None,
+        "account" => "sign-in",
+        kind => kind,
+    };
+    Some(format!("{}/calendars/add/{page}", plugin(from)))
+}
+
+/// As the keys of texts have it.
+fn kind(source: &Source) -> &'static str {
+    match source {
+        Source::Link(_) => "link",
+        Source::Account(_) => "account",
+        Source::File(_) => "file",
+        Source::Holidays(_) => "holidays",
+    }
+}
+
+pub(super) fn plugin(from: &str) -> String {
     format!("/plugins/{}", escape_all(from))
 }
 
@@ -189,6 +268,11 @@ pub(super) fn page(visit: &Visit) -> Option<String> {
     match *rest {
         ["calendar"] => visit.calendar(from, visit.query.get("name")?, &Said::default()),
         ["calendars", "add"] => Some(visit.connect(from, None)),
+        [
+            "calendars",
+            "add",
+            source @ ("sign-in" | "file" | "holidays"),
+        ] => visit.source_page(from, source),
         ["calendars", "add", provider] if PROVIDERS.contains(&provider) => {
             Some(visit.steps(from, provider))
         }
@@ -206,14 +290,13 @@ struct Said {
 }
 
 /// Reads a form of a calendar. The visit is that of the page which had it.
-fn begin(
+pub(super) fn begin(
     site: &Site,
     phone: Phone,
     headers: &HeaderMap,
     uri: &Uri,
-    body: &[u8],
+    mut form: Form,
 ) -> Result<(Form, Visit), Response> {
-    let mut form = Form::parse(body);
     form.set("change", ["calendar".to_owned()]);
     let from = form.get("from").unwrap_or_default();
     let mut visit = site.visit(Some(phone), headers, uri, String::new());
@@ -247,7 +330,7 @@ async fn try_link(
     body: Bytes,
 ) -> Response {
     let id = phone.id;
-    let (form, visit) = match begin(&site, phone, &headers, &uri, &body) {
+    let (form, visit) = match begin(&site, phone, &headers, &uri, Form::parse(&body)) {
         Ok(begun) => begun,
         Err(answer) => return answer,
     };
@@ -258,53 +341,73 @@ async fn try_link(
     };
     let link = advice::address(form.get("link").unwrap_or_default());
     let Some(link) = link.and_then(|link| Link::new(&link).ok()) else {
-        return refuse(visit.answer("no_address", from, None, None));
+        return refuse(visit.answer("no_address", from, "", None));
     };
     let calendars = &visit.state.setup.settings.calendars;
-    let same = calendars.iter().find(|calendar| calendar.link == link);
+    let same = calendars
+        .iter()
+        .find(|its| its.source.link() == Some(&link));
     if let Some(same) = same.filter(|same| replace != Some(&same.name)) {
         return refuse(visit.connected(from, &same.name));
     }
     if let Some(key) = advice(&link, None) {
-        return refuse(visit.answer(key, from, Some(&link), None));
+        return refuse(visit.answer(key, from, host(&link), None));
     }
-    let tried = match open(&site, &link).await {
-        Ok(trial) => trial,
+    let source = Source::Link(link.clone());
+    match look(&site, &visit, id, (from, replace), source, None).await {
+        Ok(page) => Html(page).into_response(),
         Err(fault) => {
             let key = advice(&link, Some(&fault)).unwrap_or("no_answer");
-            return refuse(visit.answer(key, from, Some(&link), Some(fault)));
+            refuse(visit.answer(key, from, host(&link), Some(fault)))
         }
-    };
+    }
+}
+
+/// Opens a calendar and keeps it for the page that shows what is there. With a name that page
+/// replaces the source of this calendar.
+pub(super) async fn look(
+    site: &Arc<Site>,
+    visit: &Visit,
+    phone: u32,
+    (from, replace): (&str, Option<&str>),
+    source: Source,
+    file: Option<Uploaded>,
+) -> Result<String, Fault> {
+    let trial = open(site, &source).await?;
     let replaces = replace.map(|name| {
         let change = Change::RemoveCalendar {
             name: name.to_owned(),
         };
         (name.to_owned(), change.seen(&visit.state.setup.settings))
     });
-    let mut events = tried.events;
+    let mut events = trial.events;
     events.truncate(EVENTS);
+    let proposed = match (&source, &file) {
+        (Source::Holidays(_), _) => Some(visit.text("calendars.sources.holidays.name")),
+        (_, Some(file)) => trial.name.or_else(|| file.title()),
+        _ => trial.name,
+    };
     let tried = Tried {
-        number: hex(&random::<16>()),
-        phone: id,
-        at: (site.links.now)().steady,
-        link,
-        name: tried.name,
+        source,
+        name: proposed,
         events,
         replaces,
+        file,
     };
+    let tried = Waiting::new(site, phone, tried);
     let page = visit.found(from, &tried);
-    lock(&site.trials).keep(tried);
-    Html(page).into_response()
+    keep(site, Trials::tried, tried);
+    Ok(page)
 }
 
-async fn open(site: &Site, link: &Link) -> Result<crate::fetch::ical::Trial, Fault> {
+async fn open(site: &Site, source: &Source) -> Result<Trial, Fault> {
     let (answer, tried) = oneshot::channel();
     let answer = Box::new(|result| drop(answer.send(result))); // the phone may have gone
-    (site.links.try_link)((link.clone(), answer));
+    (site.links.try_calendar)((source.clone(), answer));
     tried.await.unwrap_or(Err(Fault::NoAnswer))
 }
 
-/// Saves what was found behind a link: a new calendar, or a new link of one.
+/// Saves what was found: a new calendar, or a new source of one.
 async fn save(
     Of(site): Of<Arc<Site>>,
     Extension(phone): Extension<Phone>,
@@ -313,7 +416,7 @@ async fn save(
     body: Bytes,
 ) -> Response {
     let id = phone.id;
-    let (form, mut visit) = match begin(&site, phone, &headers, &uri, &body) {
+    let (form, mut visit) = match begin(&site, phone, &headers, &uri, Form::parse(&body)) {
         Ok(begun) => begun,
         Err(answer) => return answer,
     };
@@ -321,11 +424,13 @@ async fn save(
     let replace = form.get("replace").map(str::to_owned);
     let number = form.get("tried").unwrap_or_default();
     let now = (site.links.now)().steady;
-    let tried = lock(&site.trials).take(number, id, now);
-    let tried =
-        tried.filter(|tried| tried.replaces.as_ref().map(|(name, _)| name) == replace.as_ref());
+    let tried = take(&mut lock(&site.trials).tried, number, id, now);
+    let tried = tried.filter(|its| {
+        let replaces = its.what.replaces.as_ref();
+        replaces.map(|(name, _)| name) == replace.as_ref()
+    });
     let Some(mut tried) = tried else {
-        let answer = visit.answer("old", &from, None, None);
+        let answer = visit.answer("old", &from, "", None);
         let page = visit.link_page(&from, replace.as_deref(), answer);
         return (StatusCode::UNPROCESSABLE_ENTITY, Html(page)).into_response();
     };
@@ -333,12 +438,12 @@ async fn save(
     let change = Change::Calendar {
         calendar: Calendar {
             name: name.unwrap_or_default().to_owned(),
-            link: tried.link.clone(),
+            source: tried.what.source.clone(),
         },
         replaces: replace.is_some(),
         shown_by: form.all("in").map(str::to_owned).collect(),
     };
-    let seen = match &tried.replaces {
+    let seen = match &tried.what.replaces {
         Some((_, seen)) => *seen,
         None => change.seen(&visit.state.setup.settings),
     };
@@ -346,7 +451,19 @@ async fn save(
         change: change.clone(),
         seen,
     };
-    match site.save(edit).await {
+    // Goes on if the phone goes: its file has to stay once the settings name it.
+    let saving = tokio::spawn({
+        let site = site.clone();
+        async move {
+            let saved = site.save(edit).await;
+            if let (Ok(_), Some(file)) = (&saved, &mut tried.what.file) {
+                file.stays();
+            }
+            (saved, tried)
+        }
+    });
+    let (saved, mut tried) = saving.await.expect("nobody stops it");
+    match saved {
         Ok(saved) => {
             if let Some(name) = replace {
                 works(&site, &mut visit, &name); // or it says so again
@@ -357,7 +474,7 @@ async fn save(
             let settings = lock(&site.state).setup.settings.clone();
             visit.state.setup.settings = settings;
             // The person sees now how things are.
-            if let Some((_, seen)) = &mut tried.replaces {
+            if let Some((_, seen)) = &mut tried.what.replaces {
                 *seen = change.seen(&visit.state.setup.settings);
             }
             let status = status(&refusal);
@@ -368,13 +485,13 @@ async fn save(
                 true => visit.found(&from, &tried),
                 false => again(&visit),
             };
-            lock(&site.trials).keep(tried);
+            keep(&site, Trials::tried, tried);
             (status, Html(page)).into_response()
         }
     }
 }
 
-/// Opens the link of a saved calendar now, at most once a minute.
+/// Opens a saved calendar now, at most once a minute.
 async fn check_now(
     Of(site): Of<Arc<Site>>,
     Extension(phone): Extension<Phone>,
@@ -382,21 +499,21 @@ async fn check_now(
     uri: Uri,
     body: Bytes,
 ) -> Response {
-    let (form, mut visit) = match begin(&site, phone, &headers, &uri, &body) {
+    let (form, mut visit) = match begin(&site, phone, &headers, &uri, Form::parse(&body)) {
         Ok(begun) => begun,
         Err(answer) => return answer,
     };
     let from = form.get("from").unwrap_or_default();
     let name = form.get("name").unwrap_or_default();
     let calendar = visit.state.setup.settings.calendar(name).cloned();
-    let Some(Calendar { link, .. }) = calendar else {
+    let Some(Calendar { source, .. }) = calendar else {
         return Redirect::to(&plugin(from)).into_response();
     };
-    let last = lock(&site.trials).check(name, &link, (site.links.now)().steady);
+    let last = lock(&site.trials).check(name, &source, (site.links.now)().steady);
     let result = match last {
         Some(last) => last.result,
         None => {
-            let result = open(&site, &link).await.map(|_| ());
+            let result = open(&site, &source).await.map(|_| ());
             if let Some(checked) = lock(&site.trials).checked.get_mut(name) {
                 checked.result = Some(result);
             }
@@ -469,13 +586,13 @@ impl Visit {
         // Hidden fields tell a form without any box ticked from one without the setting.
         let gone = names.into_iter().filter(|_| is_none).map(str::to_owned);
         let gone: Vec<_> = gone.chain((!is_none).then(String::new)).collect();
-        let rows = settings.calendars.iter().map(|Calendar { name, link }| {
+        let rows = settings.calendars.iter().map(|Calendar { name, source }| {
             let problem = self.calendar_problem(name);
             let is_broken = problem.is_some();
             let next = self.events_of(name).next().map(|event| self.next(event));
             context! {
                 name,
-                source => source(link),
+                source => self.origin(source),
                 next,
                 bad => problem.map(|problem| self.not_opened(problem.since)),
                 address => from.map(|from| address(from, name)),
@@ -607,7 +724,7 @@ impl Visit {
 
     /// The page with the field for a link: that of the calendar which gets a new one, or that to
     /// connect one.
-    fn link_page(&self, from: &str, replace: Option<&str>, answer: Value) -> String {
+    pub(super) fn link_page(&self, from: &str, replace: Option<&str>, answer: Value) -> String {
         let answer = Some(answer);
         let page = replace.and_then(|name| {
             let said = Said {
@@ -638,14 +755,13 @@ impl Visit {
         self.render("steps.html", page)
     }
 
-    /// Why a link was not taken, and what helps. It names the host at most.
-    fn answer(&self, key: &str, from: &str, link: Option<&Link>, fault: Option<Fault>) -> Value {
-        let host = link.map(host).unwrap_or_default();
+    /// Why a calendar was not taken, and what helps. `host` is the site, or the name of a file.
+    pub(super) fn answer(&self, key: &str, from: &str, host: &str, fault: Option<Fault>) -> Value {
         let guide = match key {
             "google" | "google_public" => Some("/google"),
             "outlook" => Some("/outlook"),
             "icloud" => Some("/icloud"),
-            "forbidden" => Some(""),
+            "forbidden" => Some("/sign-in"),
             _ => None,
         };
         let status = match fault {
@@ -660,7 +776,7 @@ impl Visit {
             status,
             more => guide.map(|guide| context! {
                 address => format!("{}/calendars/add{guide}", plugin(from)),
-                name => self.text("calendars.no.where"),
+                name => self.text(if key == "forbidden" { "calendars.sign_in.act" } else { "calendars.no.where" }),
             }),
         }
     }
@@ -675,17 +791,12 @@ impl Visit {
         }
     }
 
-    /// What is behind a link, before it is saved.
-    fn found(&self, from: &str, tried: &Tried) -> String {
+    /// What is in a calendar, before it is saved.
+    fn found(&self, from: &str, tried: &Waiting<Tried>) -> String {
+        let (number, tried) = (&tried.number, &tried.what);
         let settings = &self.state.setup.settings;
         let replaces = tried.replaces.as_ref().map(|(name, _)| name);
-        let screens = settings.screens.iter().filter(|screen| {
-            let its = self.state.setup.screen(&screen.id);
-            its.is_some_and(|(screen, manifest)| !manifest.calendars(&screen.settings).is_empty())
-        });
-        let screens: Vec<_> = screens
-            .map(|screen| context! { id => &screen.id, title => self.title(&screen.id) })
-            .collect();
+        let screens = self.choosing();
         let form = self.refused.as_ref().map(|(form, _)| form);
         let mut typed = form.map(Form::by_name);
         if let Some(typed) = &mut typed {
@@ -693,20 +804,26 @@ impl Visit {
         }
         let old = replaces.and_then(|name| settings.calendar(name));
         let drawn = old.map(|old| {
-            context! { theirs => source(&old.link), yours => source(&tried.link) }
+            context! { theirs => self.origin(&old.source), yours => self.origin(&tried.source) }
         });
         let name = replaces.map(|name| self.quoted(name));
         let page = context! {
             from,
-            back => match replaces {
-                Some(name) => address(from, name),
-                None => format!("{}/calendars/add", plugin(from)),
+            back => match (source_address(from, &tried.source), replaces) {
+                (Some(page), Some(name)) => format!("{page}?replace={}", escape_all(name)),
+                (Some(page), None) => page,
+                (None, Some(name)) => address(from, name),
+                (None, None) => format!("{}/calendars/add", plugin(from)),
             },
-            number => &tried.number,
+            kind => kind(&tried.source),
+            number,
             replaces,
             name,
             was_broken => replaces.is_some_and(|name| self.calendar_problem(name).is_some()),
-            proposed => self.free_name(tried.name.as_deref().unwrap_or(source(&tried.link))),
+            proposed => match &tried.name {
+                Some(name) => self.free_name(name, &[]),
+                None => self.free_name(&self.origin(&tried.source), &[]),
+            },
             // Without another calendar a plugin can only show this one.
             asks => screens.len() > 1 && !settings.calendars.is_empty(),
             screens,
@@ -718,21 +835,43 @@ impl Visit {
         self.render("found.html", page)
     }
 
-    /// The name, or with a number if a calendar has it already.
-    fn free_name(&self, name: &str) -> String {
+    /// The plugins that show chosen calendars, not all. They are asked about a new one.
+    pub(super) fn choosing(&self) -> Vec<Value> {
+        let screens = self.state.setup.settings.screens.iter().filter(|screen| {
+            let its = self.state.setup.screen(&screen.id);
+            its.is_some_and(|(screen, manifest)| !manifest.calendars(&screen.settings).is_empty())
+        });
+        screens
+            .map(|screen| context! { id => &screen.id, title => self.title(&screen.id) })
+            .collect()
+    }
+
+    /// Whose it is, for a person.
+    fn origin(&self, its: &Source) -> String {
+        match its {
+            Source::Link(link) => source(link).to_owned(),
+            Source::Account(its) => source(&its.address).to_owned(),
+            Source::File(_) => self.text("calendars.sources.file.name"),
+            Source::Holidays(its) => self.country(&its.country),
+        }
+    }
+
+    /// The name, or with a number if a calendar or one of the `others` has it already.
+    pub(super) fn free_name(&self, name: &str, others: &[String]) -> String {
         let later = (2..).map(|number| {
             let number = format!(" {number}");
             cut(name, LONGEST_NAME - number.len()) + &number
         });
         let mut names = iter::once(cut(name, LONGEST_NAME)).chain(later);
-        let is_free = |name: &String| self.state.setup.settings.calendar(name).is_none();
+        let settings = &self.state.setup.settings;
+        let is_free = |name: &String| settings.calendar(name).is_none() && !others.contains(name);
         names.find(is_free).expect("the list has an end")
     }
 
     /// The page of one calendar.
     fn calendar(&self, from: &str, name: &str, said: &Said) -> Option<String> {
         let setup = &self.state.setup;
-        let Calendar { link, .. } = setup.settings.calendar(name)?;
+        let Calendar { source, .. } = setup.settings.calendar(name)?;
         let problem = self.calendar_problem(name);
         let broken = problem.map(|problem| {
             let words = words::problem(problem, &self.state, &self.lang);
@@ -745,15 +884,16 @@ impl Visit {
                 is_gone => matches!(problem.cause.kind, Kind::Gone | Kind::Forbidden),
             }
         });
-        let source = source(link);
+        let origin = self.origin(source);
         let opened = self
             .state
             .opened
             .get(name)
             .map(|&opened| self.moment(opened));
         let lead = match opened {
+            _ if matches!(source, Source::File(_)) => self.text("calendars.one.file"),
             Some((day, mut vars)) => {
-                vars["source"] = json!(source);
+                vars["source"] = json!(origin);
                 let is_today = Some(day) == self.today();
                 self.text_with(
                     if is_today {
@@ -764,7 +904,7 @@ impl Visit {
                     vars,
                 )
             }
-            None => self.text_with("calendars.one.new", json!({ "source": source })),
+            None => self.text_with("calendars.one.new", json!({ "source": origin })),
         };
         let screens = setup.settings.screens.iter().filter(|screen| {
             let its = setup.screen(&screen.id);
@@ -788,6 +928,15 @@ impl Visit {
             quoted => self.quoted(&name),
             lead,
             broken,
+            kind => kind(source),
+            // Where it gets another source, except a link.
+            anew => match source {
+                Source::Account(its) => {
+                    source_address(from, source).map(|page| format!("{page}?account={}", escape_all(&its.id)))
+                }
+                _ => source_address(from, source)
+                    .map(|page| format!("{page}?replace={}", escape_all(&name))),
+            },
             events => self.event_rows(self.events_of(&name)),
             has_events => self.state.calendars.names.contains(&name),
             days => SHOWN_DAYS,

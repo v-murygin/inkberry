@@ -11,7 +11,7 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use hosts::{Files, Hosts};
-use inkberry::others::catalog::{File, Line, kept, update};
+use inkberry::others::catalog::{File, Line, kept, read, update};
 use inkberry::others::publish::{Report, check, make, picture, take};
 use inkberry::others::{self, Around, From, News, Wanted};
 use inkberry::release::own_version;
@@ -165,7 +165,14 @@ impl Store {
     /// The workflow after a push: a commit, and the list of it.
     fn publish(&self) -> Result<Vec<String>, String> {
         let commit = self.hosts.push(STORE, MAIN, &self.files("plugins"));
-        make(&self.plugins(), &self.out(), PAGE_OF_ALL, &commit, None)
+        make(
+            &self.plugins(),
+            &self.out(),
+            PAGE_OF_ALL,
+            &commit,
+            None,
+            None,
+        )
     }
 
     fn list(&self) -> File {
@@ -185,7 +192,7 @@ impl Store {
         if let Some(before) = before {
             fs::write(&old, serde_json::to_string(before).unwrap()).unwrap();
         }
-        check(program(), &self.plugins(), before.map(|_| &*old)).unwrap()
+        check(program(), &self.plugins(), before.map(|_| &*old), None).unwrap()
     }
 
     fn take(&self, link: &str) -> Result<Vec<String>, String> {
@@ -352,6 +359,7 @@ fn a_list_that_is_wrong_is_not_written() {
             link,
             commit,
             withdrawn.map(|_| &*path),
+            None,
         )
     };
     let nothing = of(PAGE_OF_ALL, &commit, None).unwrap_err();
@@ -559,6 +567,7 @@ fn with_the_list_before_only_changes_are_checked() {
         program(),
         &store.plugins(),
         Some(Path::new("not-there.json")),
+        None,
     )
     .unwrap();
     assert!(all.lines[0].contains("everything is checked"), "{all:?}");
@@ -681,6 +690,31 @@ fn the_picture_is_that_of_render() {
             .unwrap_err()
             .contains("no samples")
     );
+}
+
+#[test]
+fn the_first_ones_are_plugins_of_the_store() {
+    let store = Store::new("first");
+    store.put_as("plants");
+    store.put_as("rates");
+    let path = store.folder.join("first.json");
+    let list = store.out().join("plugins.json");
+    let made = |first: Value| {
+        fs::write(&path, first.to_string()).unwrap();
+        let (plugins, out, commit) = (store.plugins(), store.out(), "ab".repeat(20));
+        let made = make(&plugins, &out, PAGE_OF_ALL, &commit, None, Some(&path));
+        let checked = check(program(), &plugins, None, Some(&path)).unwrap();
+        assert_eq!(made.is_err(), !checked.wrong.is_empty());
+        made
+    };
+    for wrong in [json!(["rates", "tides"]), json!(["rates", "rates"])] {
+        let error = made(wrong).unwrap_err();
+        assert!(error.contains("first.json: there is no plugin"), "{error}");
+        assert!(!list.exists());
+    }
+    made(json!(["rates", "plants"])).unwrap();
+    let list = read(&fs::read(list).unwrap(), own_version(), "en").unwrap();
+    assert_eq!(list.first, ["rates", "plants"]);
 }
 
 #[test]

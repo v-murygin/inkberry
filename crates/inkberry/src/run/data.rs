@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 
 use inkberry_core::Map;
-use inkberry_core::app::{CALENDAR_MINUTES, Feed, Setup, feeds, weather_of};
-use inkberry_core::data::{Calendars, Shared, Weather};
+use inkberry_core::app::{CALENDAR_MINUTES, Feed, Setup, air_of, feeds, weather_of};
+use inkberry_core::data::{Air, Calendars, Shared, Weather};
 use inkberry_core::manifest::Manifest;
 use inkberry_core::schedule::Step;
 use inkberry_core::settings::{Screen, Settings};
@@ -41,6 +41,7 @@ fn size(value: &Value) -> usize {
 pub(super) struct Data {
     /// By their feeds.
     pub weather: BTreeMap<Feed, Weather>,
+    pub air: BTreeMap<Feed, Air>,
     pub calendars: Option<Calendars>,
     /// When each calendar arrived last, by its name.
     pub calendars_fetched: BTreeMap<String, Timestamp>,
@@ -59,6 +60,10 @@ impl Data {
             Feed::Weather(_) => {
                 let weather = serde_json::from_value(value).map_err(unreadable)?;
                 self.weather.insert(feed.clone(), weather);
+            }
+            Feed::Air(_) => {
+                let air = serde_json::from_value(value).map_err(unreadable)?;
+                self.air.insert(feed.clone(), air);
             }
             Feed::Calendars => {
                 let calendars: Calendars = serde_json::from_value(value).map_err(unreadable)?;
@@ -111,6 +116,7 @@ impl Data {
         self.sources.retain(|feed, _| is_needed(feed));
         self.pictures.retain(|feed, _| is_needed(feed));
         self.weather.retain(|feed, _| is_needed(feed));
+        self.air.retain(|feed, _| is_needed(feed));
         if !is_needed(&Feed::Calendars) {
             self.calendars = None;
             self.calendars_fetched.clear();
@@ -121,6 +127,7 @@ impl Data {
     pub fn has(&self, feed: &Feed) -> bool {
         match feed {
             Feed::Weather(_) => self.weather.contains_key(feed),
+            Feed::Air(_) => self.air.contains_key(feed),
             Feed::Calendars => self.calendars.is_some(),
             Feed::Source { .. } => self.sources.contains_key(feed),
         }
@@ -133,6 +140,10 @@ impl Data {
                 let weather = other.weather.get(feed);
                 self.weather
                     .extend(weather.map(|weather| (feed.clone(), weather.clone())));
+            }
+            Feed::Air(_) => {
+                let air = other.air.get(feed);
+                self.air.extend(air.map(|air| (feed.clone(), air.clone())));
             }
             Feed::Calendars => {
                 self.calendars.clone_from(&other.calendars);
@@ -162,6 +173,11 @@ impl Data {
         if let Some(weather) = weather.filter(|_| uses(Shared::Weather)) {
             let weather = weather.clone().cut(now, &zone);
             data.insert("weather".to_owned(), json(&weather));
+        }
+        let air = self.air.get(&air_of(screen));
+        if let Some(air) = air.filter(|_| uses(Shared::Air)) {
+            let air = air.clone().cut(now, &zone);
+            data.insert("air".to_owned(), json(&air));
         }
         if uses(Shared::Calendars) {
             let calendars = self.calendars.clone().unwrap_or_else(|| {
@@ -216,7 +232,8 @@ impl Data {
         }
     }
 
-    /// When the oldest of the screen's old data were fetched.
+    /// When the oldest of the screen's old data were fetched. Air does not count: it is a forecast for
+    /// three days, and most pages of a plugin that uses it do not show it.
     pub fn old_since(
         &self,
         settings: &Settings,
@@ -225,6 +242,7 @@ impl Data {
         now: Timestamp,
     ) -> Option<Timestamp> {
         let feeds = feeds(settings, screen, manifest).into_iter();
+        let feeds = feeds.filter(|(feed, _)| !matches!(feed, Feed::Air(_)));
         let old = feeds.filter_map(|(feed, minutes)| {
             let fetched = *self.fetched.get(&feed)?;
             is_old(fetched, minutes, now).then_some(fetched)

@@ -47,10 +47,17 @@
       "lead_none": "Solo per il plugin {{name}}.",
       "back": "Torna a {{name}} senza un altro luogo"
     },
+    "town": "La località del tuo pannello. Per un’altra, sostituisci tutto, anche i numeri.",
     "units": "Le stesse di tutto il pannello: {{units}}",
+    "help": {
+      "open": "Apri {{host}}",
+      "steps": "Mostra i passaggi",
+      "again": "Dove si ottiene"
+    },
     "secret": {
       "saved": "Salvato. Nessuna pagina lo mostra più. Ciò che scrivi qui lo sostituisce.",
       "moved": "Se cambi l’indirizzo, riscrivi anche questo.",
+      "goes": "Se scrivi qui un altro indirizzo, le chiavi e le password salvate di questo plugin vengono eliminate.",
       "optional": "Il plugin funziona anche senza.",
       "forget": "Rimuovi ciò che è salvato",
       "again": "La chiave o la password che hai scritto non è salvata. Scrivila di nuovo: nessuna pagina la mostra."

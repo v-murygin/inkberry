@@ -58,7 +58,7 @@ homepage = "https://example.com/rates"  # only if it has a better page than its 
 inkberry = "0.2.0"      # the oldest Inkberry that can use it; needed only with keys that came later
 looks = ["calendar", "board"]   # the themes that it is made for
 update = "1h"           # how often the page is drawn again
-uses = ["weather"]      # shared data: "weather", "calendars", "place", "photos"
+uses = ["weather"]      # shared data: "weather", "air", "calendars", "place", "photos"
 labels = false          # no line with the names of the buttons, for a page that is one picture
 views = ["days", "hours"]
 later = { view = "hours", from = "18:00" }   # from then until midnight, this view comes first
@@ -78,7 +78,7 @@ licence_url = "https://creativecommons.org/licenses/by/4.0/"
 
 - **`category`:** one of these words, so that people find the plugin in the list: `calendar`, `weather`, `news`, `work`, `finance`, `travel`, `sport`, `entertainment`, `photos`, `home` for a smart home, and `other`. Without the line it is `other`. The pages show the word in the language of the phone.
 - **`version`, `author`, `licence`, `homepage`, `inkberry`** are for a plugin that you [give to others](https://github.com/v-murygin/inkberry-plugins/blob/main/docs/share.md#make-it-ready-for-others).
-- **`inkberry`:** `sites`, `load` and the settings `secret` and `address` need `"0.2.0"`. `inkberry check --publish` says so if you forget it.
+- **`inkberry`:** `sites`, `load` and the settings `secret` and `address` need `"0.2.0"`; `prefill`, `help`, a setting that `needs` another one and the shared data `air` need `"0.2.1"`. `inkberry check --publish` says so if you forget it.
 - **`sites`:** at most 20 hosts, without `https://` and without a path. `*.example.com` stands for every host below `example.com`, but not for `example.com` itself. Another port than 443 stands behind the host: `api.example.com:8443`. A device at home cannot stand here, see [Scripts that ask](#scripts-that-ask).
 - **`looks`:** the user can choose only among these, and a new plugin starts with `calendar` if it is there, otherwise with the first. Name all three, `["calendar", "colour", "board"]`, if the page is made of the shared [parts](#themes-and-sizes). Without the line it is always drawn in `calendar`, and an empty list says that this is meant so.
 - **`later`:** `setting = "evening"` in it makes it count only while the box `evening`, a setting of the type `bool`, is ticked.
@@ -98,6 +98,12 @@ default = false
 key = "city"
 type = "text"
 default = "Berlin"
+
+[[settings]]
+key = "town"
+type = "text"
+default = ""
+prefill = "place"         # proposes the town of the panel; only with an empty default
 
 [[settings]]
 key = "color"
@@ -121,10 +127,12 @@ default = []              # always empty, which means all; needs uses = ["calend
 key = "token"
 type = "secret"           # a key, a token or a password; no default
 optional = true           # only if the plugin has something to show without it
+help = { cost = "t:help.cost", link = "https://example.com/keys", steps = ["t:help.step1", "t:help.step2"] }
 
 [[settings]]
 key = "feed"
 type = "address"          # a whole address that the user types; no default, may be optional too
+needs = { large = [true] }  # shown only while the box `large` is ticked
 ```
 
 `default` is required except for a `secret` and an `address`, and is never translated. There is no type for numbers: offer a choice, or take a text and turn it into a number in the page with `settings.count|int`, which stops the page if someone types a word. A value that does not fit its type is replaced by the default. A date has a calendar on the phone; the page counts to it with `settings.day|days_until`.
@@ -133,7 +141,27 @@ type = "address"          # a whole address that the user types; no default, may
 
 **An `address`** is only for a script that asks. The user can type `https://` or, for a device at home, `http://`; without either, a device at home gets `http://` and everything else `https://`. It has at most 1000 visible letters of ASCII and no name or password in front of the host. Everybody who is signed in can read it, so what is secret in it is not hidden. The page sees it as `settings.feed`.
 
-As long as a secret or an address is empty and not `optional`, the plugin is left out, and its page leads the user to that setting. An optional one is then an empty text. Neither can have `needs`.
+**`prefill = "place"`** is for a script that needs a town, because it [does not get the place](#scripts-that-ask) of the panel. The page on which a plugin is added then proposes the town in the field, where the user sees it and can change it, and the script gets what stands there. The preview on that page already asks with the proposal. The text is `Portland, US (45.52, -122.68)`: the name, the country in two letters if it is known, and the coordinates, rounded to about a kilometre. Many towns share a name, often within one region too, so take the coordinates and do not look up the name. What the user types instead can be anything, such as `Portland, Maine`. A plugin that is already on the panel keeps its town when the panel moves. What the plugin may do then includes "Knows your place", which the user reads before installing it.
+
+As long as a text with `prefill` is empty, or a secret or an address that is not `optional`, the plugin is left out, and its page leads the user to that setting. An optional one is then an empty text.
+
+**`needs`** hides a setting that does not count, so that nobody has to ask what to enter there. `needs = { service = ["openai", "gemini"] }` names one setting of the same plugin, a `choice` or a `bool`, and the values with which this one is shown; for a box `[true]` or `[false]`. The setting that is named has no `needs` itself, and several can need the same one. The phone follows the choice at once.
+
+- What is hidden keeps its value, and the page and the scripts still get it: look at the choice first. Only saved secrets go, also the hidden ones, when the user changes the host of an address; the form says so there.
+- Such a setting cannot stand in the `url` of a source, which is asked whatever is chosen. Take a script with [`load`](#scripts-that-ask) for that.
+- A hidden secret, address or text with `prefill` is never missing. One that is shown is, unless it is `optional`. So if only some services want a key, give the key `needs` and leave out `optional`.
+- If each service has a key of its own, give each a setting of its own. Otherwise the key for one is sent to the other after a change.
+- What the plugin may do counts all settings, also the hidden ones.
+
+`needs = "color"` stands for a panel with colours. A secret, an address and a text with `prefill` cannot have it.
+
+**`help`** tells how to get a key. Only a `secret` and an `address` can have it, it stands above the field, and it is hidden with it. Each of its three keys can be left out:
+
+- `cost`: one line that says what the key costs, and whether the plugin works without it, such as "Free, but it does not work without a key."
+- `link`: the page on which the key is made, `https://` only and without settings. The phone makes a button of it that names the site, and opens it in a new tab.
+- `steps`: up to 4 short steps, without numbers of their own. They are folded away until the user wants them.
+
+The texts are plain text like a label, `t:` and a key from `locales/` or the text itself, with up to 160 letters each. No HTML, and no links in them. Once there is a key, all of the help is folded away. Take the steps from the pages of the service itself, and leave them out if you could not check them.
 
 ### Sources
 
@@ -141,7 +169,7 @@ What Inkberry fetches for the plugin. The page sees each as `data.<name>`.
 
 ```toml
 [[sources]]
-name = "rates"            # not weather, calendars, photos or place
+name = "rates"            # not weather, air, calendars, photos or place
 url = "https://api.example.com/latest?in={{city}}"
 format = "json"           # or "text", or "calendar" for an iCal file
 every = "6h"
@@ -284,7 +312,7 @@ A name is cut after 40 letters and `about` after 160.
 |---|---|
 | the page or the script fails, takes too long or needs too much memory | keeps the old picture, tries again, and after three failures in a row skips the plugin for half an hour |
 | a source does not answer, refuses, or sends something else | keeps the last good data. Before the first answer it skips the plugin |
-| a setting that stands in an address is empty, or a secret or an address that is not `optional` | skips the plugin and leads the user to that setting |
+| a setting that stands in an address is empty, or a text with `prefill`, or a secret or an address that is not `optional` | skips the plugin and leads the user to that setting |
 | no calendar is connected, or no place is chosen. For a plugin that uses both, one is enough | leaves the plugin out of the day. Its page says so and shows your sample |
 | the folder of the plugin has a mistake | leaves the plugin out |
 
@@ -315,9 +343,20 @@ A name is cut after 40 letters and `about` after 160.
 | `hours` | the same for up to 48 hours, the first is the current one |
 | `days` | up to 7 days, the first is today |
 
-Conditions always have `time`, `code`, `is_day` and `temperature`. They can have `feels_like`, `humidity`, `wind_kmh`, `wind_from`, `rain_chance` and `rain_mm`, but the hours mostly have only the last two. A day always has `date`, `code`, `high` and `low`, and can have `rain_chance`, `rain_mm`, `sunrise` and `sunset`. What is missing is `none`. `code` is a WMO weather code: [themes.md](themes.md#the-sky-in-words) lists the filters for it.
+Conditions always have `time`, `code`, `is_day` and `temperature`. They can have `feels_like`, `humidity`, `wind_kmh`, `gusts_kmh`, `wind_from`, `pressure_hpa` at sea level, `dew_point`, `visibility_km`, `rain_chance` and `rain_mm`, but the hours mostly have only the wind, the pressure and the rain. A day always has `date`, `code`, `high` and `low`, and can have `rain_chance`, `rain_mm`, `uv` for the highest UV index, `sunrise` and `sunset`. What is missing is `none`. `code` is a WMO weather code: [themes.md](themes.md#the-sky-in-words) lists the filters for it.
 
-`data.place` has `name`, `latitude`, `longitude` and `time_zone`. It cannot be used in the address of a source, and a script that asks does not get it: let the user type a town, as in [this example](https://github.com/v-murygin/inkberry-plugins/blob/main/docs/web.md#several-requests-in-a-row).
+`uses = ["weather", "air"]` adds `data.air` for the same place. It comes only with `weather`, from a request of its own every three hours:
+
+| Field | Holds |
+|---|---|
+| `credit` | names; the page must show it where it shows the air |
+| `levels` | how many levels the index has |
+| `hours` | up to 72 hours, the first is the current one: `time`, `index`, `level` from 1 for the best air, `word`, and in µg/m³ `pm2_5`, `pm10`, `ozone` and `nitrogen_dioxide` |
+| `days` | up to 3 days, the first is today: `date` and `pollen`, the worst first, each with `kind`, `grains` in a cubic metre and `word` |
+
+The index is the European one in Europe, with the words `good`, `fair`, `moderate`, `poor`, `very_poor` and `extremely_poor`, and elsewhere that of the USA: `good`, `moderate`, `sensitive`, `unhealthy`, `very_unhealthy` and `hazardous`. Pollen is `low`, `moderate` or `high`, and its kinds are `alder`, `birch`, `grass`, `mugwort`, `olive` and `ragweed`. An empty list means that there is none, and `none` that nobody knows, as everywhere outside Europe. If only the air is missing, the page is drawn all the same, without `data.air`.
+
+`data.place` has `name`, `latitude`, `longitude` and `time_zone`. It cannot be used in the address of a source, and a script that asks does not get it: let the user confirm a town with [`prefill`](#settings), as in [this example](https://github.com/v-murygin/inkberry-plugins/blob/main/docs/web.md#several-requests-in-a-row).
 
 ### Calendars
 
@@ -743,7 +782,7 @@ The file is a module that exports `load(ctx)`. What it returns is `data.news` in
 | `settings` | the settings with their secrets and addresses, without those of the type `calendar` |
 | `panel` | `width`, `height`, `color`, `language`, `units`, `region`, `time_zone` and `first_weekday`, as in [the settings of the panel](#the-settings-of-the-panel) |
 
-It does not get what could tell a site more than the service needs: the place, calendars, photos, `state` and what people have written.
+It does not get what could tell a site more than the service needs: the place, unless the user leaves it in a setting with [`prefill`](#settings), calendars, photos, `state` and what people have written.
 
 **How it runs.** No script waits for the network. As soon as it can go no further without an answer, it is ended, and the program sends its requests. Then the script runs again from the start, with all answers so far, until `load` returns. A request that has its answer is not sent again. So
 
@@ -836,6 +875,6 @@ Some services repeat a key in their answer. So the program takes the secrets out
 
 ## Not there yet
 
-- A date in the `url` of a source, for which a script is needed, and the place of the user for a script that asks.
+- A date in the `url` of a source, for which a script is needed.
 - Signing in to a service on its own page, as with OAuth. A plugin can only use a key that the user can copy.
 - Links to other hosts and to private repositories. Such a plugin goes to the board as a file.

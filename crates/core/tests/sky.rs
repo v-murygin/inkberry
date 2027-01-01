@@ -1,5 +1,5 @@
 use inkberry_core::data::{Conditions, Day, Weather};
-use inkberry_core::i18n::{Formats, Locale, sky_icon};
+use inkberry_core::i18n::{Formats, Locale, moon, sky_icon};
 use jiff::{SignedDuration, Timestamp};
 
 const EN: &str = include_str!("../../../locales/en.json");
@@ -39,7 +39,11 @@ fn conditions(time: Timestamp, code: u8) -> Conditions {
         feels_like: None,
         humidity: None,
         wind_kmh: None,
+        gusts_kmh: None,
         wind_from: None,
+        pressure_hpa: None,
+        dew_point: None,
+        visibility_km: None,
         rain_chance: None,
         rain_mm: None,
     }
@@ -54,6 +58,7 @@ fn day(high: f64) -> Day {
         low: -20.0,
         rain_chance: None,
         rain_mm: None,
+        uv: None,
         sunrise: None,
         sunset: Some("2026-12-29T15:00:00Z".parse().unwrap()),
     }
@@ -337,6 +342,41 @@ fn without_a_forecast_the_headline_names_the_sky() {
         assert_eq!(formats("en", false).headline(&weather, now(7)), en);
         assert_eq!(formats("ru", false).headline(&weather, now(7)), ru);
         assert_eq!(formats("en", false).icon_today(&weather, now(7)), icon);
+    }
+}
+
+#[test]
+fn wind_and_uv_have_the_word_of_their_scale() {
+    let en = formats("en", false);
+    for (kmh, word) in [
+        (0.4, "Calm"),
+        (19.4, "Light wind"),
+        (19.5, "Moderate wind"),
+        (200.0, "Storm"),
+    ] {
+        assert_eq!(en.wind_word(kmh), word);
+    }
+    for (uv, word) in [(0.0, "low"), (2.6, "moderate"), (11.0, "extreme")] {
+        assert_eq!(en.uv_word(uv), word);
+    }
+}
+
+/// New, full and half, at the times that almanacs give in UTC.
+#[test]
+fn the_moon_has_its_phase() {
+    for (time, lit, grows_before) in [
+        ("2026-08-12T17:37:00Z", 0.0, false),
+        ("2026-03-03T11:38:00Z", 1.0, true),
+        ("2026-01-26T04:47:00Z", 0.5, true),
+    ] {
+        let time: Timestamp = time.parse().unwrap();
+        assert!(
+            (moon(time).0 - lit).abs() < 0.01,
+            "{time}: {:?}",
+            moon(time)
+        );
+        let (_, grows) = moon(time - SignedDuration::from_hours(12));
+        assert_eq!(grows, grows_before, "{time}");
     }
 }
 

@@ -1,6 +1,6 @@
 //! The manifest of a plugin, `plugin.toml`.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::ffi::OsStr;
 use std::path::Path;
 use std::sync::Arc;
@@ -30,12 +30,22 @@ pub const LATER: &[(&str, Version)] = &[
     ("settings.type=address", ASKS),
     ("settings.type=secret", ASKS),
     ("script=*.py", ASKS),
+    ("settings.prefill", HELPS),
+    ("settings.needs.*", HELPS),
+    ("settings.help", HELPS),
+    ("uses=air", HELPS),
 ];
 /// Since then plugins ask by themselves, and there is Python.
 const ASKS: Version = Version {
     major: 0,
     minor: 2,
     patch: 0,
+};
+/// Since then the page of a plugin helps with keys and the town, and there is the air.
+const HELPS: Version = Version {
+    major: 0,
+    minor: 2,
+    patch: 1,
 };
 
 /// What is read before the rest, with unknown keys passed over: a plugin for a newer Inkberry can
@@ -239,6 +249,7 @@ const MOST_SOURCES: usize = 8;
 const MOST_SITES: usize = 20;
 /// All manifests stay in the memory.
 const MOST_SETTINGS: usize = 50;
+const MOST_STEPS: usize = 4;
 const MOST_OPTIONS: usize = 100;
 /// So a page can show the whole of it.
 const LONGEST_ADDRESS: usize = 300;
@@ -275,8 +286,39 @@ pub struct Setting {
     /// Of a secret or an address: the plugin has something to show without it.
     #[serde(default)]
     pub optional: bool,
-    /// Without it the setting is not shown.
-    pub needs: Option<Ability>,
+    /// Without it the setting is not shown, and nobody misses it.
+    pub needs: Option<Needs>,
+    /// What the page of a plugin that is being added proposes. The plugin waits while it is empty.
+    pub prefill: Option<Prefill>,
+    /// Of a secret or an address: where a person gets it.
+    pub help: Option<Help>,
+}
+
+/// All of it is plain text of the plugin, like a label.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Help {
+    /// One line that says what it costs.
+    pub cost: Option<String>,
+    /// The page on which it is made.
+    #[serde(default, deserialize_with = "link")]
+    pub link: Option<String>,
+    #[serde(default)]
+    pub steps: Vec<String>,
+}
+
+impl Help {
+    /// Whom the link leads to, as the page shows it.
+    pub fn host(&self) -> Option<&str> {
+        match host_of(self.link.as_ref()?) {
+            Ok(Host::Fixed(host)) => Some(host),
+            _ => None,
+        }
+    }
+
+    pub fn texts(&self) -> impl Iterator<Item = &String> {
+        self.cost.iter().chain(&self.steps)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -296,6 +338,42 @@ pub enum SettingKind {
     Address,
 }
 
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(try_from = "WrittenNeeds")]
+pub enum Needs {
+    Panel(Ability),
+    /// Another setting of the plugin, a choice or a box, with one of these values.
+    Setting {
+        key: String,
+        values: Vec<Value>,
+    },
+}
+
+#[derive(Deserialize)]
+#[serde(
+    untagged,
+    expecting = "`needs` is \"color\", or one setting with its values, like `{ service = [\"own\"] }`"
+)]
+enum WrittenNeeds {
+    Panel(Ability),
+    Setting(BTreeMap<String, Vec<Value>>),
+}
+
+impl TryFrom<WrittenNeeds> for Needs {
+    type Error = &'static str;
+
+    fn try_from(written: WrittenNeeds) -> Result<Needs, &'static str> {
+        let mut settings = match written {
+            WrittenNeeds::Panel(ability) => return Ok(Needs::Panel(ability)),
+            WrittenNeeds::Setting(settings) => settings.into_iter(),
+        };
+        match (settings.next(), settings.next()) {
+            (Some((key, values)), None) if !values.is_empty() => Ok(Needs::Setting { key, values }),
+            _ => Err("`needs` names one setting, with at least one value"),
+        }
+    }
+}
+
 /// What a panel may be able to do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -303,7 +381,33 @@ pub enum Ability {
     Color,
 }
 
+/// What the program can propose for a text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Prefill {
+    /// See `Settings::town`.
+    Place,
+}
+
 impl Setting {
+    /// Whether it counts for what is chosen. `settings` are all of the plugin, see `settings_with`.
+    pub fn applies(&self, settings: &Map) -> bool {
+        match &self.needs {
+            Some(Needs::Setting { key, values }) => {
+                settings.get(key).is_some_and(|its| values.contains(its))
+            }
+            _ => true,
+        }
+    }
+
+    /// All values of a choice or a box.
+    pub(crate) fn choices(&self) -> Vec<Value> {
+        match self.kind {
+            SettingKind::Bool => vec![false.into(), true.into()],
+            _ => self.options.iter().map(|its| json!(its)).collect(),
+        }
+    }
+
     fn fits(&self, value: &Value) -> bool {
         match self.kind {
             SettingKind::Bool => value.is_boolean(),
@@ -345,10 +449,25 @@ impl Setting {
                 "{count} options, at most {MOST_OPTIONS} are possible"
             ));
         }
-        if matches!(self.kind, SettingKind::Secret | SettingKind::Address) {
-            return match (&self.default, self.needs) {
-                (Value::Null, None) => Ok(()),
-                (Value::Null, Some(_)) => explain("it cannot have `needs`"),
+        let is_for_color = matches!(self.needs, Some(Needs::Panel(_)));
+        let is_empty = self.kind == SettingKind::Text && self.default == "";
+        if self.prefill.is_some() && (!is_empty || is_for_color) {
+            return explain(
+                "`prefill` is for a text with an empty default and without `needs = \"color\"`",
+            );
+        }
+        let is_typed = matches!(self.kind, SettingKind::Secret | SettingKind::Address);
+        match &self.help {
+            Some(_) if !is_typed => return explain("only a secret or an address has `help`"),
+            Some(help) if help.steps.len() > MOST_STEPS => {
+                return explain(&format!("its help has at most {MOST_STEPS} steps"));
+            }
+            _ => {}
+        }
+        if is_typed {
+            return match (&self.default, is_for_color) {
+                (Value::Null, false) => Ok(()),
+                (Value::Null, true) => explain("it cannot have `needs = \"color\"`"),
                 _ => explain("it has no default: a person types it"),
             };
         }
@@ -655,6 +774,28 @@ impl Manifest {
         chosen.iter().filter_map(explain).collect()
     }
 
+    /// The one that is named is a choice or a box and always there, so that nobody has to follow a chain.
+    fn check_needs(&self, setting: &Setting) -> Result<(), String> {
+        let Some(Needs::Setting { key, values }) = &setting.needs else {
+            return Ok(());
+        };
+        let explain = |problem: String| Err(format!("setting `{}`: {problem}", setting.key));
+        let named = key.escape_debug();
+        let choices = [SettingKind::Choice, SettingKind::Bool];
+        let mut settings = self.settings.iter();
+        let other = settings.find(|its| its.key == *key && choices.contains(&its.kind));
+        match other {
+            None => explain(format!("it needs a choice or a box `{named}`")),
+            Some(other) if other.needs.is_some() => {
+                explain(format!("it needs `{named}`, which has `needs` itself"))
+            }
+            Some(other) => match values.iter().find(|value| !other.fits(value)) {
+                Some(value) => explain(format!("`{named}` is never {value}")),
+                None => Ok(()),
+            },
+        }
+    }
+
     /// Checks what concerns more than one value.
     fn check(&self) -> Result<(), String> {
         for (count, most, what) in [
@@ -673,6 +814,10 @@ impl Manifest {
                 let key = &setting.key;
                 return Err(format!("setting `{key}`: `uses` does not name `calendars`"));
             }
+            self.check_needs(setting)?;
+        }
+        if self.uses.contains(&Shared::Air) && !self.uses.contains(&Shared::Weather) {
+            return Err("`uses`: `air` comes only with `weather`".to_owned());
         }
         let scripted = self.actions.iter().find(|action| action.does.is_none());
         if let (Some(action), None) = (scripted, &self.script) {
@@ -814,6 +959,13 @@ impl Manifest {
             }) => Err(format!(
                 "`{key}` is a whole address, which only a script can ask, see `load`"
             )),
+            // The source would be asked all the same, and wait for a field that the page hides.
+            Some(Setting {
+                needs: Some(Needs::Setting { .. }),
+                ..
+            }) => Err(format!(
+                "`{key}` needs another setting, so only a script can ask with it, see `load`"
+            )),
             None if !OF_PANEL.contains(&key) => Err(format!(
                 "its address needs a setting `{}`",
                 key.escape_debug()
@@ -863,7 +1015,8 @@ pub fn came_later<'a>(
         .collect()
 }
 
-/// `key` can have a value behind it, like `settings.type=secret` or `script=*.py`.
+/// `key` can have a value behind it, like `settings.type=secret` or `script=*.py`, and `settings.needs.*`
+/// is one that is a table. Of a list of words, like `uses=air`, one is enough.
 fn has_key(all: &toml::Value, key: &str) -> bool {
     match key.split_once('=') {
         Some((key, value)) => holds(all, key, Some(value)),
@@ -879,19 +1032,26 @@ fn holds(value: &toml::Value, key: &str, wanted: Option<&str>) -> bool {
     match key.split_once('.') {
         Some((table, key)) => {
             let table = value.get(table);
+            if key == "*" {
+                return table.is_some_and(toml::Value::is_table);
+            }
             table.is_some_and(|value| holds(value, key, wanted))
         }
         None => {
-            let is_wanted = |value: &toml::Value| match wanted {
-                None => true,
-                Some(its) => value
-                    .as_str()
-                    .is_some_and(|value| match its.strip_prefix('*') {
-                        Some(end) => value.ends_with(end),
-                        None => value == its,
-                    }),
+            let is_wanted = |value: &toml::Value, its: &str| {
+                let is_it = |value: &str| match its.strip_prefix('*') {
+                    Some(end) => value.ends_with(end),
+                    None => value == its,
+                };
+                value.as_str().is_some_and(is_it)
             };
-            value.get(key).is_some_and(is_wanted)
+            value.get(key).is_some_and(|value| match (wanted, value) {
+                (None, _) => true,
+                (Some(its), toml::Value::Array(all)) => {
+                    all.iter().any(|value| is_wanted(value, its))
+                }
+                (Some(its), value) => is_wanted(value, its),
+            })
         }
     }
 }
@@ -1065,11 +1225,22 @@ fn some_https<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Strin
 
 /// The pages show its host, so it has to be a plain one.
 fn homepage<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    plain_page(deserializer, "homepage")
+}
+
+fn link<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    plain_page(deserializer, "link")
+}
+
+fn plain_page<'de, D: Deserializer<'de>>(
+    deserializer: D,
+    key: &str,
+) -> Result<Option<String>, D::Error> {
     let url = https(deserializer)?;
     match host_of(&url) {
         Ok(Host::Fixed(_)) => Ok(Some(url)),
-        Ok(Host::Typed(_)) => Err(D::Error::custom("homepage: it has no settings")),
-        Err(error) => Err(D::Error::custom(format!("homepage: {error}"))),
+        Ok(Host::Typed(_)) => Err(D::Error::custom(format!("{key}: it has no settings"))),
+        Err(error) => Err(D::Error::custom(format!("{key}: {error}"))),
     }
 }
 

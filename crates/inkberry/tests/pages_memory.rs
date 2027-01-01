@@ -11,7 +11,7 @@ use common::{World, setup};
 #[test]
 fn pages_keep_the_texts_of_one_language() {
     let world = World::new(setup());
-    limit::set(2370 << 10);
+    limit::set(2740 << 10);
     for page in ["/", "/plugins", "/settings"] {
         assert!(world.get(page).text().contains("</html>"), "{page}");
     }

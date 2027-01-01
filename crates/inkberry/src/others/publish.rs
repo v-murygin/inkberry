@@ -46,8 +46,13 @@ pub struct Report {
 }
 
 /// Looks at every folder below `plugins`; with the list `before` only closer at what it does not have.
-/// `program` draws, here and below.
-pub fn check(program: &Path, plugins: &Path, before: Option<&Path>) -> Result<Report, String> {
+/// `first`: the file with the ids of those that stand first. `program` draws, here and below.
+pub fn check(
+    program: &Path,
+    plugins: &Path,
+    before: Option<&Path>,
+    first: Option<&Path>,
+) -> Result<Report, String> {
     let mut report = Report::default();
     let old = before
         .map(read_json::<File>)
@@ -59,6 +64,10 @@ pub fn check(program: &Path, plugins: &Path, before: Option<&Path>) -> Result<Re
         });
     let old = old.map(|file| file.plugins);
     let found = all(plugins)?;
+    if let Some(first) = first {
+        let wrong = first_ones(first, found.iter().map(|(id, ..)| &**id)).err();
+        report.wrong.extend(wrong);
+    }
     for (id, folder, found) in &found {
         let line = old.iter().flatten().find(|line| line.id == *id);
         let found = match found {
@@ -113,13 +122,15 @@ pub fn check(program: &Path, plugins: &Path, before: Option<&Path>) -> Result<Re
 }
 
 /// Makes the list in `out`, where the one from before may be, and gives the lines to print. If
-/// something is wrong nothing is written. `link`: the page of `plugins` at `commit`.
+/// something is wrong nothing is written. `link`: the page of `plugins` at `commit`. `first`: as for
+/// `check`.
 pub fn make(
     plugins: &Path,
     out: &Path,
     link: &str,
     commit: &str,
     withdrawn: Option<&Path>,
+    first: Option<&Path>,
 ) -> Result<Vec<String>, String> {
     if !is_commit(commit) {
         return Err(format!(
@@ -138,7 +149,14 @@ pub fn make(
         false => File::default(),
     };
     let (mut wrong, mut entries, mut pictures) = (Vec::new(), Vec::new(), BTreeMap::new());
-    for (id, _, found) in all(plugins)? {
+    let all = all(plugins)?;
+    let ids = all.iter().map(|(id, ..)| &**id);
+    let first = first.map_or_else(|| Ok(Vec::new()), |first| first_ones(first, ids));
+    let first = first.unwrap_or_else(|error| {
+        wrong.push(error);
+        Vec::new()
+    });
+    for (id, _, found) in all {
         let found = match found {
             Ok(found) => found,
             Err(texts) => {
@@ -192,6 +210,7 @@ pub fn make(
     lines.extend(gone.map(|old| format!("gone: {}", old.id)));
     let file = File {
         format: catalog::FORMAT,
+        first,
         plugins: entries,
         withdrawn,
     };
@@ -480,6 +499,22 @@ fn taken_back(path: &Path) -> Result<Vec<Taken>, String> {
             ))
         }
     }
+}
+
+/// The file with the plugins that stand first. Each is one of `ids`, and there once.
+fn first_ones<'a>(path: &Path, ids: impl Iterator<Item = &'a str>) -> Result<Vec<String>, String> {
+    let first: Vec<String> = read_json(path)?;
+    let mut ids: Vec<_> = ids.collect();
+    for id in &first {
+        let Some(place) = ids.iter().position(|its| its == id) else {
+            let (path, id) = (path.display(), visible(id));
+            return Err(format!(
+                "{path}: there is no plugin `{id}`, or it is named twice"
+            ));
+        };
+        ids.swap_remove(place);
+    }
+    Ok(first)
 }
 
 fn text(file: &File) -> String {

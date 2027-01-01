@@ -22,7 +22,7 @@ use inkberry_core::app::{Event, Feed, Now, Setup, feeds, lacks_data, missing};
 use inkberry_core::change::{Change, Edit, Refusal};
 use inkberry_core::data::Calendars;
 use inkberry_core::input::{self, Entry, Note};
-use inkberry_core::settings::{self, Settings};
+use inkberry_core::settings::{self, Account, Settings};
 use jiff::Timestamp;
 use jiff::civil::Date;
 use serde_json::json;
@@ -36,8 +36,10 @@ use super::pages::calendars::Trials;
 use super::pages::form::{self, Form};
 use super::pages::{self, Visit};
 use super::{Connection, others, uploads, whole};
+use crate::fetch::caldav::{self, Unfound};
 use crate::fetch::device::Stranger;
 use crate::fetch::for_script;
+use crate::fetch::holidays::Region;
 use crate::fetch::ical::{Fault, Trial};
 use crate::fetch::places::Found;
 use crate::others::{Fault as NoPlugin, Look, News, Seen, Source, Staged, Wanted};
@@ -62,9 +64,9 @@ const FILES: &[(&str, &[u8])] = files![
     "css/home.css" "css/in.css" "css/plugin.css" "css/calendar.css" "css/broken.css"
     "css/schedule.css" "css/week.css" "css/settings.css" "css/glance.css"
     "css/date.css" "css/ways.css" "css/note.css" "css/tasks.css" "css/photos.css" "css/place.css"
-    "css/install.css"
+    "css/install.css" "css/steps.css"
     "js/room.js" "js/site.js" "js/day.js" "js/form.js" "js/hours.js" "js/sheets.js" "js/panel.js"
-    "js/panel-parts.js" "js/fly.js" "js/in.js" "js/plugin.js" "js/schedule.js" "js/buttons.js" "js/link.js"
+    "js/panel-parts.js" "js/fly.js" "js/in.js" "js/plugin.js" "js/needs.js" "js/schedule.js" "js/buttons.js" "js/link.js"
     "js/language.js" "js/tasks.js" "js/photos.js" "js/place.js" "js/install.js" "js/trust.js" "photo.js"
     "live.js" "fonts/onest.woff2" "fonts/sofia.woff2" "img/plaster.webp" "img/sun.svg"
     "img/gold.svg" "img/moon.svg" "img/icon.svg" "img/code.svg"
@@ -204,6 +206,11 @@ pub type Entering = (String, Entry, Answer<Result<bool, Refusal>>);
 pub type Uploading = (String, Held, Answer<Result<String, photos::Refusal>>);
 pub type Removing = (String, String, Answer<Result<(), String>>);
 
+/// Who wants to sign in for calendars, and which ones there are.
+pub type SigningIn = (Account, Answer<Result<caldav::Listed, Unfound>>);
+/// The code of a country, and what it has.
+pub type Regions = (String, Answer<Result<Vec<Region>, Fault>>);
+
 pub type Checking = (Wanted, Answer<Result<Staged, NoPlugin>>);
 /// An offer is named by its place among those of its check.
 pub type Drawing = (Arc<Staged>, usize, Answer<Result<Option<Bytes>, NoPlugin>>);
@@ -239,8 +246,12 @@ pub struct Links {
     pub newest: Link<Answer<Option<Version>>>,
     /// Has the keeper save again what it could not.
     pub save_again: Box<dyn Fn() + Send + Sync>,
-    /// Opens a link of a calendar once, as `ical::try_link` does. Nothing is saved.
-    pub try_link: Link<(settings::Link, Answer<Result<Trial, Fault>>)>,
+    /// Opens a calendar once, as `calendars::try_one` does. Nothing is saved.
+    pub try_calendar: Link<(settings::Source, Answer<Result<Trial, Fault>>)>,
+    /// Signs in and looks which calendars there are.
+    pub find_calendars: Link<SigningIn>,
+    /// What a country has of `holidays::Region`.
+    pub regions: Link<Regions>,
     /// Gets a plugin by somebody else and reads it, which can take minutes. Nothing is installed.
     pub check_plugin: Link<Checking>,
     /// The picture of an offer. The first one who asks has it drawn.
@@ -310,6 +321,7 @@ pub fn router(
         .layer(from_fn(whole))
         .merge(uploads::long_routes().with_state(site.clone()))
         .merge(others::long_routes().with_state(site.clone()))
+        .merge(pages::long_routes().with_state(site.clone()))
         .layer(from_fn_with_state(site.clone(), signed_in));
     let files = FILES
         .iter()

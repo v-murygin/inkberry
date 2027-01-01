@@ -350,7 +350,9 @@ impl Visit {
         }
         let (key, vars) = match (reason, field) {
             ("too_long", "to") => (reason, json!({ "count": 40 })),
-            ("no_name" | "taken", _) | ("too_many", "name") => {
+            ("no_name" | "taken" | "no_user" | "no_password" | "moved", _)
+            | ("too_many", "name")
+            | ("none", "calendar") => {
                 return self.text(&format!("calendars.wrong.{reason}"));
             }
             ("too_long", "name") => (reason, json!({ "count": 40 })),
@@ -458,6 +460,7 @@ impl Visit {
             }
             Change::Screen { id: None, .. }
             | Change::Calendar { .. }
+            | Change::Account { .. }
             | Change::RemoveCalendar { .. }
             | Change::Rest { .. }
             | Change::Out { .. }
@@ -649,6 +652,10 @@ pub fn problem(problem: &Problem, state: &State, lang: &str) -> Trouble {
                     )
                 }
                 _ => {
+                    let word = match (topic, kind) {
+                        (Topic::Calendar(_), Kind::Stranger) => "unknown",
+                        _ => word,
+                    };
                     let vars = json!({ "host": host, "setting": setting });
                     say(&format!("what.{word}"), vars)
                 }
@@ -662,6 +669,7 @@ pub fn problem(problem: &Problem, state: &State, lang: &str) -> Trouble {
                 (Topic::Data(_), _, Some(kept)) => moment("meanwhile.old_data", kept),
                 (Topic::Data(_), Kind::Setting, None) => say("meanwhile.no_setting", json!({})),
                 (Topic::Data(_), Kind::NotConfined, None) => say("meanwhile.refused", json!({})),
+                (Topic::Data(Feed::Air(_)), ..) => say("meanwhile.no_air", json!({})),
                 (Topic::Data(_), ..) => say("meanwhile.no_data", json!({})),
                 (Topic::Calendar(name), ..) => {
                     let pause = minutes_in_words(calendar_minutes(setup), lang);
@@ -850,6 +858,7 @@ fn heading(visit: &Visit, form: &Form) -> String {
     let key = match kind {
         "panel" | "buttons" | "language" | "zone" | "place" => kind,
         "schedule" => "schedule",
+        "account" => return visit.text("calendars.connect"),
         "calendar" | "calendar-name" | "calendar-remove" => {
             return match form.calendar_name() {
                 Some(name) => {

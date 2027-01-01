@@ -23,6 +23,17 @@ JPEG and PNG work everywhere, a HEIC file only in a browser that can read it; ot
 
 What you write and the photos stay on the memory card of the board. Nothing of it is sent anywhere, or written into the log. Deleting a plugin deletes them too.
 
+## Calendars
+
+All calendars are one list, at most 20, which Calendar, Today and other plugins with events share. Each of them chooses which it shows. **Connect a calendar** on the page of such a plugin adds one. There are four ways:
+
+- **A link** in the iCal format. The page says where Apple, Google and Outlook have it.
+- **A name and a password,** for services with CalDAV such as iCloud, Nextcloud, Fastmail, Synology and Radicale. The panel signs in, shows the calendars that it finds, and you tick those that you want. It only reads them. Make a password only for the panel if the service offers it; iCloud takes no other. On the page of one of these calendars, "Sign in again" changes the choice or the password. With the last calendar of a sign-in, the board deletes its password. An old kind of sign-in called Digest does not work.
+- **A file** that ends in `.ics`, at most 8 MB. The board keeps it and shows its events. It does not update itself: "Take a newer file" on the page of the calendar puts another one in its place.
+- **Holidays** of a country, where there are any also those of a region and school holidays. They come by themselves each year.
+
+A server at home may have an address with `http://`, but then the password goes through your network without encryption. With `https://` and a certificate of its own, the page shows the fingerprint first, as for [plugins](#plugins-by-other-people): compare it and press the button to trust it. Until then the server gets neither the name nor the password. This works only for an address at home, not for a name of the internet. A server on the board itself cannot be asked.
+
 ## Plugins by other people
 
 **From the list.** Under **Plugins**, **More plugins** stands the list of those that the makers of Inkberry have looked through, with a search and categories. You find the same ones, with larger pictures, [on GitHub](https://github.com/v-murygin/inkberry-plugins).
@@ -69,21 +80,25 @@ Under names that the board does not know as its own, it shows no pages. This kee
 
 ## What to know about safety
 
-- **Traffic at home is not encrypted.** The pages come over HTTP, because no public authority certifies an address at home. Whoever listens in your Wi-Fi can read what is sent, also the link of a calendar or a key while you paste it, and can take over the sign-in of a phone. "Remove all but this one" ends every such sign-in except your own; to end that one too, sign out and come in with a new code.
+- **Traffic at home is not encrypted.** The pages come over HTTP, because no public authority certifies an address at home. Whoever listens in your Wi-Fi can read what is sent, also the link of a calendar, a password or a key while you enter it, and can take over the sign-in of a phone. "Remove all but this one" ends every such sign-in except your own; to end that one too, sign out and come in with a new code.
 - Whoever is signed in can change everything, switch the board off and update Inkberry. There are no guests with fewer rights.
 - The sign-in is a cookie, and a cookie does not tell the ports of an address apart. Other programs on the same board, on another port, get it too when you open them. Run only such programs beside Inkberry that you trust.
+- A password for calendars goes only to the service whose address you have typed. If you change that address to another one, enter the password again. iCloud alone leads to other addresses, and only to those that end in `icloud.com`.
 - Do not make the pages reachable from the internet. They are made for a network at home.
-- Links of calendars and keys for plugins are kept on the board and never shown again. They are not encrypted there: whoever has the board's memory card, or is root on the board, has them too. An address that you enter for a plugin is an ordinary setting, which everybody who is signed in can read.
+- Links of calendars, passwords for them and keys for plugins are kept on the board and never shown again. They are not encrypted there: whoever has the board's memory card, or is root on the board, has them too. An address that you enter for a plugin is an ordinary setting, which everybody who is signed in can read.
 
 ## Whom the board asks
 
 | When | Whom | What it learns |
 |---|---|---|
 | a plugin with weather is in use | Open-Meteo | the coordinates of your place |
+| Weather is in use, for its page about the air | the service for the air of Open-Meteo, at an address of its own | the same |
 | you search for a town | Open-Meteo | what you have typed |
-| you connect a calendar | the address in its link | nothing more than the link |
+| you connect a calendar by its link | the address in its link | nothing more than the link |
+| you sign in for calendars | the address that you have typed, and for iCloud others below `icloud.com` | your name and password there, and which days the panel shows |
+| you choose holidays | [OpenHolidays](https://www.openholidaysapi.org/), and [Nager.Date](https://nagerholidays.com/) for countries that it does not have | the country, the region if you want its school holidays, and the days or the year |
 | a plugin has a source of its own | that address | what its author has written into it, perhaps settings of yours or a key |
-| a plugin has a script that asks | the sites that its page names, and the addresses that you have entered for it | whatever the script sends: it can be all settings of this plugin with its keys, the language, units, country, time zone and size of the panel. It does not know your place, calendars, photos and what you have written |
+| a plugin has a script that asks | the sites that its page names, and the addresses that you have entered for it | whatever the script sends: it can be all settings of this plugin with its keys, the language, units, country, time zone and size of the panel. It knows your place only from a field for a town, in which the page proposes the town of your panel and you can write another. It does not know your calendars, photos and what you have written |
 | you check a link, or install or update a plugin by somebody else | GitHub, GitLab or Codeberg, wherever it lies. Those of the list are on GitHub | which plugin you want |
 | you open **Plugins**, about once a day; again after an hour if nobody has answered | GitHub for the list "More plugins", which comes from [inkberry-plugins](https://github.com/v-murygin/inkberry-plugins/tree/catalog), and the host of every plugin that you have installed by its link | that someone looks for plugins, or for a new version of this one. A program built without the address of the list asks only for the second |
 | you press "Look for a new version" or "Try again" there | the same, at most once a minute | the same |

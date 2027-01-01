@@ -71,7 +71,7 @@ OTHERS = {
     "esp32-photoframe, measured colours of a panel | MIT | https://github.com/aitjcize/esp32-photoframe":
         "packaging/licences/esp32-photoframe.txt",
     "Zig 0.17.1, small helpers of its compiler | MIT | https://ziglang.org/": "packaging/licences/zig.txt",
-    "Unicode CLDR 49.1, dates, numbers and lists, and from 48 names of time zones and first days of the week | Unicode-3.0 | https://cldr.unicode.org/":
+    "Unicode CLDR 49.1, dates, numbers, lists and names of countries, and from 48 names of time zones and first days of the week | Unicode-3.0 | https://cldr.unicode.org/":
         "packaging/licences/unicode.txt",
     "IANA time zone database, through the crate jiff-tzdb | public domain | https://www.iana.org/time-zones": None,
     "Grand Prismatic Spring, a sample photo of the National Park Service | public domain | https://www.flickr.com/photos/yellowstonenps/55461797223/":

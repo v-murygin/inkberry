@@ -1,0 +1,14 @@
+{#- The field for a calendar as a file, for a new one or for the one that `replace` names. -#}
+{%- extends "layout.html" -%}
+{%- import "parts.html" as p -%}
+{%- import "link.html" as l -%}
+{%- set css = ["form", "parts", "calendar", "install"] -%}
+{%- set js = ["install"] -%}
+{%- set key = "calendars.file." -%}
+{%- set head = t(key ~ "anew", name=name) if replace else t(key ~ "title") -%}
+{%- block title %}{{ answer.title or head }}{% endblock -%}
+{%- block up %}{{ p.up(back, t("calendars.one.title", name=name) if replace else t("calendars.connect")) }}{% endblock -%}
+{%- block content -%}
+{{ p.head(head, t(key ~ "lead")) }}
+<form class="linkbox slip gap2" method="post" action="{{ action }}" enctype="multipart/form-data" data-reading="{{ t('others.give.reading_file') }}">{{ l.no(answer) }}<label for="calendar">{{ t(key ~ "label") }}</label><div class="take"><input id="calendar" name="calendar" type="file" accept=".ics,text/calendar" aria-describedby="{% if answer %}answer {% endif %}note"><span class="do" aria-hidden="true">{{ t("others.give.choose") }}</span><span class="drop quiet" aria-hidden="true">{{ t("others.give.drop") }}</span></div><p class="small quiet" id="note">{{ t(key ~ "note", most=most) }}</p><noscript><p><button class="do main">{{ t("others.give.check_file") }}</button></p></noscript><p role="status" data-status></p></form>
+{%- endblock -%}

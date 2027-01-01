@@ -9,7 +9,7 @@ use inkberry_core::i18n::missing_forms;
 use inkberry_core::image::Palette;
 use inkberry_core::job::Part;
 use inkberry_core::load::{LoadRequest, Secrets};
-use inkberry_core::manifest::{Action, Category, LATER, Manifest, Ready, came_later};
+use inkberry_core::manifest::{Action, Category, Help, LATER, Manifest, Ready, came_later};
 use inkberry_core::rights::Rights;
 use jiff::Timestamp;
 use serde::Serialize;
@@ -349,6 +349,7 @@ fn hints(plugin: &Plugin) -> Vec<String> {
         another,
         looks,
         credit,
+        settings,
         ..
     } = &*plugin.manifest;
     let lacks = [
@@ -370,15 +371,27 @@ fn hints(plugin: &Plugin) -> Vec<String> {
         ("credit", credit, LONGEST_NAME),
         ("about", about.as_ref(), LONGEST_ABOUT),
     ];
-    let long = texts.into_iter().filter_map(|(field, text, most)| {
-        let langs = plugin.texts.iter().map(|(lang, _)| lang.as_str());
-        let texts = langs
-            .chain(["en"])
-            .filter_map(|lang| written(&plugin.texts, text?, lang));
-        let longest = texts.map(|text| text.chars().count()).max()?;
-        let hint = format!("`{field}` has {longest} letters, the pages show {most}");
-        (longest > most).then_some(hint)
+    let help = settings.iter().flat_map(|its| &its.help);
+    let help = help.flat_map(Help::texts);
+    let help = help.map(|text| {
+        (
+            text.strip_prefix("t:").unwrap_or("help"),
+            Some(text),
+            LONGEST_ABOUT,
+        )
     });
+    let long = texts
+        .into_iter()
+        .chain(help)
+        .filter_map(|(field, text, most)| {
+            let langs = plugin.texts.iter().map(|(lang, _)| lang.as_str());
+            let texts = langs
+                .chain(["en"])
+                .filter_map(|lang| written(&plugin.texts, text?, lang));
+            let longest = texts.map(|text| text.chars().count()).max()?;
+            let hint = format!("`{field}` has {longest} letters, the pages show {most}");
+            (longest > most).then_some(hint)
+        });
     let lacks = lacks.map(|(_, hint)| hint.to_owned());
     let forms = plugin.texts.iter().flat_map(|(lang, json)| {
         let forms = missing_forms(lang, json).unwrap_or_default().into_iter();
@@ -480,6 +493,8 @@ fn missing_texts(plugin: &Plugin) -> Vec<String> {
     }
     for setting in settings {
         setting.label.iter().for_each(|label| look(label, None));
+        let help = setting.help.iter().flat_map(Help::texts);
+        help.for_each(|text| look(text, None));
         for option in &setting.options {
             look(&format!("t:{}.{option}", setting.key), None);
         }

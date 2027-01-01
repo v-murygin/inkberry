@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Writes locales/cldr/: how each language writes dates, numbers and lists, from Unicode's CLDR.
+"""Writes locales/cldr/: how each language writes dates, numbers and lists, from Unicode's CLDR, and
+crates/inkberry/pages/locales/countries/: the names of the countries with holidays.
 
     tools/cldr            all languages that are there, anew
     tools/cldr sv         one more: Swedish
@@ -14,7 +15,9 @@ import urllib.request
 from pathlib import Path
 
 VERSION = "49.1.0"
-FOLDER = Path(__file__).resolve().parent.parent / "locales" / "cldr"
+ROOT = Path(__file__).resolve().parent.parent
+FOLDER = ROOT / "locales" / "cldr"
+COUNTRIES = ROOT / "crates" / "inkberry" / "pages" / "locales" / "countries"
 # What CLDR calls some languages. English in the order of day and month in which most write it.
 NAMES = {"en": "en-GB", "pt-BR": "pt", "zh-Hans": "zh"}
 MONTHS = [str(number) for number in range(1, 13)]
@@ -71,7 +74,7 @@ def language_file(code):
     def between(text):
         return re.fullmatch(r"\{0\}(.*)\{1\}", text)[1]
 
-    def speed(key, unit):
+    def measure(key, unit):
         start = "unitPattern-count-"
         forms = {name: text for name, text in units[unit].items() if name.startswith(start)}
         forms = {name.removeprefix(start): text.replace("{0}", "{{value}}") for name, text in forms.items()}
@@ -99,20 +102,38 @@ def language_file(code):
         "hour_12": time("h"),
         "periods": {name: clock["dayPeriods"]["format"]["abbreviated"][name] for name in ("am", "pm")},
         "decimal": symbols["decimal"],
-        **speed("speed_metric", "speed-kilometer-per-hour"),
-        **speed("speed_imperial", "speed-mile-per-hour"),
-        **speed("speed_ms", "speed-meter-per-second"),
+        **measure("speed_metric", "speed-kilometer-per-hour"),
+        **measure("speed_imperial", "speed-mile-per-hour"),
+        **measure("speed_ms", "speed-meter-per-second"),
+        **measure("rain_metric", "length-millimeter"),
+        "rain_imperial": "{{value}}″",  # CLDR has this sign in most languages, and a word in the others
+        **measure("distance_metric", "length-kilometer"),
+        **measure("distance_imperial", "length-mile"),
+        **measure("pressure_metric", "pressure-hectopascal"),
+        **measure("pressure_imperial", "pressure-inch-ofhg"),
         "list": between(lists["middle"]),
         "list_end": between(lists["end"]),
     }
 
 
+def countries_file(code):
+    source = (ROOT / "crates" / "inkberry" / "src" / "fetch" / "holidays.rs").read_text(encoding="utf-8")
+    countries = re.search(r'COUNTRIES: &str = "([^"]*)"', source)[1].replace("\\\n", "").split()
+    names = read("localenames-full", NAMES.get(code, code), "territories")["localeDisplayNames"]["territories"]
+    return {"countries": {country: names[f"{country}-alt-short"] if country == "HK" else names[country] for country in countries}}
+
+
+def write(folder, code, content):
+    folder.mkdir(exist_ok=True)
+    text = json.dumps(content, ensure_ascii=False, indent=2)
+    (folder / f"{code}.json").write_text(text + "\n", encoding="utf-8")
+
+
 def main():
     codes = sys.argv[1:] or sorted(path.stem for path in FOLDER.glob("*.json"))
-    FOLDER.mkdir(exist_ok=True)
     for code in codes:
-        text = json.dumps(language_file(code), ensure_ascii=False, indent=2)
-        (FOLDER / f"{code}.json").write_text(text + "\n", encoding="utf-8")
+        write(FOLDER, code, language_file(code))
+        write(COUNTRIES, code, countries_file(code))
 
 
 main()

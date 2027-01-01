@@ -17,6 +17,9 @@ use axum::http::StatusCode;
 use axum::http::header::{
     CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, LOCATION, SET_COOKIE,
 };
+use inkberry::fetch::Site;
+use inkberry::fetch::caldav::{self, Unfound};
+use inkberry::fetch::device::Stranger;
 use inkberry::fetch::ical::Fault;
 use inkberry::fetch::places::Found;
 use inkberry::others::catalog;
@@ -34,7 +37,7 @@ use inkberry_core::change::{Change, Edit, Refusal};
 use inkberry_core::data::Place;
 use inkberry_core::image::Palette;
 use inkberry_core::input::{Entry, LineButton, Seen, SentLine};
-use inkberry_core::settings::{Hours, Margins, Role, Settings, Turn, Weekday};
+use inkberry_core::settings::{Hours, Link, Margins, Role, Settings, Turn, Weekday};
 use inkberry_core::version::Version;
 use jiff::civil::{date, time};
 use minijinja::context;
@@ -2052,7 +2055,19 @@ fn ask_others(pages: &mut Vec<(String, String)>) {
 /// The pages of calendars, with a new one, a mistake and one that does not open.
 fn ask_calendars(pages: &mut Vec<(String, String)>) {
     let world = with_calendars();
-    let steps = ["google", "apple", "icloud", "outlook", "other"];
+    let steps = [
+        "google",
+        "apple",
+        "icloud",
+        "outlook",
+        "other",
+        "sign-in",
+        "sign-in?icloud",
+        "file",
+        "file?replace=Work",
+        "holidays",
+        "holidays?replace=Work",
+    ];
     let steps = steps.map(|its| format!("/plugins/today/calendars/add/{its}"));
     let others = [
         "/plugins/today",
@@ -2090,6 +2105,40 @@ fn ask_calendars(pages: &mut Vec<(String, String)>) {
         ),
     ] {
         *world.trial.lock().unwrap() = trial;
+        let answer = world.post(address, &format!("from=today&{form}"));
+        assert!(!answer.body.is_empty(), "{address} {form}");
+        pages.push((format!("{address} {form}"), answer.text()));
+    }
+    let server = || Link::new("https://cloud.example/choir/").unwrap();
+    let found = caldav::Found {
+        name: "Choir".to_owned(),
+        address: server(),
+    };
+    let found = caldav::Listed {
+        calendars: vec![found],
+        is_all: true,
+    };
+    let stranger = Stranger {
+        site: Site::of(server().url()).unwrap(),
+        fingerprint: ["AB"; 32].join(":").parse().unwrap(),
+    };
+    let stranger = Unfound {
+        fault: Fault::Stranger,
+        stranger: Some(stranger),
+    };
+    let signed = "address=cloud.example&user=mila&secret.password=x";
+    for (found, address, form) in [
+        (Err(stranger), "/calendars/sign-in", signed),
+        (Err(Fault::Forbidden.into()), "/calendars/sign-in", signed),
+        (Ok(found.clone()), "/calendars/sign-in", signed),
+        (Ok(found.clone()), "/calendars/holidays", "country=DE"),
+        (
+            Ok(found.clone()),
+            "/calendars/holidays",
+            "country=DE&chosen=&school=on&region=",
+        ),
+    ] {
+        *world.server.lock().unwrap() = found;
         let answer = world.post(address, &format!("from=today&{form}"));
         assert!(!answer.body.is_empty(), "{address} {form}");
         pages.push((format!("{address} {form}"), answer.text()));
@@ -2593,6 +2642,14 @@ fn look_at_the_pages() {
     let listener = TcpListener::bind(format!("127.0.0.1:{port}")).unwrap();
     let address = listener.local_addr().unwrap();
     *world.trial.lock().unwrap() = Ok(trial(Some("Club")));
+    let found = ["Family", "Choir", "School"].map(|name| caldav::Found {
+        name: name.to_owned(),
+        address: Link::new(&format!("https://cloud.example/{name}/")).unwrap(),
+    });
+    *world.server.lock().unwrap() = Ok(caldav::Listed {
+        calendars: found.to_vec(),
+        is_all: true,
+    });
     println!("http://{address}/ with the cookie inkberry={}", world.token);
     serve(listener, world.router.clone(), Limits::default()).unwrap();
 }
@@ -2677,6 +2734,11 @@ fn the_cookie_comes_first() {
             ("POST", "/calendars/try"),
             ("POST", "/calendars/add"),
             ("POST", "/calendars/new-link"),
+            ("POST", "/calendars/sign-in"),
+            ("POST", "/calendars/trust"),
+            ("POST", "/calendars/choose"),
+            ("POST", "/calendars/holidays"),
+            ("POST", "/calendars/file/calendar"),
             ("POST", "/calendars/again"),
             ("GET", "/preview?change=language&lang=ru"),
             ("POST", "/input"),

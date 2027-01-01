@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 
 use super::data::{MOST_VALUES, too_large};
 use super::{READING, count_values};
-use crate::fetch::exchange::{Exchange, Whom};
+use crate::fetch::exchange::{Exchange, LARGEST_ANSWER, Whom};
 use crate::fetch::{ErrorKind, Fetch, FetchError, TIME_LIMIT, for_script, spellings, unfilled};
 use crate::job::load::{Step, run};
 use crate::job::{alone, units};
@@ -36,6 +36,7 @@ const LARGEST_TOGETHER: usize = 4 << 20;
 pub struct Workshop {
     /// Inkberry itself.
     pub program: PathBuf,
+    /// That of the settings, with the files of calendars.
     pub folder: PathBuf,
     /// How many all pictures of a screen can have together.
     pub pixels: u64,
@@ -241,6 +242,7 @@ impl<'a> Work<'a> {
             asked: &asked,
             whom: &self.whom,
             end: Instant::now() + left.min(TIME_LIMIT),
+            largest: LARGEST_ANSWER,
         };
         let answer = match fetch.exchange(&exchange, &mut picture) {
             Ok(answered) => {

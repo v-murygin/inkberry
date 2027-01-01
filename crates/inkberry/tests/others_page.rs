@@ -482,14 +482,14 @@ fn every_fault_has_its_sentence() {
                 name: "Rates".to_owned(),
                 needs: version,
             },
-            "“Rates” needs a newer InkberryIt needs at least version 0.3.0, and the panel has 0.2.0.",
+            "“Rates” needs a newer InkberryIt needs at least version 0.3.0, and the panel has 0.2.1.",
         ),
         (
             Fault::Newer {
                 name: "Rates".to_owned(),
                 needs: None,
             },
-            "It is made for a later version than 0.2.0.",
+            "It is made for a later version than 0.2.1.",
         ),
         (
             Fault::BuiltIn {
@@ -1871,13 +1871,14 @@ fn the_script_stops_only_an_empty_field() {
     assert!(html.contains("<h1>Install “Rates”?</h1>"));
 }
 
-/// Its script asks a site and all below another, and knows a key.
+/// Its script asks a site and all below another, and knows two keys with one label.
 const DEVICE: &str = "\n[[sources]]\nname = \"meter\"\nurl = \"http://192.168.1.20/now\"\n\
                       format = \"json\"\nevery = \"1h\"\n";
 const TYPED_SOURCE: &str = "\n[[settings]]\nkey = \"feed\"\nlabel = \"Feed\"\ntype = \"address\"\n\n\
                             [[sources]]\nname = \"feeds\"\nload = \"load.js\"\nevery = \"1h\"\n";
 const FEEDS: &str = "script = \"main.js\"\nsites = [\"api.example.com\", \"*.example.org\"]\n
 [[settings]]\nkey = \"token\"\nlabel = \"Token\"\ntype = \"secret\"\n
+[[settings]]\nkey = \"other-token\"\nlabel = \"Token\"\ntype = \"secret\"\n
 [[sources]]\nname = \"feeds\"\nload = \"load.js\"\nevery = \"1h\"\n";
 const TYPED: &str = "\n[[settings]]\nkey = \"feed\"\nlabel = \"Feed\"\ntype = \"address\"\n";
 
