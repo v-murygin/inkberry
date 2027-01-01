@@ -28,7 +28,7 @@ fn field(name: impl Into<String>, value: impl Into<String>) -> (String, String) 
 
 impl Visit {
     /// The message that this screen has.
-    pub(super) fn message(&self, id: &str) -> Option<Note> {
+    pub(in crate::web) fn message(&self, id: &str) -> Option<Note> {
         let (_, manifest) = self.state.setup.screen(id)?;
         let input = manifest.inputs.first()?;
         Note::of(self.state.states.get(id)?, &input.key)
@@ -36,7 +36,7 @@ impl Visit {
 
     /// The tasks of a screen, the open ones first and then the newest of those that are done. None:
     /// nobody has ever written one.
-    fn tasks(&self, id: &str, input: &Input) -> Option<(Vec<Line>, Vec<Line>)> {
+    pub(in crate::web) fn tasks(&self, id: &str, input: &Input) -> Option<(Vec<Line>, Vec<Line>)> {
         let lines = self.state.states.get(id)?.get(&input.key)?.as_array()?;
         let lines = lines
             .iter()

@@ -267,6 +267,8 @@ pub enum Report<'a> {
     Photos(&'a BTreeMap<String, Vec<String>>),
     /// What `App::photo` says now of every screen, if it is something new.
     Due(&'a BTreeMap<String, String>),
+    /// The ids of the screens of which `App::rests` says so now, if it is something new.
+    Rest(&'a BTreeSet<String>),
     /// The panel is about to show this address. Only if `Outside::tells`.
     Told(&'a str),
 }
@@ -351,6 +353,7 @@ pub fn run(
             missing: BTreeMap::new(),
             troubles: BTreeMap::new(),
             list: Default::default(),
+            resting: BTreeSet::new(),
             is_drawing_soon: false,
             is_working: false,
             next: None,
@@ -419,7 +422,8 @@ struct Loop {
     troubles: BTreeMap<Topic, Kind>,
     /// The content of the last `Report::List`.
     list: List,
-    /// As it was reported last.
+    /// As they were reported last, like the next.
+    resting: BTreeSet<String>,
     is_drawing_soon: bool,
     /// Whether a short process runs, for the panel, an upload or a draft. There is never a second
     /// one.
@@ -608,6 +612,7 @@ impl Loop {
         let effects = self.app.handle(now, event);
         self.report_list();
         self.report_due();
+        self.report_rest();
         if mem::replace(&mut self.is_drawing_soon, self.app.is_busy()) != self.app.is_busy() {
             (self.report)(Report::Busy(self.app.is_busy()));
         }
@@ -628,6 +633,15 @@ impl Loop {
                 waits,
                 buttons,
             });
+        }
+    }
+
+    fn report_rest(&mut self) {
+        let ids = self.app.setup().settings.screens.iter().map(|its| &its.id);
+        let resting: BTreeSet<_> = ids.filter(|id| self.app.rests(id)).cloned().collect();
+        if self.resting != resting {
+            self.resting = resting;
+            (self.report)(Report::Rest(&self.resting));
         }
     }
 
@@ -1341,6 +1355,7 @@ mod tests {
             missing: BTreeMap::new(),
             troubles: BTreeMap::new(),
             list: Default::default(),
+            resting: BTreeSet::new(),
             is_drawing_soon: false,
             is_working: false,
             next: None,

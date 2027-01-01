@@ -1,6 +1,6 @@
 #![allow(dead_code, reason = "each test uses a part of it")]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
@@ -410,6 +410,7 @@ impl World {
             states: BTreeMap::new(),
             photos: BTreeMap::new(),
             due: BTreeMap::new(),
+            resting: BTreeSet::new(),
             taken_over: None,
             data: Path::new(env!("CARGO_TARGET_TMPDIR")).join("no-photos"),
             system: None,

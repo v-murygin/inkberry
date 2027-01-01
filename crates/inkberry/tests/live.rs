@@ -96,6 +96,7 @@ fn a_page_shows_what_is_on_the_panel() {
         let live = live.lock().unwrap();
         assert_eq!(live.page, Some(page));
         assert_eq!(live.status.screen.as_deref(), Some("weather"));
+        assert_eq!(live.view.as_deref(), Some("days"));
         assert_eq!(live.status.actions, pairs(&[("switch", "Hours")]));
         assert_eq!(live.status.buttons, pairs(&labels));
     }

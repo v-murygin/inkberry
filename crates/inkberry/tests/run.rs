@@ -5,7 +5,7 @@ mod server;
 #[path = "common/supply.rs"]
 mod supply;
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fs;
 use std::mem;
 use std::net::{IpAddr, Ipv4Addr, TcpListener};
@@ -157,6 +157,8 @@ struct World {
     photos: Arc<Mutex<BTreeMap<String, Vec<String>>>>,
     /// What the last `Report::Due` said.
     due: Arc<Mutex<BTreeMap<String, String>>>,
+    /// What the last `Report::Rest` said.
+    resting: Arc<Mutex<BTreeSet<String>>>,
     auth: Arc<Mutex<Auth>>,
     address: Arc<Mutex<Option<String>>>,
     /// What has been received but not asked for.
@@ -210,6 +212,8 @@ impl World {
         let found = photos.clone();
         let due = Arc::new(Mutex::new(BTreeMap::new()));
         let hangs = due.clone();
+        let resting = Arc::new(Mutex::new(BTreeSet::new()));
+        let rest = resting.clone();
         let own = seen.clone();
         let mut outside = Outside {
             program: PathBuf::from(env!("CARGO_BIN_EXE_inkberry")),
@@ -271,6 +275,10 @@ impl World {
                         hangs.lock().unwrap().clone_from(due);
                         return;
                     }
+                    Report::Rest(resting) => {
+                        rest.lock().unwrap().clone_from(resting);
+                        return;
+                    }
                     Report::Button { .. }
                     | Report::Showing { .. }
                     | Report::Busy(_)
@@ -308,6 +316,7 @@ impl World {
             calendars,
             photos,
             due,
+            resting,
             auth,
             address,
             seen: VecDeque::new(),
@@ -1252,6 +1261,8 @@ fn nothing_to_show_is_a_line_in_the_log() {
     let seen = names(&world.until_picture());
     let expected = ["problem: card `one`: nothing to show", "two", "normal"];
     assert_eq!(seen, expected);
+    let one = BTreeSet::from(["one".to_owned()]);
+    assert_eq!(*world.resting.lock().unwrap(), one, "and the pages know it");
 }
 
 #[test]

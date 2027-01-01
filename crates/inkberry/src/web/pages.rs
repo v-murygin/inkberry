@@ -211,7 +211,7 @@ impl Visit {
     }
 
     /// The day of the board; none if its clock is not set.
-    pub(super) fn today(&self) -> Option<Date> {
+    pub(in crate::web) fn today(&self) -> Option<Date> {
         Some(self.state.setup.zone().to_datetime(self.now.wall?).date())
     }
 

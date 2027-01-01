@@ -122,6 +122,8 @@ pub struct State {
     pub photos: BTreeMap<String, Vec<String>>,
     /// The name of the photo that is due on each of them, as `App::photo` says it.
     pub due: BTreeMap<String, String>,
+    /// The screens that have nothing to show now, as `App::rests` says it.
+    pub resting: BTreeSet<String>,
     /// The screen whose message has the panel, and until when.
     pub taken_over: Option<(String, Timestamp)>,
     /// The folder with the photos, for `Photos::new`.
@@ -269,7 +271,7 @@ pub struct Links {
 /// What every route has.
 pub(super) struct Site {
     pub state: Arc<Mutex<State>>,
-    live: Arc<Mutex<Live>>,
+    pub live: Arc<Mutex<Live>>,
     pub auth: Arc<Mutex<Auth>>,
     pub links: Links,
     /// For photos on their way.

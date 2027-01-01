@@ -47,3 +47,61 @@ The code is on the panel after about so many seconds. `{"result": "shown"}`: one
 ```
 
 `name` in the answer is what stands in the list of phones and computers. A code counts once and for 10 minutes. Errors: `wrong_code` (401), which after five tries becomes `code_over` (401): ask for a new code then; `no_panel` (503). Fewer or more than 8 digits are a `wrong_code` too, but no try.
+
+## Look
+
+**`GET /api/status`** says what is on the panel and what there is to show.
+
+```json
+{
+  "api": 1,
+  "version": "0.3.0",
+  "panel": {"name": "Inky Impression 7.3\"", "width": 800, "height": 480, "color": true, "refresh_seconds": 15},
+  "on_panel": "weather",
+  "drawing": false,
+  "panel_failed": false,
+  "plugins": [
+    {
+      "id": "weather", "plugin": "weather", "title": "Weather",
+      "about": "The temperature now, when rain comes, the next days, the air and the wind.",
+      "can_show": false, "why": "api.open-meteo.com does not answer.", "schedule": "always",
+      "buttons": [{"id": "switch", "label": "Hours"}]
+    },
+    {
+      "id": "note", "plugin": "note", "title": "Note", "about": "A few words for those at home. It appears as soon as you send it.",
+      "can_show": true, "schedule": "out", "buttons": [{"id": "got-it", "label": "Got it"}],
+      "note": {"text": "Back at six", "sent": "2027-01-01T16:02:11Z", "until": "2027-01-01T17:02:11Z"}
+    },
+    {
+      "id": "tasks", "plugin": "tasks", "title": "Tasks", "about": "Things to do. Write them on the phone, tick them off with a button on the frame.",
+      "can_show": true, "schedule": "hours", "buttons": [{"id": "done", "label": "Done"}],
+      "tasks": [{"id": 1798819331000, "text": "Milk", "done": false}]
+    }
+  ],
+  "problems": [
+    {
+      "title": "“Weather”: no answer from the source", "what": "api.open-meteo.com does not answer.",
+      "meanwhile": "Until the data arrive, the plugin draws nothing and the schedule skips it. It keeps trying by itself.",
+      "plugins": ["weather"]
+    }
+  ]
+}
+```
+
+- `on_panel` is the `id` of a plugin, `home` for the picture with the sign-in code, `notice` for a message of Inkberry itself, or `null` before the first picture. While `drawing` is true it is already what comes.
+- `drawing` is true from an accepted change until the panel has drawn it.
+- `panel_failed`: the last refresh failed, or the panel is missing. What hangs there is an older picture, or a part of one. `problems` says more.
+- `refresh_seconds` is how long the panel takes for something that somebody has chosen. Other refreshes can take longer. `width` and `height` are those of the picture, as it hangs now.
+- `plugins` are those in the list, in its order. The same plugin can be there more than once, so `id` names one of them and `plugin` its kind.
+- `schedule` is `always`, `hours` (at certain times), `rest` (not today) or `out` (taken out). One that is out can be shown all the same. `why` is there only if `can_show` is false.
+- The label of a button that leads on to another view names that view.
+- `note` and `tasks` are there only for plugins into which people write. `note` is `null` if nothing is written. It takes the place of everything else up to `until`, or waits for its turn if that is `null`.
+- A problem can have `details`, for the author of the plugin.
+
+**`GET /api/picture`** gives the picture on the panel, a PNG file. Errors, all 409:
+
+| `error` | |
+|---|---|
+| `code_on_panel` | the sign-in code is on the panel, or still was when the last refresh failed. It is never given away |
+| `busy` | another picture is on its way; try again after `retry_after` |
+| `no_picture` | nothing has been drawn since the start, or the panel is missing |

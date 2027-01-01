@@ -287,6 +287,7 @@ pub fn run(
             states: states.clone(),
             photos: photos(folder, &setup),
             due: BTreeMap::new(),
+            resting: BTreeSet::new(),
             taken_over: None,
             data: folder.to_owned(),
             system: board.system,
@@ -877,6 +878,7 @@ fn reporter(
             }
             Report::Photos(photos) => lock(&shared.state).photos = (*photos).clone(),
             Report::Due(due) => lock(&shared.state).due = (*due).clone(),
+            Report::Rest(resting) => lock(&shared.state).resting = (*resting).clone(),
             Report::Told(address) => {
                 if let Some(boot) = boot.clone() {
                     let address = (*address).to_owned();
@@ -933,6 +935,7 @@ fn describe(report: Report, buttons: &[String]) -> Option<String> {
         | Report::Entered { .. }
         | Report::Photos(_)
         | Report::Due(_)
+        | Report::Rest(_)
         | Report::Told(_) => return None,
     })
 }

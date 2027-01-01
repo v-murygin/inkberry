@@ -133,7 +133,7 @@ impl Visit {
     }
 
     /// What a screen waits for, so that it never comes: "No calendar connected".
-    pub(super) fn lacks(&self, screen: &Screen) -> Option<String> {
+    pub(in crate::web) fn lacks(&self, screen: &Screen) -> Option<String> {
         let setup = &self.state.setup;
         let manifest = setup.plugins.get(&screen.plugin)?;
         let missing = missing(&setup.settings, screen, manifest);
@@ -243,7 +243,7 @@ impl Visit {
     }
 
     /// The title of a screen, or its id if it has gone.
-    pub(super) fn title(&self, id: &str) -> String {
+    pub(in crate::web) fn title(&self, id: &str) -> String {
         title_of(&self.state, id)
     }
 

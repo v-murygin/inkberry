@@ -2689,6 +2689,8 @@ fn a_get_changes_nothing() {
         "/c/48392071",
         "/sign-in",
         "/code",
+        "/api/status",
+        "/api/picture",
         "/api/connect",
         "/api/access",
         "/api/other",
@@ -2756,6 +2758,8 @@ fn the_cookie_comes_first() {
             ("POST", "/phones/remove-others"),
             ("POST", "/system"),
             ("DELETE", "/change"),
+            ("GET", "/api/status"),
+            ("GET", "/api/picture"),
             ("GET", "/api/other"),
             ("POST", "/api/other"),
         ] {

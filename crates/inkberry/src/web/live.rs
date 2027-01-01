@@ -53,6 +53,8 @@ pub struct Live {
     pub panel: Panel,
     /// What the picture is of; none before the first.
     pub page: Option<Page>,
+    /// The one of its views that the picture has.
+    pub view: Option<String>,
     pub status: Status,
     /// A PNG file.
     pub picture: Vec<u8>,
@@ -125,6 +127,7 @@ impl Live {
     pub fn new(panel: Panel, screens: Vec<(String, String)>) -> Live {
         Live {
             page: None,
+            view: None,
             status: Status {
                 version: 0,
                 drawing: None,
@@ -180,6 +183,7 @@ impl Live {
             .collect();
         self.status.screen = page.screen().map(str::to_owned);
         self.page = Some(page.clone());
+        self.view = request.view.clone();
         self.is_photo = has_photos(&plugin.manifest, &request.data);
     }
 }

@@ -598,6 +598,7 @@ mod tests {
             states: BTreeMap::new(),
             photos: BTreeMap::new(),
             due: BTreeMap::new(),
+            resting: BTreeSet::new(),
             taken_over: None,
             data: folder.clone(),
             system: None,

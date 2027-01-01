@@ -652,6 +652,7 @@ fn show(report: Report, page: &Page, shared: &Shared) {
         | Report::Entered { .. }
         | Report::Photos(_)
         | Report::Due(_)
+        | Report::Rest(_)
         | Report::Told(_) => {}
     }
     status.error = mistakes.text();
