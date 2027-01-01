@@ -553,7 +553,7 @@ Build the page from the shared **parts**, such as `header`, `number`, `headline`
 
 ## What the drawing engine can do
 
-There is no browser. Takumi lays the page out and draws it once.
+There is no browser. [Takumi](https://github.com/kane50613/takumi) lays the page out and draws it once.
 
 | Works | Does not |
 |---|---|
@@ -700,7 +700,7 @@ It returns an object. All three parts are optional:
 **Limits**
 
 - `script = "main.py"` takes one in Python, with `def run(event, ctx)`, where both are dicts and it returns a dict. What Python has is said [below](#in-python), but without `fetch`, and nobody sees what `print` writes.
-- Otherwise plain JavaScript on QuickJS-ng. There is no `fetch`, `require`, `import`, `console`, `setTimeout`, `Intl`, `URL` and no file. `run` cannot be `async`. Data comes only from the sources in the manifest, and no secret is in `settings`.
+- Otherwise plain JavaScript on [QuickJS-ng](https://github.com/quickjs-ng/quickjs). There is no `fetch`, `require`, `import`, `console`, `setTimeout`, `Intl`, `URL` and no file. `run` cannot be `async`. Data comes only from the sources in the manifest, and no secret is in `settings`.
 - To look at a value while you work, put it into `state`, which the `dev` page shows, or `throw new Error(value)`.
 - The clock stands still at `ctx.now`, in the time zone of the user. `Math.random()` gives the same numbers for the same time, so that a picture can be repeated.
 - `toLocaleString()` always writes the American way. Give numbers and times to the page as they are and format them there.
@@ -788,7 +788,7 @@ def load(ctx):
 | not possible | `async def load`, exception classes of your own, and `fetch`, `.text` or `.json()` of an answer within a `key=` or a generator for `sum`, `any`, `join` and the like: put them into a list first |
 
 - `datetime.now()` is the local time of the panel, without a zone. For the page write `datetime.now(timezone.utc).isoformat()`: its filters want a time with a zone, and a `datetime` itself cannot be returned.
-- The interpreter is Monty and not the usual Python, and is still a beta. So try a script with `inkberry load`, not with `python`.
+- The interpreter is [Monty](https://github.com/pydantic/monty) and not the usual Python, and is still a beta. So try a script with `inkberry load`, not with `python`.
 - Lines below `if __name__ == "__main__":` do not run here, so they can stay in the file.
 - Return a long number that is a name, such as an id, as a text: from 2⁶⁴ on it loses its last digits.
 
