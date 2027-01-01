@@ -205,6 +205,22 @@ fn after_no_answer_an_hour() {
     assert_eq!(board.asked(), 0);
 }
 
+/// 0.1.0 had its list in another repository and did not note which.
+#[test]
+fn a_list_from_elsewhere_is_fetched_at_once() {
+    let mut board = Board::new("elsewhere");
+    board.list_from = Some(PLUGINS);
+    board.list(&[], &[]);
+    let before = time(0).unwrap();
+    let looked =
+        json!({ "at": before, "is_silent": false, "is_list_silent": false, "plugins": {} });
+    fs::write(board.folder.join("looked.json"), looked.to_string()).unwrap();
+    board.daily(1);
+    assert_eq!(board.asked(), 1);
+    board.daily(2);
+    assert_eq!(board.asked(), 0);
+}
+
 #[test]
 fn a_press_asks_at_once() {
     let mut board = Board::new("press");

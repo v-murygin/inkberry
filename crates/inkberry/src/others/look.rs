@@ -31,6 +31,8 @@ struct Looked {
     /// Nobody has answered.
     is_silent: bool,
     is_list_silent: bool,
+    /// The repository that was asked for the list.
+    list: Option<String>,
     /// By the ids of the plugins.
     plugins: BTreeMap<String, Record>,
 }
@@ -71,6 +73,7 @@ pub fn look(what: Look, around: &Around, folder: &Path, repo: Option<&str>) -> N
     };
     let is_early = {
         let (at, pause) = match &what {
+            Look::Daily if looked.list.as_deref() != repo => (None, DAY), // an update has moved it
             Look::Daily if looked.is_silent => (looked.at, HOUR),
             Look::Daily => (looked.at, DAY),
             Look::Now => (looked.at, MINUTE),
@@ -141,6 +144,7 @@ pub fn look(what: Look, around: &Around, folder: &Path, repo: Option<&str>) -> N
     }
     if !matches!(what, Look::One(_)) {
         looked.at = Some(now);
+        looked.list = repo.map(str::to_owned);
         looked.is_silent = !has_answered;
     }
     looked
