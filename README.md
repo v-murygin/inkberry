@@ -103,6 +103,7 @@ cargo run -p inkberry -- dev crates/inkberry/starter/list.toml   # then open htt
 ## Documentation
 
 - [Install](docs/install.md): the card, the installer, updates, problems
+- [Move to Inkberry](docs/move.md): bring your plugins and settings from another program, such as InkyPi, with an AI assistant
 - [Use it from the phone](docs/phone.md): plugins, hours, photos, privacy
 - [Choose, write and share plugins](https://github.com/v-murygin/inkberry-plugins): a repository of their own, with guides
 - [What a plugin can use](docs/plugins/): the reference and the looks
