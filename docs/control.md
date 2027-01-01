@@ -1,8 +1,57 @@
-# Control the panel from a program
+# Control the panel from a computer
 
-For people who write programs, such as a tool for an AI assistant or a script at home. It uses the same board and the same sign-in as the [pages on the phone](phone.md), with JSON in place of pages. This page has every address that there is.
+- [With an AI assistant](#with-an-ai-assistant): in your own words
+- [With the command line tool](#with-the-command-line-tool): in a terminal, or in a script
+- [From a program of your own](#from-a-program-of-your-own): every address of the board, with JSON
 
-## Rules
+All three do what the [pages on the phone](phone.md) do. They need Inkberry 0.3.0 or newer on the board, and a computer in the same network at home.
+
+## With an AI assistant
+
+> Put the weather on the panel.
+
+> Write on the panel: back at six.
+
+> Add the football table, and show it only at weekends.
+
+An assistant that can run commands does this with the skill [inkberry-panel](../skills/inkberry-panel/). It works with Claude Code, Codex, Cursor, OpenCode and others.
+
+1. Install the skill on your computer, with [Node.js](https://nodejs.org/). It also needs Python 3.9 or newer, which a Mac has after `xcode-select --install`, and most Linux systems have.
+
+   ```sh
+   npx skills add v-murygin/inkberry --skill inkberry-panel -g
+   ```
+
+   Without Node.js, copy the folder to where your assistant looks for skills, such as `~/.claude/skills/` or `~/.agents/skills/`.
+2. Start the assistant anew and say: "Connect to my Inkberry panel." The panel shows a code of 8 digits. Tell them to the assistant.
+3. Say what you want to see.
+
+This is needed once, and then counts for every assistant on this computer. Many assistants run commands in a sandbox that does not reach your network. They then ask whether this command may run outside of it: allow it, if you like for good.
+
+**What to know.** The assistant can change everything that you can change on the phone, and the company behind it gets what it reads, such as your notes, your tasks and the picture on the panel. It never gets a saved key or the link of a calendar. It asks before it installs or deletes something, or switches the board off; this is what its skill tells it, and not a lock. Enter keys on the phone and not in the conversation. To take the access away, open **Settings, Phones and computers** on the phone and remove the computer with "(AI)" in its name.
+
+## With the command line tool
+
+The skill uses one file, [inkberry-panel.py](../skills/inkberry-panel/scripts/inkberry-panel.py), and you can use it, too. It needs nothing but Python.
+
+```sh
+python3 inkberry-panel.py connect                  # the panel shows a code
+python3 inkberry-panel.py connect --code 4839 2071 # with your digits
+python3 inkberry-panel.py show weather
+python3 inkberry-panel.py note "Back at six"
+python3 inkberry-panel.py --help                   # all commands; each has its own --help
+```
+
+- If the board is not at `http://inkberry.local:8080`, put its address behind `connect`. It stands on the panel beside the code.
+- Each command prints one JSON object, which is mostly the answer of the board as described below. The exit code is 0 if it is done or on its way, and 1 if not. Then `error` and `text` say why, with the words below and a few of its own: `not_connected`, `not_found`, `blocked` (by the sandbox of an assistant), `too_old` (the board), `wrong_address`, `no_answer`, `no_such_file`, `exists` and `not_written`.
+- While the panel is busy, it waits up to a minute and tries again.
+- The access is kept in `~/.config/inkberry-panel/access.json`, which only you can read. It goes only to the address that stands there.
+
+## From a program of your own
+
+It uses the same board and the same sign-in as the pages, with JSON in place of pages. What follows has every address that there is.
+
+### Rules
 
 - The address is that of the pages, such as `http://inkberry.local:8080`, and only in the network at home.
 - **Each POST needs the header `Origin`** with exactly this address, such as `Origin: http://inkberry.local:8080`. Without it the answer is 403, as for a page of another website.
@@ -30,7 +79,7 @@ Errors that only one address has stand beside it.
 
 **How often.** A refresh takes long and flashes, so all programs together have five at once, and one more comes back after each pause that the panel wants between two refreshes, mostly 3 minutes. After that the answer is `too_soon`, and nothing is done. What is refused does not count, and neither do buttons and the pages. So put several changes into one.
 
-## Connect
+### Connect
 
 **`POST /api/connect`** has the panel show a code of 8 digits. It needs no access.
 
@@ -54,7 +103,7 @@ The code is on the panel after about so many seconds. `{"result": "shown"}`: one
 
 `name` in the answer is what stands in the list of phones and computers. A code counts once and for 10 minutes. Errors: `wrong_code` (401), which after five tries becomes `code_over` (401): ask for a new code then; `no_panel` (503). Fewer or more than 8 digits are a `wrong_code` too, but no try.
 
-## Look
+### Look
 
 **`GET /api/status`** says what is on the panel and what there is to show.
 
@@ -112,7 +161,7 @@ The code is on the panel after about so many seconds. `{"result": "shown"}`: one
 | `busy` | another picture is on its way; try again after `retry_after` |
 | `no_picture` | nothing has been drawn since the start, or the panel is missing |
 
-## Show
+### Show
 
 **`POST /api/command`** does what the buttons do. The body has exactly one of these:
 
@@ -150,7 +199,7 @@ A command never takes the place of a press or of another command. Errors, 409 if
 | `replaced` | something else came first, such as a press on the frame, or the plugin left the list. Look at the status before trying again: a button that was pressed may have done its work |
 | `no_such_plugin`, `no_such_button` (404) | there is none with this `id`, or the button belongs to a plugin that is not on the panel |
 
-## Change
+### Change
 
 Each of these addresses changes only what the body names, and everything else stays. All of a body is one change, and the board checks it as it checks the pages. The answer has one of these as `result`:
 
@@ -173,7 +222,7 @@ Errors that all of them have:
 {"error": "wrong", "text": "`settings.maker`: This is not possible here. Choose something else. GET /api/setup says what there is.", "field": "settings.maker", "reason": "unknown"}
 ```
 
-### Notes and tasks
+#### Notes and tasks
 
 **`POST /api/note`** writes a note. It takes the place of the one that is there, whoever has written it. `"text": null` takes the note away. `id` is needed only if several plugins take notes; without it `several` names them.
 
@@ -204,7 +253,7 @@ Errors that all of them have:
 
 `open` puts back what was done. `order` names those that come first; the others follow as they are. `id` as for a note. Error: `no_such_task` (404); then nothing of it is done.
 
-### What can be set
+#### What can be set
 
 **`GET /api/setup`** says what is set and what is possible.
 
@@ -255,7 +304,7 @@ Errors that all of them have:
 
 `order` names those that come first. `change_every_minutes` is how often plugins without hours take turns; 0 is never. `by_hand_minutes` is how long something stays that somebody has chosen.
 
-### Plugins in the list
+#### Plugins in the list
 
 **`POST /api/plugins/{id}`** changes one.
 
@@ -303,7 +352,7 @@ Errors that all of them have:
 {"result": "saved", "id": "weather-2"}
 ```
 
-### The panel
+#### The panel
 
 **`POST /api/panel`** changes what belongs to all plugins. Every field may be left out, and they are those of `panel` in the setup.
 
@@ -326,7 +375,7 @@ Errors that all of them have:
 - `buttons` has what each does: `offer` (what the plugin on the panel offers), `refresh`, `nothing`, `action.1` (the first button of the plugin, and so on) or `screen.weather` (shows the plugin with this `id`). The first button of the panel belongs to Inkberry.
 - What the setup does not show, such as `light`, this panel does not have: then it is `wrong`.
 
-### Calendars and photos
+#### Calendars and photos
 
 **`POST /api/calendars`** opens the link of a calendar and connects it. This takes up to 20 seconds.
 
@@ -352,7 +401,7 @@ A calendar with a name and a password, a file or holidays can only be connected 
 
 It counts as a refresh only if the plugin is on the panel. Errors: `too_large` (413), `not_a_picture` (415), `damaged` (422), `too_many` (409), `card_full` (507), `busy` (409).
 
-## Install
+### Install
 
 The kinds of plugins: those that come with Inkberry, and those by other people from the store, a link or a file. After a new one is installed, add it to the list with `POST /api/plugins`.
 
@@ -446,7 +495,7 @@ Updating or deleting a plugin that is in the list counts as one refresh, whether
 | 409 | `no_updates` | it came as a file, by hand or from a link to one version, so nobody knows where a new one is |
 | 422 | `not_installed` | `reason` is a word, such as `address`, `mistake`, `withdrawn`, `network` or `card`. A mistake in a plugin has `details` for its author, and perhaps `author_page` |
 
-## The board
+### The board
 
 **`GET /api/system`** says which version runs and what the board is at.
 

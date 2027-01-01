@@ -14,7 +14,7 @@ More programs will follow. [Say](https://github.com/v-murygin/inkberry/issues/ne
 2. On your computer, install the skill, with [Node.js](https://nodejs.org/). It works with Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI and others:
 
    ```sh
-   npx skills add v-murygin/inkberry
+   npx skills add v-murygin/inkberry --skill move-to-inkberry
    ```
 
    Without Node.js, copy its folder to where your assistant looks for skills, such as `.claude/skills/` or `.agents/skills/`.

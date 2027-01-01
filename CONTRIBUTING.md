@@ -45,6 +45,7 @@ It checks the formatting, the lints and the tests of what you have changed since
 - The pages for phone and computer: read [docs/pages.md](docs/pages.md) first. `cargo test -p inkberry --test site -- --ignored --nocapture look_at_the_pages` shows them with a made-up board.
 - What the program keeps in memory: run `tools/build` and then `tools/memory`.
 - A new address that the program asks: add it to [docs/phone.md](docs/phone.md).
+- An address below `/api/`: [docs/control.md](docs/control.md), and the [tool and the skill](skills/inkberry-panel/) for AI assistants if they use it. `/usr/bin/python3 tests/panel_tool.py` tests the tool.
 - What a plugin can say or use, such as a key of the manifest, a filter, a part, a function for scripts, or a limit: [docs/plugins/](docs/plugins/) here, and in inkberry-plugins the [skill for assistants](https://github.com/v-murygin/inkberry-plugins/blob/main/skills/inkberry-plugin/references/format.md), which has to be complete by itself. Open a pull request there too, and name one in the other.
 - A new built-in plugin: its id must not be one that inkberry-plugins has, because people have installed that one.
 - A new part that is not a crate, such as a font: add it to [docs/attribution.md](docs/attribution.md) and to the list in `tools/release`.

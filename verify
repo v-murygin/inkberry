@@ -49,6 +49,7 @@ needs() {
       if [ -n "$name" ] && [ -f "$1" ]; then echo "lint $name"; else echo "$EVERYTHING"; fi
       ;;
     crates/*) echo "$EVERYTHING" ;;
+    skills/inkberry-panel/* | tests/panel_tool.py) echo lint ;;
     docs/* | skills/* | .github/ISSUE_TEMPLATE/* | *.md | LICENSE | .gitignore) ;;
     *) echo "$EVERYTHING" ;;
   esac
@@ -107,6 +108,7 @@ fast() {
 }
 
 lints() {
+  /usr/bin/python3 tests/panel_tool.py # on a Mac this is the oldest Python that the tool has to run with
   cargo fmt --all --check
   cargo clippy --workspace --all-targets --locked -- -D warnings
   cargo clippy -p inkberry --no-default-features --all-targets --locked -- -D warnings
