@@ -4,8 +4,8 @@
   "another": "Inne urządzenia",
   "home": "W domu",
   "address": "Adres, np. http://homeassistant.local:8123",
-  "token": "Token dostępu. W Home Assistant: twoje imię, Bezpieczeństwo, Tokeny dostępu o długim okresie ważności",
-  "entities": "Encje, np. sensor.living_room, lock.front_door. W Home Assistant: Ustawienia, Urządzenia i usługi, Encje",
+  "token": "Token dostępu, z twojego profilu w Home Assistant, z karty Bezpieczeństwo",
+  "entities": "Encje, np. sensor.living_room, lock.front_door",
   "refresh": "Odśwież",
   "word": {
     "on": "wł.",

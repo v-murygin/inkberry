@@ -4,8 +4,8 @@
   "another": "Autres appareils",
   "home": "À la maison",
   "address": "Adresse, par exemple http://homeassistant.local:8123",
-  "token": "Jeton d’accès. Dans Home Assistant : votre nom, Sécurité, Jetons d’accès de longue durée",
-  "entities": "Entités, par exemple sensor.living_room, lock.front_door. Dans Home Assistant : Paramètres, Appareils et services, Entités",
+  "token": "Jeton d’accès, dans votre profil Home Assistant, sous Sécurité",
+  "entities": "Entités, par exemple sensor.living_room, lock.front_door",
   "refresh": "Actualiser",
   "word": {
     "on": "allumé",

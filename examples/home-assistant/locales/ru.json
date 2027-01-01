@@ -4,8 +4,8 @@
   "another": "Другие устройства",
   "home": "Дома",
   "address": "Адрес, например http://homeassistant.local:8123",
-  "token": "Токен доступа. В Home Assistant: ваше имя, «Безопасность», «Долгосрочные токены доступа»",
-  "entities": "Объекты, например sensor.living_room, lock.front_door. В Home Assistant: «Настройки», «Устройства и службы», «Объекты»",
+  "token": "Токен доступа, из вашего профиля в Home Assistant, раздел Безопасность",
+  "entities": "Объекты, например sensor.living_room, lock.front_door",
   "refresh": "Обновить",
   "word": {
     "on": "вкл.",

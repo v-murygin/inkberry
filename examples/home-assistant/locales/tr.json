@@ -4,8 +4,8 @@
   "another": "Diğer cihazlar",
   "home": "Evde",
   "address": "Adres, örneğin http://homeassistant.local:8123",
-  "token": "Erişim anahtarı. Home Assistant’ta: adınız, Güvenlik, Uzun ömürlü erişim anahtarları",
-  "entities": "Varlıklar, örneğin sensor.living_room, lock.front_door. Home Assistant’ta: Ayarlar, Cihazlar ve hizmetler, Varlıklar",
+  "token": "Erişim anahtarı, Home Assistant profilinizdeki Güvenlik bölümünden",
+  "entities": "Varlıklar, örneğin sensor.living_room, lock.front_door",
   "refresh": "Yenile",
   "word": {
     "on": "açık",

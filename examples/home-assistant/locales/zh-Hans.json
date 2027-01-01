@@ -4,8 +4,8 @@
   "another": "其他设备",
   "home": "家中",
   "address": "地址，例如http://homeassistant.local:8123",
-  "token": "访问令牌。在Home Assistant中：你的名字、安全、长期访问令牌",
-  "entities": "实体，例如sensor.living_room, lock.front_door。在Home Assistant中：设置、设备与服务、实体",
+  "token": "访问令牌，在Home Assistant个人资料的“安全”中创建",
+  "entities": "实体，例如sensor.living_room, lock.front_door",
   "refresh": "刷新",
   "word": {
     "on": "开",

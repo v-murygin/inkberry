@@ -4,8 +4,8 @@
   "another": "Andere apparaten",
   "home": "Thuis",
   "address": "Adres, zoals http://homeassistant.local:8123",
-  "token": "Toegangstoken. In Home Assistant: je naam, Beveiliging, Toegangstokens met lange levensduur",
-  "entities": "Entiteiten, zoals sensor.living_room, lock.front_door. In Home Assistant: Instellingen, Apparaten en diensten, Entiteiten",
+  "token": "Toegangstoken, uit je profiel in Home Assistant onder Beveiliging",
+  "entities": "Entiteiten, zoals sensor.living_room, lock.front_door",
   "refresh": "Vernieuwen",
   "word": {
     "on": "aan",

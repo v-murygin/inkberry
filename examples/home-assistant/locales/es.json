@@ -4,8 +4,8 @@
   "another": "Otros dispositivos",
   "home": "En casa",
   "address": "Dirección, como http://homeassistant.local:8123",
-  "token": "Token de acceso. En Home Assistant: tu nombre, Seguridad, Tokens de acceso de larga duración",
-  "entities": "Entidades, como sensor.living_room, lock.front_door. En Home Assistant: Ajustes, Dispositivos y servicios, Entidades",
+  "token": "Token de acceso, de tu perfil de Home Assistant, en Seguridad",
+  "entities": "Entidades, como sensor.living_room, lock.front_door",
   "refresh": "Actualizar",
   "word": {
     "on": "encendido",
