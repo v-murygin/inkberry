@@ -90,7 +90,7 @@ Do you have one of these? Please [tell us how it went](https://github.com/v-mury
     ```
 4. Restart when it asks for it, then point the camera of your phone at the code on the panel.
 
-**To update,** repeat step 3: your settings stay. **To remove it,** see [docs/install.md](docs/install.md#remove), which also explains each step and helps when something fails.
+**To update,** open Settings, About on the phone and press "Update", or repeat step 3: your settings stay. **To remove it,** see [docs/install.md](docs/install.md#remove), which also explains each step and helps when something fails.
 
 **Without a Raspberry Pi** you can try it in a browser, with a virtual panel and its buttons:
 
