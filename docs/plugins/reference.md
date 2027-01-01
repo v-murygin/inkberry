@@ -156,7 +156,7 @@ Take a `url` if one plain GET brings the data, and `load` for everything else. [
 
 ### Actions
 
-What a button does while the page is on the panel, the most important first. A plugin never names a button, because panels have different ones.
+What a button does while the page is on the panel, the most important first. A plugin never names a button, because panels have different ones. Many have none at all, so the page has to make sense without its actions.
 
 ```toml
 [[action]]
@@ -468,6 +468,56 @@ If a copy of the plugin has a place or units of its own, `panel` has those. Noth
 
 You rarely need this, because the filters follow it by themselves. It is for a service that has texts or units of its own. An address may contain `{{panel.language}}` and `{{panel.units}}`; the data are then fetched again when the user chooses others. `panel.clock` is only for the page: it cannot stand in an address, and a script that asks does not know it. The place goes to nobody but the weather service.
 
+### Follow what the user has chosen
+
+Make no setting for what the panel already knows. The user has chosen it once, and your plugin follows by itself:
+
+| For | Write | Not |
+|---|---|---|
+| a time | `event.time\|time` | `event.time[11:16]`, a pattern of your own, or "AM" in a text |
+| a temperature, a wind | `7\|degrees`, `19\|speed`, from °C and km/h | a setting for the units |
+| a date, a number | `\|date("long")`, `\|number(1)` | the order of day and month in the page |
+| a week | `month(0)`, or `panel.first_weekday` | Monday as the first day |
+| a text or a unit that the service writes itself | `{{panel.language}}`, `{{panel.units}}` in the address, or `ctx.panel` in a script that asks | a setting for the language |
+
+**What the filters do not cover,** such as a distance, asks `panel.units`. Keep the words in `locales/`:
+
+```jinja
+{% if panel.units == "imperial" %}{{ t("miles", value=(km * 0.621)|number(1)) }}{% else %}{{ t("km", value=km|number(1)) }}{% endif %}
+```
+
+**A choice that goes beyond the panel** starts with what the panel has, so that nobody has to set it. Weather does this for the wind, because many want m/s with °C:
+
+```toml
+[[settings]]
+key = "wind"
+label = "t:wind_in"
+type = "choice"
+options = ["units", "kmh", "mph", "ms"]   # `units`: as the panel has it
+default = "units"
+```
+
+```jinja
+{{ data.weather.now.wind_kmh|speed(settings.wind) }}
+```
+
+`speed` knows the word `units`. For a choice of another kind, take an option like `panel` as the default and ask for it: `{% set units = panel.units if settings.units == "panel" else settings.units %}`.
+
+**A local time without a zone,** like `2026-12-30T18:30`, can follow the clock too, if it is meant in the time zone of the user: a script makes `new Date(text).toISOString()` of it, and the page writes that with `time`.
+
+**Look at it with the other choices.** `check` and `render` always draw with 24 hours, °C and km/h. Put these lines at the top of a [list](share.md#put-it-on-the-board) and run `inkberry dev list.toml`:
+
+```toml
+twelve_hours = true
+imperial = true
+
+[[screens]]
+id = "mine"
+plugin = "mine"       # its folder lies beside the list
+```
+
+A time is then up to twice as long, "10:45 PM" instead of "22:45", and longer still in Spanish. Give it `white-space: nowrap; text-fit: shrink`, and no width that only five signs fit into.
+
 ## Themes and sizes
 
 The user chooses between three looks, as far as `looks` in the manifest names them:
@@ -494,6 +544,7 @@ Build the page from the shared **parts**, such as `header`, `number`, `headline`
 **Every page has to work at 800×480 and 480×800**, in colour and in black and white; `check` also draws 1600×1200. The line at the bottom with the labels of the buttons takes a sixteenth of the shorter side.
 
 - Measure in `rem`. One rem is 10 px on the two small sizes and grows with the panel.
+- A page can have any size between these. Whoever frames the panel with a mat sets how much it covers, and the page gets what is left: `panel.width`, `panel.height`, `rem` and `vh` already count that way. Never write the size of a panel into the page.
 - `panel.height > panel.width` tells a template that it stands upright. In CSS it is `@media (max-aspect-ratio: 1/1)`.
 - Let rows share the height, `.row { flex: 1; max-height: 9rem; }`, and choose how many you show: `items[:9 if panel.height > panel.width else 7]`.
 - A row cuts a long text in its `span` and ends it with "…". For several lines use `display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-height: 1.3; overflow: hidden`; without the `line-height` the lower part of g and y is cut off.

@@ -15,6 +15,17 @@ This text is complete. Use only what it describes. Do not guess keys, filters, p
 7. **Correct** and go back to 3, and to `load` only if the data were wrong. End when check has no problems **and** you have found nothing to improve in the pictures. Say plainly what you could not try, such as the live data or the buttons.
 8. **For others:** `inkberry check NAME --publish` also names what the plugin lacks before other people can install it, see [For others](#for-others).
 
+**12 hours and °F:** `check` and `render` draw only with 24 hours, °C and km/h. If the page has times, temperatures or units, write a file `list.toml` beside the folder NAME, run `inkberry dev list.toml`, choose the sample under Data, and look at it at 800×480 and 480×800, or ask the user to. Delete the file afterwards. "10:45 PM" needs nearly twice the room of "22:45":
+
+```toml
+twelve_hours = true
+imperial = true
+
+[[screens]]
+id = "mine"
+plugin = "NAME"
+```
+
 The user tries it with `inkberry dev NAME` at <http://localhost:8080>: buttons, themes, languages, and live data with the switch Data. If 8080 is taken: `--port 8123`. The settings there are those of the sample. `dev` asks the sources again at each start and each switch to Live, and many free services allow only a few requests an hour. `inkberry COMMAND --help` lists the options of a command.
 
 `NAME` is the path of the folder. In a copy of the source code, `inkberry` is `cargo run -p inkberry --`.
@@ -108,7 +119,7 @@ repeat = true             # required; false for what must not happen twice
 - `next-page` and `previous-page` turn the pages of `paged`, see below.
 - `[credit]`, `[[settings]]`, `[[sources]]`, `[[input]]` and `[[action]]` can all be left out.
 - A setting of the type `date` is a day like `"2027-06-19"`, or `""` while none is chosen: test `{% if settings.day %}`. The phone shows a calendar for it.
-- Most panels show one or two actions on buttons. In the pictures button A is Inkberry's own, and your actions begin at B. The page must make sense without them. Never write the name of a button into the page. A label has room for about 15 letters.
+- Many panels have no buttons, and most others show one or two actions. In the pictures button A is Inkberry's own, and your actions begin at B. The page must make sense without them. Never write the name of a button into the page. A label has room for about 15 letters.
 - A setting of the type `secret` can stand in a `url` after the host: `https://api.example.com/latest?key={{key}}`. The page, `run` and `summary.txt` never see it, and the phone shows only whether there is one. An `address` cannot stand in a `url`: only a script can ask it. Without a secret or an address that is not `optional`, the plugin does not appear, and the phone leads the user to it. An optional one is an empty text then.
 - Addresses in `url`: `https://`. `http://` only for a device at home: a private address such as `192.168.1.20`, a name without a dot, or one that ends in `.local`, `.lan`, `.home`, `.home.arpa` or `.internal`. Only GET, no headers (a source with `load` can have them), 1 MiB, 20 seconds, at most 30,000 values in the answers to all sources together, where an object counts as ten. An address has at most 300 letters, only visible ones of ASCII; write others with `%`. The answer must say that it is JSON or text. Only settings can stand in an address, and `{{panel.language}}` and `{{panel.units}}`: no date, no place, and no setting of the type `calendar`. While such a setting is empty, the plugin does not appear, and the page leads the user to it: give it a `default` if there is a good one.
 - The host of an address is written out, in `a-z`, `0-9`, `.` and `-`, or it is one setting as a whole: `http://{{host}}/x` or `http://{{host}}:8080/x`. That setting is a `text` with `default = ""` and without `needs`, because only the user may name a device at home. Give an example in its label. A redirect leads only to hosts that also stand in a source, and never from `https` to `http`.
@@ -153,10 +164,12 @@ MiniJinja, almost the same as Jinja2. The page sees `title` (what the user calls
 
 - These filters write "–" for a missing value, except `days_until`. They refuse text: `"1.5"|float|number(1)`; `int` and `float` stop the page at a text that is no number. Only a script can read seconds since 1970 or add days to a date other than today.
 - A countdown: `{% set days = settings.day|days_until %}{% if days is number and days >= 0 %}…{{ t("days", count=days) }}`.
-- `time` refuses a time without a zone, like `2026-12-30T09:15`. If it is UTC, write `(x ~ "Z")|time`; if it is already the local time, `x[11:16]`. If only the day of a time is certain, cut the rest off, or the zone can move it: `x[:10]|date("full")`. `now` is a text in UTC, `2026-12-30T09:15:00Z`: compare it with `<` or `>=`, and only with times written in the same way.
+- `time` refuses a time without a zone, like `2026-12-30T09:15`. If it is UTC, write `(x ~ "Z")|time`; if it is already the local time of the user, let a script give `new Date(x).toISOString()`, or without a script write `x[11:16]`, which keeps 24 hours for everybody. If only the day of a time is certain, cut the rest off, or the zone can move it: `x[:10]|date("full")`. `now` is a text in UTC, `2026-12-30T09:15:00Z`: compare it with `<` or `>=`, and only with times written in the same way.
 - Available filters: `abs batch bool capitalize chain default first float format groupby int items join last length lines list lower map max min reject rejectattr replace reverse round select selectattr slice sort split string sum title trim unique upper zip`, and `|safe`, which is not for data from the network. Two lists side by side: `{% for a, b in x|zip(y) %}`. Functions besides `t`: `range`, `dict`, `namespace`, and `day`, `month` and `paged`:
 - `day(n)`: the date n days from today, like `2026-12-31`; n can be negative. Such dates can be compared. `month(n)`: the month n months from this one, with `first`, a date, and `weeks`, lists of seven dates.
 - `paged(list, 8)`: a page of a long list, with `rows`, `page` from 1, and `pages`. Only once in a template.
+- **Follow what the user has chosen for the whole panel, and make no setting for it:** the language, 12 or 24 hours, °C or °F, the time zone, the first day of the week. The filters do it by themselves. So write times only with `time`, never with `x[11:16]` if the time has a zone, and never "AM", "°C" or "km/h" into the page or the texts. What no filter covers, such as a distance, asks `panel.units`.
+- A choice that goes beyond the panel has "as the panel" as its default. For the wind: `type = "choice"`, `options = ["units", "kmh", "mph", "ms"]`, `default = "units"`, and in the page `x|speed(settings.KEY)`; `speed` knows the word `units`. For others: `{% set units = panel.units if settings.units == "panel" else settings.units %}`.
 - Text is joined with `~`, lists with `+`. `//`, `%`, slices like `x[:3]`, and `{% macro %}` work as in Jinja2.
 - The work of a template is limited: "the template does too much work". A loop over some thousand entries is fine, a loop within it is not. `summary.txt` may do a twenty-fifth of that: some hundred rounds.
 - Values have no methods: `x|split(",")`, not `x.split(",")`; `x|items`, not `x.items()`. No `break`, `truncate`, `striptags`, `tojson`, `urlencode`.
@@ -227,6 +240,7 @@ The sheet can also hold tiles, things side by side, and a chart:
 The page must work at 800×480 **and** 480×800, in colour and in black and white; 1600×1200 is drawn as well. A line with button labels takes a sixteenth of the shorter side at the bottom; `panel.height` is without it.
 
 - Use `rem` only: 1rem is 10 px at 800×480 and 480×800, and grows with the panel. So the page has 80 × 45 rem at 800×480 and 48 × 77 rem at 480×800.
+- Any size between these can come: a mat in the frame covers a part of the panel, and the page gets the rest. `panel.width`, `panel.height`, `rem` and `vh` already count that way, so never write the size of a panel into the page.
 - Upright: `panel.height > panel.width` in the template, `@media (max-aspect-ratio: 1/1)` in CSS.
 - Rows that fill the height: `.row { flex: 1; max-height: 9rem; }`. Show up to 7 of them at 800×480 and 9 upright, fewer below a large number.
 - Several lines of text, then "…": `display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-height: 1.3; overflow: hidden`; without the `line-height` the lower part of g and y is cut off. Long words: `overflow-wrap: anywhere`. One line that must fit: `white-space: nowrap; text-fit: shrink`.

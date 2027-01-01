@@ -18,7 +18,7 @@ Settle these points, and ask only what the user has not said yet:
 - the one fact to see first, from two metres away
 - where the data are: the web service with its documentation, a device at home, or none
 - whether the service wants a key, and where people get one. Ask for the name of the header or field, never for the key itself
-- what people may choose, such as a city or a day
+- what people may choose, such as a city or a day. Not the language, 12 or 24 hours, °C or °F, or the time zone: the user has chosen them once for the whole panel, and the plugin follows
 - which languages; English is always one of them
 - whether it is for the user alone or for others too
 - for others: the author's name to show, the licence, and the category
@@ -88,7 +88,8 @@ inkberry render NAME --out pictures
 
 1. Repeat `check` until it says `no problems` and has no line with `hint:`.
 2. Open the pictures and look at them. `format.md` names those that you must see and what to ask yourself. `check` does not notice small letters, crowded pages or texts that end in "…".
-3. Correct, and begin again. Stop when `check` is content **and** you find nothing more to improve.
+3. If the page has times, temperatures or other units, look at it with 12 hours and °F too. `render` does not draw these; `format.md` says under "How to work" how to see them.
+4. Correct, and begin again. Stop when `check` is content **and** you find nothing more to improve.
 
 If you cannot see pictures, ask the user to look at them and to describe them.
 
