@@ -545,8 +545,8 @@ Build the page from the shared **parts**, such as `header`, `number`, `headline`
 
 - Measure in `rem`. One rem is 10 px on the two small sizes and grows with the panel.
 - A page can have any size between these. Whoever frames the panel with a mat sets how much it covers, and the page gets what is left: `panel.width`, `panel.height`, `rem` and `vh` already count that way. Never write the size of a panel into the page.
-- `panel.height > panel.width` tells a template that it stands upright. In CSS it is `@media (max-aspect-ratio: 1/1)`.
-- Let rows share the height, `.row { flex: 1; max-height: 9rem; }`, and choose how many you show: `items[:9 if panel.height > panel.width else 7]`.
+- `panel.height >= panel.width` tells a template that it stands upright, and counts a square panel as upright too. In CSS it is `@media (max-aspect-ratio: 1/1)`.
+- Let rows share the height, `.row { flex: 1; max-height: 9rem; }`, and choose how many you show: `items[:9 if panel.height >= panel.width else 7]`.
 - A row cuts a long text in its `span` and ends it with "…". For several lines use `display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-height: 1.3; overflow: hidden`; without the `line-height` the lower part of g and y is cut off.
 - For a long word or an address, `overflow-wrap: anywhere`. For one line that has to fit, `white-space: nowrap; text-fit: shrink`.
 - `panel.color` is false on a panel in black and white. The colours of the parts follow by themselves.
