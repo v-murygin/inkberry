@@ -579,7 +579,7 @@ impl Visit {
                 title,
                 lead,
                 address => &its.address,
-                show => (!missing.any() && !is_blank).then(|| self.show_it()),
+                show => (!missing.any() && !is_blank && !self.state.lacks_panel()).then(|| self.show_it()),
                 said => message.is_some().then_some("inputs.text.said"),
                 form => page,
                 gone => removal,
@@ -678,7 +678,8 @@ impl Visit {
                 false => Some(tile(id)),
             },
             name => self.title(id),
-            show => (!missing.any() && !is_blank && !takes_over).then(|| self.show_it()),
+            show => (!missing.any() && !is_blank && !takes_over && !self.state.lacks_panel())
+                .then(|| self.show_it()),
             is_sent => takes_over,
             never => self.never(&its).filter(|_| self.hidden_by(&self.state.setup, id).is_some() && !its.screen.out),
         };

@@ -206,6 +206,21 @@
       "what": "Il piccolo computer dietro la cornice funziona, ma il pannello non gli risponde.",
       "meanwhile": "La vecchia immagine resta sulla parete, anche senza corrente. Stacca il pannello dalla presa. Controlla che sia ben fissato sul computer. Poi ricollegalo alla presa."
     },
+    "no_panel": {
+      "title": "Il pannello non si trova",
+      "what": "Il piccolo computer dietro la cornice funziona, ma non trova il pannello.",
+      "meanwhile": "L’ultima immagine resta sulla parete. Stacca il pannello dalla presa, premilo bene su tutti i suoi pin e ricollegalo alla presa. Nel frattempo Inkberry continua a cercarlo."
+    },
+    "other_panel": {
+      "title": "Questo è un altro pannello",
+      "what": "Il pannello sul piccolo computer non è quello scelto, oppure Inkberry non lo conosce ancora. Non gli viene inviato nulla.",
+      "meanwhile": "Rimetti il vecchio pannello. Per usare quello nuovo, installa di nuovo Inkberry con --panel ask alla fine della riga. Le impostazioni restano."
+    },
+    "taken": {
+      "title": "Il pannello non è raggiungibile",
+      "what": "Un altro programma usa il pannello, oppure il suo collegamento è disattivato sul piccolo computer.",
+      "meanwhile": "Chiudi l’altro programma, per esempio InkyPi. Se non ce n’è nessuno, installa di nuovo Inkberry: le impostazioni restano. Inkberry continua a provare."
+    },
     "clock": {
       "title": "Il pannello non conosce l’ora",
       "what": "Di solito la prende da internet, ma dopo l’accensione non ci è riuscito.",
@@ -237,6 +252,7 @@
       "meanwhile": "Il pannello funziona con quello che è rimasto. Se succede ancora, forse la scheda di memoria è usurata."
     },
     "author": "Per chi ha creato il plugin",
+    "report": "Che cosa segnala il programma",
     "act": {
       "show": "Prova ora",
       "settings": "Apri le sue impostazioni",

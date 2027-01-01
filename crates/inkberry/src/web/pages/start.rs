@@ -58,6 +58,9 @@ async fn from_camera(
         return Redirect::to("/").into_response();
     }
     let visit = site.stranger(&headers, &uri, connection.from);
+    if visit.state.lacks_panel() {
+        return (StatusCode::UNAUTHORIZED, Html(sign_in(&visit))).into_response();
+    }
     let code = digits(&code);
     let way = match visit.code {
         _ if code.len() != DIGITS => "usual",
@@ -75,9 +78,11 @@ async fn enter(
     uri: Uri,
     body: Bytes,
 ) -> Response {
+    let lacks_panel = lock(&site.state).lacks_panel();
     let form = Form::parse(&body);
     let code = digits(form.get("code").unwrap_or_default());
     let way = match code.len() == DIGITS {
+        _ if lacks_panel => "no_panel",
         false => "short",
         true => {
             let browser = headers.get(USER_AGENT);
@@ -108,6 +113,9 @@ async fn ask(
     ConnectInfo(connection): ConnectInfo<Connection>,
     headers: HeaderMap,
 ) -> Redirect {
+    if lock(&site.state).lacks_panel() {
+        return Redirect::to("/");
+    }
     let is_signed_in = site.phone(&headers).is_some();
     let now = (site.links.now)().steady;
     let answer = lock(&site.auth).ask(now, connection.from, is_signed_in);
@@ -133,6 +141,7 @@ fn digits(typed: &str) -> String {
 /// What a stranger sees.
 pub(super) fn sign_in(visit: &Visit) -> String {
     let way = match visit.query.get("code") {
+        _ if visit.state.lacks_panel() => "no_panel",
         _ if visit.code.is_some_and(|code| code.on_panel) => "shown",
         Some("asked") => "asked",
         // The panel had something else to draw first.
@@ -194,6 +203,8 @@ pub(super) fn leads(visit: &Visit) -> Option<&'static str> {
     match &*visit.path {
         "" if is_empty && settings.place.is_none() => Some("/setup"),
         "setup/done" if is_empty => Some("/setup"),
+        // The first picture does not come.
+        "setup/done" if visit.state.lacks_panel() => Some("/"),
         "setup" if !is_empty => Some("/"),
         _ => None,
     }
@@ -371,7 +382,11 @@ fn empty(visit: &Visit) -> String {
         }
     });
     let plugins: Vec<_> = plugins.collect();
-    visit.render("setup.html", context! { step => "empty", plugins })
+    let no_panel = visit.no_panel().map(|(title, _)| title);
+    visit.render(
+        "setup.html",
+        context! { step => "empty", plugins, no_panel },
+    )
 }
 
 /// A time of the panel, as people read it.

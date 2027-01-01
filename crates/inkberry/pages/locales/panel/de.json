@@ -30,6 +30,7 @@
     "wait_one": "Gerade erst wurde ein Code gezeigt. In {{count}} Minute kannst du wieder einen anfordern.",
     "wait_other": "Gerade erst wurde ein Code gezeigt. In {{count}} Minuten kannst du wieder einen anfordern.",
     "wait_not": "Willst du nicht warten? Halte Taste {{button}} am Rahmen etwa eine Sekunde gedrückt: Das geht immer.",
+    "no_panel": "Der Code zum Anmelden erscheint auf dem Panel, deshalb kann sich jetzt kein neues Handy anmelden. Ein Handy, das schon angemeldet ist, zeigt, was zu tun ist.",
     "let_in": "Dieses Handy zulassen?",
     "let_in_what": "Es kann dann alles ändern, was das Panel zeigt. In den Einstellungen kannst du das Handy wieder entfernen.",
     "picture": "Links auf dem Panel ein quadratischer Code, darunter 8 Ziffern",

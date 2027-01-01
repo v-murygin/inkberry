@@ -121,6 +121,18 @@ impl Store {
         replace(&path, text.as_bytes(), None).map_err(|error| explain(&path, &error))
     }
 
+    /// The id of the panel that was there last. None: none yet, or the file cannot be read.
+    pub fn panel(&self) -> Option<String> {
+        read(&self.panel_path(), parse_json).ok()
+    }
+
+    /// Keeps no copy: the next good start writes it again.
+    pub fn save_panel(&self, id: &str) -> Result<(), String> {
+        let path = self.panel_path();
+        let text = serde_json::to_string(id).expect("a text becomes JSON");
+        replace(&path, text.as_bytes(), None).map_err(|error| explain(&path, &error))
+    }
+
     fn settings_path(&self) -> PathBuf {
         self.folder.join("settings.toml")
     }
@@ -139,6 +151,10 @@ impl Store {
 
     fn told_path(&self) -> PathBuf {
         self.folder.join("told.json")
+    }
+
+    fn panel_path(&self) -> PathBuf {
+        self.folder.join("panel.json")
     }
 }
 

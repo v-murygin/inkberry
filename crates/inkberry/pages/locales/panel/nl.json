@@ -30,6 +30,7 @@
     "wait_one": "Er is net nog een code getoond. Over {{count}} minuut kun je er weer een vragen.",
     "wait_other": "Er is net nog een code getoond. Over {{count}} minuten kun je er weer een vragen.",
     "wait_not": "Wil je niet wachten? Houd knop {{button}} op het frame ongeveer een seconde ingedrukt: dat werkt altijd.",
+    "no_panel": "De code om in te loggen verschijnt op het paneel, dus nu kan geen nieuwe telefoon inloggen. Een telefoon die al is ingelogd, laat zien wat je moet doen.",
     "let_in": "Deze telefoon toelaten?",
     "let_in_what": "Hij kan dan alles wijzigen wat het paneel toont. In de instellingen kun je de telefoon weer verwijderen.",
     "picture": "Links op het paneel een vierkante code, met daaronder 8 cijfers",

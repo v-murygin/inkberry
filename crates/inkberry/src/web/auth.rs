@@ -11,6 +11,7 @@ use ring::rand::{SecureRandom, SystemRandom};
 use serde::{Deserialize, Serialize};
 
 const CODES: u64 = 100_000_000;
+const DIGITS: usize = 8;
 /// How long a code counts that does not last as long as its picture.
 const CODE_TIME: Duration = Duration::from_secs(10 * 60);
 /// How many wrong tries end a code for the address they come from, and for everyone.
@@ -32,6 +33,8 @@ pub struct Auth {
     next: Duration,
     /// How long the one after that has to wait.
     pause: Duration,
+    /// Without a panel nobody could read a code, so there is none.
+    has_panel: bool,
 }
 
 struct Code {
@@ -101,19 +104,31 @@ impl Auth {
             code: None,
             next: Duration::ZERO,
             pause: SHORTEST_PAUSE,
+            has_panel: true,
+        }
+    }
+
+    /// Makes no codes from now on.
+    pub fn without_panel(self) -> Auth {
+        Auth {
+            has_panel: false,
+            ..self
         }
     }
 
     /// The code for a picture: a new one if asked for, or if the old one no longer counts.
     /// `lasts`: as long as its picture instead of 10 minutes.
     pub fn code(&mut self, now: Duration, new: bool, lasts: bool) -> String {
+        if !self.has_panel {
+            return "0".repeat(DIGITS);
+        }
         if let Some(code) = &mut self.code {
             code.lasts = lasts;
             if !new && code.counts(now) {
                 return code.digits.clone();
             }
         }
-        let digits = format!("{:08}", u64::from_ne_bytes(random()) % CODES);
+        let digits = format!("{:0DIGITS$}", u64::from_ne_bytes(random()) % CODES);
         self.code = Some(Code {
             digits: digits.clone(),
             made: now,

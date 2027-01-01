@@ -106,6 +106,18 @@ fn a_page_knows_whether_a_code_counts() {
 }
 
 #[test]
+fn without_a_panel_there_is_no_code() {
+    let mut auth = auth();
+    let token = sign_in(&mut auth, IPHONE, None);
+    let mut auth = auth.without_panel();
+    assert!(auth.phone(&token, TODAY).is_some());
+    let code = auth.code(seconds(0), true, true);
+    auth.on_panel(true);
+    assert_eq!(auth.valid(seconds(0), from(1)), None);
+    assert_eq!(try_code(&mut auth, &code, seconds(0)), Err(Denied::Over));
+}
+
+#[test]
 fn a_code_ends_with_its_picture() {
     let mut auth = auth();
     for (lasts, over) in [(true, true), (false, false)] {

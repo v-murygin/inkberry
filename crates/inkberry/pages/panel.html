@@ -14,7 +14,8 @@
 <div class="now" id="now" aria-live="polite">{% if refused %}<h2>{{ title }}</h2>{% else %}<h1>{{ title }}</h1>{% endif %}<p class="lead{% if draws %} quiet{% endif %}" id="till">{{ lead }}</p><form id="back" method="post" action="/input"{% if not back %} hidden{% endif %}><button class="do" name="do" value="list">{{ t("now.back") }}</button></form>{{ return() }}</div>
 {% call p.panel(src, alt, "pic", draws) -%}
 <div id="under">
-{%- if has_buttons -%}
+{%- if lacks_panel -%}
+{%- elif has_buttons -%}
 {{ p.keys(buttons, press=true) }}
 {%- else -%}
 <form class="dos under" method="post" action="/input"><button class="do" name="do" value="next">{{ t("side.next") }}</button><button class="do" formaction="/code">{{ t("side.all") }}</button></form>
@@ -32,8 +33,11 @@
 {%- endif -%}
 </div>
 {%- endif -%}
+{%- if not lacks_panel -%}
 <form class="dos" method="post" action="/input"><button class="link" name="do" value="refresh">{{ t("side.again") }}</button>{% if has_buttons %}<button class="link" formaction="/code">{{ t("side.phone") }}</button>{% endif %}</form>
-{% if has_buttons %}<p class="quiet">{% if first == last %}{{ t("side.key", first=first) }}{% else %}{{ t("side.keys", first=first, last=last) }}{% endif %}</p>{% endif %}</div>
+{% if has_buttons %}<p class="quiet">{% if first == last %}{{ t("side.key", first=first) }}{% else %}{{ t("side.keys", first=first, last=last) }}{% endif %}</p>{% endif -%}
+{%- endif -%}
+</div>
 {% if day -%}
 <section class="part"><h2>{{ t("sun.title") }}</h2>
 <p><span id="daywords">{{ day.words }}</span>{{ t("space") }}<span class="drag">{{ t("sun.drag") }}</span></p>
@@ -41,7 +45,7 @@
 <p class="gap dos"><a class="do" href="/schedule">{{ t("sun.change") }}</a>{{ return() }}</p></section>
 {% endif -%}
 <section class="part"><h2>{{ t("shelf.title") }}</h2>
-<p id="stays">{{ t("shelf.how", count=stays) if stays else t("shelf.how_stays") }}</p>
+<p id="stays">{{ t("offline.later") if lacks_panel else t("shelf.how", count=stays) if stays else t("shelf.how_stays") }}</p>
 <form method="post" action="/input"><ul class="shelf" id="shelf">
 {%- for its in places -%}
 {%- set inner -%}<span class="print{% if not its.src %} bare{% endif %}"{% if its.is_on %} data-gone="{{ t('shelf.gone') }}"{% endif %}>{% if its.src %}{{ p.image(its.src) }}{% else %}<b aria-hidden="true">{{ its.name }}</b>{% endif %}</span><span class="tag">{{ its.name }}{% if its.note %}<small>{{ its.note }}</small>{% endif %}{% if its.address %}<small>{{ t("problems.act.settings") }}</small>{% endif %}</span>{%- endset -%}
@@ -49,7 +53,7 @@
 {%- if its.address -%}
 <a class="stand" href="{{ its.address }}">{{ inner }}</a>
 {%- else -%}
-<button class="stand" name="show" value="{{ its.id }}"{% if its.is_stopped %} disabled{% endif %}{% if its.is_on %} aria-current="true"{% endif %}>{{ inner }}</button>
+<button class="stand" name="show" value="{{ its.id }}"{% if its.is_off %} disabled{% endif %}{% if its.is_on %} aria-current="true"{% endif %}>{{ inner }}</button>
 {%- endif -%}
 {{ p.mark(marks.screens[its.id]) }}</li>
 {%- endfor -%}

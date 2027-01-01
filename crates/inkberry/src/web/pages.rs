@@ -266,6 +266,7 @@ impl Visit {
             lang => &self.lang,
             is_signed_in => self.phone.is_some(),
             clock => self.state.clock,
+            lacks_panel => self.state.lacks_panel(),
             panel_minute => self.panel_minute(),
             here => &self.address,
             nav => self.nav(),

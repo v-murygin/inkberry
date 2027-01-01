@@ -31,6 +31,7 @@
     "wait_many": "Hace un momento se mostró un código. Puedes pedir otro en {{count}} de minutos.",
     "wait_other": "Hace un momento se mostró un código. Puedes pedir otro en {{count}} minutos.",
     "wait_not": "¿No quieres esperar? Mantén presionado el botón {{button}} del marco durante un segundo más o menos: eso siempre funciona.",
+    "no_panel": "El código para iniciar sesión aparece en el panel, así que ahora no puede entrar ningún teléfono nuevo. Un teléfono que ya ha iniciado sesión muestra qué hacer.",
     "let_in": "¿Dar acceso a este teléfono?",
     "let_in_what": "Podrá cambiar todo lo que muestra el panel. Puedes quitar el teléfono en los ajustes.",
     "picture": "En el panel, a la izquierda, un código cuadrado y 8 cifras debajo",

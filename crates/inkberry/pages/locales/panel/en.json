@@ -30,6 +30,7 @@
     "wait_one": "A code was shown a moment ago. You can ask again in {{count}} minute.",
     "wait_other": "A code was shown a moment ago. You can ask again in {{count}} minutes.",
     "wait_not": "Do not want to wait? Hold button {{button}} on the frame for about a second: that always works.",
+    "no_panel": "The code for signing in appears on the panel, so no new phone can sign in now. A phone that is signed in already shows what to do.",
     "let_in": "Let this phone in?",
     "let_in_what": "It can then change everything the panel shows. You can remove the phone in the settings.",
     "picture": "On the panel, at the left, a square code and 8 digits below it",

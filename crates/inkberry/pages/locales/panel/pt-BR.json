@@ -31,6 +31,7 @@
     "wait_many": "Um código foi mostrado há pouco. Você pode pedir de novo em {{count}} de minutos.",
     "wait_other": "Um código foi mostrado há pouco. Você pode pedir de novo em {{count}} minutos.",
     "wait_not": "Não quer esperar? Segure o botão {{button}} da moldura por cerca de um segundo: isso sempre funciona.",
+    "no_panel": "O código para entrar aparece no painel, então nenhum celular novo pode entrar agora. Um celular que já entrou mostra o que fazer.",
     "let_in": "Dar acesso a este celular?",
     "let_in_what": "Ele poderá mudar tudo o que o painel mostra. Você pode remover o celular nos ajustes.",
     "picture": "No painel, à esquerda, um código quadrado e 8 dígitos abaixo dele",

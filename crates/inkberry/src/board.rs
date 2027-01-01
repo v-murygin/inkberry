@@ -2,14 +2,15 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::{IpAddr, Ipv4Addr, TcpListener, UdpSocket};
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
-use std::{fs, io, mem};
+use std::{env, fs, io, mem};
 
 use axum::Router;
 use axum::body::Bytes;
@@ -25,10 +26,10 @@ use serde_json::json;
 use signal_hook::consts::{SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGTSTP};
 use signal_hook::iterator::Signals;
 
-use crate::display::{Display, Wires, carry_out};
+use crate::display::{Display, UNPLUGGED, Unplugged, Wires, carry_out};
 use crate::fetch::ical::{self, Fault};
 use crate::fetch::{Fetch, places, whereabouts};
-use crate::job::run_job;
+use crate::job::{own_program, run_job};
 use crate::keeper::{Keeper, Order, all, manifests, titles};
 use crate::light::{self, Signal};
 use crate::others::{self, Around, Look, Offer, Wanted, catalog, disk, look};
@@ -54,7 +55,9 @@ pub type Write = Box<dyn FnMut(&str) + Send>;
 /// What a board brings, and what tests replace.
 pub struct Board {
     pub description: Description,
-    pub display: Box<dyn Display>,
+    /// What shows the pictures, or why there is nothing. Then `description` is the panel that is
+    /// expected.
+    pub display: Result<Box<dyn Display>, Missing>,
     pub light: Option<SetLight>,
     pub fetch: Arc<dyn Fetch>,
     pub clock: Clock,
@@ -77,6 +80,74 @@ pub struct Board {
 
 /// Switches the light of the panel.
 pub type SetLight = Box<dyn FnMut(bool) + Send>;
+
+/// A panel that is not there, is not known, or cannot be opened.
+pub struct Missing {
+    pub cause: Cause,
+    /// Whether the panel is there now. It changes nothing on the wires.
+    pub look: Box<dyn FnMut() -> Result<(), Cause> + Send>,
+    /// Until the first look, and between the others.
+    pub first: Duration,
+    pub every: Duration,
+}
+
+/// Between two looks for a panel that is missing.
+const LOOK_EVERY: Duration = Duration::from_secs(10);
+/// Before the first look if the last one has found the panel, but the new start has not opened it.
+/// Otherwise the pages would vanish every few seconds.
+const LOOK_LATER: Duration = Duration::from_secs(60);
+
+impl Missing {
+    pub fn new(
+        cause: Cause,
+        look: impl FnMut() -> Result<(), Cause> + Send + 'static,
+        is_started_anew: bool,
+    ) -> Missing {
+        Missing {
+            cause,
+            look: Box::new(look),
+            first: match is_started_anew {
+                true => LOOK_LATER,
+                false => LOOK_EVERY,
+            },
+            every: LOOK_EVERY,
+        }
+    }
+
+    /// Looks until the panel is there, which ends the loop, or until the loop has ended.
+    fn look(mut self, shared: &Shared, sender: &Sender<Message>, ended: &Receiver<()>) -> End {
+        let mut pause = self.first;
+        while ended.recv_timeout(pause) == Err(RecvTimeoutError::Timeout) {
+            pause = self.every;
+            match (self.look)() {
+                Ok(()) => {
+                    shared.log.line("the panel is there, Inkberry starts anew");
+                    let _ = sender.send(Message::Stop); // the loop may have ended
+                    return End::Found;
+                }
+                Err(cause) if cause != self.cause => {
+                    self.cause = cause;
+                    self.tell(shared);
+                }
+                Err(_) => {}
+            }
+        }
+        End::Stopped
+    }
+
+    fn tell(&self, shared: &Shared) {
+        shared.log.line(&self.cause.text);
+        shared.trouble(Topic::Panel, Some(self.cause.clone()));
+    }
+}
+
+/// Why `run` has ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum End {
+    Stopped,
+    /// The panel that was missing is there. `start_anew` takes it.
+    Found,
+}
 
 /// What the loop, the keeper and the server have in common. Nobody waits for another one while
 /// holding a part of it.
@@ -148,13 +219,14 @@ impl Drop for Last {
 
 /// Runs what the folder says until `Message::Stop`. `sender` belongs to `messages`. However it
 /// ends, the panel finishes its refresh, everything is saved and the light is off. The server goes
-/// on until the program ends, but nobody carries out what it is asked for.
+/// on until the program ends, but nobody carries out what it is asked for. A panel that is missing
+/// gets nothing, and once it is there `run` ends.
 pub fn run(
     folder: &Path,
     board: Board,
     sender: Sender<Message>,
     messages: Receiver<Message>,
-) -> Result<(), String> {
+) -> Result<End, String> {
     let log = Arc::new(Log::new(board.log));
     let store = Store::open(folder)?;
     let damaged = |problem| (Document::default(), vec![problem]);
@@ -164,6 +236,13 @@ pub fn run(
     log.lines(&states_problems);
     let (phones, problems) = store.phones();
     log.lines(&problems);
+    let is_real = board.display.is_ok() && board.alone.is_none();
+    if is_real
+        && store.panel().as_ref() != Some(&board.description.id)
+        && let Err(error) = store.save_panel(&board.description.id)
+    {
+        log.line(&error);
+    }
     let boot = board.boot;
     let told = store
         .told()
@@ -218,7 +297,20 @@ pub fn run(
         }
     }
 
-    let auth = Arc::new(Mutex::new(Auth::new(phones.clone())));
+    let mut auth = Auth::new(phones.clone());
+    let (display, missing): (Box<dyn Display>, _) = match board.display {
+        Ok(display) => {
+            let live = shared.live.clone();
+            (Box::new(Mirror { display, live }), None)
+        }
+        Err(missing) => {
+            missing.tell(&shared);
+            auth = auth.without_panel();
+            (Box::new(Unplugged), Some(missing))
+        }
+    };
+    let is_missing = missing.is_some();
+    let auth = Arc::new(Mutex::new(auth));
     let (signals, light) = channel();
     let (orders, ordered) = channel();
     let colors = board.description.colors().to_vec();
@@ -293,6 +385,11 @@ pub fn run(
         // it is, and the keeper saves what the loop tells it.
         let signals = signals;
         let _last = Last(orders.clone());
+        let (running, ended) = channel();
+        let looks = missing.map(|missing| {
+            let (shared, sender) = (shared.clone(), sender.clone());
+            scope.spawn(move || missing.look(&shared, &sender, &ended))
+        });
         let workshop = Workshop {
             program: board.program.clone(),
             folder: folder.to_owned(),
@@ -300,28 +397,27 @@ pub fn run(
         };
         let outside = Outside {
             program: board.program,
-            display: Box::new(Mirror {
-                display: board.display,
-                live: shared.live.clone(),
-            }),
+            display,
             supply: run::live(board.fetch, workshop),
             clock: Box::new(move || {
                 clock.look_at_clock();
                 clock.clock.now()
             }),
-            report: reporter(shared, signals.clone(), orders, boot),
+            report: reporter(shared, signals.clone(), orders, boot, is_missing),
             auth,
             name: board.name,
             address: Box::new(address),
-            tells: setup.panel.buttons.is_empty(),
+            tells: setup.panel.buttons.is_empty() && !is_missing,
             told: told.map(|told| told.address),
             data: Some(folder.to_owned()),
             colors,
             check: false,
         };
         run::run(setup, plugins, states, outside, sender, messages);
-    });
-    Ok(())
+        drop(running);
+        let end = looks.map(|looks| looks.join().expect("looking for a panel does not fail"));
+        Ok(end.unwrap_or(End::Stopped))
+    })
 }
 
 /// The names of the photos on the card, until the loop reports them. It also names what goes wrong.
@@ -701,9 +797,20 @@ fn reporter(
     light: Sender<Signal>,
     orders: Sender<Order>,
     boot: Option<String>,
+    is_missing: bool,
 ) -> Box<dyn FnMut(Report) + Send> {
     let buttons = lock(&shared.state).setup.panel.buttons.clone();
     Box::new(move |report| {
+        // The pages and the log know already why there is no panel.
+        let is_known = match &report {
+            Report::Trouble { topic, .. } => *topic == Topic::Panel,
+            Report::Problem(text) => text.ends_with(UNPLUGGED),
+            Report::Blink(_) => true, // it has no light
+            _ => false,
+        };
+        if is_missing && is_known {
+            return;
+        }
         // The keeper has the state already.
         let report = match report {
             Report::Entered { answer, result } => {
@@ -712,7 +819,9 @@ fn reporter(
             }
             report => report,
         };
-        live::note(&shared.live, &report);
+        if !is_missing {
+            live::note(&shared.live, &report);
+        }
         let is_lit = || lock(&shared.state).setup.settings.light;
         // Both threads live as long as their senders.
         match &report {
@@ -850,18 +959,26 @@ impl Log {
     }
 }
 
-/// The panel with this name, or without a name the one with this EEPROM.
-pub fn choose(name: Option<&str>, eeprom: Result<[u8; 29], String>) -> Result<Description, String> {
-    let Some(name) = name else {
+/// The panel with this name.
+pub fn named(name: &str) -> Result<&'static Description, String> {
+    let named = known().iter().find(|panel| panel.id == name);
+    named.ok_or_else(|| format!("no panel is called `{name}`; {LIST}"))
+}
+
+/// The panel with a name, or without one the panel with this EEPROM.
+pub fn choose(
+    named: Option<&Description>,
+    eeprom: Result<[u8; 29], String>,
+) -> Result<Description, Cause> {
+    let Some(named) = named else {
         return match eeprom {
             Ok(eeprom) => recognise(&eeprom),
-            Err(error) => Err(format!(
-                "{error}. A panel without an EEPROM needs its name, --panel NAME; {LIST}"
+            Err(error) => Err(Cause::new(
+                Kind::NotFound,
+                format!("{error}. A panel without an EEPROM needs its name, --panel NAME; {LIST}"),
             )),
         };
     };
-    let named = known().iter().find(|panel| panel.id == name);
-    let named = named.ok_or_else(|| format!("no panel is called `{name}`; {LIST}"))?;
     let written = eeprom.ok().filter(|eeprom| eeprom_number(eeprom).is_some());
     let Some(eeprom) = written else {
         return Ok(named.clone());
@@ -869,25 +986,44 @@ pub fn choose(name: Option<&str>, eeprom: Result<[u8; 29], String>) -> Result<De
     // With the pins of another panel, two outputs could meet on one wire.
     let found = recognise(&eeprom)?;
     if found.id != named.id {
-        return Err(format!(
-            "`{name}` is not the connected panel, which is {} by its EEPROM",
-            found.name
-        ));
+        let text = format!(
+            "`{}` is not the connected panel, which is {} by its EEPROM",
+            named.id, found.name
+        );
+        return Err(Cause::new(Kind::OtherPanel, text));
     }
     Ok(found)
+}
+
+/// The panel for which the pages are open while it is missing: the chosen one if it only could not
+/// be opened, or the one with a name, or the last that was there. None: nobody could open the pages,
+/// or nobody knows which panel it is.
+pub fn without_panel(
+    chosen: Option<Description>,
+    named: Option<&Description>,
+    last: Option<&str>,
+    has_phone: bool,
+) -> Option<Description> {
+    if !has_phone {
+        return None;
+    }
+    let last = || known().iter().find(|panel| Some(&*panel.id) == last);
+    chosen.or_else(|| named.or_else(last).cloned())
 }
 
 /// Where the names of the panels are.
 const LIST: &str = "`inkberry panel list` shows the names";
 
 /// The panel with this EEPROM. Nothing may be sent to an unknown one.
-pub fn recognise(eeprom: &[u8; 29]) -> Result<Description, String> {
-    let number = eeprom_number(eeprom).ok_or("the EEPROM of the panel is empty")?;
+pub fn recognise(eeprom: &[u8; 29]) -> Result<Description, Cause> {
+    let empty = || Cause::new(Kind::NotFound, "the EEPROM of the panel is empty");
+    let number = eeprom_number(eeprom).ok_or_else(empty)?;
     let mut panels = known().iter();
     let found = panels.find(|panel| panel.eeprom.contains(&number));
-    found
-        .cloned()
-        .ok_or_else(|| format!("a panel with the number {number} is not known yet"))
+    found.cloned().ok_or_else(|| {
+        let text = format!("a panel with the number {number} is not known yet");
+        Cause::new(Kind::OtherPanel, text)
+    })
 }
 
 /// The kernel's driver for SPI has the pins of its chip selects under a name like `spi0 CS0`.
@@ -996,15 +1132,36 @@ pub fn clock_is_set(folder: &Path) -> bool {
 }
 
 /// Ctrl-C, Ctrl-\, Ctrl-Z, `kill` and a lost terminal become `Message::Stop`, however often they come.
-/// A program that Ctrl-Z puts to sleep would leave the high voltage on.
-pub fn stop_on_signals(sender: Sender<Message>) -> Result<(), String> {
+/// A program that Ctrl-Z puts to sleep would leave the high voltage on. Gives whether one has come.
+pub fn stop_on_signals(sender: Sender<Message>) -> Result<Arc<AtomicBool>, String> {
     let explain = |error| format!("signals: {error}");
     let mut signals = Signals::new([SIGINT, SIGTERM, SIGHUP, SIGQUIT, SIGTSTP]).map_err(explain)?;
+    let has_come = Arc::new(AtomicBool::new(false));
+    let comes = has_come.clone();
     let pass_on = move || {
         for _ in signals.forever() {
+            comes.store(true, Ordering::SeqCst);
             let _ = sender.send(Message::Stop); // the loop may have ended
         }
     };
     let thread = thread::Builder::new().spawn(pass_on);
-    thread.map(drop).map_err(explain)
+    thread.map(|_| has_come).map_err(explain)
+}
+
+/// Set for a program that `start_anew` has started.
+const ANEW: &str = "INKBERRY_STARTED_ANEW";
+
+/// Puts a new start of this program in its place, with the same arguments and the same process id,
+/// so that systemd sees no end. A signal for the end that has come meanwhile counts.
+pub fn start_anew(has_signal: &AtomicBool) -> Result<(), String> {
+    let mut program = Command::new(own_program());
+    program.args(env::args_os().skip(1)).env(ANEW, "1");
+    if has_signal.load(Ordering::SeqCst) {
+        return Ok(());
+    }
+    Err(format!("Inkberry cannot start anew: {}", program.exec()))
+}
+
+pub fn is_started_anew() -> bool {
+    env::var_os(ANEW).is_some()
 }

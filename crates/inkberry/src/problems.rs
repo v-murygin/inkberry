@@ -61,6 +61,12 @@ pub enum Kind {
     /// Not what was expected, or too large.
     Unreadable,
     NoAnswer,
+    /// The panel says nothing about itself.
+    NotFound,
+    /// The panel is not the one that was chosen, or nobody knows it yet.
+    OtherPanel,
+    /// Something else has the pins of the panel, or they are switched off.
+    Taken,
     /// The topic says it all.
     Plain,
 }
@@ -154,6 +160,14 @@ pub struct Problem {
     pub kept: Option<Timestamp>,
 }
 
+impl Problem {
+    /// Whether the program runs without its panel. One that only fails to draw is there.
+    pub fn lacks_panel(&self) -> bool {
+        let kinds = [Kind::NotFound, Kind::OtherPanel, Kind::Taken];
+        self.topic == Topic::Panel && kinds.contains(&self.cause.kind)
+    }
+}
+
 /// Takes over what `Report::Trouble` says. A problem that stays keeps its first time.
 pub fn note(
     problems: &mut Vec<Problem>,
@@ -230,6 +244,8 @@ pub fn remedy(problem: &Problem, setup: &Setup) -> Option<Remedy> {
         Topic::Plugin(id) if kind == Kind::Withdrawn => Remedy::Origin(id.clone()),
         Topic::Plugin(_) if kind == Kind::NeedsScripts => return None,
         Topic::Plugin(_) => Remedy::ReadAgain,
+        // The program looks for it by itself.
+        Topic::Panel if problem.lacks_panel() => return None,
         Topic::Panel => Remedy::DrawAgain,
         Topic::Clock | Topic::PhoneClock => Remedy::TakeTime,
         Topic::Settings | Topic::States => return None,

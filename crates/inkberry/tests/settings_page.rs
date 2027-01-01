@@ -21,7 +21,7 @@ use inkberry_core::change::{Change, Refusal};
 use inkberry_core::data::Place;
 use inkberry_core::settings::{Margins, Role, Turn};
 
-use common::{Call, World, setup, with_system};
+use common::{Call, World, lose_panel, setup, with_system};
 
 /// The rows of Settings without a problem, in their order.
 const ROWS: [&str; 7] = [
@@ -331,6 +331,41 @@ fn a_board_that_goes_off_says_so() {
         }
         assert!(words(&page(&world, "language")).contains("Language and units"));
     }
+}
+
+/// That is just when somebody needs it.
+#[test]
+fn a_board_without_its_panel_can_be_switched_off() {
+    let world = world();
+    lose_panel(&world, Kind::NotFound);
+    for (wish, title) in [
+        ("restart", "The board is restarting"),
+        ("off", "The board is switching off"),
+    ] {
+        let (wishes, _) = with_system(&world);
+        let list = page(&world, "");
+        assert!(list.contains(&format!("popovertarget=\"ask-{wish}\"")));
+        let answer = world.post("/system", &format!("do={wish}"));
+        assert_eq!(answer.header(LOCATION), "/settings");
+        assert!(wishes.join(wish).exists());
+        assert!(page(&world, "").contains(&format!("<h1>{title}</h1>")));
+    }
+}
+
+#[test]
+fn a_missing_panel_is_a_problem_without_a_button() {
+    let world = world();
+    lose_panel(&world, Kind::Taken);
+    let html = page(&world, "problems");
+    let text = words(main(&html));
+    for says in [
+        "The panel cannot be reached",
+        "Another program uses the panel",
+        "What the program reports pin 8 is in use",
+    ] {
+        assert!(text.contains(says), "{says}: {text}");
+    }
+    assert!(!text.contains("author") && !main(&html).contains("<form"));
 }
 
 #[test]

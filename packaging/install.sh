@@ -16,6 +16,7 @@ COMMAND=/usr/local/bin/inkberry
 DATA=/var/lib/inkberry
 UNITS=/etc/systemd/system # with the program's own and the two that do what it asks of root
 CHOICE=/etc/default/inkberry # which panel it is, if the panel does not say so; the unit reads it
+REMEMBERED=$DATA/panel.json # which panel has worked last; the program writes it
 BOOT=/boot/firmware/config.txt
 MODULES=/etc/modules-load.d/inkberry.conf
 RESTART_NEEDED=/run/inkberry-restart # /run is empty after a restart
@@ -293,15 +294,16 @@ If you have already restarted it, something else keeps SPI or I2C off. Look for 
 $BOOT."
     return
   fi
-  if [ "$panel" = ask ] || [ ! -e $CHOICE ]; then
+  is_new=
+  [ -e $DATA/settings.toml ] || is_new=yes # or not in use yet
+  # Inkberry remembers a panel that has worked. If it sits loose after the setup, the phone says so.
+  if [ "$panel" = ask ] || { [ ! -e $CHOICE ] && { [ -n "$is_new" ] || [ ! -e $REMEMBERED ]; }; }; then
     if runuser -u $SYSTEM_USER -- $LIB/inkberry panel find >/dev/null 2>&1; then
       rm -f $CHOICE
     else
       ask_for_panel
     fi
   fi
-  is_new=
-  [ -e $DATA/settings.toml ] || is_new=yes # or not in use yet
   if [ -n "$panel" ] || [ -n "$is_new" ]; then
     test_panel
   fi
@@ -391,7 +393,7 @@ The names are in https://github.com/v-murygin/inkberry/blob/main/docs/hardware/R
 
 not_in_list() {
   systemctl --quiet disable --now inkberry
-  rm -f $CHOICE
+  rm -f $CHOICE $REMEMBERED
   fail "Inkberry cannot drive this panel yet, so it does not start. Please tell the project the name of
 the panel and its maker."
 }
@@ -458,7 +460,7 @@ uninstall() {
     rm $UNITS/inkberry.service
   fi
   systemctl daemon-reload
-  rm -rf $LIB $COMMAND $CHOICE $RESTART_NEEDED /run/inkberry-system
+  rm -rf $LIB $COMMAND $CHOICE $REMEMBERED $RESTART_NEEDED /run/inkberry-system
   if uses_inkypi; then
     say "SPI and I2C stay on, because InkyPi needs them."
   else

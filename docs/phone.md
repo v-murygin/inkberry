@@ -7,7 +7,7 @@ The board serves its own pages. What hangs on the wall, when, and with which set
 1. Hold the first button on the frame for about a second. The panel shows a square code, eight digits and its address. A panel without buttons shows all this by itself for a minute after the board was switched on. You can also open the address and press "Show the code on the panel".
 2. Point the camera of the phone at the square code and press "Sign in". On a computer, open the address that stands beside the code and type the digits.
 
-A code lets in once. It counts for 10 minutes, or as long as its picture stands if there is no plugin to show, as before the first setup. Five wrong tries end it for the device that made them, twenty end it for all.
+A code lets in once. It counts for 10 minutes, or as long as its picture stands if there is no plugin to show, as before the first setup. Five wrong tries end it for the device that made them, twenty end it for all. While the panel is missing, for example because it sits loose on its pins, no new phone can sign in; one that is signed in says what to do.
 
 A phone or computer signs in once and stays signed in for 400 days after its last visit. **Settings, Phones and computers** lists them all. There you sign out yourself, remove one of them, or press "Remove all but this one".
 

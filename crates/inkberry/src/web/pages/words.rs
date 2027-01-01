@@ -97,6 +97,13 @@ impl Visit {
         [first, &self.text("space"), second].concat()
     }
 
+    /// What is wrong and what to do about it, if the program runs without its panel.
+    pub(super) fn no_panel(&self) -> Option<(String, String)> {
+        let its = self.state.problems.iter().find(|its| its.lacks_panel())?;
+        let words = problem(its, &self.state, &self.lang);
+        Some((words.title, self.sentences(&words.what, &words.meanwhile)))
+    }
+
     /// A name in the quotes of the language.
     pub fn quoted(&self, name: &str) -> String {
         self.text_with("quoted", json!({ "name": name }))
@@ -327,6 +334,10 @@ impl Visit {
             since => words.since,
             meanwhile => words.meanwhile,
             author => words.author,
+            fold => match its.topic {
+                Topic::Panel => self.text("problems.report"),
+                _ => self.text("problems.author"),
+            },
             act,
         }
     }
@@ -561,7 +572,12 @@ pub fn problem(problem: &Problem, state: &State, lang: &str) -> Trouble {
     let setup = &state.setup;
     let (topic, kind) = (&problem.topic, problem.cause.kind);
     let own = match topic {
-        Topic::Panel => Some("panel"),
+        Topic::Panel => Some(match kind {
+            Kind::NotFound => "no_panel",
+            Kind::OtherPanel => "other_panel",
+            Kind::Taken => "taken",
+            _ => "panel",
+        }),
         Topic::Clock => Some("clock"),
         Topic::PhoneClock => Some("phone_clock"),
         Topic::Network => Some("network"),
@@ -658,7 +674,9 @@ pub fn problem(problem: &Problem, state: &State, lang: &str) -> Trouble {
         what,
         since: problem.since.map(|since| moment("since", since)),
         meanwhile,
-        remedy: remedy(problem, setup),
+        // Without its panel nothing can be shown.
+        remedy: remedy(problem, setup)
+            .filter(|remedy| !matches!(remedy, Remedy::Show(_)) || !state.lacks_panel()),
         author: author(problem, setup),
     }
 }
@@ -692,7 +710,7 @@ fn word(topic: &Topic, kind: Kind) -> &'static str {
         Kind::Forbidden => "forbidden",
         Kind::Unreadable => "unreadable",
         Kind::NoAnswer => "no_answer",
-        Kind::Plain => "plain",
+        Kind::NotFound | Kind::OtherPanel | Kind::Taken | Kind::Plain => "plain",
     }
 }
 
@@ -718,13 +736,14 @@ fn setting_label(state: &State, plugin: &str, key: &str, lang: &str) -> String {
     label.unwrap_or_else(|| key.to_owned())
 }
 
-/// The line for whoever wrote the plugin, if that could help. It names no folder of the board.
+/// The line for whoever wrote the plugin or reports a missing panel, if that could help. It names no folder of the board.
 fn author(problem: &Problem, setup: &Setup) -> Option<String> {
     let id = match (&problem.topic, problem.cause.kind) {
         (_, Kind::NoAnswer | Kind::NeedsScripts | Kind::Plain) => return None,
         (_, Kind::NotConfined | Kind::Withdrawn) => return None,
         (Topic::Data(_), Kind::Setting) => return None,
         (Topic::Plugin(id), _) => return Some(without_folder(id, &problem.cause.text)),
+        (Topic::Panel, _) => return Some(problem.cause.text.clone()),
         (Topic::Screen(screen) | Topic::Data(Feed::Source { screen, .. }), _) => {
             &setup.screen(screen)?.0.plugin
         }
