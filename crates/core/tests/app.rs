@@ -3328,6 +3328,27 @@ fn a_list_without_place_and_calendars_says_what_is_missing() {
     }
 }
 
+/// Its script would fail without the place.
+#[test]
+fn nothing_runs_before_it_has_its_place() {
+    let with_place = setup_with(|setup| {
+        *setup = only(2);
+        setup.plugins.extend([plugin("a", "uses = [\"place\"]")]);
+    });
+    let mut without = with_place.clone();
+    without.settings.place = None;
+    let mut world = World::new(without);
+    world.until(60.0);
+    let runs = |world: &World, screen: &str| {
+        let run = format!(" run {screen}");
+        world.log.iter().filter(|line| line.contains(&run)).count()
+    };
+    assert_eq!((runs(&world, "a"), runs(&world, "b")), (0, 1));
+    world.change(60.0, with_place, None);
+    world.until(400.0);
+    assert_eq!(runs(&world, "a"), 1);
+}
+
 #[test]
 fn a_broken_list_says_so() {
     let mut world = World::new(only(1));
@@ -4869,9 +4890,14 @@ fn check_quiet(world: &mut World) {
 
     assert!(!world.light && !world.working && !world.drawing);
     let local = berlin().to_datetime(world.now.wall.unwrap());
-    let mut screens = world.app.setup().settings.screens.iter();
+    let setup = world.app.setup();
+    let has_all = |id: &str| {
+        let (its, manifest) = setup.screen(id).unwrap();
+        !missing(&setup.settings, its, manifest).any()
+    };
+    let mut screens = setup.settings.screens.iter();
     let on_panel = world.on_panel.as_ref().unwrap();
-    if let Some(wanted) = screens.find(|screen| screen.is_due(local)) {
+    if let Some(wanted) = screens.find(|its| its.is_due(local) && has_all(&its.id)) {
         assert_eq!(on_panel.screen(), Some(&*wanted.id));
     } else if world.app.setup().settings.screens.is_empty() {
         assert_eq!(on_panel, &Page::Notice(Notice::Start));

@@ -1483,10 +1483,11 @@ impl App {
     /// until a new setup.
     pub fn rests(&self, screen: &str) -> bool {
         let known = self.setup.screen(screen).zip(self.memories.get(screen));
-        let Some(((_, manifest), memory)) = known else {
+        let Some(((its, manifest), memory)) = known else {
             return true;
         };
-        memory.empty.is_some()
+        missing(&self.setup.settings, its, manifest).any()
+            || memory.empty.is_some()
             || manifest.uses.contains(&Shared::Photos)
                 && self.photos.get(screen).is_none_or(Vec::is_empty)
             || memory.failures >= PATIENCE && self.now.steady < memory.retry
