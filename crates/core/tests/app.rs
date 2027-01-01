@@ -3539,6 +3539,23 @@ fn an_address_in_a_picture_with_the_code_is_told() {
     world.expect_runs(2600.0, &runs);
 }
 
+/// The picture of Home from before has the old address, and would never have left the panel.
+#[test]
+fn a_new_address_after_a_failure_on_home() {
+    let mut world = World::new(five(0));
+    world.skip(100.0);
+    world.command(Command::Code { new: true }, 100.0);
+    world.skip(400.0);
+    world.job_time = 2.0;
+    world.failing.insert("b");
+    world.command(Command::Show("b".to_owned()), 400.0);
+    world.number = 1;
+    world.event(TELL, 401.0);
+    world.expect_runs(420.0, &["400 run b", "402 run home"]);
+    world.failing.clear();
+    world.expect_runs(500.0, &["483 run b"]);
+}
+
 #[test]
 fn a_new_address_while_home_tells_one() {
     let mut world = untold(five(0));

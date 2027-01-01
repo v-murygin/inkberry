@@ -2405,7 +2405,12 @@ impl App {
         if let Some(job) = &mut self.running {
             job.old |= is_own(&job.page);
         }
-        self.renewed |= self.on_panel().is_some_and(is_own);
+        if let Some(picture) = &mut self.picture
+            && is_own(&picture.page)
+        {
+            picture.outdated = true; // also if something else comes first and fails
+            self.renewed = true;
+        }
     }
 
     /// Keeps the data that are the same for the new setup.
