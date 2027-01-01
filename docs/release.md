@@ -20,6 +20,7 @@ With the button, the script of the **old** version calls the installer of the ne
 
 - `install.sh --no-start --release v1.2.3` installs exactly this release and starts nothing. It keeps the program and its service as `inkberry.old` and `inkberry.service.old`, makes the file `trying` before it exchanges them, and lays its own `system.sh` and the units `inkberry-system` beside the old ones, with `.next` at the end.
 - It ends with 3, before it changes anything, if it needs a restart of the board or an answer. The page then sends people to the computer.
+- The service is called `inkberry`, and its pages answer on port 8080. If they answered there before the update and do not after it, the old script goes back.
 - The names of the wishes in `/run/inkberry` and of the words in `/run/inkberry-system`. New ones may be added.
 - The files of the settings, see [design.md](design.md#files).
 
