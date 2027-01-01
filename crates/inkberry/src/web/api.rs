@@ -12,12 +12,15 @@ use axum::http::header::{CONTENT_TYPE, HeaderMap};
 use axum::http::{Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get, post};
+use inkberry_core::app::{Command, Obstacle};
 use inkberry_core::image::Palette;
 use inkberry_core::manifest::InputKind;
 use inkberry_core::settings::Screen;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+use tokio::sync::oneshot;
+use tokio::time::timeout;
 
 use super::Connection;
 use super::auth::{Ask, DIGITS, Denied, computer, digits};
@@ -37,6 +40,11 @@ const VERSION: u32 = 1;
 const LANG: &str = "en";
 /// How long data and a picture take before the panel begins to draw.
 const MOMENT: Duration = Duration::from_secs(5);
+/// How long a program waits to hear what comes of its command. After that it still waits for data.
+const PATIENCE: Duration = Duration::from_secs(30);
+/// How often programs may have the panel draw at once. One more comes back after each interval of the
+/// panel.
+const AT_ONCE: u32 = 5;
 
 /// For everyone in the home network.
 pub(super) fn open_routes() -> Router<Arc<Site>> {
@@ -52,6 +60,7 @@ pub(super) fn routes() -> Router<Arc<Site>> {
     Router::new()
         .route("/api/status", get(status))
         .route("/api/picture", get(picture))
+        .route("/api/command", post(command))
         .route("/api/", any(no_such_route))
         .route("/api/{*path}", any(no_such_route))
         .method_not_allowed_fallback(no_such_route)
@@ -87,7 +96,7 @@ pub(super) fn no_access() -> Response {
 }
 
 fn no_panel() -> Response {
-    let text = "The panel is not found, so it cannot show a code. Check how it sits on its pins.";
+    let text = "The panel is not found, so it shows nothing. Check how it sits on its pins.";
     refuse(StatusCode::SERVICE_UNAVAILABLE, "no_panel", text, None)
 }
 
@@ -180,11 +189,17 @@ async fn access(
     Ok(answer(json!({ "access": token, "name": name })))
 }
 
-/// What a program has to know before it changes anything.
-async fn status(Of(site): Of<Arc<Site>>, headers: HeaderMap, uri: Uri) -> Response {
-    let mut visit = site.visit(None, &headers, &uri, String::new());
+/// The board as it is now, in English.
+fn look(site: &Site, headers: &HeaderMap, uri: &Uri) -> Visit {
+    let mut visit = site.visit(None, headers, uri, String::new());
     LANG.clone_into(&mut visit.lang);
     visit.state.setup.settings.lang = Some(LANG.to_owned());
+    visit
+}
+
+/// What a program has to know before it changes anything.
+async fn status(Of(site): Of<Arc<Site>>, headers: HeaderMap, uri: Uri) -> Response {
+    let visit = look(&site, &headers, &uri);
     let (page, view, is_busy) = {
         let live = lock(&site.live);
         (live.page.clone(), live.view.clone(), live.is_busy)
@@ -317,4 +332,183 @@ async fn picture(Of(site): Of<Arc<Site>>) -> Response {
 fn rest(live: &Live) -> Duration {
     let drawing = live.status.drawing;
     drawing.map_or(MOMENT, |seconds| Duration::from_secs(seconds.into()))
+}
+
+/// How often programs may have the panel draw, which flashes each time: an assistant can be caught in
+/// a loop. Presses and the pages do not count. It is when all of `AT_ONCE` are there again, on the
+/// clock of `Now::steady`.
+#[derive(Default)]
+pub(super) struct Bucket(Duration);
+
+impl Bucket {
+    /// Takes one, or says how long until there is one.
+    fn take(&mut self, now: Duration, interval: Duration) -> Result<(), Duration> {
+        let full = self.0.max(now) + interval;
+        let wait = full.saturating_sub(now + interval * AT_ONCE);
+        if !wait.is_zero() {
+            return Err(wait);
+        }
+        self.0 = full;
+        Ok(())
+    }
+
+    fn give_back(&mut self, interval: Duration) {
+        self.0 = self.0.saturating_sub(interval);
+    }
+}
+
+impl Site {
+    /// Comes before everything by which a program can have the panel draw.
+    fn take_turn(&self) -> Result<(), Response> {
+        let interval = lock(&self.state).setup.panel.min_interval;
+        let taken = lock(&self.bucket).take((self.links.now)().steady, interval);
+        taken.map_err(|wait| {
+            let text = format!(
+                "The panel has been changed too often in a short time. Wait {} seconds, and make \
+                 several changes at once.",
+                whole_seconds(wait)
+            );
+            refuse(StatusCode::TOO_MANY_REQUESTS, "too_soon", text, Some(wait))
+        })
+    }
+
+    /// Nothing is drawn for it.
+    fn give_turn_back(&self) {
+        let interval = lock(&self.state).setup.panel.min_interval;
+        lock(&self.bucket).give_back(interval);
+    }
+}
+
+/// Exactly one of them.
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Order {
+    /// The id of a plugin in the list.
+    Show(String),
+    Next(True),
+    /// To the schedule.
+    Back(True),
+    Refresh(True),
+    /// The id of a button of the plugin on the panel.
+    Press(String),
+}
+
+/// `false` would ask for nothing.
+#[derive(Deserialize)]
+#[serde(try_from = "bool")]
+struct True;
+
+impl TryFrom<bool> for True {
+    type Error = &'static str;
+
+    fn try_from(value: bool) -> Result<True, &'static str> {
+        value.then_some(True).ok_or("only `true` is allowed here")
+    }
+}
+
+/// The same as on the page with the panel, but the answer says whether it happens.
+async fn command(
+    Of(site): Of<Arc<Site>>,
+    headers: HeaderMap,
+    uri: Uri,
+    body: Result<Bytes, BytesRejection>,
+) -> Result<Response, Response> {
+    let order = read(body)?;
+    if lock(&site.state).lacks_panel() {
+        return Err(no_panel());
+    }
+    site.take_turn()?;
+    let command = match &order {
+        Order::Show(id) => Command::Show(id.clone()),
+        Order::Next(_) => Command::Next,
+        Order::Back(_) => Command::List,
+        Order::Refresh(_) => Command::Refresh,
+        Order::Press(id) => Command::Action(id.clone()),
+    };
+    let (answer_it, answered) = oneshot::channel();
+    let answer_it = Box::new(|result| drop(answer_it.send(result))); // nobody may wait any more
+    (site.links.ask)((command, answer_it));
+    let Ok(answered) = timeout(PATIENCE, answered).await else {
+        let pending = answer(json!({ "result": "pending" }));
+        return Ok((StatusCode::ACCEPTED, pending).into_response());
+    };
+    // Without an answer the program is about to end.
+    let done = answered.unwrap_or(Err(Obstacle::Failed)).map_err(|why| {
+        site.give_turn_back();
+        let rest = rest(&lock(&site.live));
+        explain(&look(&site, &headers, &uri), &order, why, rest)
+    })?;
+    let mut said = json!({ "result": "unchanged", "id": done.page.name() });
+    if done.draws {
+        let time = lock(&site.state).setup.refresh_time();
+        said["result"] = "drawing".into();
+        said["seconds"] = whole_seconds(time).into();
+    }
+    if let Some(stays) = done.stays {
+        said["stays_minutes"] = json!(stays.map(|time| whole_seconds(time).div_ceil(60)));
+    }
+    Ok(answer(said))
+}
+
+/// Why nothing comes of a command. `rest`: how long the panel is still busy.
+fn explain(visit: &Visit, order: &Order, obstacle: Obstacle, rest: Duration) -> Response {
+    let why = match order {
+        Order::Show(id) => {
+            let mut screens = visit.state.setup.settings.screens.iter();
+            screens.find(|its| its.id == *id).map(|its| why(visit, its))
+        }
+        _ => None,
+    };
+    let why = why.map(|why| format!("{}.", why.trim_end_matches('.')));
+    let (status, error, text) = match obstacle {
+        Obstacle::NoClock => (
+            StatusCode::SERVICE_UNAVAILABLE,
+            "no_clock",
+            "The board does not know the time yet. It comes from the network, or from a phone that \
+             opens the pages.",
+        ),
+        Obstacle::NoSuchScreen => (
+            StatusCode::NOT_FOUND,
+            "no_such_plugin",
+            "No plugin in the list has this id. GET /api/status names them all.",
+        ),
+        Obstacle::NoSuchAction => (
+            StatusCode::NOT_FOUND,
+            "no_such_button",
+            "The plugin on the panel has no such button. GET /api/status names the buttons of each \
+             plugin. Show the right plugin first.",
+        ),
+        Obstacle::Busy => (
+            StatusCode::CONFLICT,
+            "busy",
+            "The panel gets another picture just now.",
+        ),
+        Obstacle::NothingToShow => (
+            StatusCode::CONFLICT,
+            "nothing_to_show",
+            why.as_deref().unwrap_or(match order {
+                Order::Press(_) => "There is nothing to do for this button now.",
+                _ => "There is nothing to show now.",
+            }),
+        ),
+        Obstacle::NeedsSetup => (
+            StatusCode::CONFLICT,
+            "needs_setup",
+            why.as_deref()
+                .unwrap_or("The plugin has to be set up first."),
+        ),
+        Obstacle::Failed => (
+            StatusCode::CONFLICT,
+            "failed",
+            "The plugin cannot be drawn. The problems in GET /api/status say why.",
+        ),
+        Obstacle::Replaced => (
+            StatusCode::CONFLICT,
+            "replaced",
+            "Something else came first, such as a press on the frame. Look at GET /api/status before \
+             you try again.",
+        ),
+    };
+    let rest = (obstacle == Obstacle::Busy).then_some(rest);
+    refuse(status, error, text, rest)
 }

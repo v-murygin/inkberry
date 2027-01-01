@@ -18,7 +18,9 @@ use std::thread::{self, Scope};
 use std::time::{Duration, Instant};
 
 use inkberry_core::Map;
-use inkberry_core::app::{App, Blink, Drawn, Effect, Event, Feed, Job, Now, Page, Setup, feeds};
+use inkberry_core::app::{
+    App, Blink, Command, Done, Drawn, Effect, Event, Feed, Job, Now, Obstacle, Page, Setup, feeds,
+};
 use inkberry_core::change::Refusal;
 use inkberry_core::data::Calendars;
 use inkberry_core::image::Frame;
@@ -93,6 +95,12 @@ pub enum Message {
         entry: Entry,
         /// Takes whether the panel draws, once the entry is saved.
         answer: Answer<Result<bool, Refusal>>,
+    },
+    /// What a program wants.
+    Ask {
+        command: Command,
+        /// Takes what comes of it, once that is known: its data may have to come first.
+        answer: Answer<Result<Done, Obstacle>>,
     },
     /// A photo for a screen.
     Upload {
@@ -360,7 +368,8 @@ pub fn run(
             album: Album::new(outside.data),
             colors: outside.colors,
             entries: BTreeMap::new(),
-            last_entry: 0,
+            asks: BTreeMap::new(),
+            last_number: 0,
             drafts: Drafts::default(),
             frame: None,
             shown: None,
@@ -435,7 +444,10 @@ struct Loop {
     colors: Vec<[u8; 3]>,
     /// Who waits for what comes of an entry, by its number.
     entries: BTreeMap<u64, Answer<Result<bool, Refusal>>>,
-    last_entry: u64,
+    /// The same for the commands of programs.
+    asks: BTreeMap<u64, Answer<Result<Done, Obstacle>>>,
+    /// Of an entry or a command.
+    last_number: u64,
     drafts: Drafts,
     /// The picture of the last job, until it is shown.
     frame: Option<Frame>,
@@ -543,14 +555,20 @@ impl Loop {
                 entry,
                 answer,
             } => {
-                self.last_entry += 1;
-                let number = self.last_entry;
+                self.last_number += 1;
+                let number = self.last_number;
                 self.entries.insert(number, answer);
                 self.tell(Event::Entry {
                     number,
                     screen,
                     entry,
                 });
+            }
+            Message::Ask { command, answer } => {
+                self.last_number += 1;
+                let number = self.last_number;
+                self.asks.insert(number, answer);
+                self.tell(Event::Ask { number, command });
             }
             Message::Upload {
                 screen,
@@ -700,6 +718,11 @@ impl Loop {
                 Effect::Entered { number, result } => {
                     if let Some(answer) = self.entries.remove(&number) {
                         (self.report)(Report::Entered { answer, result });
+                    }
+                }
+                Effect::Answered { number, result } => {
+                    if let Some(answer) = self.asks.remove(&number) {
+                        answer(result);
                     }
                 }
                 Effect::Save { screen, state } => (self.report)(Report::State {
@@ -1362,7 +1385,8 @@ mod tests {
             album: Album::new(None),
             colors: Vec::new(),
             entries: BTreeMap::new(),
-            last_entry: 0,
+            asks: BTreeMap::new(),
+            last_number: 0,
             drafts: Drafts::default(),
             frame: None,
             shown: None,

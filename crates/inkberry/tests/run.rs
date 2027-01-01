@@ -29,7 +29,7 @@ use inkberry::run::{Delivery, Draft, Message, Outside, Report, Subject, Supply, 
 use inkberry::themes;
 use inkberry::web::auth::{Auth, Denied};
 use inkberry_core::Map;
-use inkberry_core::app::{Blink, Command, Event, Feed, Now, Setup};
+use inkberry_core::app::{Blink, Command, Done, Event, Feed, Now, Obstacle, Page, Setup};
 use inkberry_core::change::Refusal;
 use inkberry_core::data::{CalendarEvent, Calendars, Fit, Place, Weather};
 use inkberry_core::image::{Edge, Frame, Palette};
@@ -454,6 +454,17 @@ impl World {
             screen: screen.to_owned(),
             entry,
             answer: Box::new(move |result| drop(answer.send(result))),
+        };
+        self.sender.send(message).unwrap();
+        answers
+    }
+
+    /// As a program does it.
+    fn ask(&self, command: Command) -> Receiver<Result<Done, Obstacle>> {
+        let (answer, answers) = channel();
+        let message = Message::Ask {
+            command,
+            answer: Box::new(move |result| answer.send(result).unwrap()),
         };
         self.sender.send(message).unwrap();
         answers
@@ -3134,6 +3145,42 @@ fn a_press_and_a_phone_meet() {
         assert_eq!(answers.count(), 1);
     }
     assert_eq!(names(&world.stop()), [""; 0]);
+}
+
+/// Each program hears what comes of its own command, and only once.
+#[test]
+fn a_program_hears_what_happens() {
+    let (settings, mut plugins) = starter();
+    plugins.extend([plugin("broken", "", "{{ nothing.at.all() }}")]);
+    let mut setup = setup(settings, &plugins, 4);
+    setup.settings.screens.push(screen("broken", "broken"));
+    let mut world = World::new(setup, plugins, recorded());
+    world.until_picture();
+    world.settle();
+
+    let show = |id: &str| Command::Show(id.to_owned());
+    let first = world.ask(show("two"));
+    let second = world.ask(show("three"));
+    assert_eq!(second.recv_timeout(LIMIT).unwrap(), Err(Obstacle::Busy));
+    let done = Done {
+        page: Page::Screen("two".to_owned()),
+        draws: true,
+        stays: Some(Some(Duration::from_secs(600))),
+    };
+    assert_eq!(first.recv_timeout(LIMIT).unwrap(), Ok(done));
+    world.until_dark();
+
+    let broken = world.ask(show("broken"));
+    assert_eq!(broken.recv_timeout(LIMIT).unwrap(), Err(Obstacle::Failed));
+    world.settle();
+    for answers in [first, second, broken] {
+        assert!(answers.recv_timeout(Duration::ZERO).is_err());
+    }
+
+    // The loop ends with one that still waits.
+    let waits = world.ask(show("two"));
+    world.stop();
+    waits.recv_timeout(LIMIT).unwrap_err();
 }
 
 #[test]

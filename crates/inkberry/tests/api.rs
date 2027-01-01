@@ -4,6 +4,7 @@
 mod common;
 
 use std::collections::BTreeSet;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -12,9 +13,12 @@ use axum::http::header::CONTENT_TYPE;
 use inkberry::problems::{Cause, Kind, Problem, Topic};
 use inkberry::run::Report;
 use inkberry::web::live::{Live, note};
-use inkberry_core::app::{Command, Event, Feed, Notice, Page};
+use inkberry_core::app::{Command, Done, Event, Feed, Notice, Obstacle, Page};
 use inkberry_core::settings::{Hours, Screen, Secret};
 use serde_json::{Value, json};
+use tokio::join;
+use tokio::runtime::{Builder, Runtime};
+use tokio::time::{Instant, sleep};
 
 use common::{
     Answer, Call, FAMILY, WORK, World, lose_panel, picture, setup, with_calendars, with_inputs,
@@ -207,7 +211,7 @@ fn other_websites_cannot_use_it() {
     let mut world = world();
     let code = show_code(&world);
     world.origin = "http://elsewhere.example".to_owned();
-    for address in ["/api/connect", "/api/access", "/api/other"] {
+    for address in ["/api/connect", "/api/access", "/api/command", "/api/other"] {
         let body = json!({ "code": code }).to_string();
         let answer = world.post(address, &body);
         assert_eq!(answer.status, StatusCode::FORBIDDEN, "{address}");
@@ -223,6 +227,7 @@ fn without_an_access_there_is_only_the_way_in() {
     for (method, address) in [
         ("GET", "/api/status"),
         ("GET", "/api/picture"),
+        ("POST", "/api/command"),
         ("GET", "/api/other"),
         ("POST", "/api/other"),
         ("GET", "/api/"),
@@ -245,6 +250,7 @@ fn an_unknown_address_is_refused() {
         ("POST", "/api/other/one"),
         ("GET", "/api/connect"),
         ("GET", "/api/access"),
+        ("GET", "/api/command"),
     ] {
         let cookies = format!("inkberry={}", world.token);
         let answer = world.ask(method, address, &cookies, "");
@@ -261,6 +267,7 @@ fn without_its_panel_nobody_comes_in() {
     expect_error(&post(&world, "/api/connect", "{}"), 503, "no_panel");
     let body = json!({ "code": code }).to_string();
     expect_error(&post(&world, "/api/access", &body), 503, "no_panel");
+    expect_error(&command(&world, WEATHER), 503, "no_panel");
     assert_eq!(world.calls(), []);
 }
 
@@ -553,4 +560,197 @@ fn no_picture_has_the_code() {
     hidden();
     draw(&world.live, false, true);
     assert_eq!(world.get("/api/picture").status, StatusCode::OK);
+}
+
+fn paused() -> Runtime {
+    let mut runtime = Builder::new_current_thread();
+    runtime.enable_time().start_paused(true).build().unwrap()
+}
+
+const WEATHER: &str = r#"{"show": "weather"}"#;
+
+fn command(world: &World, body: &str) -> Answer {
+    world.post("/api/command", body)
+}
+
+#[test]
+fn a_command_says_what_comes_of_it() {
+    let world = world();
+    let show = Command::Show("weather".to_owned());
+    for (body, expected) in [
+        (WEATHER, show),
+        (r#"{"next": true}"#, Command::Next),
+        (r#"{"back": true}"#, Command::List),
+        (r#"{"refresh": true}"#, Command::Refresh),
+        (
+            r#"{"press": "switch"}"#,
+            Command::Action("switch".to_owned()),
+        ),
+    ] {
+        let answer = command(&world, body);
+        assert_eq!(answer.status, StatusCode::OK, "{}", answer.text());
+        let drawing = json!({
+            "result": "drawing", "id": "weather", "seconds": 10, "stays_minutes": 10
+        });
+        assert_eq!(json(&answer), drawing);
+        assert_eq!(world.calls(), [Call::Ask(expected)]);
+        pass(&world, 1000);
+    }
+
+    let done = |page, draws, stays| {
+        *world.done.lock().unwrap() = Ok(Done { page, draws, stays });
+        pass(&world, 1000);
+        json(&command(&world, WEATHER))
+    };
+    let one = || Page::Screen("one".to_owned());
+    let unchanged = json!({ "result": "unchanged", "id": "one" });
+    assert_eq!(done(one(), false, None), unchanged, "the schedule decides");
+    let found = done(one(), false, Some(None));
+    assert_eq!(found["stays_minutes"], Value::Null, "until another choice");
+    assert!(found.as_object().unwrap().contains_key("stays_minutes"));
+    let found = done(one(), false, Some(Some(Duration::from_secs(61))));
+    assert_eq!(found["stays_minutes"], 2);
+    let notice = done(Page::Notice(Notice::Start), true, None);
+    assert_eq!(notice["id"], "notice", "as in the status");
+}
+
+#[test]
+fn a_command_is_exactly_one() {
+    let world = world();
+    for body in [
+        "",
+        "{}",
+        r#""next""#,
+        r#"{"next": false}"#,
+        r#"{"next": 1}"#,
+        r#"{"show": true}"#,
+        r#"{"home": true}"#,
+        r#"{"next": true, "refresh": true}"#,
+    ] {
+        expect_error(&command(&world, body), 400, "bad_request");
+    }
+    assert_eq!(world.calls(), []);
+}
+
+#[test]
+fn a_command_says_why_nothing_comes_of_it() {
+    let world = world();
+    for (obstacle, status, error) in [
+        (Obstacle::NoClock, 503, "no_clock"),
+        (Obstacle::NoSuchScreen, 404, "no_such_plugin"),
+        (Obstacle::NoSuchAction, 404, "no_such_button"),
+        (Obstacle::Busy, 409, "busy"),
+        (Obstacle::NothingToShow, 409, "nothing_to_show"),
+        (Obstacle::NeedsSetup, 409, "needs_setup"),
+        (Obstacle::Failed, 409, "failed"),
+        (Obstacle::Replaced, 409, "replaced"),
+    ] {
+        *world.done.lock().unwrap() = Err(obstacle);
+        for body in [WEATHER, r#"{"show": "nobody"}"#, r#"{"press": "switch"}"#] {
+            let answer = command(&world, body);
+            expect_error(&answer, status, error);
+            let wait = json(&answer).get("retry_after").cloned();
+            assert_eq!(wait, (error == "busy").then(|| json!(5)), "{error}");
+        }
+    }
+
+    // As long as the refresh takes.
+    *world.done.lock().unwrap() = Err(Obstacle::Busy);
+    begin(&world.live, false);
+    assert_eq!(json(&command(&world, WEATHER))["retry_after"], 19);
+
+    // What is missing, and for whom.
+    *world.done.lock().unwrap() = Err(Obstacle::NeedsSetup);
+    world.state.lock().unwrap().setup.settings.place = None;
+    let text = expect_error(&command(&world, WEATHER), 409, "needs_setup");
+    assert_eq!(text, "No place chosen.");
+}
+
+/// A loop of an assistant would have it flash for hours.
+#[test]
+fn the_panel_is_not_drawn_all_the_time() {
+    let world = world();
+    let is_drawn = || command(&world, WEATHER).status == StatusCode::OK;
+    for _ in 0..5 {
+        assert!(is_drawn());
+    }
+    world.calls();
+    let answer = command(&world, WEATHER);
+    let text = expect_error(&answer, 429, "too_soon");
+    assert_eq!(json(&answer)["retry_after"], 180);
+    assert!(text.contains("180 seconds"), "{text}");
+    assert_eq!(world.calls(), [], "nothing is done");
+
+    // Looking is free, and the pages still do everything.
+    assert_eq!(status(&world)["drawing"], false);
+    world.post("/input", r#"{"command": "next"}"#);
+    assert_eq!(world.calls(), [Call::Send(Event::Command(Command::Next))]);
+
+    pass(&world, 179);
+    assert_eq!(json(&command(&world, WEATHER))["retry_after"], 1);
+    pass(&world, 1);
+    assert!(is_drawn() && !is_drawn(), "one comes back");
+    pass(&world, 360);
+    assert!(is_drawn() && is_drawn() && !is_drawn());
+
+    // What is refused uses up nothing.
+    pass(&world, 180);
+    let done = world.done.lock().unwrap().clone();
+    *world.done.lock().unwrap() = Err(Obstacle::Busy);
+    for _ in 0..10 {
+        expect_error(&command(&world, WEATHER), 409, "busy");
+        expect_error(&command(&world, "{}"), 400, "bad_request");
+    }
+    *world.done.lock().unwrap() = done;
+    assert!(is_drawn() && !is_drawn());
+
+    // There are never more than five.
+    pass(&world, 100_000);
+    assert_eq!((0..10).filter(|_| is_drawn()).count(), 5);
+}
+
+fn pass(world: &World, seconds: u64) {
+    world.now.lock().unwrap().steady += Duration::from_secs(seconds);
+}
+
+/// The server has one thread for everybody.
+#[test]
+fn a_command_that_waits_holds_up_nobody() {
+    let world = world();
+    world.is_slow.store(true, Ordering::SeqCst);
+    paused().block_on(async {
+        let start = Instant::now();
+        let waits = async {
+            let answer = world.send("POST", "/api/command", WEATHER).await;
+            (answer, start.elapsed())
+        };
+        let others = async {
+            sleep(Duration::from_secs(1)).await;
+            let answer = world.send("GET", "/api/status", "").await;
+            assert_eq!(answer.status, StatusCode::OK);
+            start.elapsed()
+        };
+        let ((answer, waited), other) = join!(waits, others);
+        assert_eq!(answer.status, StatusCode::ACCEPTED);
+        assert_eq!(json(&answer), json!({ "result": "pending" }));
+        assert_eq!(waited.as_secs(), 30);
+        assert_eq!(other.as_secs(), 1);
+
+        // The answer comes in time, or to nobody any more.
+        let answers = async {
+            sleep(Duration::from_secs(29)).await;
+            let late = std::mem::take(&mut *world.late.lock().unwrap());
+            assert_eq!(late.len(), 2);
+            late.into_iter().for_each(|answer| answer());
+        };
+        let (answer, ()) = join!(world.send("POST", "/api/command", WEATHER), answers);
+        assert_eq!(json(&answer)["result"], "drawing");
+
+        // The program ends.
+        let (answer, ()) = join!(world.send("POST", "/api/command", WEATHER), async {
+            sleep(Duration::from_secs(1)).await;
+            world.late.lock().unwrap().clear();
+        });
+        expect_error(&answer, 409, "failed");
+    });
 }

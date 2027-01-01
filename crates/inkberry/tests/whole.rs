@@ -832,6 +832,32 @@ fn two_phones_change_one_thing() {
 }
 
 #[test]
+fn a_program_at_home_shows_a_plugin() {
+    let (_place, world, phone) = dashboard("program", "");
+    let drawing = || json(&phone.page("/api/status"))["drawing"] == true;
+    eventually("the panel is free", || !drawing());
+    let command = |body: &str| {
+        let reply = phone.ask("POST", "/api/command", body);
+        (reply.status, json(&reply.text()))
+    };
+    let (status, answer) = command(r#"{"show": "two"}"#);
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(answer["result"], "drawing");
+    assert_eq!(answer["id"], "two");
+    assert_eq!(answer["stays_minutes"], 10);
+    assert_eq!(json(&phone.page("/api/status"))["on_panel"], "two");
+    assert_eq!(world.shown().0, "two");
+
+    let (status, answer) = command(r#"{"show": "nobody"}"#);
+    assert_eq!(status, 404, "{answer}");
+    world.stop();
+}
+
+fn json(text: &str) -> Value {
+    serde_json::from_str(text).unwrap()
+}
+
+#[test]
 fn an_old_folder_goes_on() {
     let list = "rotation = 180\n".to_owned() + BERLIN + WEATHER;
     let each = |theme| list.clone() + &format!("theme = \"{theme}\"\n");

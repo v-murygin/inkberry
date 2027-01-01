@@ -18,7 +18,9 @@ use axum::response::{AppendHeaders, Html, IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use axum::{Extension, Router};
 use inkberry_core::Map;
-use inkberry_core::app::{Command, Event, Feed, Now, Setup, feeds, lacks_data, missing};
+use inkberry_core::app::{
+    Command, Done, Event, Feed, Now, Obstacle, Setup, feeds, lacks_data, missing,
+};
 use inkberry_core::change::{Change, Edit, Refusal};
 use inkberry_core::data::Calendars;
 use inkberry_core::input::{self, Entry, Note};
@@ -208,6 +210,9 @@ pub type Entering = (String, Entry, Answer<Result<bool, Refusal>>);
 pub type Uploading = (String, Held, Answer<Result<String, photos::Refusal>>);
 pub type Removing = (String, String, Answer<Result<(), String>>);
 
+/// What a program wants.
+pub type Asking = (Command, Answer<Result<Done, Obstacle>>);
+
 /// Who wants to sign in for calendars, and which ones there are.
 pub type SigningIn = (Account, Answer<Result<caldav::Listed, Unfound>>);
 /// The code of a country, and what it has.
@@ -229,6 +234,8 @@ pub struct Links {
     /// What somebody has typed or chosen for a screen. Answers whether the panel draws, after it is
     /// saved.
     pub enter: Link<Entering>,
+    /// Answers once it is known whether the panel draws. Its data may have to come first.
+    pub ask: Link<Asking>,
     /// A photo for a screen. Answers with its name, after `State` has it.
     pub upload: Link<Uploading>,
     /// A photo of a screen, by its name. Answers when it has gone from the card and from `State`.
@@ -279,6 +286,8 @@ pub(super) struct Site {
     /// When somebody last had the problems checked, on the clock of `Now::steady`.
     checked: Mutex<Option<Duration>>,
     pub trials: Mutex<Trials>,
+    /// For everything by which a program has the panel draw.
+    pub bucket: Mutex<api::Bucket>,
     /// Of a plugin by somebody else.
     pub check: Mutex<Option<Checked>>,
 }
@@ -298,6 +307,7 @@ pub fn router(
         places: Arc::new(Semaphore::new(uploads::PLACES)),
         checked: Mutex::new(None),
         trials: Mutex::default(),
+        bucket: Mutex::default(),
         check: Mutex::default(),
     });
     let own = site.clone();

@@ -36,7 +36,7 @@ use inkberry::web::pages::Visit;
 use inkberry::web::pages::form::Form;
 use inkberry::web::site::{Links, Saved, State, router};
 use inkberry::web::{Connection, Limits, for_phones};
-use inkberry_core::app::{Event, Now, Setup};
+use inkberry_core::app::{Command, Done, Event, Now, Obstacle, Page, Setup};
 use inkberry_core::change::{Edit, Refusal};
 use inkberry_core::data::{CalendarEvent, Calendars};
 use inkberry_core::image::{Edge, Frame, Palette};
@@ -100,6 +100,7 @@ pub enum Call {
         photo: Option<String>,
         entry: Option<Entry>,
     },
+    Ask(Command),
     /// For the screen with this id.
     Enter(String, Entry),
     Upload(String),
@@ -142,6 +143,8 @@ pub struct World {
     pub saved: Arc<Mutex<Result<Saved, Refusal>>>,
     /// What comes of the next entries.
     pub entered: Arc<Mutex<Result<bool, Refusal>>>,
+    /// What comes of the next commands of programs.
+    pub done: Arc<Mutex<Result<Done, Obstacle>>>,
     /// What comes of the next photos: their name.
     pub uploaded: Arc<Mutex<Result<String, photos::Refusal>>>,
     /// Whether changes are made as the loop makes them, unless `saved` and its neighbours are errors.
@@ -170,7 +173,7 @@ pub struct World {
     pub kind: String,
     /// Whether somebody says what the newest version is.
     pub knows_newest: Arc<AtomicBool>,
-    /// Whether changes, entries, photos, checks and looks are answered only by what is in `late`.
+    /// Whether changes, entries, commands of programs, photos, checks and looks are answered only by what is in `late`.
     pub is_slow: Arc<AtomicBool>,
     pub late: Late,
 }
@@ -364,6 +367,12 @@ impl World {
             move |call| calls.lock().unwrap().push(call)
         };
         let entered = Arc::new(Mutex::new(Ok(true)));
+        let done = Arc::new(Mutex::new(Ok(Done {
+            page: Page::Screen("weather".to_owned()),
+            draws: true,
+            stays: Some(Some(Duration::from_millis(599_800))),
+        })));
+        let (asks, comes_of_it) = (log(&calls), done.clone());
         let uploaded = Arc::new(Mutex::new(Ok("1767000000.png".to_owned())));
         let (enter, upload, remove) = (log(&calls), log(&calls), log(&calls));
         let (send, change, draw) = (log(&calls), log(&calls), log(&calls));
@@ -390,7 +399,7 @@ impl World {
                 false => answer(),
             }
         };
-        let (enter_later, upload_later) = (later(), later());
+        let (enter_later, upload_later, ask_later) = (later(), later(), later());
         let (check_later, look_later, change_later) = (later(), later(), later());
         let (time, result, found) = (now.clone(), saved.clone(), places.clone());
         let state = Arc::new(Mutex::new(State {
@@ -457,6 +466,11 @@ impl World {
                     result = done.and(result);
                 }
                 enter_later(Box::new(move || answer(result)));
+            }),
+            ask: Box::new(move |(command, answer)| {
+                asks(Call::Ask(command));
+                let result = comes_of_it.lock().unwrap().clone();
+                ask_later(Box::new(move || answer(result)));
             }),
             upload: Box::new(move |(id, _, answer)| {
                 upload(Call::Upload(id.clone()));
@@ -625,6 +639,7 @@ impl World {
             now,
             saved,
             entered,
+            done,
             uploaded,
             is_real,
             places,

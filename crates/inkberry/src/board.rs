@@ -533,6 +533,9 @@ impl Ways {
                     answer,
                 });
             }),
+            ask: link(ways, |ways, (command, answer)| {
+                ways.tell(Message::Ask { command, answer });
+            }),
             upload: link(ways, |ways, (screen, held, answer)| {
                 ways.tell(Message::Upload {
                     screen,

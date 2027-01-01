@@ -22,7 +22,13 @@ An error has a status of 400 or more and says what to do:
 | 400 | `bad_request` | the body is no JSON, or has wrong fields |
 | 401 | `no_access` | the cookie is missing, or the access was removed |
 | 404 | `no_such_route` | there is no such address, or not with this method |
+| 429 | `too_soon` | the panel has been changed too often, see below; or another code was asked for too soon |
+| 503 | `no_panel`, `no_clock` | the panel is missing; the board does not know the time yet |
 | 403, 413, 504 | | without JSON: a wrong `Host` or `Origin`, a body that is too large, no answer in time |
+
+Errors that only one address has stand beside it.
+
+**How often.** A refresh takes long and flashes, so all programs together have five at once, and one more comes back after each pause that the panel wants between two refreshes, mostly 3 minutes. After that the answer is `too_soon`, and nothing is done. What is refused does not count, and neither do buttons and the pages. So put several changes into one.
 
 ## Connect
 
@@ -105,3 +111,41 @@ The code is on the panel after about so many seconds. `{"result": "shown"}`: one
 | `code_on_panel` | the sign-in code is on the panel, or still was when the last refresh failed. It is never given away |
 | `busy` | another picture is on its way; try again after `retry_after` |
 | `no_picture` | nothing has been drawn since the start, or the panel is missing |
+
+## Show
+
+**`POST /api/command`** does what the buttons do. The body has exactly one of these:
+
+| Body | |
+|---|---|
+| `{"show": "weather"}` | shows the plugin with this `id`, also one that is out or outside its hours |
+| `{"next": true}` | goes to the next plugin, but never to the picture with the sign-in code |
+| `{"back": true}` | goes back to the schedule |
+| `{"refresh": true}` | gets new data for what is there and draws it again |
+| `{"press": "switch"}` | presses a button of the plugin that is on the panel, by the `id` of the button |
+
+```json
+{"show": "weather"}
+```
+```json
+{"result": "drawing", "id": "weather", "seconds": 15, "stays_minutes": 10}
+```
+
+There is one answer, as soon as it is known what the panel does:
+
+- `drawing`: the picture is made, and is on the panel after about `seconds`. If the refresh fails after all, `panel_failed` in the status says so.
+- `unchanged`: the panel shows exactly this already.
+- `pending`, with the status 202 and nothing else: after 30 seconds its data are still on their way. It may come later; the status tells.
+
+`id` is what comes, as `on_panel` in the status. `stays_minutes` is there only if it stays because somebody has chosen it: so many minutes, or `null` if it stays until another choice. Then the schedule goes on.
+
+A command never takes the place of a press or of another command. Errors, 409 if nothing else is said:
+
+| `error` | |
+|---|---|
+| `busy` | the panel gets another picture, or somebody holds a button; try again after `retry_after` |
+| `nothing_to_show` | the plugin has nothing to show, or the button nothing to do |
+| `needs_setup` | the plugin needs a place, a calendar or photos first |
+| `failed` | the plugin cannot be drawn; `problems` in the status say why |
+| `replaced` | something else came first, such as a press on the frame, or the plugin left the list. Look at the status before trying again: a button that was pressed may have done its work |
+| `no_such_plugin`, `no_such_button` (404) | there is none with this `id`, or the button belongs to a plugin that is not on the panel |
