@@ -12,7 +12,7 @@ async function ask({ address, token }, name) {
   if (answer.status === 404) return { name, value: null };
   if (!answer.ok) throw new Error(`Home Assistant answered ${answer.status}`);
   const { state, attributes } = await answer.json();
-  return { name: attributes.friendly_name ?? name, ...read(name, state, attributes) };
+  return { name: attributes.friendly_name?.trim() || name, ...read(name, state, attributes) };
 }
 
 // A sensor with two states says "on" and "off", and its class what that means.
@@ -20,6 +20,7 @@ const PAIRS = [
   [["door", "garage_door", "opening", "window"], "open", "closed"],
   [["carbon_monoxide", "gas", "motion", "moving", "occupancy", "smoke", "sound", "tamper", "vibration"], "detected", "clear"],
   [["battery"], "low", "ok"],
+  [["battery_charging"], "charging", "off"],
   [["problem", "safety"], "problem", "ok"],
   [["connectivity"], "connected", "disconnected"],
   [["lock"], "unlocked", "locked"],
@@ -29,7 +30,8 @@ const PAIRS = [
 
 // The states with a text in locales/, and the name of that text where it is another one.
 const WORDS = {
-  on: "on", off: "off",
+  on: "on", off: "off", True: "on", False: "off",
+  ok: "ok", no_error: "ok", none: "clear", low: "low", charging: "charging",
   open: "open", closed: "closed", opening: "opening", closing: "closing",
   locked: "locked", unlocked: "unlocked", jammed: "problem",
   home: "home", not_home: "away",

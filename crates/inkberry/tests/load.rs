@@ -343,6 +343,24 @@ fn what_home_assistant_says_becomes_readable() {
             json!({ "name": "sensor.nobody", "value": null })
         );
     }
+    let named = json!({ "friendly_name": "Front door " });
+    let answer = value(at_home(
+        &[
+            ("lock.door", is("locked", named)),
+            ("sensor.feeder", is("True", json!({}))),
+            ("sensor.mower", is("charging", of("enum"))),
+            ("sensor.fault", is("no_error", of("enum"))),
+        ],
+        KEY,
+    ));
+    for (at, name, word) in [
+        (0, "Front door", "locked"),
+        (1, "sensor.feeder", "on"),
+        (2, "sensor.mower", "charging"),
+        (3, "sensor.fault", "ok"),
+    ] {
+        assert_eq!(answer["states"][at], json!({ "name": name, "word": word }));
+    }
     let (kind, text) = problem(at_home(&[("sun.sun", json!({}))], "wrong"));
     assert_eq!(kind, Kind::Forbidden, "{text}");
 }
