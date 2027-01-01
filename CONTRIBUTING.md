@@ -29,7 +29,7 @@ Windows has not been tried.
 ./verify
 ```
 
-It checks the formatting, the lints and all tests, and has to end with `verify: passed`. On a Mac without cargo-zigbuild it says that code for Linux was not checked; that is fine, because the checks of the pull request do it.
+It checks the formatting, the lints and the tests of what you have changed since `develop`, and has to end with `verify: passed`. If only texts have changed, it is done in a second. `./verify quick` leaves out the slow tests, which draw thousands of pictures; the checks of the pull request run those, too. `./verify all` runs everything. On a Mac without cargo-zigbuild it says that code for Linux was not checked; that is fine, because the checks of the pull request do it.
 
 - Keep a change small and about one thing. A mistake that you repair gets a test that fails without the repair.
 - `crates/core` is logic only: no hardware, network, files or web. What touches those is in `crates/inkberry`.

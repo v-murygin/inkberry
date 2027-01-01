@@ -318,7 +318,7 @@ Each panel is a file in `panels/` with its size in dots and inches, palette, pin
 
 ## Tests
 
-- `./verify` runs everything that a change must pass.
+- `./verify` runs what a change must pass: the tests of what it touches. A release runs all of them.
 - The core is tested with lists of events and the effects that they must have, also with jumps of the clock, presses while the panel draws, and 0 to 5 buttons.
 - Pages are compared with reference pictures, with a small tolerance. They are made on Linux in a container only, because each system draws a little differently. Dithering is compared exactly.
 - The plan of every panel is compared with a trace of the maker's own driver, in `tests/traces/`. A list in the test names the few places where Inkberry departs from it.
