@@ -19,7 +19,6 @@ use super::form::{self, Form};
 use super::others::{self, Given};
 use super::{Visit, start};
 use crate::fetch::{escape_all, unfilled};
-use crate::languages::formats;
 use crate::plugins::{LONGEST_ABOUT, LONGEST_NAME, Plugin, cut, tidy, written, written_in};
 use crate::problems::Kind;
 use crate::run::screen_title;
@@ -913,7 +912,7 @@ impl Visit {
             }
             None => self.text("plugins.gone.rest"),
         };
-        let vars = json!({ "begin": begin, "count": names.len(), "names": formats(&self.lang, false).list_with_and(&names) });
+        let vars = json!({ "begin": begin, "count": names.len(), "names": self.formats().list_with_and(&names) });
         Some(match names.is_empty() {
             true => self.text_with("plugins.gone.nobody", vars),
             false if setup.settings.change_every_minutes > 0 => self.text("plugins.gone.turns"),

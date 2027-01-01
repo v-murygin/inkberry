@@ -47,7 +47,7 @@
     "minutes": "Enter a number of minutes from {{from}} to {{to}}.",
     "millimetres": "Enter a whole number of millimetres from 0 to {{most}}.",
     "no_day": "Choose at least one day.",
-    "no_time": "There is no such time. Write it like this: 06:30.",
+    "no_time": "There is no such time. Write it like this: {{example}}.",
     "no_clock": "The panel does not know the time yet, so it does not know which day is today.",
     "first": "The first button always shows the next plugin."
   },

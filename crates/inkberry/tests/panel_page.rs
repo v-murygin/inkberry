@@ -312,6 +312,41 @@ fn the_panel_page_says_what_comes() {
 }
 
 #[test]
+fn the_panel_page_has_the_clock_of_12_hours() {
+    let world = world();
+    let set = |change: &dyn Fn(&mut Settings)| {
+        change(&mut world.state.lock().unwrap().setup.settings);
+    };
+    set(&|settings| settings.twelve_hours = true);
+    assert_eq!(now(&world).1, "Until 9\u{202f}AM, then “Today”.");
+    let page = get(&world, "/");
+    let day = "Today “Weather” from 6:30\u{202f}AM to 9\u{202f}AM, “Calendar” from 6\u{202f}PM to \
+               10\u{202f}PM, the rest of the time “Today”.";
+    assert!(page.contains(day), "{page}");
+    let hours = |world: &World| {
+        let page = get(world, "/");
+        let hours = page.split("<text class=\"hour\"").skip(1);
+        let hours = hours.map(|its| between(its, ">", "<").to_owned());
+        hours.collect::<Vec<_>>()
+    };
+    let twelve = ["12 AM", "6 AM", "12 PM", "6 PM", "12 AM"];
+    assert_eq!(
+        hours(&world),
+        twelve.map(|its| its.replace(' ', "\u{202f}"))
+    );
+
+    // Its words can end with a point, and a sentence has only one.
+    set(&|settings| settings.lang = Some("es".to_owned()));
+    world.state.lock().unwrap().by_hand = Some(Some(Duration::from_secs(600)));
+    set(&|settings| settings.change_every_minutes = 15);
+    let lead = "Hasta las 8:25\u{202f}a.\u{202f}m. Después sigue la programación.";
+    assert_eq!(now(&world).1, lead);
+
+    set(&|settings| settings.twelve_hours = false);
+    assert_eq!(hours(&world), ["00:00", "06:00", "12:00", "18:00", "24:00"]);
+}
+
+#[test]
 fn a_choice_by_hand_has_an_end() {
     let world = world();
     let says = |title: &str, lead: &str, back| (title.to_owned(), lead.to_owned(), back);
@@ -663,7 +698,9 @@ fn the_sun_shows_another_hour() {
     const BROWSER: &str = "const room = {}, addEventListener = () => {};
         const document = {
             body: { dataset: {} }, addEventListener, querySelectorAll: () => [],
-            querySelector: q => q === '#data' ? { textContent: DATA } : null,
+            querySelector: q => ({
+                '#data': { textContent: DATA }, 'meta[name=clock]': { content: DIAL },
+            })[q],
         };";
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("pages/js");
     let files = ["site.js", "day.js", "panel-parts.js"];
@@ -671,13 +708,15 @@ fn the_sun_shows_another_hour() {
     let world = world();
     let look = |minute: u32| {
         let page = world.get("/").text();
-        let (_, data) = page.split_once("id=\"data\">").unwrap();
-        let data = data.split_once("</script>").unwrap().0;
-        let data = serde_json::to_string(data).unwrap();
+        let data = json!(between(&page, "id=\"data\">", "</script>"));
+        let clock = json!(between(&page, "<meta name=\"clock\" content=\"", "\""));
         let ask = format!(
             "(its => [its.id, its.name, its.title, its.line].join('; '))(lookAt({minute}))"
         );
-        let script = format!("const DATA = {data};{BROWSER}{};{ask}", files.join("\n"));
+        let script = format!(
+            "const DATA = {data}, DIAL = {clock};{BROWSER}{};{ask}",
+            files.join("\n")
+        );
         let runtime = Runtime::new().unwrap();
         Context::full(&runtime).unwrap().with(|js| {
             let answer = js.eval::<String, _>(script).catch(&js);
@@ -688,6 +727,21 @@ fn the_sun_shows_another_hour() {
         look(20 * 60),
         "calendar; Calendar; “Calendar” at 20:00; From 18:00 to 22:00."
     );
+    let twelve = |lang: &str, is| {
+        let settings = &mut world.state.lock().unwrap().setup.settings;
+        (settings.lang, settings.twelve_hours) = (Some(lang.to_owned()), is);
+    };
+    twelve("en", true);
+    assert_eq!(
+        look(20 * 60 + 5).replace('\u{202f}', " "),
+        "calendar; Calendar; “Calendar” at 8:05 PM; From 6 PM to 10 PM."
+    );
+    twelve("es", true);
+    assert_eq!(
+        look(20 * 60).replace('\u{202f}', " "),
+        "calendar; Calendar; “Calendar” a las 8 p. m.; De 6 p. m. a 10 p. m."
+    );
+    twelve("en", false);
     assert_eq!(
         look(12 * 60),
         "today; Today; “Today” at 12:00; Whenever nothing else is scheduled."

@@ -53,7 +53,7 @@ function offline() {
   if (look != null || intro) toNow();
   main.dataset.state = "offline"; still();
   for (const part of $("#offline").content.children) morph($("#" + part.id), part);
-  $("#side p").textContent = $("#side p").textContent.replace("{time}", hm(seen));
+  $("#side p").textContent = insert($("#side p").textContent, { time: hm(seen) });
   $$(".home button:not(.again), #day input").forEach(b => { b.disabled = true; });
   renew(); // perhaps this phone was only signed out
 }

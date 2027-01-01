@@ -59,6 +59,6 @@
 {%- endfor -%}
 <li class="plus"><a class="stand" href="/plugins"><span class="print"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg></span><span class="tag">{{ t("shelf.more") }}</span></a></li></ul></form></section>
 </div>
-<template id="offline"><div class="now" id="now" aria-live="polite"><h1>{{ t("silent.title") }}</h1><p class="lead" id="till">{{ t("offline.check") }}</p><p class="gap"><a class="do" href="/">{{ t("offline.try") }}</a></p></div><div class="side" id="side"><p>{{ t("offline.last", time="{time}") }}</p></div><p id="stays">{{ t("offline.later") }}</p></template>
+<template id="offline"><div class="now" id="now" aria-live="polite"><h1>{{ t("silent.title") }}</h1><p class="lead" id="till">{{ t("offline.check") }}</p><p class="gap"><a class="do" href="/">{{ t("offline.try") }}</a></p></div><div class="side" id="side"><p>{{ t("offline.last", time="{{time}}") }}</p></div><p id="stays">{{ t("offline.later") }}</p></template>
 {%- endblock -%}
 {%- block popovers %}<div id="whys">{{ p.whys(marks.screens) }}</div>{% endblock -%}

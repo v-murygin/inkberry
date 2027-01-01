@@ -2,11 +2,14 @@
 const { now, light, calm } = room;
 const $ = (q, el = document) => el.querySelector(q), $$ = (q, el = document) => [...el.querySelectorAll(q)];
 const esc = s => String(s).replace(/[&<>"]/g, c => "&#" + c.charCodeAt() + ";");
-const hm = m => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+/* How to write a time and a full hour; a sign for hours, AM, PM. */
+const CLOCK = $("meta[name=clock]").content.split("|"), two = n => ("0" + n).slice(-2);
+const hm = m => { const h = m / 60 | 0; return insert(CLOCK[m % 60 ? 0 : 1], { h: two(h), hour: h % 12 || 12, minute: two(m % 60), period: CLOCK[h < 12 ? 3 : 4] }); };
 const put = (el, vars) => { for (const k in vars) el.style.setProperty("--" + k, vars[k]); };
 /* What the page gives its scripts. Its texts: say("day.whole", { begin, name }). */
 const data = JSON.parse($("#data")?.textContent || "{}"), { texts } = data;
-const insert = (text, vars) => text.replace(/{{(\w+)}}/g, (_, k) => vars[k]);
+// "6 p. m." ends a sentence too.
+const insert = (text, vars) => text.replace(/{{(\w+)}}(\.?)/g, (_, k, end) => vars[k] + (/\.$/.test(vars[k]) ? "" : end));
 const say = (key, vars) => insert(key.split(".").reduce((x, k) => x[k], texts), vars);
 /* Who leaves a question with the Tab key says no. */
 document.addEventListener("focusin", e => { e.target.closest(".ask") || $(".ask:popover-open")?.hidePopover(); });

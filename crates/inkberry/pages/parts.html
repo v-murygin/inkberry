@@ -108,9 +108,9 @@
 </div>
 <div class="chosen"><div class="fromto"{% if wrong_time %} id="wrong"{% endif %}>
 {%- for name, time in [("from", now.from), ("to", now.to)] -%}
-<label>{{ t("hours." ~ name) }} <input type="text" inputmode="numeric" autocomplete="off" maxlength="5" class="clock" name="{{ name }}{{ end }}" value="{{ value(name ~ end, time) }}"{% if field == name ~ end %} aria-invalid="true"{% endif %} aria-describedby="time{{ end }}"></label>
+<label>{{ t("hours." ~ name) }} <input type="text" inputmode="{{ "text" if now.twelve_hours else "numeric" }}" autocomplete="off" maxlength="12" class="clock" name="{{ name }}{{ end }}" value="{{ value(name ~ end, time) }}"{% if field == name ~ end %} aria-invalid="true"{% endif %} aria-describedby="time{{ end }}"></label>
 {%- endfor -%}
-</div><p class="wrong time-wrong" id="time{{ end }}" role="alert"{% if not wrong_time %} hidden{% endif %}>{{ t("wrong.no_time") }}</p>
+</div><p class="wrong time-wrong" id="time{{ end }}" role="alert"{% if not wrong_time %} hidden{% endif %}>{{ t("wrong.no_time", example=now.example) }}</p>
 <div class="days wdays" role="group" aria-label="{{ t('hours.week') }}">
 {%- for day in now.days -%}
 <label><input type="checkbox" name="day{{ end }}" value="{{ day.id }}" aria-label="{{ day.name }}"{% if chosen("day" ~ end, day.id, day.on) %} checked{% endif %}><span>{{ day.short }}</span></label>
@@ -179,7 +179,7 @@
 {#- home.css. A day as a strip, from `Visit::strip`, with places in per cent: it needs neither script
     nor styles in the page. -#}
 {%- macro strip(day) -%}
-<svg class="strip" width="100%" height="124" aria-hidden="true">
+<svg class="strip{% if twelve_hours %} twelve{% endif %}" width="100%" height="124" aria-hidden="true">
 {%- for hour in day.hours %}<text class="hour" x="{{ hour.x }}" y="15">{{ hour.text }}</text>{% endfor -%}
 {%- for part in day.parts -%}
 <svg x="{{ part.x }}" width="{{ part.width }}" y="22" height="76"{% if part.is_up %} class="up"{% endif %}>

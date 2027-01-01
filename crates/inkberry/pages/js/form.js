@@ -1,8 +1,13 @@
 /* The line that appears after a change, and times that are typed. */
 /* A tick at a task is saved at once and is no open change. Rows can move, so the names are sorted. */
 const listOf = form => JSON.stringify([...new FormData(form)].filter(x => !/^input\.(done|seen)/.test(x[0])).map(([k, v]) => [k, v.name ?? v]).sort(([a], [b]) => a.localeCompare(b)));
-/** Minutes from what people type: 6:30, 6.30, 0630, 6. Undefined: not a time. */
-const minutes = v => { const x = /^\s*(\d\d?)\s*[:.,\s]?\s*(\d\d)?\s*$/.exec(v), m = x && x[1] * 60 + +(x[2] || 0); if (x && m <= 1440 && !(x[2] > 59)) return m % 1440; };
+/** Minutes from what people type, like `time_of` in form.rs. Undefined: not a time. */
+const plain = s => s.toLowerCase().replace(/[\s.]/g, "");
+const minutes = v => {
+  const [, a = "?", h, m = 0, z] = /^(\D*)(\d\d?)(?:\s*[:：.,\s]?\s*(\d\d))?(\D*)$/.exec(v) || [], [, , sign, am, pm] = CLOCK.map(plain);
+  const word = plain(a + z).replace(sign, ""), n = ["a", "am", am, "p", "pm", pm].indexOf(word), all = (!word ? h : n < 0 || h < 1 || h > 12 ? NaN : h % 12 + (n > 2 && 12)) * 60 + +m;
+  if (m < 60 && all <= 1440) return all % 1440;
+};
 document.addEventListener("change", e => { if (e.target.matches(".clock")) { const m = minutes(e.target.value); if (m != null) e.target.value = hm(m); } }, true);
 document.addEventListener("focusin", e => { if (e.target.matches(".clock")) e.target.select(); });
 /* `opens` say if something would be lost. An iPhone has no `beforeunload`, so links ask. */

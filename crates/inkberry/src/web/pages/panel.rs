@@ -195,12 +195,8 @@ fn by_schedule(visit: &Visit, id: &str) -> String {
     } else {
         "_tomorrow"
     };
-    let vars = json!({ "time": clock(*time), "name": name });
+    let vars = json!({ "time": visit.time_of_day(time.time()), "name": name });
     visit.text_with(&format!("now.{key}{day}"), vars)
-}
-
-fn clock(time: DateTime) -> String {
-    time.strftime("%H:%M").to_string()
 }
 
 /// `end` is that of `App::by_hand`.
@@ -219,7 +215,7 @@ fn by_hand(visit: &Visit, id: &str, end: Option<std::time::Duration>) -> String 
         [next] => ("hand", quoted(visit, next)),
         _ => ("hand_open", String::new()),
     };
-    let vars = json!({ "time": clock(end), "name": name });
+    let vars = json!({ "time": visit.time_of_day(end.time()), "name": name });
     visit.text_with(&format!("now.{key}"), vars)
 }
 
@@ -228,7 +224,7 @@ fn by_message(visit: &Visit, id: &str, until: Timestamp) -> String {
     let state = &visit.state;
     let screen = state.setup.screen(id).map(|(screen, _)| screen);
     let plugin = screen.and_then(|its| state.plugins.get(&its.plugin));
-    let vars = json!({ "time": clock(state.setup.zone().to_datetime(until)) });
+    let vars = json!({ "time": visit.time_of_day(state.setup.zone().to_datetime(until).time()) });
     let text = plugin.map(|plugin| visit.stays(plugin, "now.message", vars));
     text.unwrap_or_default()
 }
@@ -248,7 +244,10 @@ fn home(visit: &Visit) -> (String, String, bool) {
     };
     let until = code.until.and_then(|until| at(visit, until));
     let how = until.map_or(how.clone(), |until| {
-        let until = visit.text_with("now.code_until", json!({ "time": clock(until) }));
+        let until = visit.text_with(
+            "now.code_until",
+            json!({ "time": visit.time_of_day(until.time()) }),
+        );
         visit.sentences(&how, &until)
     });
     (visit.text("now.code"), how, true)

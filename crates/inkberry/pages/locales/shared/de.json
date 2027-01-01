@@ -47,7 +47,7 @@
     "minutes": "Gib {{from}} bis {{to}} Minuten ein.",
     "millimetres": "Gib eine ganze Zahl von 0 bis {{most}} Millimeter ein.",
     "no_day": "Wähle mindestens einen Tag.",
-    "no_time": "Diese Uhrzeit gibt es nicht. Schreib sie so: 06:30.",
+    "no_time": "Diese Uhrzeit gibt es nicht. Schreib sie so: {{example}}.",
     "no_clock": "Das Panel weiß noch nicht, wie spät es ist, und deshalb auch nicht, welcher Tag heute ist.",
     "first": "Die erste Taste zeigt immer das nächste Plugin."
   },

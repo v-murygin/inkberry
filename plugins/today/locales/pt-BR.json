@@ -4,7 +4,7 @@
   "another": "Dia de trabalho",
   "label": {
     "calendar": "Calendário",
-    "evening": "Mostrar o dia seguinte depois das 18:00"
+    "evening": "À noite, já mostrar o dia seguinte"
   },
   "views": {
     "today": "Hoje",

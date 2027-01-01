@@ -48,7 +48,7 @@
     "minutes": "Inserisci un numero di minuti da {{from}} a {{to}}.",
     "millimetres": "Inserisci un numero intero di millimetri da 0 a {{most}}.",
     "no_day": "Scegli almeno un giorno.",
-    "no_time": "Quest’ora non esiste. Scrivila così: 06:30.",
+    "no_time": "Quest’ora non esiste. Scrivila così: {{example}}.",
     "no_clock": "Il pannello non conosce ancora l’ora, quindi non sa che giorno è oggi.",
     "first": "Il primo pulsante mostra sempre il plugin successivo."
   },

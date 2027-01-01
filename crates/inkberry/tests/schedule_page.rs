@@ -419,6 +419,74 @@ fn the_schedule_can_be_changed() {
     assert_eq!(rows(&world.get("/schedule").text())[1], Vec::<&str>::new());
 }
 
+#[test]
+fn the_schedule_has_the_clock_of_12_hours() {
+    let world = world(sample());
+    let set = |lang: &str, twelve_hours| {
+        change(&world, |settings| {
+            settings.lang = Some(lang.to_owned());
+            settings.twelve_hours = twelve_hours;
+        });
+        world.get("/schedule").text().replace('\u{202f}', " ")
+    };
+    let scale = |page: &str| {
+        let scale = cut(page, "<div class=\"hours\"", "</div>").split("</span>");
+        let hours = scale.filter_map(|its| Some(its.rsplit_once('>')?.1.to_owned()));
+        hours.collect::<Vec<_>>()
+    };
+    let page = set("en", false);
+    let hours = "00:00 03:00 06:00 09:00 12:00 15:00 18:00 21:00 24:00";
+    assert_eq!(scale(&page).join(" "), hours);
+    // Cut off after five letters, "6:30 PM" would be read as half past six in the morning.
+    let field = "inputmode=\"numeric\" autocomplete=\"off\" maxlength=\"12\" class=\"clock\" \
+                 name=\"from.weather\" value=\"06:30\"";
+    assert!(page.contains(field), "{page}");
+
+    let page = set("en", true);
+    let hours = [
+        "12 AM", "3 AM", "6 AM", "9 AM", "12 PM", "3 PM", "6 PM", "9 PM", "12 AM",
+    ];
+    assert_eq!(scale(&page), hours);
+    assert!(cut(&page, "class=\"now ", "</p>").contains("<time>8:15 AM</time>"));
+    assert_eq!(
+        sentence(&page, "tue"),
+        "On Tuesdays “Weather” from 6:30 AM to 9 AM, “Calendar” from 6 PM to 10 PM, the rest of \
+         the time “Today”."
+    );
+    let weather = row(&page, "weather");
+    assert!(weather.contains("6:30 AM–9 AM, on weekdays</small>"));
+    // The keys for numbers have no letters.
+    let field = "inputmode=\"text\" autocomplete=\"off\" maxlength=\"12\" class=\"clock\" \
+                 name=\"from.weather\" value=\"6:30 AM\"";
+    assert!(weather.contains(field), "{weather}");
+    let example = "There is no such time. Write it like this: 6:30 AM.";
+    assert!(weather.contains(example), "{weather}");
+    // One that gets hours without script has them in the same way when its form comes again.
+    let form = filled(&page, "&give=tasks").replace("&seen=", "&seen=1");
+    let again = refused(&world, Refusal::Changed, &form).text();
+    let again = again.replace('\u{202f}', " ");
+    assert!(row(&again, "tasks").contains("name=\"from.tasks\" value=\"12 PM\""));
+    let mini = cut(&again, "class=\"edit mini set\"", "<div class=\"sky\"");
+    assert_eq!(scale(mini), ["12", "6", "12", "6", "12"]);
+
+    // The wider time hides an hour that is further away.
+    world.now.lock().unwrap().wall = Some("2026-12-29T06:40:00Z".parse().unwrap());
+    for (twelve_hours, hides) in [(false, false), (true, true)] {
+        let page = set("en", twelve_hours);
+        let six = page.contains("<span class=\"a6\" hidden>");
+        assert_eq!(six, hides, "{page}");
+    }
+
+    // Saved as it is, nothing changes.
+    for lang in common::langs() {
+        set(lang, true);
+        let page = world.get("/schedule").text();
+        let before = world.state.lock().unwrap().setup.settings.clone();
+        save(&world, &filled(&page, "")).unwrap();
+        assert_eq!(world.state.lock().unwrap().setup.settings, before, "{lang}");
+    }
+}
+
 /// Otherwise its hours would stand below the one that is always on when it comes back.
 #[test]
 fn one_that_is_out_keeps_its_place() {

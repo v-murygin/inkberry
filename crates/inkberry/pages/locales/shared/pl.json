@@ -49,7 +49,7 @@
     "minutes": "Wpisz liczbę minut od {{from}} do {{to}}.",
     "millimetres": "Wpisz całkowitą liczbę milimetrów od 0 do {{most}}.",
     "no_day": "Wybierz co najmniej jeden dzień.",
-    "no_time": "Nie ma takiej godziny. Zapisz ją tak: 06:30.",
+    "no_time": "Nie ma takiej godziny. Zapisz ją tak: {{example}}.",
     "no_clock": "Panel nie zna jeszcze godziny, więc nie wie, jaki dziś dzień.",
     "first": "Pierwszy przycisk zawsze pokazuje następną wtyczkę."
   },
