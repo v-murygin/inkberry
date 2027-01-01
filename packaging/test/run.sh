@@ -392,10 +392,14 @@ for typed in 4 none; do
   restart_board
   cp /root/after.txt $boot
   touch $fake/no-eeprom
+  # One that has worked before, but no phone has signed in that could say what is wrong.
+  mkdir -p $data
+  echo '"inky-7"' >$data/panel.json
   if [ $typed = 4 ]; then
     if typing '0\n4\n'; then complain "the installer should have failed"; fi
     says "cannot drive"
     gone $fake/enabled.inkberry
+    gone $data/panel.json
   else
     fails
     says "$command NAME"
@@ -425,8 +429,11 @@ fails
 says "$command ask"
 
 test_name="the removal forgets it"
+mkdir -p $data
+echo '"wave-7.5"' >$data/panel.json
 works --uninstall
 gone $choice
+gone $data/panel.json
 
 new_board "a panel that nobody knows"
 for name in wave-7 wave-7x3 "" -x; do
