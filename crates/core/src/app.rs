@@ -629,14 +629,15 @@ pub fn lacks_data(feeds: &[Feed], has_failed: impl Fn(&Feed) -> bool) -> bool {
 /// What a screen waits for before it has anything to show.
 pub fn missing(settings: &Settings, screen: &Screen, manifest: &Manifest) -> Missing {
     let uses = |shared| manifest.uses.contains(&shared);
+    let needs_place = uses(Shared::Weather) || uses(Shared::Place);
     let missing = Missing {
-        place: uses(Shared::Weather) && settings.place_of(screen).is_none(),
+        place: needs_place && settings.place_of(screen).is_none(),
         calendars: uses(Shared::Calendars) && settings.calendars.is_empty(),
     };
-    let feeds = feeds(settings, screen, manifest).into_iter();
-    let feeds: Vec<_> = feeds.map(|(feed, _)| feed).collect();
-    let is_missing = |feed: &Feed| missing.place && matches!(feed, Feed::Weather(_));
-    let waits = missing.calendars && feeds.is_empty() || lacks_data(&feeds, is_missing);
+    let waits = match missing.place {
+        true => missing.calendars || !uses(Shared::Calendars),
+        false => missing.calendars && feeds(settings, screen, manifest).is_empty(),
+    };
     if waits { missing } else { Missing::default() }
 }
 

@@ -285,7 +285,7 @@ A name is cut after 40 letters and `about` after 160.
 | the page or the script fails, takes too long or needs too much memory | keeps the old picture, tries again, and after three failures in a row skips the plugin for half an hour |
 | a source does not answer, refuses, or sends something else | keeps the last good data. Before the first answer it skips the plugin |
 | a setting that stands in an address is empty, or a secret or an address that is not `optional` | skips the plugin and leads the user to that setting |
-| no calendar is connected, or no place is chosen for the weather. For a plugin that uses both, one is enough | leaves the plugin out of the day. Its page says so and shows your sample |
+| no calendar is connected, or no place is chosen. For a plugin that uses both, one is enough | leaves the plugin out of the day. Its page says so and shows your sample |
 | the folder of the plugin has a mistake | leaves the plugin out |
 
 ## Data

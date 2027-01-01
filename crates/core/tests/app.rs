@@ -3282,6 +3282,7 @@ fn a_list_without_place_and_calendars_says_what_is_missing() {
     const WEATHER: &str = "uses = [\"weather\"]";
     const CALENDARS: &str = "uses = [\"calendars\"]";
     const BOTH: &str = "uses = [\"weather\", \"calendars\"]";
+    const PLACE: &str = "uses = [\"place\"]";
     let with = |a: &str, b: &str, has_place: bool, has_calendar: bool| {
         setup_with(|setup| {
             *setup = only(2);
@@ -3300,6 +3301,7 @@ fn a_list_without_place_and_calendars_says_what_is_missing() {
     for (setup, notice) in [
         (with(CALENDARS, CALENDARS, true, false), "no-calendar"),
         (with(WEATHER, WEATHER, false, true), "no-place"),
+        (with(PLACE, PLACE, false, true), "no-place"),
         (
             with(CALENDARS, WEATHER, false, false),
             "no-calendar-or-place",
@@ -3319,9 +3321,11 @@ fn a_list_without_place_and_calendars_says_what_is_missing() {
     }
 
     let settings = Settings::default();
-    let (_, manifest) = plugin("a", &format!("{WEATHER}\n{SOURCE}"));
-    let missing = missing(&settings, &screen("a", "a"), &manifest);
-    assert!(missing.place && !missing.calendars);
+    for uses in [WEATHER, PLACE] {
+        let (_, manifest) = plugin("a", &format!("{uses}\n{SOURCE}"));
+        let missing = missing(&settings, &screen("a", "a"), &manifest);
+        assert!(missing.place && !missing.calendars, "{uses}");
+    }
 }
 
 #[test]
