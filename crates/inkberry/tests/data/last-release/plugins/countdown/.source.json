@@ -1,1 +1,1 @@
-{"format":1,"sha256":"3166f7d8e55aa202debe35925e8adb90c6e9e1c6d51d9a0d9b53b787480cbd94","date":"2026-12-31","listed":false,"from":{"file":{"name":"countdown.tar.gz"}}}
+{"format":1,"sha256":"1db8d8093037b933c9463849b2d6168a63517414e2c2bed749d05bba00c9d1e5","date":"2027-01-01","listed":true,"from":{"link":{"host":"github.com","path":"v-murygin/inkberry-plugins","follow":{"branch":"main"},"folder":"plugins/countdown","commit":"ae5bfaf157af2a6e20aa7485309f96adbbf8cde1"}}}
