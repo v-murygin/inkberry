@@ -3,7 +3,7 @@
 #
 # The container lacks pins, a running systemd and Inkberry's releases. For these there are
 # stand-ins; everything else is real: users, files, checksums, archives, full and read-only disks.
-# curl is the real one too, but finds the release in a folder.
+# curl is the real one too, but finds the releases in folders.
 set -eu
 
 if [ ! -e /.dockerenv ]; then
@@ -13,17 +13,21 @@ fi
 
 source=/src
 install=$source/packaging/install.sh
-address=$(sed -n 's/^ADDRESS=//p' "$install")/releases/latest/download
-release=/release
+project=$(sed -n 's/^ADDRESS=//p' "$install")
+address=$project/releases/latest/download
+release=/release   # the latest one
+releases=/releases # all of them, by their tags
 boot=/boot/firmware/config.txt
 lib=/usr/local/lib/inkberry
 data=/var/lib/inkberry
 unit=/etc/systemd/system/inkberry.service
 helper=/etc/systemd/system/inkberry-system # .path and .service
 wishes=/run/inkberry
+word=/run/inkberry-system
+trying=$lib/trying
 choice=/etc/default/inkberry
 fake=/fake
-export fake address release
+export fake project address release releases lib trying
 PATH=$fake/bin:$PATH
 
 # ---- Stand-ins
@@ -31,7 +35,8 @@ PATH=$fake/bin:$PATH
 mkdir -p $fake/bin
 cat >$fake/bin/systemctl <<'EOF'
 #!/bin/sh
-# Units are files: active.NAME and enabled.NAME. `broken` is a program that ends at once.
+# Units are files: active.NAME and enabled.NAME. `broken` has the versions that end at once, `blind`
+# those that cannot open the panel: they end only while they are tried.
 set -e
 echo "$*" >>$fake/calls
 now=
@@ -43,7 +48,14 @@ case $1 in
   is-active | is-enabled) [ -e "$fake/${1#is-}.${2%.service}" ] || [ -e "$fake/${1#is-}d.${2%.service}" ] ;;
   enable) touch "$fake/enabled.$2"; [ -z "$now" ] || touch "$fake/active.$2" ;;
   disable) rm -f "$fake/enabled.$2"; [ -z "$now" ] || rm -f "$fake/active.$2" ;;
-  start | restart) rm -f "$fake/active.$2"; [ -e $fake/broken ] || touch "$fake/active.$2" ;;
+  start | restart)
+    rm -f "$fake/active.$2"
+    version=$($lib/inkberry --version) version=${version#* }
+    echo "${version% *}" >$fake/running
+    case " $(cat $fake/broken 2>/dev/null) " in *" ${version% *} "*) exit ;; esac
+    [ ! -e $trying ] || case " $(cat $fake/blind 2>/dev/null) " in *" ${version% *} "*) exit ;; esac
+    touch "$fake/active.$2"
+    ;;
   stop) rm -f "$fake/active.$2" ;;
   daemon-reload) ;;
   poweroff | reboot) [ ! -e $fake/stays-on ] && touch $fake/stopping ;;
@@ -59,7 +71,23 @@ cat >$fake/bin/curl <<'EOF'
 #!/bin/sh
 for arg; do
   shift
-  case $arg in "$address"/*) [ -e $fake/no-network ] || arg=file://$release/${arg##*/} ;; esac
+  case $arg in
+    http://127.0.0.1:8080/) # `no-pages` has the versions that do not answer
+      [ -e $fake/active.inkberry ] || exit 7
+      case " $(cat $fake/no-pages 2>/dev/null) " in *" $(cat $fake/running) "*) exit 28 ;; esac
+      exit
+      ;;
+    "$project"/*)
+      echo "${arg#"$project"/releases/}" >>$fake/asked
+      if [ ! -e $fake/no-network ]; then
+        case $arg in
+          */releases/latest) printf %s "$project/releases/tag/$(cat $fake/latest)"; exit ;;
+          "$address"/*) arg=file://$release/${arg##*/} ;;
+          *) arg=file://$releases/${arg#*/download/} ;;
+        esac
+      fi
+      ;;
+  esac
   set -- "$@" "$arg"
 done
 exec /usr/bin/curl "$@" --proto =https,file
@@ -68,7 +96,11 @@ cat >$fake/bin/findmnt <<'EOF'
 #!/bin/sh
 cat $fake/root-file-system
 EOF
-printf '#!/bin/sh\necho "sleep $*" >>%s/calls\n' $fake >$fake/bin/sleep
+cat >$fake/bin/sleep <<'EOF'
+#!/bin/sh
+echo "sleep $*" >>$fake/calls
+[ ! -e $fake/meanwhile ] || . $fake/meanwhile
+EOF
 cat >$fake/bin/cut <<'EOF'
 #!/bin/sh
 for arg; do
@@ -80,7 +112,8 @@ exec /usr/bin/cut "$@"
 EOF
 chmod +x $fake/bin/*
 
-# A release with a stand-in for the program. $2: more bytes in the archive.
+# The next latest release, with a stand-in for the program. $2: more bytes in the archive. $3: a line
+# for the head of system.sh.
 make_release() {
   rm -rf $release
   mkdir -p $release/files
@@ -103,11 +136,19 @@ EOF
     chmod 755 $release/files/inkberry
     cp $source/packaging/inkberry.service $source/packaging/inkberry-system.* \
       $source/packaging/system.sh $release/files
+    [ -z "${3-}" ] || sed -i "1a $3" $release/files/system.sh
+    for file in "$release"/files/*.service "$release"/files/*.path "$release"/files/system.sh; do
+      echo "# of $1" >>"$file"
+    done
     echo notices >$release/files/THIRD-PARTY.txt
     head -c "${2-0}" /dev/urandom >$release/files/more
     tar -czf $release/inkberry-$name.tar.gz -C $release/files .
   done
   (cd $release && sha256sum ./*.tar.gz | sed 's| \./| |' >SHA256SUMS)
+  cp "$install" $release
+  mkdir -p "$releases/v$1"
+  cp $release/*.* $release/SHA256SUMS "$releases/v$1"
+  echo "v$1" >$fake/latest
 }
 
 # ---- Helpers
@@ -121,7 +162,7 @@ cp /read-only/config.txt /root
 new_board() {
   test_name=$1
   rm -rf $lib /usr/local/lib/python3 /usr/local/bin/inkberry $data $unit $helper.* \
-    $choice /etc/modules-load.d/inkberry.conf /boot/firmware /run/inkberry*
+    $choice /etc/modules-load.d/inkberry.conf /boot/firmware /run/inkberry* $releases
   find $fake /small -mindepth 1 -maxdepth 1 ! -name bin -exec rm -rf {} +
   [ ! -L /usr/local/lib ] || rm /usr/local/lib
   mkdir -p /boot/firmware /usr/local/lib
@@ -149,6 +190,7 @@ running_board() {
   set_up
   works
   : >$fake/calls
+  rm $fake/asked
 }
 
 run() { sh "$install" "$@" >$fake/out 2>&1; }
@@ -203,6 +245,7 @@ is_complete() {
   there $helper.path
   there $fake/enabled.inkberry-system.path
   there $fake/active.inkberry-system.path
+  there $fake/enabled.inkberry-system.service
   is "$(cat /etc/modules-load.d/inkberry.conf)" i2c-dev
   is "$(grep -cx dtoverlay=spi0-0cs $boot)" 1
   gone $boot.new
@@ -472,7 +515,7 @@ is "$($lib/inkberry.old --version)" "inkberry 1.0 arm64"
 
 test_name="the way back"
 make_release 3.0
-touch $fake/broken
+echo 3.0 >$fake/broken
 fails
 says "sudo mv $lib/inkberry.old $lib/inkberry"
 mv $lib/inkberry.old $lib/inkberry
@@ -506,7 +549,7 @@ helps() {
 }
 # All that happened, in this order.
 happened() { is "$(paste -sd , $fake/calls)" "$1"; }
-word() { is "$(cat /run/inkberry-system)" "$1"; }
+word() { is "$(cat $word)" "$1"; }
 
 for pair in off:poweroff restart:reboot; do
   wish=${pair%:*} call=${pair#*:}
@@ -518,7 +561,7 @@ for pair in off:poweroff restart:reboot; do
   happened "sleep 5,$call,sleep 30,sleep 3,is-system-running"
   gone "$wishes/$wish"
   word "$wish"
-  is "$(stat -c %U:%a /run/inkberry-system)" root:644
+  is "$(stat -c %U:%a $word)" root:644
 
   running_board "the wish $wish, but the board has just started"
   wish "$wish"
@@ -550,7 +593,7 @@ for pair in off:poweroff restart:reboot; do
   running_board "the wish $wish, and the script is killed"
   for left in other $wish; do
     wish "$left"
-    echo "$wish" >/run/inkberry-system
+    echo "$wish" >$word
     sh $lib/system.sh ended
     word "failed-$wish"
     gone "$wishes/$wish"
@@ -572,13 +615,13 @@ EOF
 done
 
 running_board "a wish that nobody knows"
-for name in update offf "off restart" .off; do
+for name in updates offf "off restart" .off; do
   wish "$name"
   helps
   happened "sleep 3"
   there $wishes/"$name"
 done
-gone /run/inkberry-system
+gone $word
 
 running_board "a wish that is something else"
 sha256sum /etc/passwd >/root/passwd.sum
@@ -595,6 +638,197 @@ helps
 called reboot
 gone $wishes/restart
 sha256sum --check --status /root/passwd.sum || complain "it has followed a link"
+
+# ---- The update that the program asks for
+
+updates() { wish update; helps; }
+# The power was away: /run is empty, and both services start with the board.
+power_returns() {
+  rm -rf $wishes $word $fake/stopping $fake/meanwhile
+  mkdir $wishes
+  systemctl start inkberry
+  helps
+}
+# This version runs, with all that belongs to it, and no trial is open.
+whole() {
+  version "$1 arm64"
+  for file in $unit $helper.service $helper.path $lib/system.sh; do
+    is "$(tail -n 1 "$file")" "# of $1"
+  done
+  gone $trying
+  for file in "$lib"/*.next; do gone "$file"; done
+  is "$(cat $fake/running)" "$1"
+  there $fake/active.inkberry
+}
+# Nothing but the word of root, and the program has not even been interrupted.
+stays_as_it_is() {
+  changes_nothing updates
+  word "$1"
+  gone $wishes/update
+  not_called restart
+}
+
+running_board "an update from the phone"
+touch $fake/no-eeprom # nobody is there to answer a question
+make_release 2.0.0
+cp $data/settings.toml /root/settings.toml
+updates
+grep -qx "PathExists=$wishes/update" $helper.path || complain "nobody sees the wish"
+is_complete
+whole 2.0.0
+is "$($lib/inkberry.old --version)" "inkberry 1.0 arm64"
+gone $wishes/update
+gone $word
+gone $fake/cards
+cmp -s $data/settings.toml /root/settings.toml || complain "the settings have changed"
+
+test_name="the next one"
+make_release 2.0.1
+updates
+whole 2.0.1
+is "$($lib/inkberry.old --version)" "inkberry 2.0.0 arm64"
+
+test_name="an update while the script has the word \`update\`"
+make_release 2.0.2
+# shellcheck disable=SC2016 # sleep reads it
+echo 'cat /run/inkberry-system >>$fake/words 2>/dev/null || true' >$fake/meanwhile
+updates
+is "$(sort -u $fake/words)" update
+
+for what in broken blind no-pages; do
+  running_board "a new version that is $what"
+  make_release 2.0.0
+  echo 2.0.0 >$fake/$what
+  cp $data/settings.toml /root/settings.toml
+  updates
+  whole 1.0
+  gone $lib/inkberry.old
+  word back
+  cmp -s $data/settings.toml /root/settings.toml || complain "the settings have changed"
+done
+
+running_board "a new version that ends after most of a minute"
+make_release 2.0.0
+cat >$fake/meanwhile <<'EOF'
+[ "$(grep -c "sleep 5" $fake/calls)" != 11 ] || rm -f $fake/active.inkberry $fake/meanwhile
+EOF
+updates
+whole 1.0
+word back
+
+running_board "a board whose pages have another port"
+make_release 2.0.0
+echo 1.0 2.0.0 >$fake/no-pages
+updates
+whole 2.0.0
+
+running_board "an update without a network"
+make_release 2.0.0
+touch $fake/no-network
+stays_as_it_is network
+
+running_board "an update when there is no release"
+for name in releases v2.0 2.0.0 v2.0.0-1 'v2.0.0 x'; do
+  echo "$name" >$fake/latest
+  stays_as_it_is network
+done
+
+running_board "an update to what is there, or to what is older"
+make_release 1.10.0
+updates
+whole 1.10.0
+for other in 1.10.0 1.9.0; do
+  make_release $other
+  rm $fake/asked
+  stays_as_it_is failed-update
+  is "$(cat $fake/asked)" latest
+done
+
+running_board "a release that comes out during the update"
+make_release 2.0.0
+make_release 3.0.0
+echo v2.0.0 >$fake/latest
+updates
+whole 2.0.0
+
+running_board "a release with the program of another one"
+make_release 2.0.0
+make_release 3.0.0
+cp $releases/v2.0.0/* $releases/v3.0.0
+stays_as_it_is failed-update
+says "is not v3.0.0"
+
+running_board "an update with a wrong checksum"
+make_release 2.0.0
+echo x >>$releases/v2.0.0/inkberry-arm64.tar.gz
+stays_as_it_is failed-update
+
+running_board "an update while another program uses the panel"
+make_release 2.0.0
+tail -f /root/passwd /dev/spidev0.0 >/dev/null 2>&1 &
+other=$!
+until find /proc/$other/fd -lname /dev/spidev0.0 | grep -q .; do :; done
+stays_as_it_is failed-update
+kill $other
+
+running_board "an update on a full disk"
+make_release 2.0.0
+mv /usr/local/lib/* /small
+rmdir /usr/local/lib
+ln -s /small /usr/local/lib
+head -c 2000000 /dev/zero >/small/full 2>/dev/null || true
+stays_as_it_is failed-update
+
+running_board "an update during an installation"
+make_release 2.0.0
+wish update
+flock /run/inkberry.lock sh $lib/system.sh >$fake/out 2>&1 || complain "the script failed"
+word failed-update
+gone $wishes/update
+gone $fake/asked
+
+running_board "a version that needs a restart of the board"
+make_release 2.0.0
+cp /root/config.txt $boot
+stays_as_it_is terminal
+is "$(tail -n 1 $fake/asked)" download/v2.0.0/install.sh
+
+running_board "the board goes down during the trial"
+make_release 2.0.0
+echo "touch $fake/stopping; rm -f $fake/active.inkberry" >$fake/meanwhile
+updates
+there $trying
+version "2.0.0 arm64"
+power_returns
+whole 1.0
+
+running_board "an installation in the terminal after an update that failed"
+make_release 2.0.0
+echo 2.0.0 >$fake/broken
+updates
+word back
+rm $fake/broken
+works
+is_complete
+whole 2.0.0
+gone $word
+
+test_name="an installation in the terminal after a trial without an end"
+make_release 2.0.1
+echo "touch $fake/stopping" >$fake/meanwhile
+echo 2.0.1 >$fake/broken
+updates
+there $trying
+rm $fake/stopping $fake/meanwhile
+echo update >$word
+make_release 3.0.0
+works
+is_complete
+whole 3.0.0
+gone $word
+is "$($lib/inkberry.old --version)" "inkberry 2.0.0 arm64" # the last one that has worked
+power_returns
+whole 3.0.0
 
 # ---- What it refuses
 
@@ -749,13 +983,13 @@ is_complete
 # Every program that the installer calls counts the calls. One call ends the installer, or fails.
 mkdir -p /counting
 for name in awk chmod cmp cp curl cut find findmnt getent grep head id ln mkdir mv rm rmdir runuser sed \
-  flock sha256sum sync systemctl tar touch tr useradd userdel usermod; do
+  flock sha256sum sleep sort sync systemctl tar touch tr useradd userdel usermod; do
   real=$(command -v $name)
   cat >/counting/$name <<EOF
 #!/bin/sh
 echo >>$fake/count
 if [ "\$(wc -l <$fake/count)" -eq "\$(cat $fake/end-at)" ]; then
-  [ "\$(cat $fake/signal)" = none ] || kill -\$(cat $fake/signal) "\$(cat $fake/installer)"
+  [ "\$(cat $fake/signal)" = none ] || kill -s \$(cat $fake/signal) -- "\$(cat $fake/installer)"
   exit 1
 fi
 exec $real "\$@"
@@ -842,6 +1076,57 @@ for signal in KILL TERM none; do # none: only the call fails
   echo "removal: $signal at each of $((at - 1)) calls"
 done
 
+# The same for the script of root and the installer that it starts. All their processes end at once, as
+# systemd does it, and without power.
+cat >/root/help <<'EOF'
+echo -$$ >$fake/installer
+PATH=/counting:$PATH exec sh $lib/system.sh
+EOF
+help_interrupted() {
+  : >$fake/count
+  echo "$1" >$fake/end-at
+  echo "$2" >$fake/signal
+  { setsid --wait sh /root/help >$fake/out 2>&1; } 2>/dev/null || true
+  [ "$(wc -l <$fake/count)" -ge "$1" ]
+}
+ended() { sh -c "$(sed -n 's/^ExecStopPost=//p' $helper.service)" >>$fake/out 2>&1 || complain "its end failed"; }
+# The new version can have a helper that is broken as well, because the old one does the work.
+new_version() {
+  if [ "$1" = good ]; then make_release 2.0.0; else
+    make_release 2.0.0 0 "if ("
+    echo 2.0.0 >$fake/broken
+  fi
+}
+is_whole() {
+  case $1-$(/usr/local/bin/inkberry --version) in
+    good-*2.0.0*) whole 2.0.0 ;;
+    *) whole 1.0 ;;
+  esac
+}
+
+for kind in good broken; do
+  for end in KILL none power; do
+    at=1
+    signal=$end
+    [ $end != power ] || signal=KILL
+    while running_board "update from the phone, $kind, $end at call $at" &&
+      new_version $kind && wish update && help_interrupted $at $signal; do
+      if [ $end != power ]; then
+        ended
+        # Whatever has happened, nothing is under way any more, and something runs. Only if going back
+        # itself has failed, that waits for the next start.
+        [ "$(cat $word 2>/dev/null)" != update ] || complain "it seems to be under way for ever"
+        if [ $end = KILL ] || [ ! -e $trying ]; then there $fake/active.inkberry; fi
+      fi
+      power_returns
+      is_whole $kind
+      at=$((at + 1))
+    done
+    [ $at -gt 40 ] || complain "only $at calls"
+    echo "update from the phone, $kind: $end at each of $((at - 1)) calls"
+  done
+done
+
 # ---- Removal
 
 new_board "removal"
@@ -857,6 +1142,7 @@ gone $helper.path
 gone $helper.service
 gone $fake/enabled.inkberry-system.path
 gone $fake/active.inkberry-system.path
+gone $fake/enabled.inkberry-system.service
 cmp -s $boot /root/config.txt || complain "config.txt is not as before"
 there $data/settings.toml
 says "$data"
@@ -941,6 +1227,7 @@ systemd-analyze security --offline=true --threshold=20 /tmp/inkberry.service >$f
 test_name="the address"
 grep -o 'https://[^ ]*install\.sh' $source/docs/install.md | sort -u >$fake/out
 is "$(cat $fake/out)" "$address/install.sh"
+is "$(sed -n 's/^ADDRESS=//p' $source/packaging/system.sh)" "$project"
 
 shellcheck $install $source/packaging/system.sh $source/packaging/test/run.sh $source/tools/installer
 echo "installer: passed"
