@@ -368,7 +368,7 @@ The page is like the first one, with `data.sensor` in its first line and this in
 
 ## In Python
 
-`load = "load.py"` takes a script in Python. If you have no preference, take JavaScript: it is quicker, needs less memory, and more of the language is there. The rules are the same, also that the script runs again for each answer, and one plugin can have scripts in both languages.
+`load = "load.py"` takes a script in Python. If you have no preference, take JavaScript: it is a little quicker, and more of the language is there. Take Python if the service wants each request signed, as with HMAC: it has `hmac` and `hashlib`, and JavaScript has nothing like them here. The rules are the same, also that the script runs again for each answer, and one plugin can have scripts in both languages.
 
 The top stories of Hacker News: one request for the list, and one for each story.
 

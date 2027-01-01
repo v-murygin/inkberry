@@ -341,7 +341,7 @@ In the page: `{% if data.works.picture %}<img src="{{ data.works.picture }}">{% 
 
 ## Python instead of JavaScript
 
-Only if the user prefers it. `script = "main.py"` with `def run(event, ctx)`, or `load = "load.py"` with `def load(ctx)`; one plugin can mix both languages. Everything above holds, with these differences:
+Only if the user prefers it, or if the service wants a signature or a hash, such as HMAC with SHA-256: `hmac` and `hashlib` are there, and JavaScript has nothing like them. `script = "main.py"` with `def run(event, ctx)`, or `load = "load.py"` with `def load(ctx)`; one plugin can mix both languages. Everything above holds, with these differences:
 
 ```python
 def load(ctx):
