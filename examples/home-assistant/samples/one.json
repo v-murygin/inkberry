@@ -5,7 +5,7 @@
   "data": {
     "home": {
       "states": [
-        { "name": "Balcony", "value": "-3.5", "unit": "°C" }
+        { "name": "Balcony", "value": -3.5, "places": 1, "unit": "°C" }
       ]
     }
   }

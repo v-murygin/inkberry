@@ -1,3 +1,11 @@
+{%- macro state(its) -%}
+{%- if its.word %}{{ t("word." ~ its.word) }}
+{%- elif its.time %}{{ "" if its.time|date("iso") == now|date("iso") else its.time|date("day_month") ~ ", " }}{{ its.time|time }}
+{%- elif its.day %}{{ its.day|date("day_month") }}
+{%- elif its.value is none %}–
+{%- else %}{{ its.value|number(its.places) if its.value is number else its.value }}{{ " " ~ its.unit if its.unit }}
+{%- endif -%}
+{%- endmacro -%}
 {%- set states = data.home.states or [] -%}
 {%- if states -%}
 <!doctype html>
@@ -12,9 +20,7 @@
 <header class="header"><b>{{ t("home") }}</b><span>{{ now|date("short") }}</span></header>
 <section class="sheet">
   {%- for its in states %}
-  <div class="row"><span>{{ its.name }}</span><em>
-    {%- if its.value is none %}–{% elif its.value in ["on", "off"] %}{{ t(its.value) }}{% else %}{{ its.value }}{{ " " + its.unit if its.unit }}{% endif -%}
-  </em></div>
+  <div class="row"><span>{{ its.name }}</span><em>{{ state(its) }}</em></div>
   {%- endfor %}
 </section>
 </body>

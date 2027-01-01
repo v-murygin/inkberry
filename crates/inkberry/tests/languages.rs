@@ -324,9 +324,15 @@ fn wrong_in(lang: &str, change: Change, twelve_hours: bool) -> Vec<String> {
 
 fn examples() -> impl Iterator<Item = Plugin> {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
-    ["countdown", "launches", "departures", "feed"]
-        .map(|name| read(&folder.join(name)).unwrap())
-        .into_iter()
+    [
+        "countdown",
+        "launches",
+        "departures",
+        "feed",
+        "home-assistant",
+    ]
+    .map(|name| read(&folder.join(name)).unwrap())
+    .into_iter()
 }
 
 fn translated(mut plugin: Plugin, lang: &str, change: Change) -> Plugin {
