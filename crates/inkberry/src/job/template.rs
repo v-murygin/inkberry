@@ -11,7 +11,7 @@ use jiff::{Span, Timestamp};
 use minijinja::value::{Kwargs, Serde};
 use minijinja::{Environment, Error, ErrorKind, Value, context};
 
-use crate::job::{panel, summary};
+use crate::job::{is_small, panel, summary};
 use crate::languages::own_layers;
 use crate::themes::add_parts;
 
@@ -47,6 +47,7 @@ pub fn fill(request: &JobRequest, result: &serde_json::Value) -> Result<Filled, 
         view => request.view.as_ref().map_or(Value::UNDEFINED, Value::from), // none would be `None`
         panel => Serde(panel(request)),
         tiles => Serde(tiles),
+        is_small => is_small(request),
     };
     let PluginText {
         file,

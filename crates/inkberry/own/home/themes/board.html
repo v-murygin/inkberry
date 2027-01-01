@@ -1,5 +1,5 @@
 {#- Home in the theme `board`: a departure board with a line for every screen, beside or below it the code. -#}
-{%- if panel.width < 400 %}{% include "small.html" %}{% else -%}
+{%- if is_small %}{% include "small.html" %}{% else -%}
 {%- from "own.html" import key, qr -%}
 {%- set door, shown = data.door, tiles[:8] -%}
 {%- set more = tiles|length - shown|length -%}

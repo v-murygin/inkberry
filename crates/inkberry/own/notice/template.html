@@ -2,7 +2,7 @@
 {%- set door = data.door -%}
 {%- set heading = t(data.notice ~ ".title", screen=data.screen or "") -%}
 {%- set text = t(data.notice ~ ".text" if door.address else "offline") -%}
-{%- if panel.width < 400 %}{% include "small.html" %}{% else -%}
+{%- if is_small %}{% include "small.html" %}{% else -%}
 {%- from "own.html" import qr -%}
 {%- set is_portrait = panel.height >= panel.width -%}
 {%- set rem = [panel.width / 48, panel.height / 77]|min if is_portrait else [panel.width / 80, panel.height / 45]|min -%}

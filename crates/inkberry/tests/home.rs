@@ -695,6 +695,59 @@ fn own_pages_fit_behind_the_largest_mat() {
     }
 }
 
+/// What a mat leaves that covers 3 mm above, 12 on the right, 5 below and 10 on the left.
+fn behind_a_usual_mat(id: &str, turn: Turn) -> (u32, u32) {
+    let description = known().iter().find(|panel| panel.id == id).unwrap();
+    let panel = description.panel(turn).with_margins(&Margins {
+        top: 3,
+        right: 12,
+        bottom: 5,
+        left: 10,
+    });
+    (panel.width, panel.height)
+}
+
+#[test]
+fn upright_behind_a_mat_the_pages_stay_normal() {
+    let usual = behind_a_usual_mat("waveshare-7.3-e", Turn::Right);
+    assert_eq!(usual, (368, 758));
+    // The others are behind the largest mat of 800x480, and the smallest normal page.
+    for size in [usual, (320, 640), (320, 480)] {
+        for (lang, _) in LOCALES {
+            let mut requests = vec![
+                home(&parts()[..3], "colour", lang, size, Palette::Mono),
+                home(&many(12), "colour", lang, size, Palette::Mono),
+            ];
+            let time = "{{ '2026-12-29T09:45:00Z'|time }}";
+            let times = [time, time, time].map(|time| part("Today", Some(time)));
+            let mut twelve = home(&times, "colour", lang, size, Palette::Mono);
+            twelve.locale.twelve_hours = true;
+            requests.push(twelve);
+            requests.extend(NOTICES.map(|kind| notice(kind, &door(), true, lang, size)));
+            for request in requests.iter().flat_map(in_every_theme) {
+                let words = words(&request);
+                assert!(words.contains(ADDRESS), "{size:?}: {words}");
+                let (id, theme) = (&request.plugin.id, &request.theme);
+                assert!(scan(&request) >= Some(3), "{id} {theme} {lang} {size:?}");
+                assert_fine(&[request], "behind a mat");
+            }
+        }
+    }
+    for size in [(300, 400), (240, 416), (272, 792), (360, 240), (390, 246)] {
+        let small = home(&parts(), "colour", "en", size, Palette::Mono);
+        assert!(!words(&small).contains(ADDRESS), "{size:?}");
+    }
+}
+
+#[test]
+fn lying_behind_a_mat_the_code_stays_large() {
+    let size = behind_a_usual_mat("waveshare-5.65-f", Turn::None);
+    for request in in_every_look(&home(&many(8), "colour", "en", size, Palette::Mono)) {
+        assert!(scan(&request) >= Some(3), "{} {size:?}", request.theme);
+        assert_fine(&[request], "behind a mat");
+    }
+}
+
 /// The last one has a square page above the line of labels.
 #[test]
 fn own_pages_fit_upright_panels_of_every_shape() {
