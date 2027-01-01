@@ -7,7 +7,7 @@ compatibility: Needs Inkberry 0.3.0 on the board, Python 3.9 or newer, and the h
 
 # Control an Inkberry panel
 
-[scripts/inkberry-panel.py](scripts/inkberry-panel.py) does everything that the pages on the phone do. Call it with its full path in quotes:
+[scripts/inkberry-panel.py](scripts/inkberry-panel.py) does nearly everything that the pages on the phone do. Only there can the person connect calendars with a password, from a file or with holidays, disconnect one, delete photos, and remove phones and computers. Call it with its full path in quotes:
 
 ```sh
 python3 "/FULL/PATH/OF/THIS/SKILL/scripts/inkberry-panel.py" status

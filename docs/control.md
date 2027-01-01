@@ -4,7 +4,7 @@
 - [With the command line tool](#with-the-command-line-tool): in a terminal, or in a script
 - [From a program of your own](#from-a-program-of-your-own): every address of the board, with JSON
 
-All three do what the [pages on the phone](phone.md) do. They need Inkberry 0.3.0 or newer on the board, and a computer in the same network at home.
+All three can do nearly everything that the [pages on the phone](phone.md) do. Only there you connect calendars with a password, from a file or with holidays, delete or move photos, and remove phones and computers. All three need Inkberry 0.3.0 or newer on the board, and a computer in the same network at home.
 
 ## With an AI assistant
 
