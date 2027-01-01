@@ -712,13 +712,17 @@ impl World {
 
     /// Sends a file as a browser does.
     pub fn send_file(&self, name: &str, content: &str) -> Answer {
+        self.send_file_to("/install/file", name, content)
+    }
+
+    pub fn send_file_to(&self, address: &str, name: &str, content: &str) -> Answer {
         let body = format!(
             "--edge\r\nContent-Disposition: form-data; name=\"archive\"; filename=\"{name}\"\r\n\
              Content-Type: application/zip\r\n\r\n{content}\r\n--edge--\r\n"
         );
         let kind = "multipart/form-data; boundary=edge";
         let cookies = format!("inkberry={}", self.token);
-        self.ask_with("POST", "/install/file", &cookies, kind, &body)
+        self.ask_with("POST", address, &cookies, kind, &body)
     }
 
     pub fn ask(&self, method: &str, address: &str, cookies: &str, body: &str) -> Answer {

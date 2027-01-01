@@ -335,6 +335,7 @@ pub fn router(
         .merge(uploads::long_routes().with_state(site.clone()))
         .merge(others::long_routes().with_state(site.clone()))
         .merge(pages::long_routes().with_state(site.clone()))
+        .merge(api::long_routes().with_state(site.clone()))
         .layer(from_fn_with_state(site.clone(), signed_in));
     let files = FILES
         .iter()

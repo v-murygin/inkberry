@@ -52,7 +52,7 @@ const KEEP: HeaderValue = HeaderValue::from_static("private, max-age=600");
 /// The one check that runs or is kept.
 #[derive(Clone)]
 pub(super) struct Checked {
-    token: String,
+    pub token: String,
     /// What is checked, to know it again: a link, an id, or nothing for a file.
     key: String,
     /// None: somebody gave a link or a file.
@@ -66,11 +66,11 @@ pub(super) struct Checked {
     is_file: bool,
     /// When it began or ended, on the clock of `Now::steady`.
     at: Duration,
-    step: Step,
+    pub step: Step,
 }
 
 #[derive(Clone)]
-enum Step {
+pub(super) enum Step {
     Reading,
     Ready(Arc<Staged>),
     Failed(Fault),
@@ -79,12 +79,13 @@ enum Step {
 }
 
 impl Checked {
-    fn of_link(pasted: &str, from: String) -> Checked {
-        Checked {
+    pub fn of_link(pasted: &str) -> Result<Checked, Fault> {
+        let Pasted { repo, .. } = link::read(pasted)?;
+        Ok(Checked {
             key: pasted.to_owned(),
             pasted: pasted.to_owned(),
-            ..Checked::new(from)
-        }
+            ..Checked::new(format!("{}/{}", repo.host.name(), repo.path))
+        })
     }
 
     fn of_file() -> Checked {
@@ -94,7 +95,7 @@ impl Checked {
         }
     }
 
-    fn of_own(own: Own, from: String) -> Checked {
+    pub fn of_own(own: Own, from: String) -> Checked {
         Checked {
             key: match &own {
                 Own::Listed { id, .. } => format!("listed {id}"),
@@ -120,7 +121,7 @@ impl Checked {
     }
 
     fn address(&self) -> String {
-        format!("/install/{}", self.token)
+        address(&self.token)
     }
 
     /// What the pages show of it. None: it has failed, or the plugin is installed.
@@ -140,6 +141,11 @@ impl Checked {
             staged,
         })
     }
+}
+
+/// The page that shows how a check goes on.
+fn address(token: &str) -> String {
+    format!("/install/{token}")
 }
 
 /// The place of a check. It is given back when this is dropped before the check starts. Dropped later,
@@ -168,15 +174,15 @@ impl Turn {
         })
     }
 
-    /// Gives the address that shows how it goes on.
+    /// Gives the token of the check.
     fn start(mut self, wanted: Wanted) -> String {
         self.has_started = true;
-        let address = format!("/install/{}", self.token);
+        let token = self.token.clone();
         let site = self.site.clone();
         tokio::spawn(forget(site.clone(), self.token.clone()));
         let answer = Box::new(move |result| self.go_on(result));
         (site.links.check_plugin)((wanted, answer));
-        address
+        token
     }
 
     /// Installs at once what one press was enough for.
@@ -348,18 +354,10 @@ async fn give(Of(site): Of<Arc<Site>>, asking: Asking) -> Html<String> {
 async fn by_link(Of(site): Of<Arc<Site>>, asking: Asking, body: Bytes) -> Response {
     let form = Form::parse(&body);
     let pasted = form.get("link").unwrap_or_default().trim();
-    let from = match whence(pasted) {
-        Ok(from) => from,
-        Err(fault) => return asking.refuse(&site, &fault, pasted, false),
-    };
-    let its = Checked::of_link(pasted, from);
-    begin(&site, &asking, its, Wanted::Link(pasted.to_owned()))
-}
-
-/// Where a link leads, in the words of the page.
-fn whence(link: &str) -> Result<String, Fault> {
-    let Pasted { repo, .. } = link::read(link)?;
-    Ok(format!("{}/{}", repo.host.name(), repo.path))
+    match Checked::of_link(pasted) {
+        Ok(its) => begin(&site, &asking, its, Wanted::Link(pasted.to_owned())),
+        Err(fault) => asking.refuse(&site, &fault, pasted, false),
+    }
 }
 
 /// `id`: of an entry in the list. `sha256`: the files that its card was about. `back`: the page of the
@@ -422,35 +420,53 @@ async fn update(Of(site): Of<Arc<Site>>, asking: Asking, Path(id): Path<String>)
     begin(&site, &asking, its, Wanted::Newer(id))
 }
 
-/// Starts a check, or leads to the one that does the same already.
+/// Starts a check and leads to its page.
 fn begin(site: &Arc<Site>, asking: &Asking, its: Checked, wanted: Wanted) -> Response {
-    let same = {
-        let kept = site.kept();
-        let kept = kept.as_ref().filter(|kept| kept.key == its.key);
-        let running = kept.filter(|kept| matches!(kept.step, Step::Reading));
-        running.map(Checked::address)
-    };
-    if let Some(address) = same {
-        return to(&address);
-    }
-    match Turn::take(site, its.clone()) {
-        Some(turn) => to(&turn.start(wanted)),
-        None => {
-            let page = asking.failed(site, &its, &Fault::Busy);
-            (status(&Fault::Busy), page).into_response()
+    match start(site, its.clone(), wanted) {
+        Ok(token) => to(&address(&token)),
+        Err(fault) => {
+            let page = asking.failed(site, &its, &fault);
+            (status(&fault), page).into_response()
         }
     }
 }
 
-/// Takes the one file of a form. It has the place of a check from its first byte.
+/// Starts a check, or finds the one that does the same already. Gives its token.
+pub(super) fn start(site: &Arc<Site>, its: Checked, wanted: Wanted) -> Result<String, Fault> {
+    let same = {
+        let kept = site.kept();
+        let kept = kept.as_ref().filter(|kept| kept.key == its.key);
+        let running = kept.filter(|kept| matches!(kept.step, Step::Reading));
+        running.map(|running| running.token.clone())
+    };
+    if let Some(token) = same {
+        return Ok(token);
+    }
+    let turn = Turn::take(site, its).ok_or(Fault::Busy)?;
+    Ok(turn.start(wanted))
+}
+
 async fn by_file(
     Of(site): Of<Arc<Site>>,
     ConnectInfo(connection): ConnectInfo<Connection>,
     asking: Asking,
     request: Request,
 ) -> Response {
+    match take_file(&site, &connection, request).await {
+        Ok(token) => to(&address(&token)),
+        Err(fault) => asking.refuse(&site, &fault, "", true),
+    }
+}
+
+/// Takes the one file of a form and starts its check. It has the place of a check from its first byte.
+/// Gives the token.
+pub(super) async fn take_file(
+    site: &Arc<Site>,
+    connection: &Connection,
+    request: Request,
+) -> Result<String, Fault> {
     connection.expect(MOST_READ);
-    let turn = Turn::take(&site, Checked::of_file());
+    let turn = Turn::take(site, Checked::of_file());
     let kind = request.headers().get(CONTENT_TYPE);
     let kind = kind.and_then(|kind| kind.to_str().ok()).unwrap_or_default();
     let kind = kind.to_owned();
@@ -460,7 +476,7 @@ async fn by_file(
         end: None,
     };
     let held = match turn {
-        Some(turn) => hold(&site, kind, &mut pieces)
+        Some(turn) => hold(site, kind, &mut pieces)
             .await
             .map(|wanted| (turn, wanted)),
         None => Err(Fault::Busy),
@@ -468,11 +484,11 @@ async fn by_file(
     match held {
         Ok((turn, wanted)) => {
             connection.wait_for_answer();
-            to(&turn.start(wanted))
+            Ok(turn.start(wanted))
         }
         Err(fault) => {
             while pieces.next().await.is_some() {} // or the answer could get lost
-            asking.refuse(&site, &fault, "", true)
+            Err(fault)
         }
     }
 }
@@ -558,8 +574,8 @@ async fn checked(Of(site): Of<Arc<Site>>, asking: Asking, Path(token): Path<Stri
     asking.failed(&site, &its, fault).into_response()
 }
 
-/// An offer whose page is open.
-struct Open {
+/// An offer whose page is open, or that a program has chosen.
+pub(super) struct Open {
     check: Check,
     staged: Arc<Staged>,
     offer: usize,
@@ -587,7 +603,20 @@ impl Open {
         }
     }
 
-    fn id(&self) -> &str {
+    /// The plugin with exactly these files, if it has been read and is still kept.
+    pub fn with_files(site: &Site, sha256: &str) -> Option<Open> {
+        let check = site.kept().as_ref()?.check()?;
+        let staged = check.staged.clone()?;
+        let mut offers = staged.offers.iter();
+        let offer = offers.position(|its| its.plugin.is_ok() && its.source.sha256 == sha256)?;
+        Some(Open {
+            check,
+            staged,
+            offer,
+        })
+    }
+
+    pub fn id(&self) -> &str {
         let plugin = self.staged.offers[self.offer].plugin.as_ref();
         &plugin.expect("`find` has looked").manifest.id
     }
@@ -597,15 +626,24 @@ impl Open {
     }
 
     /// Whether exactly this is installed already.
-    fn is_there(&self, site: &Site) -> bool {
+    pub fn is_there(&self, site: &Site) -> bool {
         let state = lock(&site.state);
         let installed = state.sources.get(self.id());
         let installed = installed.and_then(Option::as_ref);
         installed.is_some_and(|installed| pages::is_same(installed, self.source()))
     }
 
+    /// `seen`: the installed version that whoever wants this knows of.
+    pub async fn install(&self, site: &Site, seen: Seen) -> Result<(), Fault> {
+        let (answer, answered) = oneshot::channel();
+        let answer = Box::new(|result| drop(answer.send(result))); // the phone may have gone
+        (site.links.install)((self.staged.clone(), self.offer, seen, answer));
+        let nobody = |_| Err(Fault::Failed("nobody has answered".to_owned()));
+        answered.await.unwrap_or_else(nobody)
+    }
+
     /// Its sample. None: it has none, or this computer may not draw it.
-    async fn draw(&self, site: &Site) -> Result<Option<Bytes>, Fault> {
+    pub async fn draw(&self, site: &Site) -> Result<Option<Bytes>, Fault> {
         let offer = &self.staged.offers[self.offer];
         let plugin = offer.plugin.as_ref().expect("`find` has looked");
         let is_open = plugin.manifest.has_code() && !CONFINES;
@@ -709,11 +747,7 @@ async fn install(
     } else if !pages::is_allowed(&lock(&site.state), &open.staged.offers[open.offer], &form) {
         Some(Fault::NotTicked)
     } else {
-        let (answer, answered) = oneshot::channel();
-        let answer = Box::new(|result| drop(answer.send(result))); // the phone may have gone
-        (site.links.install)((open.staged.clone(), open.offer, seen, answer));
-        let nobody = |_| Err(Fault::Failed("nobody has answered".to_owned()));
-        match answered.await.unwrap_or_else(nobody) {
+        match open.install(&site, seen).await {
             Ok(()) => return to(&done),
             Err(fault) => Some(fault),
         }
@@ -751,11 +785,7 @@ async fn delete(Of(site): Of<Arc<Site>>, asking: Asking, Path(id): Path<String>)
         };
     }
     let name = pages::name(&visit, &id);
-    let (answer, answered) = oneshot::channel();
-    let answer = Box::new(|result| drop(answer.send(result))); // the phone may have gone
-    (site.links.uninstall)((id.clone(), answer));
-    let nobody = |_| Err(Fault::Failed("nobody has answered".to_owned()));
-    match answered.await.unwrap_or_else(nobody) {
+    match site.uninstall(id.clone()).await {
         Ok(()) => to(&format!("/plugins?uninstalled={}", escape_all(&name))),
         Err(fault) => {
             let page = pages::origin(&asking.visit(&site), &id, Some(&fault), CONFINES);
@@ -803,7 +833,7 @@ async fn list_picture(
 
 impl Site {
     /// The check, without one that is over.
-    fn kept(&self) -> MutexGuard<'_, Option<Checked>> {
+    pub fn kept(&self) -> MutexGuard<'_, Option<Checked>> {
         let now = (self.links.now)().steady;
         let mut kept = lock(&self.check);
         kept.take_if(|its| {
@@ -816,13 +846,22 @@ impl Site {
         kept
     }
 
-    fn checked(&self, token: &str) -> Option<Checked> {
+    pub fn checked(&self, token: &str) -> Option<Checked> {
         self.kept().clone().filter(|its| its.token == token)
     }
 
     /// What the pages show of the check.
     pub fn check(&self) -> Option<Check> {
         self.kept().as_ref()?.check()
+    }
+
+    /// Takes a copied plugin off the board, with all its screens.
+    pub async fn uninstall(&self, id: String) -> Result<(), Fault> {
+        let (answer, answered) = oneshot::channel();
+        let answer = Box::new(|result| drop(answer.send(result))); // the phone may have gone
+        (self.links.uninstall)((id, answer));
+        let nobody = |_| Err(Fault::Failed("nobody has answered".to_owned()));
+        answered.await.unwrap_or_else(nobody)
     }
 
     /// Looks for the list and for new versions. What comes of it is in `state`.

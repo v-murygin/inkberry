@@ -302,3 +302,97 @@ Errors that all of them have:
 ```json
 {"result": "saved", "id": "weather-2"}
 ```
+
+## Install
+
+The kinds of plugins: those that come with Inkberry, and those by other people from the store, a link or a file. After a new one is installed, add it to the list with `POST /api/plugins`.
+
+**`GET /api/catalog`** gives everything that the board has or the store offers.
+
+```json
+{
+  "store": "here",
+  "plugins": [
+    {
+      "id": "rates", "title": "Rates", "about": "What your money costs in other currencies.",
+      "category": "finance", "author": "Mila Brandt", "version": "1.2.0",
+      "built_in": false, "installed": true, "key": null,
+      "may": [{"title": "Asks api.frankfurter.dev", "note": null}],
+      "update": {"version": "1.3.0"}
+    }
+  ]
+}
+```
+
+- `store`: `here`, `loading`, `silent` (the internet does not answer), `newer` (the list needs a newer Inkberry) or `none` (this Inkberry was built without one).
+- `category` is `calendar`, `weather`, `news`, `work`, `finance`, `travel`, `sport`, `entertainment`, `photos`, `home` or `other`.
+- `key`: whether a person has to get a key or a password somewhere, `needed` or `optional`.
+- `update` is there only if there is a newer version; its `version` is `null` if the plugin does not number them.
+- `withdrawn`: why the makers of Inkberry advise against it.
+- `problem`: why the board cannot use a plugin that is installed. Most other fields are missing then.
+
+The board asks for the list and for new versions about once a day, and this address waits for it. **`POST /api/catalog`** with `{}` asks now, at most once a minute, and answers the same.
+
+**`POST /api/install`** works in two steps. The first reads a plugin and installs nothing. The body has exactly one of these:
+
+| Body | |
+|---|---|
+| `{"id": "rates"}` | one from the store |
+| `{"link": "https://github.com/mila-example/inkberry-rates"}` | the page of a plugin on GitHub, GitLab or Codeberg |
+| `{"update": "rates"}` | what the place of an installed plugin has now |
+
+```json
+{
+  "result": "read",
+  "plugins": [
+    {
+      "id": "rates", "title": "Rates", "about": "What your money costs in other currencies.",
+      "category": "finance", "author": "Mila Brandt", "version": "1.3.0", "key": null,
+      "from": "github.com/mila-example/inkberry-rates", "sha256": "9f2c…", "looked_through": false,
+      "may": [{"title": "Asks api.frankfurter.dev", "note": "This happens every 6 hours. The site sees the internet address of your home and what you enter under “One unit of” and “Costs in, with commas”."}],
+      "closed": "Everything else is closed to it: your calendars, your photos, your place, devices in your home and every other site.",
+      "allow": [], "installed": true, "same": false,
+      "change": "Version 1.3.0 of 14 December 2026. You have 1.2.0."
+    }
+  ]
+}
+```
+
+- `may` and `closed` are what the page shows before "Install". Tell the person, above all if `looked_through` is false: then the makers of Inkberry have not seen the plugin.
+- **`allow`** has a sentence for each device at home that the plugin may ask. Some devices do something as soon as they are asked, so a person has to know the device before you go on.
+- `installed`: a version of it is on the board. `same`: exactly this one, and nothing is left to do. Otherwise `change` says what is different, and `new` has those lines of `may` that the installed version does not have.
+- Several plugins can be behind one link. One that cannot be installed has `reason` and `text` like an error below, and no `sha256`.
+
+The second step installs one of them, and agrees to all that it may do and to everything in `allow`:
+
+```json
+{"agree": "9f2c…"}
+```
+```json
+{"result": "installed", "id": "rates"}
+```
+
+An update keeps the settings, name and hours of the plugin.
+
+**`POST /api/install/file`** is the first step for a ZIP file. The body is a form with the file as `archive`, as `curl -F archive=@rates.zip` sends it.
+
+`pending`, with the status 202: the plugin has not arrived after 30 seconds. **`GET /api/install`** waits again and gives the answer of the first step. What was read is kept for 10 minutes, and only the last one.
+
+**`POST /api/uninstall`** deletes a plugin by somebody else from the board, with all its copies in the list, their settings, photos and keys.
+
+```json
+{"id": "rates"}
+```
+```json
+{"result": "uninstalled", "id": "rates"}
+```
+
+Updating or deleting a plugin that is in the list counts as one refresh, whether the panel draws or not. Errors:
+
+| Status | `error` | |
+|---|---|---|
+| 404 | `no_such_plugin` | the store has none with this `id`, or none by somebody else is installed |
+| 404 | `nothing_read` | nothing with this `sha256` has been read, or too long ago |
+| 409 | `busy` | the board reads another plugin; try again after `retry_after` |
+| 409 | `no_updates` | it came as a file, by hand or from a link to one version, so nobody knows where a new one is |
+| 422 | `not_installed` | `reason` is a word, such as `address`, `mistake`, `withdrawn`, `network` or `card`. A mistake in a plugin has `details` for its author, and perhaps `author_page` |

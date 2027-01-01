@@ -2,6 +2,7 @@
 //! and English. docs/control.md describes each address.
 
 mod changes;
+mod others;
 mod setup;
 
 use std::sync::Arc;
@@ -68,9 +69,17 @@ pub(super) fn routes(site: Arc<Site>) -> Router<Arc<Site>> {
         .route("/command", post(command))
         .route("/setup", get(setup::setup))
         .merge(changes::routes())
+        .merge(others::routes())
         .fallback(no_such_route)
         .method_not_allowed_fallback(no_such_route);
     Router::new().nest_service("/api", routes.with_state(site))
+}
+
+/// For bodies that are read in pieces, see `others::long_routes` of the pages.
+pub(super) fn long_routes() -> Router<Arc<Site>> {
+    Router::new()
+        .route("/api/install/file", post(others::by_file))
+        .method_not_allowed_fallback(no_such_route)
 }
 
 fn answer(body: Value) -> Response {
