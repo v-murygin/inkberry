@@ -21,36 +21,17 @@ use tokio::runtime::{Builder, Runtime};
 use tokio::time::{Instant, sleep};
 
 use common::{
-    Answer, Call, FAMILY, WORK, World, lose_panel, picture, setup, with_calendars, with_inputs,
+    Answer, Call, FAMILY, WORK, World, expect_error, json, lose_panel, picture, setup,
+    with_calendars, with_inputs,
 };
 
 fn world() -> World {
     World::new(setup())
 }
 
-fn json(answer: &Answer) -> Value {
-    assert_eq!(
-        answer.header(CONTENT_TYPE),
-        "application/json",
-        "{}",
-        answer.text()
-    );
-    serde_json::from_slice(&answer.body).unwrap()
-}
-
 /// Sends it without an access.
 fn post(world: &World, address: &str, body: &str) -> Answer {
     world.ask("POST", address, "", body)
-}
-
-/// Its text has to say something, and may be any.
-fn expect_error(answer: &Answer, status: u16, error: &str) -> String {
-    let body = json(answer);
-    assert_eq!(answer.status.as_u16(), status, "{body}");
-    assert_eq!(body["error"], error, "{body}");
-    let text = body["text"].as_str().unwrap();
-    assert!(text.ends_with('.'), "{text}");
-    text.to_owned()
 }
 
 /// Puts a new code on the panel, as the loop does.
@@ -211,7 +192,18 @@ fn other_websites_cannot_use_it() {
     let mut world = world();
     let code = show_code(&world);
     world.origin = "http://elsewhere.example".to_owned();
-    for address in ["/api/connect", "/api/access", "/api/command", "/api/other"] {
+    for address in [
+        "/api/connect",
+        "/api/access",
+        "/api/command",
+        "/api/note",
+        "/api/tasks",
+        "/api/schedule",
+        "/api/plugins",
+        "/api/plugins/one",
+        "/api/plugins/one/delete",
+        "/api/other",
+    ] {
         let body = json!({ "code": code }).to_string();
         let answer = world.post(address, &body);
         assert_eq!(answer.status, StatusCode::FORBIDDEN, "{address}");
@@ -228,6 +220,13 @@ fn without_an_access_there_is_only_the_way_in() {
         ("GET", "/api/status"),
         ("GET", "/api/picture"),
         ("POST", "/api/command"),
+        ("POST", "/api/note"),
+        ("POST", "/api/tasks"),
+        ("GET", "/api/setup"),
+        ("POST", "/api/schedule"),
+        ("POST", "/api/plugins"),
+        ("POST", "/api/plugins/one"),
+        ("POST", "/api/plugins/one/delete"),
         ("GET", "/api/other"),
         ("POST", "/api/other"),
         ("GET", "/api/"),
@@ -251,6 +250,8 @@ fn an_unknown_address_is_refused() {
         ("GET", "/api/connect"),
         ("GET", "/api/access"),
         ("GET", "/api/command"),
+        ("GET", "/api/plugins/one"),
+        ("POST", "/api/setup"),
     ] {
         let cookies = format!("inkberry={}", world.token);
         let answer = world.ask(method, address, &cookies, "");

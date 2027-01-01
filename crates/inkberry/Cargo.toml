@@ -12,7 +12,7 @@ scripts = ["dep:rquickjs"]
 python = ["dep:monty", "dep:monty-types"]
 
 [dependencies]
-axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
+axum = { version = "0.8.9", default-features = false, features = ["http1", "original-uri", "tokio"] }
 base64 = "0.23.1" # ureq has it already
 flate2 = "1.2.0"
 form_urlencoded = "1.2.3" # fields that come twice, which serde_urlencoded cannot read

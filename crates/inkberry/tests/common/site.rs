@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::mem;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -447,7 +448,15 @@ impl World {
                 if result.is_ok() && makes.load(Ordering::SeqCst) {
                     let setup = &mut board.lock().unwrap().setup;
                     match edit.apply(setup, &langs(), &themes::names()) {
-                        Ok(settings) => setup.settings = settings,
+                        Ok(settings) => {
+                            let old = mem::replace(&mut setup.settings, settings).screens;
+                            let mut ids = setup.settings.screens.iter().map(|its| &its.id);
+                            let new = ids.find(|id| old.iter().all(|its| its.id != **id)).cloned();
+                            result = result.map(|saved| Saved {
+                                screen: saved.screen.or(new),
+                                ..saved
+                            });
+                        }
                         Err(refusal) => result = Err(refusal),
                     }
                 }
@@ -1017,17 +1026,7 @@ pub fn words(html: &str) -> String {
         None => "",
     });
     let parts = [before].into_iter().chain(parts);
-    let pairs = [
-        ("&quot;", "\""),
-        ("&#x27;", "'"),
-        ("&#x2f;", "/"),
-        ("&lt;", "<"),
-        ("&gt;", ">"),
-        ("&amp;", "&"),
-    ];
-    let words = parts.collect::<Vec<_>>().join("");
-    let pairs = pairs.into_iter();
-    pairs.fold(words, |text, (code, letter)| text.replace(code, letter))
+    plain(&parts.collect::<Vec<_>>().join(""))
 }
 
 /// What stands between two pieces of a page.
@@ -1038,4 +1037,85 @@ pub fn between<'a>(html: &'a str, from: &str, to: &str) -> &'a str {
         .split_once(to)
         .unwrap_or_else(|| panic!("no {to} in {rest}"));
     part
+}
+
+pub fn plain(html: &str) -> String {
+    let pairs = [
+        ("&quot;", "\""),
+        ("&#x27;", "'"),
+        ("&#x2f;", "/"),
+        ("&lt;", "<"),
+        ("&gt;", ">"),
+        ("&amp;", "&"),
+    ];
+    let pairs = pairs.into_iter();
+    pairs.fold(html.to_owned(), |text, (code, letter)| {
+        text.replace(code, letter)
+    })
+}
+
+pub fn attribute(tag: &str, name: &str) -> Option<String> {
+    let (_, rest) = tag.split_once(&format!(" {name}=\""))?;
+    Some(plain(rest.split_once('"')?.0))
+}
+
+/// What a browser would send if one pressed the first button of this form.
+pub fn sent(html: &str, form: &str) -> Vec<(String, String)> {
+    let start = html.split_once(form).unwrap_or_else(|| panic!("no {form}"));
+    let body = start.1.split("</form>").next().unwrap();
+    let mut fields = Vec::new();
+    let mut select = String::new();
+    for tag in body.split('<').filter_map(|tag| tag.split('>').next()) {
+        let name = attribute(tag, "name").unwrap_or_default();
+        let value = attribute(tag, "value").unwrap_or_default();
+        let is = |word: &str| tag.split(' ').any(|part| part == word);
+        match tag.split(' ').next().unwrap() {
+            "input" => {
+                let is_box = tag.contains("\"radio\"") || tag.contains("\"checkbox\"");
+                if !name.is_empty() && (!is_box || is("checked")) {
+                    fields.push((name, value));
+                }
+            }
+            "select" => select = name,
+            "option" if is("selected") => fields.push((select.clone(), value)),
+            _ => {}
+        }
+    }
+    fields
+}
+
+pub const EDIT: &str = "id=\"edit\"";
+
+pub fn encoded(fields: &[(String, String)]) -> String {
+    let mut text = form_urlencoded::Serializer::new(String::new());
+    text.extend_pairs(fields).finish()
+}
+
+pub fn with(fields: &[(String, String)], changes: &[(&str, &str)]) -> Vec<(String, String)> {
+    let mut fields = fields.to_vec();
+    fields.retain(|(name, _)| changes.iter().all(|(change, _)| name != change));
+    let changes = changes.iter();
+    fields.extend(changes.map(|(name, value)| (name.to_string(), value.to_string())));
+    fields
+}
+
+/// What a program gets.
+pub fn json(answer: &Answer) -> Value {
+    assert_eq!(
+        answer.header(CONTENT_TYPE),
+        "application/json",
+        "{}",
+        answer.text()
+    );
+    serde_json::from_slice(&answer.body).unwrap()
+}
+
+/// Its text has to say something, and may be any.
+pub fn expect_error(answer: &Answer, status: u16, error: &str) -> String {
+    let body = json(answer);
+    assert_eq!(answer.status.as_u16(), status, "{body}");
+    assert_eq!(body["error"], error, "{body}");
+    let text = body["text"].as_str().unwrap();
+    assert!(text.ends_with('.'), "{text}");
+    text.to_owned()
 }

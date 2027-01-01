@@ -394,7 +394,9 @@ fn end(hours: &Hours) -> u32 {
 }
 
 /// None of them means all.
-pub(super) fn days(hours: &Hours) -> impl Iterator<Item = inkberry_core::settings::Weekday> {
+pub(in crate::web) fn days(
+    hours: &Hours,
+) -> impl Iterator<Item = inkberry_core::settings::Weekday> {
     WEEK.into_iter()
         .filter(|day| hours.days.is_empty() || hours.days.contains(day))
 }

@@ -1,17 +1,20 @@
 //! What programs on a computer at home use, such as an AI assistant: the same as the pages, in JSON
 //! and English. docs/control.md describes each address.
 
+mod changes;
+mod setup;
+
 use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::rejection::BytesRejection;
-use axum::extract::{ConnectInfo, DefaultBodyLimit, State as Of};
+use axum::extract::{ConnectInfo, DefaultBodyLimit, OriginalUri, State as Of};
 use axum::http::header::{CONTENT_TYPE, HeaderMap};
 use axum::http::{Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{any, get, post};
+use axum::routing::{get, post};
 use inkberry_core::app::{Command, Obstacle};
 use inkberry_core::image::Palette;
 use inkberry_core::manifest::InputKind;
@@ -55,15 +58,19 @@ pub(super) fn open_routes() -> Router<Arc<Site>> {
         .layer(DefaultBodyLimit::max(LARGEST_ACCESS))
 }
 
-/// For those with an access, which is the sign-in of a browser.
-pub(super) fn routes() -> Router<Arc<Site>> {
-    Router::new()
-        .route("/api/status", get(status))
-        .route("/api/picture", get(picture))
-        .route("/api/command", post(command))
-        .route("/api/", any(no_such_route))
-        .route("/api/{*path}", any(no_such_route))
-        .method_not_allowed_fallback(no_such_route)
+/// For those with an access, which is the sign-in of a browser. A router of its own, whose addresses
+/// begin after `/api`: in the one of the pages it would be past the size at which that takes twice
+/// the memory.
+pub(super) fn routes(site: Arc<Site>) -> Router<Arc<Site>> {
+    let routes = Router::new()
+        .route("/status", get(status))
+        .route("/picture", get(picture))
+        .route("/command", post(command))
+        .route("/setup", get(setup::setup))
+        .merge(changes::routes())
+        .fallback(no_such_route)
+        .method_not_allowed_fallback(no_such_route);
+    Router::new().nest_service("/api", routes.with_state(site))
 }
 
 fn answer(body: Value) -> Response {
@@ -100,7 +107,7 @@ fn no_panel() -> Response {
     refuse(StatusCode::SERVICE_UNAVAILABLE, "no_panel", text, None)
 }
 
-async fn no_such_route(method: Method, uri: Uri) -> Response {
+async fn no_such_route(method: Method, OriginalUri(uri): OriginalUri) -> Response {
     let text = format!("There is no {method} {}.", uri.path());
     refuse(StatusCode::NOT_FOUND, "no_such_route", text, None)
 }
@@ -108,6 +115,13 @@ async fn no_such_route(method: Method, uri: Uri) -> Response {
 /// The body of a request, or why it cannot be read.
 fn read<T: DeserializeOwned>(body: Result<Bytes, BytesRejection>) -> Result<T, Response> {
     let wrong = |error: String| {
+        // It can quote a key that is in the wrong place.
+        let error = match error.rsplit_once(", expected ") {
+            Some((_, expected)) if !error.starts_with("unknown field") => {
+                format!("expected {expected}")
+            }
+            _ => error,
+        };
         let text = format!("The body is not what this address takes: {error}.");
         refuse(StatusCode::BAD_REQUEST, "bad_request", text, None)
     };

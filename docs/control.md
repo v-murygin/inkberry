@@ -149,3 +149,156 @@ A command never takes the place of a press or of another command. Errors, 409 if
 | `failed` | the plugin cannot be drawn; `problems` in the status say why |
 | `replaced` | something else came first, such as a press on the frame, or the plugin left the list. Look at the status before trying again: a button that was pressed may have done its work |
 | `no_such_plugin`, `no_such_button` (404) | there is none with this `id`, or the button belongs to a plugin that is not on the panel |
+
+## Change
+
+Each of these addresses changes only what the body names, and everything else stays. All of a body is one change, and the board checks it as it checks the pages. The answer has one of these as `result`:
+
+- `drawing`: saved, and the panel shows the change after about `seconds`.
+- `saved`: saved, and the panel does not change now.
+- `pending`, with the status 202: taken, but it is not known yet when the panel shows it. The status tells.
+
+Errors that all of them have:
+
+| Status | `error` | |
+|---|---|---|
+| 404 | `no_such_plugin` | none in the list has this `id`, or it is of another kind |
+| 409 | `changed` | somebody else has changed this at the same moment; look again, then send it once more |
+| 409 | `several` | more than one is meant; the answer says which there are |
+| 422 | `wrong` | a value is not possible. `field` names it, `reason` is a word such as `unknown`, `too_long` or `out_of_range` |
+| 500 | `not_saved` | the board cannot write, so nothing is changed |
+| 503 | `no_clock` | the board does not know the time yet |
+
+```json
+{"error": "wrong", "text": "`settings.maker`: This is not possible here. Choose something else. GET /api/setup says what there is.", "field": "settings.maker", "reason": "unknown"}
+```
+
+### Notes and tasks
+
+**`POST /api/note`** writes a note. It takes the place of the one that is there, whoever has written it. `"text": null` takes the note away. `id` is needed only if several plugins take notes; without it `several` names them.
+
+```json
+{"text": "Back at six"}
+```
+```json
+{"result": "drawing", "seconds": 19, "id": "note", "minutes": 60, "replaced": "Gone shopping"}
+```
+
+`minutes`: for so long it stays before everything else. It is missing if the plugin is set to wait for its turn. `replaced` is the text of the old note, if there was one.
+
+**`POST /api/tasks`** changes the list of tasks. Every field may be left out. The numbers are the `id` of tasks in the status.
+
+```json
+{
+  "add": ["Milk", "Bread"],
+  "done": [1798819331000],
+  "open": [1798819331001],
+  "change": {"1798819331002": "Oat milk"},
+  "delete": [1798819331003],
+  "order": [1798819331002]
+}
+```
+```json
+{"result": "saved", "id": "tasks"}
+```
+
+`open` puts back what was done. `order` names those that come first; the others follow as they are. `id` as for a note. Error: `no_such_task` (404); then nothing of it is done.
+
+### What can be set
+
+**`GET /api/setup`** says what is set and what is possible.
+
+```json
+{
+  "schedule": {"order": ["weather", "house"], "change_every_minutes": 0, "by_hand_minutes": 10},
+  "panel": {
+    "language": "en", "languages": [{"id": "en", "label": "English"}],
+    "units": "metric", "clock": "24",
+    "place": {"name": "Berlin", "latitude": 52.52, "longitude": 13.41, "time_zone": "Europe/Berlin"},
+    "rotation": 0, "fast": true, "light": true,
+    "margins": {"top": 0, "right": 0, "bottom": 0, "left": 0},
+    "buttons": {"B": "offer", "C": "offer", "D": "refresh"}, "labels": true
+  },
+  "plugins": [
+    {
+      "id": "house", "plugin": "house", "title": "House", "name": null,
+      "hours": {"from": "06:00", "to": "10:00", "days": ["sat", "sun"]}, "out": false, "rest": false,
+      "look": "board", "looks": [{"id": "board", "label": "Departure board"}, {"id": "colour", "label": "Colour fields"}],
+      "view": "rooms", "views": [{"id": "rooms", "label": "Rooms"}, {"id": "garden", "label": "Garden"}],
+      "place": null, "units": null,
+      "settings": [
+        {"key": "maker", "type": "choice", "label": "Maker", "value": "near", "options": [{"id": "near", "label": "Close by"}, {"id": "far", "label": "Far away"}]},
+        {"key": "address", "type": "address", "label": "Address of the device", "value": "https://192.168.1.20:8006", "optional": false, "needs": {"key": "maker", "values": ["near"]}},
+        {"key": "token", "type": "secret", "label": "Token", "is_set": true, "optional": false, "help": {"cost": "Free", "link": "https://far.example/keys", "steps": ["Sign in"]}}
+      ],
+      "certificate": {"site": "192.168.1.20:8006", "fingerprint": "AB:AB:…"}
+    }
+  ]
+}
+```
+
+- What a panel or a plugin does not have is missing, such as `light`, `looks` or `units`.
+- `hours` is `null` for a plugin that comes whenever nothing else is scheduled. `name`, `place` and `units` are `null` if the plugin has none of its own and takes that of its kind or of the panel.
+- The `type` of a setting is `bool`, `text`, `date` (`"2027-06-19"`, or `""`), `choice` (the `id` of an option), `calendar` (a list with the names of calendars; `[]` is all of them), `address` or `secret`.
+- `needs`: the setting counts only while the one with this `key` has one of these `values`.
+- **Keys never come back.** Of a `secret` there is only `is_set`, and of a calendar only its name.
+- `certificate` is there if the device of the plugin shows one that nobody has agreed to. See `trust` below.
+
+**`POST /api/schedule`** changes the order and the times. All three may be left out.
+
+```json
+{"order": ["house"], "change_every_minutes": 30, "by_hand_minutes": 10}
+```
+```json
+{"result": "saved"}
+```
+
+`order` names those that come first. `change_every_minutes` is how often plugins without hours take turns; 0 is never. `by_hand_minutes` is how long something stays that somebody has chosen.
+
+### Plugins in the list
+
+**`POST /api/plugins/{id}`** changes one.
+
+```json
+{
+  "name": "Attic",
+  "hours": {"from": "06:00", "to": "10:00", "days": ["mon", "tue"]},
+  "out": false,
+  "rest": false,
+  "look": "colour",
+  "view": "garden",
+  "place": "Lisbon",
+  "units": "imperial",
+  "settings": {"maker": "near", "address": "192.168.1.21:8006"},
+  "secrets": {"token": "the key"}
+}
+```
+```json
+{"result": "drawing", "seconds": 19, "id": "house", "forgotten": ["spare"]}
+```
+
+- `null` takes away what is set in `name`, `hours`, `place`, `units` and each of the `secrets`.
+- Of `hours` one part is enough. The same time as `from` and `to` is the whole day, and it is that if the plugin had no hours before: `{"days": ["sat", "sun"]}` is all of the weekend.
+- `out` takes the plugin out of the schedule and keeps its hours. `rest` does so until midnight.
+- `place` is an object as in the setup, or a name to look for. If several places have this name, `several` (409) has them as `places`, each with `detail` and the `place` to send. `failed` (409): the search does not answer.
+- **`forgotten` names keys that are gone**, because the address beside them leads somewhere else now. Send them again in `secrets`, if they are meant for the new address. Sent together with the address they stay.
+- `"trust": {"site": "…", "fingerprint": "…"}` agrees to the certificate of a device at home. Send the `certificate` of the setup, after the person has compared it.
+- In the `field` of an error `look` is called `theme`, a key `secret.token`, and a setting `settings.maker`.
+
+**`POST /api/plugins`** adds one to the list. `plugin` is its kind, and has to be on the board. All fields of a change can be there too, except `rest` and `trust`. The `id` in the answer is that of the new one.
+
+```json
+{"plugin": "weather", "place": {"name": "Lisbon", "latitude": 38.72, "longitude": -9.13, "time_zone": "Europe/Lisbon"}}
+```
+```json
+{"result": "saved", "id": "weather-2"}
+```
+
+**`POST /api/plugins/{id}/delete`** takes one out of the list, with its settings, hours and keys. The kind stays on the board. The body is `{}` or empty.
+
+```json
+{}
+```
+```json
+{"result": "saved", "id": "weather-2"}
+```

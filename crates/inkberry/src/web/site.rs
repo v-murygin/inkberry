@@ -328,7 +328,7 @@ pub fn router(
         .merge(pages::routes())
         .merge(uploads::routes())
         .merge(others::routes())
-        .merge(api::routes())
+        .merge(api::routes(site.clone()))
         .with_state(site.clone())
         .merge(live::routes(live, Inks::Soft, send))
         .layer(from_fn(whole))
@@ -786,19 +786,23 @@ impl Site {
         Ok(draws && !lock(&self.state).lacks_panel())
     }
 
+    /// Looks for places with this name, in this language.
+    pub async fn find(&self, name: String, lang: String) -> Search {
+        let (answer, found) = oneshot::channel();
+        let answer = Box::new(|result| drop(answer.send(result))); // the phone may have gone
+        (self.links.find)((name, lang, answer));
+        found.await.unwrap_or_else(|_| nobody_has_looked())
+    }
+
     /// Looks for places first, if the page wants some.
     async fn show(&self, mut visit: Visit) -> Response {
-        let nobody = || Err("nobody has looked".to_owned());
         if visit.locates() {
             let (answer, found) = oneshot::channel();
             let answer = Box::new(|result| drop(answer.send(result))); // the phone may have gone
             (self.links.locate)((visit.lang.clone(), answer));
-            visit.located = Some(found.await.unwrap_or_else(|_| nobody()));
+            visit.located = Some(found.await.unwrap_or_else(|_| nobody_has_looked()));
         } else if let Some(text) = visit.searched() {
-            let (answer, found) = oneshot::channel();
-            let answer = Box::new(|result| drop(answer.send(result))); // the phone may have gone
-            (self.links.find)((text, visit.lang.clone(), answer));
-            visit.found = Some(found.await.unwrap_or_else(|_| nobody()));
+            visit.found = Some(self.find(text, visit.lang.clone()).await);
         }
         if visit.path == ABOUT && visit.under_way().is_none() {
             let (answer, version) = oneshot::channel();
@@ -953,6 +957,10 @@ impl Site {
         change(&mut auth);
         (self.links.phones)(auth.phones().to_vec());
     }
+}
+
+fn nobody_has_looked() -> Search {
+    Err("nobody has looked".to_owned())
 }
 
 /// Whether a form has the message that is there as it is.

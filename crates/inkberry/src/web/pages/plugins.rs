@@ -4,7 +4,7 @@
 use inkberry_core::app::{Meaning, Missing, Page, Setup, missing};
 use inkberry_core::buttons::{Press, meaning};
 use inkberry_core::change::{Change, offered};
-use inkberry_core::data::Shared;
+use inkberry_core::data::{Place, Shared};
 use inkberry_core::home::is_home;
 use inkberry_core::i18n::zone;
 use inkberry_core::manifest::{
@@ -379,6 +379,18 @@ impl Visit {
         form
     }
 
+    /// The form of one in the list, as its page has it.
+    pub(in crate::web) fn form_of(&self, id: &str) -> Option<Form> {
+        Some(self.saved_form(&self.listed(id)?))
+    }
+
+    /// The form of one that is being added, perhaps with a place of its own.
+    pub(in crate::web) fn new_form(&self, plugin: &str, place: Option<Place>) -> Option<Form> {
+        let mut its = self.unlisted(plugin)?;
+        its.screen.place = place;
+        Some(self.saved_form(&its))
+    }
+
     /// A further copy gets a name, unless somebody has typed or erased it.
     fn propose_name(&self, its: &Its, form: &mut Form) {
         if its.is_new && its.count > 0 && form.get("name").is_none() {
@@ -712,7 +724,7 @@ impl Visit {
         let has_samples = !its.plugin.samples.is_empty();
         let is_blank = self.is_blank(&its.screen, manifest);
         let is_message = self.message(id).is_some();
-        let takes_over = is_message && self.takes_over(&its);
+        let takes_over = is_message && self.takes_over(&its.screen, manifest);
         let title = match is_message {
             true if takes_over => self.text("inputs.text.is_sent"),
             true => self.text("inputs.text.is_saved"),
@@ -850,7 +862,7 @@ impl Visit {
         let id = escape_all(&its.screen.id);
         let address = (!its.is_new).then(|| format!("/schedule?id={id}#w-{id}"));
         Some(context! {
-            is_message => self.takes_over(its),
+            is_message => self.takes_over(&its.screen, its.manifest()),
             by => self.quoted(&self.title(by)),
             button => setup.panel.buttons.first(),
             address,
@@ -858,11 +870,10 @@ impl Visit {
     }
 
     /// Whether a message of it has the panel for an hour.
-    fn takes_over(&self, its: &Its) -> bool {
-        let manifest = its.manifest();
+    pub(in crate::web) fn takes_over(&self, screen: &Screen, manifest: &Manifest) -> bool {
         let input = manifest.inputs.first();
         let key = input.and_then(|input| input.takes_over.as_ref());
-        key.is_some_and(|key| manifest.settings_with(&its.screen.settings)[key] == true)
+        key.is_some_and(|key| manifest.settings_with(&screen.settings)[key] == true)
     }
 
     /// The button that brings the other view of a plugin, if there is one.
@@ -994,7 +1005,7 @@ impl Visit {
         })
     }
 
-    pub(super) fn label(&self, plugin: &Plugin, setting: &Setting) -> String {
+    pub(in crate::web) fn label(&self, plugin: &Plugin, setting: &Setting) -> String {
         let label = setting.label.as_ref();
         let label = label.and_then(|label| written(&plugin.texts, label, &self.lang));
         cut(label.as_ref().unwrap_or(&setting.key), LONGEST_ABOUT)
@@ -1016,7 +1027,12 @@ impl Visit {
     }
 
     /// The first text that the plugin has of these keys, and its language if it is `foreign`.
-    fn word(&self, plugin: &Plugin, keys: &[String], or: &str) -> (String, Option<String>) {
+    pub(in crate::web) fn word(
+        &self,
+        plugin: &Plugin,
+        keys: &[String],
+        or: &str,
+    ) -> (String, Option<String>) {
         let mut keys = keys.iter();
         let found = keys.find_map(|key| Some((key, written(&plugin.texts, key, &self.lang)?)));
         match found {

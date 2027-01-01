@@ -758,10 +758,7 @@ fn settings(form: &Form, plugin: &str, state: &State) -> Map {
         let value = match setting.kind {
             SettingKind::Bool => value.is_some().into(),
             SettingKind::Text | SettingKind::Date | SettingKind::Choice => value?.into(),
-            SettingKind::Address => match value?.trim() {
-                "" => "".into(),
-                typed => whole(typed).unwrap_or_else(|| typed.to_owned()).into(),
-            },
+            SettingKind::Address => address(value?).into(),
             SettingKind::Secret => return None, // see `secrets`
             SettingKind::Calendar => {
                 value?;
@@ -772,6 +769,14 @@ fn settings(form: &Form, plugin: &str, state: &State) -> Map {
         Some((setting.key.clone(), value))
     });
     settings.collect()
+}
+
+/// What a setting becomes with this address, which people type without its beginning.
+pub(in crate::web) fn address(typed: &str) -> String {
+    match typed.trim() {
+        "" => String::new(),
+        typed => whole(typed).unwrap_or_else(|| typed.to_owned()),
+    }
 }
 
 /// The secrets that somebody has typed or taken away.
@@ -802,7 +807,7 @@ fn secrets(
 
 /// What a setting becomes with these names: all calendars are none, so that later ones are shown,
 /// too. Names that are all gone stay, and with them nothing is shown.
-fn calendars(mut names: Vec<&str>, settings: &Settings) -> Vec<String> {
+pub(in crate::web) fn calendars(mut names: Vec<&str>, settings: &Settings) -> Vec<String> {
     let is_there = |name: &&str| settings.calendar(name).is_some();
     if names.iter().any(is_there) {
         names.retain(is_there);
