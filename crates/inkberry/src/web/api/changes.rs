@@ -18,11 +18,12 @@ use inkberry_core::data::Place;
 use inkberry_core::input::{Entry, Seen, SentLine, TAKES_OVER, mark};
 use inkberry_core::manifest::{Input, InputKind, Manifest, SettingKind};
 use inkberry_core::settings::{Screen, Secret, Settings, Weekday};
-use serde::{Deserialize, Deserializer};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
 use tokio::time::timeout;
 
 use super::{PATIENCE, answer, look, read, refuse, whole_seconds};
+use crate::fetch::places::Found;
 use crate::web::live::lock;
 use crate::web::pages::Visit;
 use crate::web::pages::form::{self, Form};
@@ -50,7 +51,7 @@ where
 }
 
 /// The answer to a change. `draws` as in `Saved`.
-fn said(site: &Site, draws: Option<bool>, mut more: Value) -> Response {
+pub(super) fn said(site: &Site, draws: Option<bool>, mut more: Value) -> Response {
     match draws {
         Some(true) => {
             more["result"] = "drawing".into();
@@ -68,9 +69,15 @@ fn said(site: &Site, draws: Option<bool>, mut more: Value) -> Response {
 }
 
 /// Why a change is not made. `visit` is that of `look`.
-fn refused(visit: &Visit, refusal: &Refusal) -> Response {
+pub(super) fn refused(visit: &Visit, refusal: &Refusal) -> Response {
     let (error, text) = match refusal {
         Refusal::Wrong { field, reason } => {
+            // As the setup calls them, and not the forms.
+            let field = &match field.strip_prefix("margin.") {
+                Some(side) => format!("margins.{side}"),
+                None if field == "lang" => "language".to_owned(),
+                None => field.clone(),
+            };
             let mut text = format!("`{field}`: {}", visit.wrong(field, reason));
             if *reason == "unknown" {
                 text += " GET /api/setup says what there is.";
@@ -95,12 +102,12 @@ fn refused(visit: &Visit, refusal: &Refusal) -> Response {
     refuse(status(refusal), error, text, None)
 }
 
-fn wrong(field: &str, reason: &str, text: &str) -> Response {
+pub(super) fn wrong(field: &str, reason: &str, text: &str) -> Response {
     let body = json!({ "error": "wrong", "text": text, "field": field, "reason": reason });
     (StatusCode::UNPROCESSABLE_ENTITY, answer(body)).into_response()
 }
 
-fn no_such_plugin() -> Response {
+pub(super) fn no_such_plugin() -> Response {
     let text = "No plugin in the list has this id, or its files are gone. GET /api/status names them \
                 all.";
     refuse(StatusCode::NOT_FOUND, "no_such_plugin", text, None)
@@ -264,7 +271,7 @@ async fn write_tasks(
 }
 
 /// Makes the changes one after the other. Gives the id of a new plugin and whether the panel draws.
-async fn save(
+pub(super) async fn save(
     site: &Site,
     visit: &Visit,
     edits: Vec<Edit>,
@@ -295,7 +302,7 @@ async fn save(
 }
 
 /// A change of what is there now.
-fn edit(change: Change, settings: &Settings) -> Edit {
+pub(super) fn edit(change: Change, settings: &Settings) -> Edit {
     let seen = change.seen(settings);
     Edit { change, seen }
 }
@@ -393,15 +400,25 @@ struct When {
     untagged,
     expecting = "`place` is a name, or has `name`, `latitude`, `longitude` and `time_zone`"
 )]
-enum Where {
+pub(super) enum Where {
     /// To look for.
     Name(String),
-    Found(Place),
+    Found(Spot),
+}
+
+/// A place with its country, which only the panel keeps.
+#[derive(PartialEq, Serialize, Deserialize)]
+pub(super) struct Spot {
+    #[serde(flatten)]
+    place: Place,
+    /// Like "DE".
+    #[serde(default)]
+    region: Option<String>,
 }
 
 #[derive(PartialEq, Deserialize)]
 #[serde(rename_all = "lowercase")]
-enum Units {
+pub(super) enum Units {
     Metric,
     Imperial,
 }
@@ -480,7 +497,7 @@ async fn set(
     let mut forgotten = Vec::new();
     if is_set {
         let place = match wishes.place.take() {
-            Some(Some(wanted)) => Some(Some(find(site, &visit.lang, wanted).await?)),
+            Some(Some(wanted)) => Some(Some(find(site, &visit.lang, wanted).await?.0)),
             other => other.map(|_| None),
         };
         let kept = |key: &String| !matches!(wishes.secrets.get(key), Some(None));
@@ -535,10 +552,14 @@ impl Trust {
     }
 }
 
-/// Finds a place by its name, as the pages do, if there is only one.
-async fn find(site: &Site, lang: &str, wanted: Where) -> Result<Place, Response> {
+/// Finds a place by its name, as the pages do, if there is only one. Gives its country, too.
+pub(super) async fn find(
+    site: &Site,
+    lang: &str,
+    wanted: Where,
+) -> Result<(Place, Option<String>), Response> {
     let name = match wanted {
-        Where::Found(place) => return Ok(place),
+        Where::Found(Spot { place, region }) => return Ok((place, region)),
         Where::Name(name) => name,
     };
     let found = match name.trim() {
@@ -556,12 +577,23 @@ async fn find(site: &Site, lang: &str, wanted: Where) -> Result<Place, Response>
             "unknown",
             "`place`: No place with this name is found. Try the next larger town.",
         )),
-        1 => Ok(found.remove(0).place),
+        1 => {
+            let Found { place, region, .. } = found.remove(0);
+            Ok((place, region))
+        }
         _ => {
             let text =
                 "There are several places with this name. Send the `place` of the right one.";
             let places = found.into_iter();
-            let places = places.map(|its| json!({ "detail": its.detail, "place": its.place }));
+            let places = places.map(
+                |Found {
+                     place,
+                     region,
+                     detail,
+                 }| {
+                    json!({ "detail": detail, "place": Spot { place, region } })
+                },
+            );
             let body = json!({
                 "error": "several", "text": text, "places": places.collect::<Vec<_>>()
             });

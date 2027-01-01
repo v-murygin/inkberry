@@ -321,6 +321,48 @@ pub(super) fn begin(
     Ok((form, visit))
 }
 
+/// Why a link is not taken.
+pub(in crate::web) enum NotTaken {
+    /// The name of the calendar that has it already.
+    Connected(String),
+    /// The key of the texts, and all that they may show of the link.
+    Link(&'static str, String),
+}
+
+/// The link in what somebody has pasted. `replace`: the calendar that may have it already. Nothing is
+/// asked.
+pub(in crate::web) fn read_link(
+    pasted: &str,
+    calendars: &[Calendar],
+    replace: Option<&str>,
+) -> Result<Link, NotTaken> {
+    let link = advice::address(pasted).and_then(|link| Link::new(&link).ok());
+    let link = link.ok_or_else(|| NotTaken::Link("no_address", String::new()))?;
+    let mut all = calendars.iter();
+    let same = all.find(|its| its.source.link() == Some(&link));
+    if let Some(same) = same.filter(|same| replace != Some(&same.name)) {
+        return Err(NotTaken::Connected(same.name.clone()));
+    }
+    match advice(&link, None) {
+        Some(key) => Err(NotTaken::Link(key, host(&link).to_owned())),
+        None => Ok(link),
+    }
+}
+
+/// The key of the texts for a link that did not open.
+fn unopened(link: &Link, fault: &Fault) -> &'static str {
+    advice(link, Some(fault)).unwrap_or("no_answer")
+}
+
+/// What a program hears of a calendar that opens.
+pub(in crate::web) struct Opened {
+    pub source: Source,
+    /// A free one.
+    pub name: String,
+    /// The next events, like the rows of the page.
+    pub events: Vec<Value>,
+}
+
 /// Opens a link and shows what is there. Nothing is saved.
 async fn try_link(
     Of(site): Of<Arc<Site>>,
@@ -339,25 +381,17 @@ async fn try_link(
         let page = visit.link_page(from, replace, answer);
         (StatusCode::UNPROCESSABLE_ENTITY, Html(page)).into_response()
     };
-    let link = advice::address(form.get("link").unwrap_or_default());
-    let Some(link) = link.and_then(|link| Link::new(&link).ok()) else {
-        return refuse(visit.answer("no_address", from, "", None));
-    };
     let calendars = &visit.state.setup.settings.calendars;
-    let same = calendars
-        .iter()
-        .find(|its| its.source.link() == Some(&link));
-    if let Some(same) = same.filter(|same| replace != Some(&same.name)) {
-        return refuse(visit.connected(from, &same.name));
-    }
-    if let Some(key) = advice(&link, None) {
-        return refuse(visit.answer(key, from, host(&link), None));
-    }
+    let link = match read_link(form.get("link").unwrap_or_default(), calendars, replace) {
+        Ok(link) => link,
+        Err(NotTaken::Connected(name)) => return refuse(visit.connected(from, &name)),
+        Err(NotTaken::Link(key, host)) => return refuse(visit.answer(key, from, &host, None)),
+    };
     let source = Source::Link(link.clone());
     match look(&site, &visit, id, (from, replace), source, None).await {
         Ok(page) => Html(page).into_response(),
         Err(fault) => {
-            let key = advice(&link, Some(&fault)).unwrap_or("no_answer");
+            let key = unopened(&link, &fault);
             refuse(visit.answer(key, from, host(&link), Some(fault)))
         }
     }
@@ -781,6 +815,39 @@ impl Visit {
         }
     }
 
+    /// The calendar behind what a program sends, before it is saved. Err: the key of the reason, and
+    /// a sentence or two.
+    pub(in crate::web) async fn open(
+        &self,
+        site: &Site,
+        pasted: &str,
+    ) -> Result<Opened, (&'static str, String)> {
+        let told = |no: NotTaken| {
+            let (key, vars) = match no {
+                NotTaken::Connected(name) => ("connected", json!({ "name": self.quoted(&name) })),
+                NotTaken::Link(key, host) => (key, json!({ "host": host })),
+            };
+            let text =
+                |part: &str| self.text_with(&format!("calendars.no.{key}.{part}"), vars.clone());
+            (key, format!("{}. {}", text("title"), text("text")))
+        };
+        let calendars = &self.state.setup.settings.calendars;
+        let link = read_link(pasted, calendars, None).map_err(told)?;
+        let source = Source::Link(link.clone());
+        let trial = open(site, &source).await.map_err(|fault| {
+            told(NotTaken::Link(
+                unopened(&link, &fault),
+                host(&link).to_owned(),
+            ))
+        })?;
+        let name = trial.name.unwrap_or_else(|| self.origin(&source));
+        Ok(Opened {
+            source,
+            name: self.free_name(&name, &[]),
+            events: self.event_rows(trial.events.iter()),
+        })
+    }
+
     /// Why a link was not taken that is there already.
     fn connected(&self, from: &str, name: &str) -> Value {
         let vars = json!({ "name": self.quoted(name) });
@@ -837,13 +904,18 @@ impl Visit {
 
     /// The plugins that show chosen calendars, not all. They are asked about a new one.
     pub(super) fn choosing(&self) -> Vec<Value> {
+        let ids = self.choosers();
+        ids.map(|id| context! { id, title => self.title(id) })
+            .collect()
+    }
+
+    /// Their ids.
+    pub(in crate::web) fn choosers(&self) -> impl Iterator<Item = &String> {
         let screens = self.state.setup.settings.screens.iter().filter(|screen| {
             let its = self.state.setup.screen(&screen.id);
             its.is_some_and(|(screen, manifest)| !manifest.calendars(&screen.settings).is_empty())
         });
-        screens
-            .map(|screen| context! { id => &screen.id, title => self.title(&screen.id) })
-            .collect()
+        screens.map(|screen| &screen.id)
     }
 
     /// Whose it is, for a person.

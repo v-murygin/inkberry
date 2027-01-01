@@ -303,6 +303,55 @@ Errors that all of them have:
 {"result": "saved", "id": "weather-2"}
 ```
 
+### The panel
+
+**`POST /api/panel`** changes what belongs to all plugins. Every field may be left out, and they are those of `panel` in the setup.
+
+```json
+{
+  "language": "en", "units": "metric", "clock": "24",
+  "place": "Lisbon",
+  "rotation": 90, "fast": true, "light": false,
+  "margins": {"left": 3},
+  "buttons": {"C": "refresh", "D": "screen.weather"}, "labels": true
+}
+```
+```json
+{"result": "drawing", "seconds": 19}
+```
+
+- `place` as for a plugin, but an object can also have the `region`, which is the country, such as `PT`. It says on which day a week begins, and plugins get it.
+- `rotation` is how far the panel hangs turned clockwise: 0, 90, 180 or 270.
+- `margins` is what a mat covers, in millimetres. One side is enough.
+- `buttons` has what each does: `offer` (what the plugin on the panel offers), `refresh`, `nothing`, `action.1` (the first button of the plugin, and so on) or `screen.weather` (shows the plugin with this `id`). The first button of the panel belongs to Inkberry.
+- What the setup does not show, such as `light`, this panel does not have: then it is `wrong`.
+
+### Calendars and photos
+
+**`POST /api/calendars`** opens the link of a calendar and connects it. This takes up to 20 seconds.
+
+```json
+{"link": "https://club.example/feeds/club.ics", "name": "Club", "shown_by": ["today"]}
+```
+```json
+{"result": "saved", "name": "Club", "events": [{"day": "Today", "time": "17:00", "title": "Training"}]}
+```
+
+- Without `name` it gets that of the calendar itself. `name` in the answer is how plugins call it.
+- `shown_by` has the `id` of each plugin that shall show it. Without it, all do that choose their calendars.
+- `events` are the next five, for a look whether it is the right one. To undo it, a person disconnects it on the page of a plugin.
+- If nothing can be read, the answer is `wrong` with the `field` `link`. `reason` is a word such as `page` or `forbidden`, and `text` says where to find the right link. The link itself is never repeated.
+
+A calendar with a name and a password, a file or holidays can only be connected on the pages.
+
+**`POST /api/photos/{id}`** adds a photo to the plugin with this `id`. The body is the picture, a JPEG or a PNG with at most 6 MB and 2 million pixels, as `curl --data-binary @photo.jpg` sends it.
+
+```json
+{"result": "saved", "id": "photos", "name": "1767000000.png"}
+```
+
+It counts as a refresh only if the plugin is on the panel. Errors: `too_large` (413), `not_a_picture` (415), `damaged` (422), `too_many` (409), `card_full` (507), `busy` (409).
+
 ## Install
 
 The kinds of plugins: those that come with Inkberry, and those by other people from the store, a link or a file. After a new one is installed, add it to the list with `POST /api/plugins`.
@@ -396,3 +445,38 @@ Updating or deleting a plugin that is in the list counts as one refresh, whether
 | 409 | `busy` | the board reads another plugin; try again after `retry_after` |
 | 409 | `no_updates` | it came as a file, by hand or from a link to one version, so nobody knows where a new one is |
 | 422 | `not_installed` | `reason` is a word, such as `address`, `mistake`, `withdrawn`, `network` or `card`. A mistake in a plugin has `details` for its author, and perhaps `author_page` |
+
+## The board
+
+**`GET /api/system`** says which version runs and what the board is at.
+
+```json
+{"version": "0.3.0", "newest": "0.4.0", "possible": true, "doing": null, "failed": null}
+```
+
+- `newest` is `null` if nobody has said it. The board asks at most once a day.
+- `possible` is false if Inkberry was not set up by its installer. Then nothing of the following works.
+- `doing` is `update`, `restart` or `off` while that goes on. `failed` says what has become of the last one if it did not work, such as an update that was taken back.
+
+**`POST /api/system`** does one of these. Ask the person first.
+
+| Body | |
+|---|---|
+| `{"do": "update"}` | fetches the newest version and restarts Inkberry, in about five minutes. If it does not keep running, the version before comes back |
+| `{"do": "restart"}` | restarts the board, in about two minutes |
+| `{"do": "off"}` | switches the board off. **Nobody can switch it on again from here:** somebody has to pull out its plug and put it in again |
+
+```json
+{"result": "doing", "version": "0.4.0"}
+```
+
+`version` is there only for an update. While the board restarts, nothing answers; look at the version afterwards. Errors, 409 if nothing else is said:
+
+| `error` | |
+|---|---|
+| `no_system` | this Inkberry was not set up by its installer |
+| `no_update` | no newer version is known |
+| `no_panel` (503) | an update has to wait until the panel works again |
+| `too_early` | the board has only just started; it goes off or restarts five minutes after its start |
+| `busy` | the board is at something else |
+| `failed` | it did not work; `text` says what a person can do |

@@ -1,0 +1,470 @@
+//! What programs on a computer at home can change beside the plugins: the panel, the calendars, the
+//! photos, and the board itself.
+
+#[path = "common/site.rs"]
+mod common;
+
+use std::fs;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
+use axum::http::StatusCode;
+use inkberry::fetch::ical::Fault;
+use inkberry::fetch::places::Found;
+use inkberry::photos::{MOST_BYTES, Refusal as PhotoRefusal};
+use inkberry::problems::Kind;
+use inkberry::release::own_version;
+use inkberry::system::PATIENCE;
+use inkberry::web::site::Saved;
+use inkberry_core::app::Page;
+use inkberry_core::data::Place;
+use inkberry_core::job::JobError;
+use inkberry_core::settings::{Margins, Role, Settings};
+use serde_json::{Value, json};
+use tokio::join;
+use tokio::runtime::{Builder, Runtime};
+use tokio::time::sleep;
+
+use common::{
+    Answer, CLUB, Call, FAMILY, World, expect_error, json, lose_panel, setup, trial,
+    with_calendars, with_inputs, with_system,
+};
+
+/// Changes are made as the loop makes them, and the panel does not draw.
+fn world() -> World {
+    let world = World::new(setup());
+    makes(&world);
+    world
+}
+
+fn makes(world: &World) {
+    world.is_real.store(true, Ordering::SeqCst);
+    *world.saved.lock().unwrap() = Ok(Saved {
+        screen: None,
+        draws: Some(false),
+    });
+}
+
+fn settings(world: &World) -> Settings {
+    world.state.lock().unwrap().setup.settings.clone()
+}
+
+fn post(world: &World, address: &str, body: &Value) -> Answer {
+    world.post(address, &body.to_string())
+}
+
+fn done(answer: &Answer) -> Value {
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.text());
+    json(answer)
+}
+
+fn expect_wrong(answer: &Answer, field: &str, reason: &str) -> String {
+    let text = expect_error(answer, 422, "wrong");
+    let body = json(answer);
+    let its = (&body["field"], &body["reason"]);
+    assert_eq!(its, (&json!(field), &json!(reason)), "{body}");
+    text
+}
+
+fn found(name: &str, region: &str) -> Found {
+    Found {
+        place: Place {
+            name: name.to_owned(),
+            latitude: 42.1,
+            longitude: -72.6,
+            time_zone: "America/New_York".to_owned(),
+        },
+        region: Some(region.to_owned()),
+        detail: format!("{name}, somewhere"),
+    }
+}
+
+fn panel(world: &World, body: &Value) -> Answer {
+    post(world, "/api/panel", body)
+}
+
+#[test]
+fn a_program_sets_the_panel() {
+    let world = world();
+    world.state.lock().unwrap().setup.settings.region = Some("DE".to_owned());
+    let before = settings(&world);
+    let said = done(&panel(
+        &world,
+        &json!({
+            "language": "de", "clock": "12", "rotation": 90, "light": false,
+            "margins": { "left": 3 }, "buttons": { "C": "refresh", "D": "screen.weather" },
+            "labels": false,
+        }),
+    ));
+    assert_eq!(said, json!({ "result": "saved" }));
+    let after = settings(&world);
+    assert_eq!(after.lang.as_deref(), Some("de"));
+    assert!(after.twelve_hours && !after.light && !after.labels);
+    assert_eq!(json!(after.rotation), 90);
+    let left = Margins {
+        left: 3,
+        ..before.margins
+    };
+    assert_eq!(after.margins, left);
+    assert_eq!(after.buttons["C"], Role::Refresh);
+    assert_eq!(after.buttons["D"], Role::Screen("weather".to_owned()));
+    // What is not named stays.
+    assert_eq!(after.fast, before.fast);
+    assert_eq!(after.imperial, before.imperial);
+    assert_eq!(after.place, before.place);
+    assert_eq!(after.screens, before.screens);
+
+    done(&panel(&world, &json!({ "units": "imperial" })));
+    let units = settings(&world);
+    assert!(units.imperial && units.twelve_hours);
+    assert_eq!(units.lang.as_deref(), Some("de"));
+    done(&panel(&world, &json!({ "buttons": { "C": "offer" } })));
+    let buttons = settings(&world).buttons;
+    assert!(!buttons.contains_key("C") && buttons.contains_key("D"));
+
+    world.calls();
+    done(&panel(&world, &json!({})));
+    assert_eq!(world.calls(), []);
+}
+
+/// What GET /api/setup shows can be sent as it is.
+#[test]
+fn a_program_sends_back_what_is_set() {
+    let world = world();
+    let before = settings(&world);
+    let mut body = json(&world.get("/api/setup"))["panel"].take();
+    body.as_object_mut().unwrap().remove("languages");
+    done(&panel(&world, &body));
+    let after = settings(&world);
+    assert_eq!(
+        Settings {
+            lang: before.lang.clone(),
+            ..after
+        },
+        before
+    );
+}
+
+#[test]
+fn a_program_moves_the_panel() {
+    let world = world();
+    world.state.lock().unwrap().setup.settings.place = None;
+    *world.places.lock().unwrap() = Ok(vec![found("Springfield", "US")]);
+    done(&panel(&world, &json!({ "place": "Springfield" })));
+    let after = settings(&world);
+    assert_eq!(after.place, Some(found("Springfield", "US").place));
+    assert_eq!(after.region.as_deref(), Some("US"));
+    assert!(after.imperial, "as in the setup");
+
+    // Whoever names the units means them.
+    {
+        let settings = &mut world.state.lock().unwrap().setup.settings;
+        (settings.place, settings.imperial) = (None, false);
+    }
+    let body = json!({ "place": "Springfield", "units": "metric" });
+    done(&panel(&world, &body));
+    assert!(!settings(&world).imperial);
+
+    *world.places.lock().unwrap() = Ok(vec![found("Paris", "US"), found("Paris", "FR")]);
+    let answer = panel(&world, &json!({ "place": "Paris" }));
+    expect_error(&answer, 409, "several");
+    let right = json(&answer)["places"][1]["place"].take();
+    done(&panel(&world, &json!({ "place": right })));
+    assert_eq!(settings(&world).region.as_deref(), Some("FR"));
+    // The same place without its country keeps it.
+    let place = json!(found("Paris", "FR").place);
+    done(&panel(&world, &json!({ "place": place })));
+    assert_eq!(settings(&world).region.as_deref(), Some("FR"));
+}
+
+#[test]
+fn a_mistake_changes_nothing_of_the_panel() {
+    let world = world();
+    let before = settings(&world);
+    for (body, field, reason) in [
+        (json!({ "language": "tlh" }), "language", "unknown"),
+        (json!({ "rotation": 45 }), "rotation", "unknown"),
+        (
+            json!({ "margins": { "top": 500 } }),
+            "margins.top",
+            "millimetres",
+        ),
+        (
+            json!({ "buttons": { "A": "refresh" } }),
+            "buttons.A",
+            "first",
+        ),
+        (
+            json!({ "buttons": { "X": "refresh" } }),
+            "buttons.X",
+            "unknown",
+        ),
+        (
+            json!({ "buttons": { "B": "screen.nobody" } }),
+            "buttons.B",
+            "unknown",
+        ),
+        (
+            json!({ "buttons": { "B": "dance" } }),
+            "buttons.B",
+            "unknown",
+        ),
+    ] {
+        let mut body = body;
+        body["clock"] = "12".into();
+        expect_wrong(&panel(&world, &body), field, reason);
+    }
+    for body in [
+        json!({ "clock": "13" }),
+        json!({ "units": 5 }),
+        json!({ "colour": "red" }),
+        json!({ "margins": { "middle": 1 } }),
+    ] {
+        expect_error(&panel(&world, &body), 400, "bad_request");
+    }
+    // What this panel does not have.
+    {
+        let panel = &mut world.state.lock().unwrap().setup.panel;
+        (panel.fast, panel.light, panel.most_margin) = (None, false, 0);
+        panel.buttons.clear();
+    }
+    for (field, value) in [
+        ("fast", json!(true)),
+        ("light", json!(true)),
+        ("margins", json!({ "top": 1 })),
+        ("labels", json!(true)),
+    ] {
+        expect_wrong(&panel(&world, &json!({ field: value })), field, "unknown");
+    }
+    assert_eq!(settings(&world), before);
+}
+
+fn calendars(world: &World, body: &Value) -> Answer {
+    post(world, "/api/calendars", body)
+}
+
+#[test]
+fn a_program_connects_a_calendar() {
+    let world = with_calendars();
+    makes(&world);
+    *world.trial.lock().unwrap() = Ok(trial(Some("Club")));
+    let said = done(&calendars(&world, &json!({ "link": format!("<{CLUB}>") })));
+    assert_eq!(world.calls()[0], Call::Try(CLUB.to_owned()));
+    assert_eq!(
+        (&said["result"], &said["name"]),
+        (&json!("saved"), &json!("Club"))
+    );
+    let events = said["events"].as_array().unwrap();
+    assert_eq!(events.len(), 5);
+    assert_eq!(events[0]["title"], "Training");
+    let after = settings(&world);
+    assert!(after.calendar("Club").is_some());
+    // As the boxes of the page are ticked at first: everywhere.
+    let shown = |id: &str| {
+        let its = settings(&world)
+            .screens
+            .into_iter()
+            .find(|its| its.id == id);
+        its.unwrap().settings["calendar"].clone()
+    };
+    assert_eq!(shown("calendar"), json!([]));
+    assert_eq!(shown("today"), json!(["Family", "Club"]));
+
+    *world.trial.lock().unwrap() = Ok(trial(None));
+    let link = "https://outlook.office365.com/owa/calendar/secret-2/calendar.ics";
+    let body = json!({ "link": link, "name": "Sport", "shown_by": ["today"] });
+    done(&calendars(&world, &body));
+    assert!(settings(&world).calendar("Sport").is_some());
+    assert_eq!(shown("calendar"), json!(["Family", "Work", "Club"]));
+    assert_eq!(shown("today"), json!(["Family", "Club", "Sport"]));
+}
+
+#[test]
+fn a_program_hears_why_a_calendar_does_not_open() {
+    let world = with_calendars();
+    makes(&world);
+    let wrong = |link: &str, reason: &str| {
+        let answer = calendars(&world, &json!({ "link": link }));
+        let text = expect_wrong(&answer, "link", reason);
+        let secrets = ["secret-", "private-family", "/u/0/"];
+        assert!(
+            !secrets.iter().any(|its| answer.text().contains(its)),
+            "{text}"
+        );
+        text
+    };
+    wrong("hello there", "no_address");
+    let text = wrong(FAMILY, "connected");
+    assert!(text.contains("“Family”"), "{text}");
+    wrong("https://calendar.google.com/calendar/u/0/r", "google");
+    assert_eq!(world.calls(), []);
+    for (fault, reason) in [
+        (Fault::WebPage, "page"),
+        (Fault::Forbidden, "forbidden"),
+        (Fault::NoAnswer, "no_answer"),
+    ] {
+        *world.trial.lock().unwrap() = Err(fault);
+        let text = wrong(CLUB, reason);
+        assert!(text.contains("club.example"), "{text}");
+    }
+    *world.trial.lock().unwrap() = Ok(trial(None));
+    for (body, field, reason) in [
+        (json!({ "link": CLUB, "name": "Work" }), "name", "taken"),
+        (
+            json!({ "link": CLUB, "shown_by": ["nobody"] }),
+            "shown_by",
+            "unknown",
+        ),
+    ] {
+        expect_wrong(&calendars(&world, &body), field, reason);
+    }
+    assert_eq!(settings(&world).calendars.len(), 2);
+    let answer = world.post("/api/calendars", r#"{"url": "https://secret"}"#);
+    expect_error(&answer, 400, "bad_request");
+}
+
+#[test]
+fn a_program_adds_photos() {
+    let world = with_inputs("photos-by-programs");
+    let send = |id: &str| world.post(&format!("/api/photos/{id}"), "a photo");
+    let said = done(&send("photos"));
+    let added = json!({ "result": "saved", "id": "photos", "name": "1767000000.png" });
+    assert_eq!(said, added);
+    assert_eq!(world.calls(), [Call::Upload("photos".to_owned())]);
+    for id in ["weather", "nobody"] {
+        expect_error(&send(id), 404, "no_such_plugin");
+    }
+    expect_error(&world.get("/api/photos/photos"), 404, "no_such_route");
+    let large = "a".repeat(MOST_BYTES as usize + 1);
+    expect_error(&world.post("/api/photos/photos", &large), 413, "too_large");
+    for (refusal, status, error) in [
+        (PhotoRefusal::NotAPicture, 415, "not_a_picture"),
+        (PhotoRefusal::Damaged, 422, "damaged"),
+        (PhotoRefusal::TooManyPixels, 413, "too_large"),
+        (PhotoRefusal::TooMany, 409, "too_many"),
+        (PhotoRefusal::CardFull, 507, "card_full"),
+        (
+            PhotoRefusal::Failed(JobError::NotStarted("no".to_owned())),
+            500,
+            "not_saved",
+        ),
+    ] {
+        *world.uploaded.lock().unwrap() = Err(refusal);
+        expect_error(&send("photos"), status, error);
+    }
+}
+
+/// Only where the new photo can come on the panel at once.
+#[test]
+fn photos_on_the_panel_count_as_changes() {
+    let world = with_inputs("photos-that-count");
+    let is_taken = || world.post("/api/photos/photos", "a").status == StatusCode::OK;
+    assert!((0..10).all(|_| is_taken()));
+    world.live.lock().unwrap().page = Some(Page::Screen("photos".to_owned()));
+    assert_eq!((0..10).filter(|_| is_taken()).count(), 5);
+    let answer = world.post("/api/photos/photos", "a");
+    expect_error(&answer, 429, "too_soon");
+}
+
+fn paused() -> Runtime {
+    Builder::new_current_thread()
+        .enable_time()
+        .start_paused(true)
+        .build()
+        .unwrap()
+}
+
+/// What a program hears if root says this. Without a word nobody takes the wish.
+fn ask(world: &World, wish: &str, word: Option<&str>) -> Answer {
+    let (wishes, its_word) = with_system(world);
+    let body = json!({ "do": wish }).to_string();
+    paused().block_on(async {
+        let root = async {
+            sleep(Duration::from_secs(1)).await;
+            assert!(wishes.join(wish).exists());
+            match word {
+                Some(word) => {
+                    fs::write(&its_word, word).unwrap();
+                    fs::remove_file(wishes.join(wish)).unwrap();
+                }
+                None => world.now.lock().unwrap().steady += PATIENCE,
+            }
+        };
+        let (answer, ()) = join!(world.send("POST", "/api/system", &body), root);
+        answer
+    })
+}
+
+#[test]
+fn a_program_restarts_and_updates_the_board() {
+    for wish in ["restart", "off", "update"] {
+        let world = world();
+        let said = done(&ask(&world, wish, Some(wish)));
+        let mut expected = json!({ "result": "doing" });
+        if wish == "update" {
+            expected["version"] = "9.0.0".into();
+        }
+        assert_eq!(said, expected);
+        let state = done(&world.get("/api/system"));
+        assert_eq!(state["doing"], wish);
+        // The same again is under way, another has to wait.
+        let again = post(&world, "/api/system", &json!({ "do": wish }));
+        assert_eq!(done(&again), json!({ "result": "doing" }));
+        let other = if wish == "off" { "restart" } else { "off" };
+        let answer = post(&world, "/api/system", &json!({ "do": other }));
+        expect_error(&answer, 409, "busy");
+    }
+}
+
+#[test]
+fn a_program_hears_why_the_board_does_not() {
+    let world = world();
+    let answer = ask(&world, "off", Some("early"));
+    let text = expect_error(&answer, 409, "too_early");
+    assert!(text.contains("five minutes"), "{text}");
+    for (wish, word, part) in [
+        ("restart", Some("failed-restart"), "sudo reboot"),
+        ("off", None, "sudo poweroff"),
+        ("update", Some("network"), "could not fetch the update"),
+        ("update", Some("terminal"), "installed at a computer"),
+        ("update", None, "The update did not work"),
+    ] {
+        let text = expect_error(&ask(&world, wish, word), 409, "failed");
+        assert!(text.contains(part), "{text}");
+    }
+    let (_, word) = with_system(&world);
+    fs::write(&word, "back").unwrap();
+    let state = done(&world.get("/api/system"));
+    assert_eq!(
+        (&state["version"], &state["newest"], &state["doing"]),
+        (
+            &json!(own_version().to_string()),
+            &json!("9.0.0"),
+            &json!(null)
+        )
+    );
+    let failed = state["failed"].as_str().unwrap();
+    assert!(failed.contains("The one before is back"), "{failed}");
+}
+
+#[test]
+fn an_update_has_the_conditions_of_the_page() {
+    let world = world();
+    let update = || post(&world, "/api/system", &json!({ "do": "update" }));
+    // Nobody is there who could do it.
+    expect_error(&update(), 409, "no_system");
+    assert_eq!(done(&world.get("/api/system"))["possible"], false);
+    let (wishes, _) = with_system(&world);
+    assert_eq!(done(&world.get("/api/system"))["possible"], true);
+    for body in [json!({}), json!({ "do": "dance" })] {
+        expect_error(&post(&world, "/api/system", &body), 400, "bad_request");
+    }
+    world.knows_newest.store(false, Ordering::SeqCst);
+    let body = json!({ "do": "update" }).to_string();
+    let answer = paused().block_on(world.send("POST", "/api/system", &body));
+    expect_error(&answer, 409, "no_update");
+    world.knows_newest.store(true, Ordering::SeqCst);
+    lose_panel(&world, Kind::NotFound);
+    expect_error(&update(), 503, "no_panel");
+    assert!(!wishes.join("update").exists());
+}

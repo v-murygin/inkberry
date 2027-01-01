@@ -32,6 +32,7 @@ pub(super) fn routes() -> Router<Arc<Site>> {
     Router::new()
         .route("/catalog", get(catalog).post(look_again))
         .route("/install", get(state).post(install))
+        .route("/install/file", post(by_file))
         .route("/uninstall", post(uninstall))
 }
 
@@ -198,7 +199,7 @@ async fn install(
 }
 
 /// The body is the form of the page: a browser and curl send a file so.
-pub(super) async fn by_file(
+async fn by_file(
     Of(site): Of<Arc<Site>>,
     ConnectInfo(connection): ConnectInfo<Connection>,
     headers: HeaderMap,

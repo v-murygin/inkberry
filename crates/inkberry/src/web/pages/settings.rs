@@ -162,12 +162,22 @@ impl Visit {
     fn board(&self) -> Option<Value> {
         self.state.system.as_ref()?;
         let progress = self.progress();
-        let command = match progress {
-            Some(Progress::Failed(Wish::Off)) => Some("sudo poweroff"),
-            Some(Progress::Failed(Wish::Restart)) => Some("sudo reboot"),
-            _ => None,
-        };
+        let command = progress.and_then(command);
         Some(context! { command, is_early => progress == Some(Progress::Early) })
+    }
+
+    /// Why the board has not done what somebody wanted, in a sentence or two.
+    pub(in crate::web) fn undone(&self) -> Option<String> {
+        let progress = self.progress()?;
+        if let Some(command) = command(progress) {
+            let command = json!({ "command": format!("`{command}`") });
+            let text = self.text_with("settings.board.failed", command);
+            return Some(format!("{text}."));
+        }
+        match ending(progress) {
+            Some(ending) => Some(self.text(&format!("settings.board.update.{ending}"))),
+            None => (progress == Progress::Early).then(|| self.text("settings.board.early")),
+        }
     }
 
     /// What each row says and shows.
@@ -518,13 +528,7 @@ impl Visit {
         let newest = self.newest.filter(|_| project.is_some());
         let newer = newest.filter(|newest| own.is_some_and(|own| *newest > own));
         let newer = newer.map(|its| format!("{}.{}.{}", its.major, its.minor, its.patch));
-        let ending = self.progress().and_then(|progress| match progress {
-            Progress::NoNetwork => Some("network"),
-            Progress::NeedsComputer => Some("terminal"),
-            Progress::WentBack => Some("back"),
-            Progress::Failed(Wish::Update) => Some("failed"),
-            _ => None,
-        });
+        let ending = self.progress().and_then(ending);
         let values = context! {
             own => VERSION,
             project,
@@ -535,6 +539,26 @@ impl Visit {
             parts => PARTS.to_vec(),
         };
         self.render("about.html", values)
+    }
+}
+
+/// What does at a computer what the board has not done.
+fn command(progress: Progress) -> Option<&'static str> {
+    match progress {
+        Progress::Failed(Wish::Off) => Some("sudo poweroff"),
+        Progress::Failed(Wish::Restart) => Some("sudo reboot"),
+        _ => None,
+    }
+}
+
+/// The end of the key that says what has become of an update.
+fn ending(progress: Progress) -> Option<&'static str> {
+    match progress {
+        Progress::NoNetwork => Some("network"),
+        Progress::NeedsComputer => Some("terminal"),
+        Progress::WentBack => Some("back"),
+        Progress::Failed(Wish::Update) => Some("failed"),
+        _ => None,
     }
 }
 

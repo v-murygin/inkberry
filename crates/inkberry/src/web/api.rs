@@ -3,19 +3,22 @@
 
 mod changes;
 mod others;
+mod panel;
 mod setup;
+mod sources;
 
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::Router;
 use axum::body::Bytes;
 use axum::extract::rejection::BytesRejection;
-use axum::extract::{ConnectInfo, DefaultBodyLimit, OriginalUri, State as Of};
+use axum::extract::{ConnectInfo, DefaultBodyLimit, OriginalUri, Request, State as Of};
 use axum::http::header::{CONTENT_TYPE, HeaderMap};
 use axum::http::{Method, StatusCode, Uri};
+use axum::middleware::{Next, from_fn};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
+use axum::{Extension, Router};
 use inkberry_core::app::{Command, Obstacle};
 use inkberry_core::image::Palette;
 use inkberry_core::manifest::InputKind;
@@ -26,12 +29,12 @@ use serde_json::{Value, json};
 use tokio::sync::oneshot;
 use tokio::time::timeout;
 
-use super::Connection;
 use super::auth::{Ask, DIGITS, Denied, computer, digits};
 use super::live::{Live, lock, soften};
 use super::pages::Visit;
 use super::pages::words::problem;
 use super::site::{JSON, Site, browser};
+use super::{Connection, whole};
 use crate::plugins::action_label;
 use crate::problems::{Problem, Topic, touches};
 use crate::release::own_version;
@@ -70,16 +73,26 @@ pub(super) fn routes(site: Arc<Site>) -> Router<Arc<Site>> {
         .route("/setup", get(setup::setup))
         .merge(changes::routes())
         .merge(others::routes())
+        .merge(panel::routes())
+        .merge(sources::routes())
         .fallback(no_such_route)
         .method_not_allowed_fallback(no_such_route);
-    Router::new().nest_service("/api", routes.with_state(site))
+    Router::new()
+        .nest_service("/api", routes.with_state(site))
+        .layer(from_fn(whole_or_file))
 }
 
-/// For bodies that are read in pieces, see `others::long_routes` of the pages.
-pub(super) fn long_routes() -> Router<Arc<Site>> {
-    Router::new()
-        .route("/api/install/file", post(others::by_file))
-        .method_not_allowed_fallback(no_such_route)
+/// Files are read in pieces, everything else at once.
+async fn whole_or_file(
+    connection: Option<Extension<ConnectInfo<Connection>>>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let path = request.uri().path();
+    match path == "/api/install/file" || path.starts_with("/api/photos/") {
+        true => next.run(request).await,
+        false => whole(connection, request, next).await,
+    }
 }
 
 fn answer(body: Value) -> Response {

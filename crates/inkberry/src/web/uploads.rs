@@ -43,7 +43,7 @@ pub(super) const PIECES: usize = 4;
 const KEEP: HeaderValue = HeaderValue::from_static("private, max-age=86400");
 
 /// Why a photo was not taken: the status, and the key of a sentence as the whole answer.
-type Refused = (StatusCode, &'static str);
+pub(super) type Refused = (StatusCode, &'static str);
 
 const GONE: Refused = (StatusCode::NOT_FOUND, "gone");
 const BUSY: Refused = (StatusCode::SERVICE_UNAVAILABLE, "busy");
@@ -67,37 +67,40 @@ async fn upload(
     Path(screen): Path<String>,
     request: Request,
 ) -> Response {
-    connection.expect(MOST);
-    let mut pieces = Pieces {
-        body: request.into_body(),
-        patience: connection.limits.request,
-        end: None,
-    };
-    let taken = match hold(&site, &screen, &mut pieces).await {
-        Ok((held, place)) => {
-            connection.wait_for_answer();
-            let (answer, answered) = oneshot::channel();
-            let answer = Box::new(move |result| {
-                drop(place);
-                let _ = answer.send(result); // the phone may have gone
-            });
-            (site.links.upload)((screen.clone(), held, answer));
-            match timeout(connection.limits.answer, answered).await {
-                Ok(Ok(result)) => result.map_err(|refusal| refused(&refusal)),
-                _ => Err(FAILED),
-            }
-        }
-        Err(refused) => {
-            while pieces.next().await.is_some() {} // or the answer could get lost
-            Err(refused)
-        }
-    };
-    match taken {
+    let mut pieces = Pieces::new(&connection, request);
+    match take(&site, &connection, &screen, &mut pieces).await {
         Ok(name) => {
             let added = json!({ "name": name, "page": photo_page(&screen, &name) }).to_string();
             (StatusCode::CREATED, [(CONTENT_TYPE, JSON)], added).into_response()
         }
         Err(refused) => refused.into_response(),
+    }
+}
+
+/// Takes in the photo that is on its way. Gives its name.
+pub(super) async fn take(
+    site: &Site,
+    connection: &Connection,
+    screen: &str,
+    pieces: &mut Pieces,
+) -> Result<String, Refused> {
+    let (held, place) = match hold(site, screen, pieces).await {
+        Ok(held) => held,
+        Err(refused) => {
+            pieces.drain().await;
+            return Err(refused);
+        }
+    };
+    connection.wait_for_answer();
+    let (answer, answered) = oneshot::channel();
+    let answer = Box::new(move |result| {
+        drop(place);
+        let _ = answer.send(result); // the phone may have gone
+    });
+    (site.links.upload)((screen.to_owned(), held, answer));
+    match timeout(connection.limits.answer, answered).await {
+        Ok(Ok(result)) => result.map_err(|refusal| refused(&refusal)),
+        _ => Err(FAILED),
     }
 }
 
@@ -162,6 +165,21 @@ pub(super) enum End {
 }
 
 impl Pieces {
+    /// Those of a photo.
+    pub fn new(connection: &Connection, request: Request) -> Pieces {
+        connection.expect(MOST);
+        Pieces {
+            body: request.into_body(),
+            patience: connection.limits.request,
+            end: None,
+        }
+    }
+
+    /// Reads the rest for nothing, or the answer could get lost.
+    pub async fn drain(&mut self) {
+        while self.next().await.is_some() {}
+    }
+
     /// Never an empty one. None: `end` says why.
     pub async fn next(&mut self) -> Option<Bytes> {
         while self.end.is_none() {

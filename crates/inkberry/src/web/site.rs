@@ -328,14 +328,13 @@ pub fn router(
         .merge(pages::routes())
         .merge(uploads::routes())
         .merge(others::routes())
-        .merge(api::routes(site.clone()))
         .with_state(site.clone())
         .merge(live::routes(live, Inks::Soft, send))
         .layer(from_fn(whole))
         .merge(uploads::long_routes().with_state(site.clone()))
         .merge(others::long_routes().with_state(site.clone()))
         .merge(pages::long_routes().with_state(site.clone()))
-        .merge(api::long_routes().with_state(site.clone()))
+        .merge(api::routes(site.clone()).with_state(site.clone()))
         .layer(from_fn_with_state(site.clone(), signed_in));
     let files = FILES
         .iter()
@@ -690,7 +689,7 @@ async fn ask_system(Of(site): Of<Arc<Site>>, body: Bytes) -> Response {
 }
 
 /// Has a wish end when nobody waits for it any more, also if no phone looks.
-async fn take_back(site: Arc<Site>) {
+pub(super) async fn take_back(site: Arc<Site>) {
     sleep(PATIENCE).await;
     let now = (site.links.now)().steady;
     if let Some(system) = &mut lock(&site.state).system {
@@ -806,17 +805,22 @@ impl Site {
             visit.found = Some(self.find(text, visit.lang.clone()).await);
         }
         if visit.path == ABOUT && visit.under_way().is_none() {
-            let (answer, version) = oneshot::channel();
-            (self.links.newest)(Box::new(|version| {
-                let _ = answer.send(version); // it may be too late
-            }));
-            let version = timeout(NEWEST_LIMIT, version).await;
-            visit.newest = version.ok().and_then(Result::ok).flatten();
+            visit.newest = self.newest().await;
         }
         match pages::show(&visit) {
             Some(page) => Html(page).into_response(),
             None => (StatusCode::NOT_FOUND, Html(pages::missing(&visit))).into_response(),
         }
+    }
+
+    /// The newest version of Inkberry. None: nobody has said it in time.
+    pub async fn newest(&self) -> Option<Version> {
+        let (answer, version) = oneshot::channel();
+        (self.links.newest)(Box::new(|version| {
+            let _ = answer.send(version); // it may be too late
+        }));
+        let version = timeout(NEWEST_LIMIT, version).await;
+        version.ok().and_then(Result::ok).flatten()
     }
 
     pub fn phone(&self, headers: &HeaderMap) -> Option<Phone> {
