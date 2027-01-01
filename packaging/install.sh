@@ -71,12 +71,13 @@ main() {
   [ -z "$panel" ] || [ $action = install ] || fail "$USAGE"
   [ "$(id -u)" = 0 ] || fail "This needs the rights of the administrator: put sudo before sh."
 
-  umask 022
   # Before the traps: clean_up would take away what the other one is working on.
   if [ -z "$no_start" ]; then
+    umask 077 # the program could hold it if it could read it
     exec 9>$LOCK
     flock --timeout 10 9 || fail "Another installation is running. Wait until it has ended, then repeat the command."
   fi
+  umask 022
   trap 'exit 1' HUP INT TERM
   trap clean_up EXIT
   check_card

@@ -33,7 +33,9 @@ main() {
 
 # No installation may be running.
 lock() {
+  umask 077 # the program could hold it if it could read it
   exec 9>/run/inkberry.lock
+  umask 022
   flock --nonblock 9
 }
 

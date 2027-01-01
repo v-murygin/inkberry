@@ -614,6 +614,16 @@ EOF
   word "failed-$wish"
 done
 
+# Otherwise a program that somebody has taken over could keep every update away, in the terminal too.
+running_board "the lock is not for the program"
+holds_lock() { runuser -u _inkberry -- flock --nonblock /run/inkberry.lock true 2>/dev/null; }
+if holds_lock; then complain "the program can hold the lock of the installer"; fi
+rm /run/inkberry.lock # as after a start of the board
+wish other
+helps
+there /run/inkberry.lock
+if holds_lock; then complain "the program can hold the lock of the script"; fi
+
 running_board "a wish that nobody knows"
 for name in updates offf "off restart" .off; do
   wish "$name"
