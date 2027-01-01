@@ -232,7 +232,7 @@ A plugin comes from its link, from a ZIP file or from the list, and all three go
 - Every page works without script, except for adding photos.
 - **A form is one change.** It is compared with what its page showed, so that two phones do not overwrite each other. One thread applies the changes in order, saves them, and then tells the main loop.
 - **Settings follow the panel.** Its description says what it can do, and the pages show only what applies. No code asks for a model by name. Settings that no longer fit are kept but hidden, so that going back loses nothing.
-- **Nobody comes in without the panel.** Its code counts once and for 10 minutes. On a notice it counts as long as the picture stands, because a new one every ten minutes would flash all night.
+- **Nobody comes in without the panel.** Its code counts once and for 10 minutes. On a notice it counts as long as the picture stands, because a new one every ten minutes would flash all night. If the panel is missing, only devices that are signed in already get in, and no code is made for others.
 - **Changes come only from signed-in devices and from our own pages,** and no GET changes anything. Host names that are not the board's are refused. Otherwise other websites could reach it through the browser, and a plugin through its sources.
 - **The program has no rights over the system.** To switch the board off or restart it, it leaves an empty file in `/run/inkberry`. systemd sees it and starts `packaging/system.sh` as root, which knows these two names and reads nothing else. It answers with a word in `/run/inkberry-system`: what it does, or that it has failed at this wish. A wish that nobody takes within 15 seconds is taken back, so that no board goes off when nobody expects it any more.
 - **In its first five minutes a board refuses to go off.** The script checks this, not the page. Otherwise a stolen sign-in could switch it off after every start, before its owner can remove that phone.
@@ -255,6 +255,7 @@ A plugin comes from its link, from a ZIP file or from the list, and all three go
 - Settings are TOML that a person can read, states are JSON. The folder is open only to the user of the program.
 - A file is written beside the old one, flushed and then renamed. The last good copy stays as `.old`, a damaged file as `.bad`.
 - `told.json` has the address that a panel without buttons has shown last, and in which start of the board. It is written before the refresh, so a program that keeps failing does not show Home each time. It is no setting and may be lost.
+- `panel.json` holds the name of the panel that was recognised last. It is no setting either.
 - Unknown keys are kept and written back, so that an older version or a plugin that is gone loses nothing.
 - A mistake in the settings is reported with its line and key, never with the value.
 
@@ -267,6 +268,7 @@ Each panel is a file in `panels/` with its size in dots and inches, palette, pin
 - The program waits up to 40 seconds for a refresh, or longer if the file says so, since the cold makes it slower. A panel that never says that it is busy gets this time in full.
 - Only the pins that the file names are touched. Buttons are not taken for granted: on some boards the same pin means something else.
 - `tested = true` is only for a panel that somebody has seen working.
+- **If the panel is missing** at the start or cannot be opened, the pages open all the same, with the size and colours of the panel that was chosen or recognised last. Nothing is sent to a panel that is not recognised. The program looks every 10 seconds, without requesting a pin, and starts itself anew once the panel is there. Before the first phone has signed in, it ends with an error instead.
 - **A mat** can cover the edge of the picture. A page is then as large as what the mat leaves, so everything that is drawn or cropped for the panel fits by itself, and `run` puts a white edge around the finished picture, before it is compared with the last one and shown on the phone. The sides are those that one sees and do not turn with the panel. Small panels have no margins: the code on Home would become too small to read, and nobody could sign in and take them back.
 - When the program is stopped, it lets a refresh finish first.
 

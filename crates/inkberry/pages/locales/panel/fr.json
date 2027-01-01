@@ -31,6 +31,7 @@
     "wait_many": "Un code vient d’être affiché. Vous pourrez en redemander un dans {{count}} de minutes.",
     "wait_other": "Un code vient d’être affiché. Vous pourrez en redemander un dans {{count}} minutes.",
     "wait_not": "Vous ne voulez pas attendre ? Maintenez le bouton {{button}} du cadre enfoncé pendant environ une seconde : cela marche toujours.",
+    "no_panel": "Le code de connexion apparaît sur le panneau, donc aucun nouveau téléphone ne peut se connecter pour l’instant. Un téléphone déjà connecté indique quoi faire.",
     "let_in": "Autoriser ce téléphone ?",
     "let_in_what": "Il pourra ensuite modifier tout ce que le panneau affiche. Vous pouvez retirer le téléphone dans les réglages.",
     "picture": "Sur le panneau, à gauche, un code carré et 8 chiffres en dessous",

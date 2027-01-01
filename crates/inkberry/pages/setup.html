@@ -40,7 +40,11 @@
 {%- elif step == "empty" -%}
 <div class="home">
 <div class="now">{{ p.head(t("empty.title"), t("empty.what")) }}</div>
+{%- if no_panel %}
+{% call p.panel("/picture", no_panel) %}<p class="said">{{ no_panel }}{{ t("stop") }}<a href="/settings/problems">{{ t("side.what") }}</a></p>{% endcall %}
+{%- else %}
 {% call p.panel("/img/code.svg", t("sign_in.picture")) %}<p class="said quiet">{{ t("empty.meanwhile") }}</p>{% endcall %}
+{%- endif %}
 <div class="side"></div>
 <section class="part"><h2>{{ t("empty.add") }}</h2><ul class="shelf six">
 {%- for its in plugins -%}

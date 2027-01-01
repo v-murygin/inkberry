@@ -206,6 +206,21 @@
       "what": "O pequeno computador atrás da moldura funciona, mas o painel não responde a ele.",
       "meanwhile": "A imagem antiga fica na parede, mesmo sem energia. Tire o painel da tomada. Verifique se ele está bem encaixado no computador. Ligue-o na tomada de novo."
     },
+    "no_panel": {
+      "title": "O painel não foi encontrado",
+      "what": "O pequeno computador atrás da moldura funciona, mas não encontra o painel.",
+      "meanwhile": "A última imagem fica na parede. Tire o painel da tomada, encaixe-o bem em todos os pinos e ligue-o na tomada de novo. Até lá, o Inkberry continua procurando."
+    },
+    "other_panel": {
+      "title": "Este é outro painel",
+      "what": "O painel no pequeno computador não é o escolhido, ou o Inkberry ainda não o conhece. Nada é enviado a ele.",
+      "meanwhile": "Coloque o painel antigo de volta. Para usar o novo, instale o Inkberry de novo com --panel ask no fim da linha. As configurações são mantidas."
+    },
+    "taken": {
+      "title": "Não é possível acessar o painel",
+      "what": "Outro programa usa o painel, ou a conexão dele está desativada no pequeno computador.",
+      "meanwhile": "Feche o outro programa, por exemplo o InkyPi. Se não houver nenhum, instale o Inkberry de novo: as configurações são mantidas. O Inkberry continua tentando."
+    },
     "clock": {
       "title": "O painel não sabe que horas são",
       "what": "Normalmente ele pega a hora na internet, mas não conseguiu depois de ser ligado.",
@@ -237,6 +252,7 @@
       "meanwhile": "O painel funciona com o que sobrou. Se acontecer de novo, talvez o cartão de memória esteja gasto."
     },
     "author": "Para o autor do plugin",
+    "report": "O que o programa informa",
     "act": {
       "show": "Tentar agora",
       "settings": "Abrir os ajustes dele",

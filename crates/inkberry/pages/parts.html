@@ -149,7 +149,7 @@
 {%- macro trouble(its, heading) -%}
 {%- if heading == "h2" %}<h2>{{ its.title }}</h2>{% else %}<h3>{{ its.title }}</h3>{% endif -%}
 <p>{{ its.what }}{% if its.since %}{{ t("space") }}{{ its.since }}{% endif %}</p><p class="quiet">{{ its.meanwhile }}</p>
-{%- if its.author %}<details class="author"><summary>{{ t("problems.author") }}</summary><pre lang="en">{{ its.author }}</pre></details>{% endif -%}
+{%- if its.author %}<details class="author"><summary>{{ its.fold }}</summary><pre lang="en">{{ its.author }}</pre></details>{% endif -%}
 {%- if its.act -%}
 {%- if its.act.name -%}
 <form class="dos{% if its.act.needs_script %} scripted{% endif %}" method="post" action="{{ its.act.address }}"><button class="do main" name="{{ its.act.name }}" value="{{ its.act.value }}">{{ its.act.label }}</button></form>

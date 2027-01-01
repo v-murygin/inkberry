@@ -7,6 +7,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
+use axum::http::header::LOCATION;
 use inkberry::plugins::open_beside;
 use inkberry::problems::{Cause, Kind, Problem, Topic};
 use inkberry_core::app::{Blink, Feed, Missing, Notice, Page};
@@ -15,7 +16,7 @@ use inkberry_core::settings::{Hours, Screen, Settings};
 use jiff::civil::{Date, date, time};
 use serde_json::json;
 
-use common::{World, setup};
+use common::{World, lose_panel, setup};
 
 const TODAY: Date = date(2026, 12, 29);
 
@@ -768,4 +769,98 @@ fn the_panel_says_who_has_it() {
     (state.taken_over, state.by_hand) = (None, None);
     drop(state);
     assert!(!now(&world).2, "the list");
+}
+
+#[test]
+fn without_the_panel_the_page_says_what_to_do() {
+    let world = world();
+    lose_panel(&world, Kind::Taken);
+    {
+        let mut state = world.state.lock().unwrap();
+        let slow = problem(Topic::Screen("tasks".to_owned()), Kind::TookTooLong);
+        state.problems.push(slow);
+        state.setup.settings.place = None;
+        let live = &mut *world.live.lock().unwrap();
+        (live.page, live.status.screen) = (None, None);
+    }
+    for labels in [&["Next", "Hours", "", "Calendar"][..], &[]] {
+        buttons(&world, labels);
+        for address in ["/", "/?code=asked"] {
+            let (title, lead, back) = {
+                let page = get(&world, address);
+                let now = between(&page, "id=\"now\"", "</div>");
+                let back = between(now, "id=\"back\"", ">");
+                (
+                    between(now, "<h1>", "</h1>").to_owned(),
+                    between(now, "id=\"till\">", "</p>").to_owned(),
+                    !back.contains("hidden"),
+                )
+            };
+            assert_eq!(title, "The panel cannot be reached");
+            assert!(lead.starts_with("Another program uses the panel, or"));
+            assert!(lead.contains("switched off on the small computer. Stop the"));
+            assert!(!back);
+        }
+        let page = get(&world, "/");
+        assert!(page.contains("src=\"/picture?0\""));
+        for gone in [
+            "/code",
+            "Draw it again",
+            "name=\"do\" value=\"next\"",
+            "data-key",
+        ] {
+            assert!(!page.contains(gone), "{gone}");
+        }
+        assert!(!page.contains("on the frame"));
+        let stays = between(&page, "id=\"stays\">", "</p>");
+        assert_eq!(stays, "This works again as soon as the panel answers.");
+        // The title says it already.
+        let wrong = between(&page, "class=\"wrong\"", "</div>");
+        assert!(
+            wrong.contains("“Tasks”: takes too long to draw."),
+            "{wrong}"
+        );
+        assert!(!wrong.contains("cannot be reached"), "{wrong}");
+
+        // One that waits for a place can get it now as well.
+        let places = shelf(&page);
+        assert_leads_to(&places[0], "weather");
+        for place in &places[1..4] {
+            assert!(place.contains(" disabled"), "{place}");
+        }
+        assert!(places[1].contains("src=\"/tiles/calendar\""));
+        assert!(!places[1].contains("Cannot be shown now"), "it can");
+        assert!(places[3].contains("Cannot be shown now"));
+    }
+    assert!(world.get("/").text().contains("\"lacks_panel\":true"));
+    world.state.lock().unwrap().problems.clear();
+    assert!(world.get("/").text().contains("\"lacks_panel\":false"));
+}
+
+/// Nothing offers what cannot happen.
+#[test]
+fn without_the_panel_no_page_shows_something_on_it() {
+    let world = world();
+    let get = |address: &str| world.get(address).text().replace("&#x2f;", "/");
+    for (address, offer) in [
+        ("/plugins/today", "form=\"show\""),
+        ("/plugins/today/added", "name=\"show\""),
+        ("/settings/phones", "action=\"/code\""),
+    ] {
+        world.state.lock().unwrap().problems.clear();
+        let page = get(address);
+        assert!(page.contains(offer), "{address}: {page}");
+        lose_panel(&world, Kind::NotFound);
+        let page = get(address);
+        assert!(!page.contains(offer), "{address}: {page}");
+    }
+    let phones = get("/settings/phones");
+    assert!(phones.contains("no new phone can sign in now"), "{phones}");
+    assert_eq!(world.get("/setup/done").header(LOCATION), "/");
+
+    world.state.lock().unwrap().setup.settings.screens.clear();
+    let page = get("/");
+    assert!(page.contains("No plugins yet"), "{page}");
+    assert!(page.contains("The panel is not found. <a href=\"/settings/problems\">"));
+    assert!(!page.contains("code.svg"), "{page}");
 }

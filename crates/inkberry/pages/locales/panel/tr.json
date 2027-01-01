@@ -30,6 +30,7 @@
     "wait_one": "Az önce bir kod gösterildi. {{count}} dakika sonra yeniden isteyebilirsiniz.",
     "wait_other": "Az önce bir kod gösterildi. {{count}} dakika sonra yeniden isteyebilirsiniz.",
     "wait_not": "Beklemek istemiyor musunuz? Çerçevedeki {{button}} düğmesini yaklaşık bir saniye basılı tutun: bu her zaman çalışır.",
+    "no_panel": "Giriş kodu panelde görünür, bu yüzden şu anda yeni bir telefon giriş yapamaz. Giriş yapmış olan bir telefon ne yapılacağını gösterir.",
     "let_in": "Bu telefona izin verilsin mi?",
     "let_in_what": "O zaman panelin gösterdiği her şeyi değiştirebilir. Telefonu ayarlardan kaldırabilirsiniz.",
     "picture": "Panelin solunda kare kod, altında 8 rakam",

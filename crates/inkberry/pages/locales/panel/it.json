@@ -31,6 +31,7 @@
     "wait_many": "Un codice è stato mostrato poco fa. Potrai chiederne un altro tra {{count}} di minuti.",
     "wait_other": "Un codice è stato mostrato poco fa. Potrai chiederne un altro tra {{count}} minuti.",
     "wait_not": "Non vuoi aspettare? Tieni premuto il pulsante {{button}} sulla cornice per circa un secondo: funziona sempre.",
+    "no_panel": "Il codice per l’accesso appare sul pannello, quindi ora nessun nuovo telefono può accedere. Un telefono che ha già fatto l’accesso mostra che cosa fare.",
     "let_in": "Autorizzare questo telefono?",
     "let_in_what": "Potrà cambiare tutto quello che il pannello mostra. Puoi rimuovere il telefono nelle impostazioni.",
     "picture": "Sul pannello, a sinistra, un codice quadrato e sotto 8 cifre",

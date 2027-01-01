@@ -40,7 +40,8 @@ use serde_json::{Map, Value, json};
 
 use common::{
     ADDRESSES, Answer, Call, RATES, RATES_PLACE, RATES_TEXTS, World, from_file, from_link, have,
-    listed, page, picture, plugin, setup, trial, with_calendars, with_inputs, with_system, words,
+    listed, lose_panel, page, picture, plugin, setup, trial, with_calendars, with_inputs,
+    with_system, words,
 };
 
 const PAGES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/pages");
@@ -2436,7 +2437,8 @@ fn a_place_is_a_question() {
 
 /// Serves the site with a made-up board, to look at it: `cargo test -p inkberry --test site -- --ignored
 /// --nocapture look_at_the_pages`. `PORT` names the port, `STATE` what is wrong: `problems`, `refused`,
-/// `located`, `calendars`, `system` for a board that can be switched off, and `LANGUAGE` the language.
+/// `located`, `calendars`, `system` for a board that can be switched off, `missing` for one without
+/// its panel, and `LANGUAGE` the language.
 #[test]
 #[ignore = "serves the pages until it is stopped"]
 fn look_at_the_pages() {
@@ -2449,6 +2451,9 @@ fn look_at_the_pages() {
     if state == "system" {
         let (wishes, word) = with_system(&world);
         println!("{} and {}", wishes.display(), word.display());
+    }
+    if state == "missing" {
+        lose_panel(&world, Kind::NotFound);
     }
     if state == "refused" {
         *world.saved.lock().unwrap() = Err(Refusal::Changed);
@@ -2954,5 +2959,27 @@ fn a_panel_without_buttons_reads_of_none() {
         let [name, how] = ["pages.panel", "setup.others_how_plain"].map(|key| text(key).unwrap());
         assert!(how.contains(&name), "{lang}: {how}");
         assert!(read(&world, "/setup/ready").contains(&how), "{lang}");
+    }
+}
+
+#[test]
+fn without_the_panel_nothing_changes_on_it() {
+    let world = with_inputs("no-panel");
+    for draws in [Some(true), None] {
+        *world.saved.lock().unwrap() = Ok(Saved {
+            screen: None,
+            draws,
+        });
+        let save = |settings: &str| {
+            let form =
+                format!("change=screen&seen=7&id=note&plugin=note{settings}&input.text=Hello");
+            let answer = world.post("/change", &fresh(&world, &form));
+            answer.header(LOCATION).to_owned()
+        };
+        world.state.lock().unwrap().problems.clear();
+        assert_eq!(save("&settings.at_once=on"), "/plugins/note?saved=draws");
+        lose_panel(&world, Kind::NotFound);
+        assert_eq!(save("&settings.at_once=on"), "/plugins/note?saved=still");
+        assert_eq!(save(""), "/plugins/note?saved=still");
     }
 }

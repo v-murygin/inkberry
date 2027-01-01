@@ -143,6 +143,9 @@ impl Live {
             self.status.buttons = buttons(&panel, &[]);
         }
         self.panel = panel;
+        if self.status.version == 0 {
+            self.picture = blank(self.panel.whole(), self.panel.palette);
+        }
     }
 
     /// The panel shows another picture or begins to draw it, a PNG file. Gives the last one.

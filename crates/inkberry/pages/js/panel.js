@@ -30,7 +30,7 @@ async function renew() {
   if (!answer?.ok) return;
   const page = new DOMParser().parseFromString(await answer.text(), "text/html"), next = JSON.parse($("#data", page)?.textContent || "{}");
   if (mine !== turn) return;
-  if (!next.status || next.today !== data.today) return location.reload();
+  if (!next.status || next.today !== data.today || next.lacks_panel !== data.lacks_panel) return location.reload();
   const said = $("#said"), told = said.textContent, turned = ["screen", "drawing", "version"].some(k => status[k] !== next.status[k]), blinked = status.blinks !== next.status.blinks;
   const last = status.screen, is_new = next.status.screen !== last, moves = is_new && look == null, wall = spot(pic), up = moves && print(next.status.screen), from = up && spot(up);
   Object.assign(data, next); ({ status } = next); fresh = $("#now", page); room.tell(page);

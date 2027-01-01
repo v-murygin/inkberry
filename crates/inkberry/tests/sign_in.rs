@@ -11,7 +11,7 @@ use axum::http::header::{CONTENT_TYPE, LOCATION, SET_COOKIE};
 use inkberry::problems::{Cause, Kind, Problem, Topic};
 use inkberry_core::app::{Command, Event};
 
-use common::{ADDRESSES, Answer, Call, World, setup};
+use common::{ADDRESSES, Answer, Call, World, lose_panel, setup};
 
 /// The address from which `World::ask` comes.
 const PHONE: [u8; 4] = [192, 0, 2, 20];
@@ -390,4 +390,45 @@ fn the_drawing_holds_no_code() {
     assert_eq!(answer.status, StatusCode::OK);
     let picture = answer.text();
     assert!(picture.starts_with("<svg ") && !picture.contains("<text"));
+}
+
+/// A stranger learns neither more nor which of the three it is.
+#[test]
+fn nobody_new_comes_in_without_the_panel() {
+    let mut pages = Vec::new();
+    for kind in [Kind::NotFound, Kind::OtherPanel, Kind::Taken] {
+        let world = world();
+        let code = show_code(&world, false);
+        lose_panel(&world, kind);
+        for (method, address, form) in [
+            ("GET", "/".to_owned(), String::new()),
+            ("GET", "/?code=asked".to_owned(), String::new()),
+            ("GET", "/settings".to_owned(), String::new()),
+            ("GET", format!("/c/{code}"), String::new()),
+            ("POST", "/sign-in".to_owned(), format!("code={code}")),
+            ("POST", "/sign-in".to_owned(), "code=1".to_owned()),
+        ] {
+            let answer = world.ask(method, &address, "", &form);
+            assert_eq!(answer.status, StatusCode::UNAUTHORIZED, "{address}");
+            assert_eq!(answer.header(SET_COOKIE), "");
+            let page = text(&answer);
+            assert!(page.contains("<h1>The panel is not found</h1>"), "{page}");
+            assert!(page.contains("no new phone can sign in now"), "{page}");
+            for part in ["<form", "<button", "/code", "code.svg", "pin 8", &code] {
+                assert!(!page.contains(part), "{address}: {part} in {page}");
+            }
+            pages.push(page);
+        }
+        // Also for a phone that is signed in.
+        for answer in [post(&world, "/code", ""), world.post("/code", "")] {
+            assert_eq!(answer.header(LOCATION), "/");
+        }
+        assert_eq!(world.calls(), []);
+
+        let answer = world.get(&format!("/c/{code}"));
+        assert_eq!(answer.header(LOCATION), "/", "it is signed in");
+        assert_eq!(world.get("/").status, StatusCode::OK);
+    }
+    pages.dedup();
+    assert_eq!(pages.len(), 1);
 }

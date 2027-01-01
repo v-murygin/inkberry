@@ -891,6 +891,16 @@ pub fn broken(name: &str, kind: Kind) -> Problem {
     }
 }
 
+/// The program runs without its panel.
+pub fn lose_panel(world: &World, kind: Kind) {
+    world.state.lock().unwrap().problems = vec![Problem {
+        topic: Topic::Panel,
+        cause: Cause::new(kind, "pin 8 is in use"),
+        since: Some("2026-12-28T20:40:00Z".parse().unwrap()),
+        kept: None,
+    }];
+}
+
 /// Which plugins the list has: this many, called `Plugin 1` and so on.
 pub fn listed(count: usize) -> Vec<others::Entry> {
     let words = |text: String| [("en".to_owned(), text)].into();

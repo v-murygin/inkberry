@@ -127,6 +127,11 @@ pub struct State {
 }
 
 impl State {
+    /// Whether the program runs without its panel, see `Problem::lacks_panel`.
+    pub fn lacks_panel(&self) -> bool {
+        self.problems.iter().any(Problem::lacks_panel)
+    }
+
     /// Whether a plugin has a picture now. If not, the loop need not be asked for one.
     pub fn draws(&self, id: &str) -> bool {
         let its = self.setup.screen(id);
@@ -640,7 +645,11 @@ impl Site {
         let answer = Box::new(|result| drop(answer.send(result))); // the phone may have gone
         (self.links.change)((edit, answer));
         let nobody = Refusal::NotSaved("nobody has answered".to_owned());
-        answered.await.unwrap_or(Err(nobody))
+        let mut saved = answered.await.unwrap_or(Err(nobody))?;
+        if lock(&self.state).lacks_panel() {
+            saved.draws = Some(false);
+        }
+        Ok(saved)
     }
 
     /// Changes what a form says, and sends what was typed into its plugin. A mistake in one of the
@@ -715,7 +724,8 @@ impl Site {
         let answer = Box::new(|result| drop(answer.send(result))); // the phone may have gone
         (self.links.enter)((screen, entry, answer));
         let nobody = Refusal::NotSaved("nobody has answered".to_owned());
-        answered.await.unwrap_or(Err(nobody))
+        let draws = answered.await.unwrap_or(Err(nobody))?;
+        Ok(draws && !lock(&self.state).lacks_panel())
     }
 
     /// Looks for places first, if the page wants some.

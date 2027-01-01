@@ -206,6 +206,21 @@
       "what": "Le petit ordinateur derrière le cadre fonctionne, mais le panneau ne lui répond pas.",
       "meanwhile": "L’ancienne image reste au mur, même sans courant. Débranchez le panneau. Vérifiez qu’il est bien enfoncé sur l’ordinateur. Rebranchez-le."
     },
+    "no_panel": {
+      "title": "Le panneau est introuvable",
+      "what": "Le petit ordinateur derrière le cadre fonctionne, mais il ne trouve pas le panneau.",
+      "meanwhile": "La dernière image reste au mur. Débranchez le panneau, enfoncez-le bien sur toutes ses broches, puis rebranchez-le. D’ici là, Inkberry continue de le chercher."
+    },
+    "other_panel": {
+      "title": "C’est un autre panneau",
+      "what": "Le panneau branché sur le petit ordinateur n’est pas celui qui a été choisi, ou Inkberry ne le connaît pas encore. Rien ne lui est envoyé.",
+      "meanwhile": "Remettez l’ancien panneau. Pour utiliser le nouveau, réinstallez Inkberry avec --panel ask à la fin de la ligne. Les réglages sont conservés."
+    },
+    "taken": {
+      "title": "Le panneau est inaccessible",
+      "what": "Un autre programme utilise le panneau, ou sa connexion est désactivée sur le petit ordinateur.",
+      "meanwhile": "Arrêtez l’autre programme, par exemple InkyPi. S’il n’y en a pas, réinstallez Inkberry : les réglages sont conservés. Inkberry continue d’essayer."
+    },
     "clock": {
       "title": "Le panneau ne connaît pas l’heure",
       "what": "D’habitude, il la prend sur internet, mais il n’a pas pu le faire après sa mise en marche.",
@@ -237,6 +252,7 @@
       "meanwhile": "Le panneau fonctionne avec ce qui reste. Si cela se reproduit, la carte mémoire est peut-être usée."
     },
     "author": "Pour l’auteur du plugin",
+    "report": "Ce que signale le programme",
     "act": {
       "show": "Réessayer maintenant",
       "settings": "Ouvrir ses réglages",

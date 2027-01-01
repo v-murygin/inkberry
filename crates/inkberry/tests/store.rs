@@ -269,6 +269,22 @@ fn what_was_told_may_be_lost() {
 }
 
 #[test]
+fn the_last_panel_is_remembered() {
+    let folder = folder("panel");
+    let store = store(&folder, &[]);
+    assert_eq!(store.panel(), None);
+    for id in ["inky-what-red", "waveshare-7.5-v2"] {
+        store.save_panel(id).unwrap();
+        assert_eq!(store.panel().as_deref(), Some(id));
+    }
+    assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
+    for damaged in ["", "\"inky", "{}"] {
+        fs::write(folder.join("panel.json"), damaged).unwrap();
+        assert_eq!(store.panel(), None, "{damaged}");
+    }
+}
+
+#[test]
 fn only_the_owner_can_read_it() {
     let folder = folder("owner").join("data");
     let mode = |path: &Path| path.metadata().unwrap().permissions().mode() & 0o777;

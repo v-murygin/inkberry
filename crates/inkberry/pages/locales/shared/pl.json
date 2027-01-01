@@ -209,6 +209,21 @@
       "what": "Mały komputer za ramką działa, ale panel mu nie odpowiada.",
       "meanwhile": "Na ścianie zostaje stary obraz, nawet bez prądu. Odłącz panel od prądu. Sprawdź, czy mocno siedzi na komputerze. Podłącz go ponownie."
     },
+    "no_panel": {
+      "title": "Nie znaleziono panelu",
+      "what": "Mały komputer za ramką działa, ale nie znajduje panelu.",
+      "meanwhile": "Na ścianie zostaje ostatni obraz. Odłącz panel od prądu, dociśnij go mocno na wszystkich pinach i podłącz ponownie. Do tego czasu Inkberry sam szuka go dalej."
+    },
+    "other_panel": {
+      "title": "To jest inny panel",
+      "what": "Panel na małym komputerze nie jest tym, który wybrano, albo Inkberry jeszcze go nie zna. Nic nie jest do niego wysyłane.",
+      "meanwhile": "Załóż z powrotem stary panel. Aby używać nowego, zainstaluj Inkberry jeszcze raz z --panel ask na końcu wiersza. Ustawienia zostają."
+    },
+    "taken": {
+      "title": "Brak połączenia z panelem",
+      "what": "Inny program używa panelu albo jego złącze jest wyłączone na małym komputerze.",
+      "meanwhile": "Zatrzymaj ten program, na przykład InkyPi. Jeśli żadnego nie ma, zainstaluj Inkberry jeszcze raz: ustawienia zostają. Inkberry sam próbuje dalej."
+    },
     "clock": {
       "title": "Panel nie wie, która godzina",
       "what": "Zwykle pobiera czas z internetu, ale po włączeniu to się nie udało.",
@@ -240,6 +255,7 @@
       "meanwhile": "Panel działa z tym, co zostało. Jeśli to się powtórzy, karta pamięci może być zużyta."
     },
     "author": "Dla autora wtyczki",
+    "report": "Co zgłasza program",
     "act": {
       "show": "Spróbuj teraz",
       "settings": "Otwórz jej ustawienia",

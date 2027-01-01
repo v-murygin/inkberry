@@ -17,7 +17,9 @@ use inkberry_core::manifest::Manifest;
 use inkberry_core::settings::{Calendar, Link, Settings};
 use serde_json::{Value, json};
 
-use common::{ADDRESSES, Answer, CLUB, Call, FAMILY, WORK, World, screen, trial, with_calendars};
+use common::{
+    ADDRESSES, Answer, CLUB, Call, FAMILY, WORK, World, lose_panel, screen, trial, with_calendars,
+};
 
 /// Everything that a page may show of these links is the name of the site.
 const SECRETS: [&str; 3] = ["private-family", "secret-work", "secret-club"];
@@ -426,6 +428,9 @@ fn every_provider_has_its_steps() {
     ] {
         assert!(google.contains(part), "{part}");
     }
+    lose_panel(&world, Kind::NotFound);
+    assert!(!page(&world, &format!("{ADD}/google")).contains("/code"));
+    world.state.lock().unwrap().problems.clear();
     world.state.lock().unwrap().setup.panel.buttons.clear();
     assert!(!page(&world, &format!("{ADD}/google")).contains("on the frame"));
     assert_eq!(

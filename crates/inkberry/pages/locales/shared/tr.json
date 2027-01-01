@@ -203,6 +203,21 @@
       "what": "Çerçevenin arkasındaki küçük bilgisayar çalışıyor, ama panel ona yanıt vermiyor.",
       "meanwhile": "Elektrik olmasa bile duvarda eski resim kalır. Panelin fişini çekin. Bilgisayara sıkıca oturduğunu kontrol edin. Fişi yeniden takın."
     },
+    "no_panel": {
+      "title": "Panel bulunamadı",
+      "what": "Çerçevenin arkasındaki küçük bilgisayar çalışıyor, ama paneli bulamıyor.",
+      "meanwhile": "Duvarda son resim kalır. Fişi çekin, paneli tüm pinlerine sıkıca oturtun ve fişi yeniden takın. O zamana kadar Inkberry kendiliğinden aramayı sürdürür."
+    },
+    "other_panel": {
+      "title": "Bu başka bir panel",
+      "what": "Küçük bilgisayardaki panel seçilen panel değil ya da Inkberry onu henüz tanımıyor. Ona hiçbir şey gönderilmez.",
+      "meanwhile": "Eski paneli geri takın. Yenisini kullanmak için satırın sonuna --panel ask ekleyerek Inkberry’yi yeniden kurun. Ayarlar korunur."
+    },
+    "taken": {
+      "title": "Panele ulaşılamıyor",
+      "what": "Paneli başka bir program kullanıyor ya da küçük bilgisayarda bağlantısı kapalı.",
+      "meanwhile": "Diğer programı, örneğin InkyPi’yi durdurun. Böyle bir program yoksa Inkberry’yi yeniden kurun: ayarlar korunur. Inkberry kendiliğinden denemeyi sürdürür."
+    },
     "clock": {
       "title": "Panel saati bilmiyor",
       "what": "Saati genellikle internetten alır, ama açıldıktan sonra alamadı.",
@@ -234,6 +249,7 @@
       "meanwhile": "Panel elde kalanlarla çalışıyor. Bu tekrarlanırsa hafıza kartı eskimiş olabilir."
     },
     "author": "Eklentinin yazarı için",
+    "report": "Programın bildirdiği",
     "act": {
       "show": "Şimdi dene",
       "settings": "Ayarlarını aç",

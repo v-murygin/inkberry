@@ -32,6 +32,7 @@
     "wait_many": "Kod pokazano przed chwilą. Możesz poprosić ponownie za {{count}} minut.",
     "wait_other": "Kod pokazano przed chwilą. Możesz poprosić ponownie za {{count}} minuty.",
     "wait_not": "Nie chcesz czekać? Przytrzymaj przycisk {{button}} na ramce przez około sekundę: to działa zawsze.",
+    "no_panel": "Kod do logowania pojawia się na panelu, więc teraz nie zaloguje się żaden nowy telefon. Telefon, który jest już zalogowany, pokazuje, co zrobić.",
     "let_in": "Wpuścić ten telefon?",
     "let_in_what": "Będzie można na nim zmieniać wszystko, co pokazuje panel. Telefon można usunąć w ustawieniach.",
     "picture": "Na panelu po lewej kwadratowy kod, a pod nim 8 cyfr",
