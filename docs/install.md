@@ -89,7 +89,7 @@ A panel can serve only one program. When the installer finds InkyPi, or another 
 sudo systemctl disable --now inkypi
 ```
 
-InkyPi stays installed and keeps its settings. The way back:
+InkyPi stays installed and keeps its settings. [An AI assistant can bring your plugins over](move.md) with what you have entered there. The way back:
 
 ```sh
 sudo systemctl disable --now inkberry

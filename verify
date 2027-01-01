@@ -1,54 +1,186 @@
 #!/bin/sh
-# Everything a change must pass. On GitHub its parts run side by side: `lint`, and `tests` 1 to 3.
+# What a change must pass: the lints, and the tests of what it touches. On GitHub the parts run side by
+# side, and a release runs them all.
+#
+#   ./verify          what the change since `develop` needs
+#   ./verify quick    the same without the slow tests, which draw thousands of pictures
+#   ./verify all      everything
+#
+# For GitHub: `needed [COMMIT]` and `parts` say what there is to do, `lint` and `tests 1` to `4` do it.
+# These read the answer of `needed` from $NEEDED.
 set -eu
 cd "$(dirname "$0")"
 PATH="$PATH:${CARGO_HOME:-$HOME/.cargo}/bin" # Homebrew's rustup leaves out what cargo installs
 
-# The slowest tests, in two parts that take equally long. The third part is everything else.
-FIRST="weather home check"
-SECOND="today calendar whole"
+# Each tests one built-in plugin and reads no other.
+PLUGINS="calendar note photos_plugin tasks today weather"
+EVERYTHING="lint program $PLUGINS"
+: "${NEEDED=$EVERYTHING}"
 
-lint() {
+# The slowest tests, in parts that take equally long. The fourth part is everything else.
+FIRST="weather"
+SECOND="today calendar whole"
+THIRD="home check tasks render"
+# Left out by `quick`, with those above.
+SLOW="day dev job languages light note photos_plugin pictures run scripts"
+
+# What a file needs: `lint`, the names of tests, and `program` for all tests but those of PLUGINS.
+# A file that nobody has thought of needs everything.
+needs() {
+  case $1 in
+    docs/hardware/*) echo panel ;;
+    docs/plugins/*) echo format ;;
+    docs/images/* | tests/pictures/*) echo pictures ;;
+    plugins/photos/*) echo lint program photos_plugin ;;
+    plugins/*/*)
+      name=${1#plugins/}
+      name=${name%%/*}
+      case " $PLUGINS " in *" $name "*) echo "lint program $name" ;; *) echo "$EVERYTHING" ;; esac
+      ;;
+    crates/*/tests/common/* | crates/*/tests/data/* | crates/*/tests/parts/* | crates/*/tests/programs/*)
+      echo "$EVERYTHING"
+      ;;
+    crates/*/tests/*.rs)
+      name=${1#crates/*/tests/}
+      name=${name%%/*}
+      name=${name%.rs}
+      case $name in *[!a-z0-9_]*) name= ;; esac
+      # A test that is gone cannot be run.
+      if [ -n "$name" ] && [ -f "$1" ]; then echo "lint $name"; else echo "$EVERYTHING"; fi
+      ;;
+    crates/*) echo "$EVERYTHING" ;;
+    docs/* | skills/* | .github/ISSUE_TEMPLATE/* | *.md | LICENSE | .gitignore) ;;
+    *) echo "$EVERYTHING" ;;
+  esac
+}
+
+# What the change since a commit needs, also what is not committed yet. Without a commit: everything.
+needed() {
+  if [ -z "${1-}" ] || ! files=$(
+    git -c core.quotePath=false diff --name-only --no-renames "$1" &&
+      git -c core.quotePath=false ls-files --others --exclude-standard
+  ); then
+    echo "$EVERYTHING"
+    return
+  fi
+  printf '%s\n' "$files" | while IFS= read -r file; do
+    [ -z "$file" ] || needs "$file"
+  done | tr ' ' '\n' | sort -u | tr '\n' ' '
+}
+
+is_needed() {
+  case " $NEEDED " in
+    *" $1 "*) return 0 ;;
+    *" program "*) case " $PLUGINS " in *" $1 "*) return 1 ;; *) return 0 ;; esac ;;
+    *) return 1 ;;
+  esac
+}
+
+# Those of these tests that are needed.
+only() {
+  for name in $1; do
+    if is_needed "$name"; then echo "$name"; fi
+  done
+}
+
+# All tests that are in none of these names.
+others() {
+  for file in crates/*/tests/*.rs crates/*/tests/*/main.rs; do
+    name=${file#crates/*/tests/}
+    name=${name%/main.rs}
+    name=${name%.rs}
+    case " $1 " in *" $name "*) ;; *) echo "$name" ;; esac
+  done | sort -u
+}
+
+part() {
+  case $1 in
+    1) only "$FIRST" ;;
+    2) only "$SECOND" ;;
+    3) only "$THIRD" ;;
+    4) only "$(others "$FIRST $SECOND $THIRD")" ;;
+  esac
+}
+
+fast() {
+  only "$(others "$FIRST $SECOND $THIRD $SLOW")"
+}
+
+lints() {
   cargo fmt --all --check
   cargo clippy --workspace --all-targets --locked -- -D warnings
   cargo clippy -p inkberry --no-default-features --all-targets --locked -- -D warnings
+}
+
+lint() {
+  lints
   cargo test -p inkberry --no-default-features --locked --test scripts --test whole
 }
 
 # Runs the tests with these names, after the other arguments for cargo.
 named() {
-  for name in $1; do
+  names=$1
+  shift
+  for name in $names; do
     set -- "$@" --test "$name"
   done
-  shift
-  cargo test --workspace --locked "$@"
+  if [ $# != 0 ]; then cargo test --workspace --locked "$@"; fi
 }
 
-tests() {
-  case $1 in
-    1) named "$FIRST" ;;
-    2) named "$SECOND" ;;
-    3)
-      rest=
-      for file in crates/*/tests/*.rs crates/*/tests/*/main.rs; do
-        name=${file#crates/*/tests/}
-        name=${name%/main.rs}
-        name=${name%.rs}
-        case " $FIRST $SECOND $rest " in *" $name "*) ;; *) rest="$rest $name" ;; esac
+# As `named`, with the tests that are beside the code and in its comments.
+with_units() {
+  if is_needed program; then
+    named "$1" --lib --bins
+    cargo test --workspace --locked --doc
+  else
+    named "$1"
+  fi
+}
+
+since_develop() {
+  needed "$(git merge-base HEAD origin/develop 2>/dev/null || true)"
+}
+
+say() {
+  case " $NEEDED " in
+    "  ") echo "nothing to test: only texts have changed, or nothing" ;;
+    *" program "*)
+      for name in $PLUGINS; do
+        is_needed "$name" || echo "not needed for this change: $name"
       done
-      named "$rest" --lib --bins
-      cargo test --workspace --locked --doc
       ;;
+    *) echo "needed for this change: $NEEDED" ;;
   esac
 }
 
-case "${1-all} ${2-}" in
+case "${1-} ${2-}" in
+  "needed "*) needed "${2-}"; exit ;;
+  "parts ")
+    parts=
+    if is_needed lint; then parts='"lint"'; fi
+    for number in 1 2 3 4; do
+      if [ -n "$(part $number)" ]; then parts="$parts${parts:+,}\"tests $number\""; fi
+    done
+    echo "[$parts]"
+    exit
+    ;;
   "lint ") lint ;;
-  "tests "[123]) tests "$2" ;;
-  "all ")
-    lint
-    cargo test --workspace --locked
-    if [ "$(uname)" != Linux ]; then
+  "tests "[123]) named "$(part "$2")" ;;
+  "tests 4") with_units "$(part 4)" ;;
+  "quick ")
+    NEEDED=$(since_develop)
+    say
+    if is_needed lint; then lints; fi
+    with_units "$(fast)"
+    echo "verify: passed what is quick. The slow tests run on GitHub, or with ./verify"
+    exit
+    ;;
+  " " | "all ")
+    if [ "${1-}" = all ]; then NEEDED=$EVERYTHING; else NEEDED=$(since_develop); fi
+    say
+    if is_needed lint; then lint; fi
+    with_units "$(only "$(others "")")"
+    if [ "$(uname)" != Linux ] && is_needed lint; then
       if command -v cargo-zigbuild >/dev/null; then
         cargo-zigbuild clippy -p inkberry --all-targets --locked --target aarch64-unknown-linux-gnu.2.36 -- -D warnings
       else
@@ -58,7 +190,7 @@ case "${1-all} ${2-}" in
     fi
     ;;
   *)
-    echo "usage: ./verify [lint | tests 1|2|3]" >&2
+    echo "usage: ./verify [quick | all | lint | tests 1|2|3|4 | parts | needed [COMMIT]]" >&2
     exit 2
     ;;
 esac

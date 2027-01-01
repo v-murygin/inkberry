@@ -8,7 +8,7 @@ use inkberry::store::{Store, Told};
 use inkberry::themes;
 use inkberry::web::auth::Phone;
 use inkberry_core::Map;
-use inkberry_core::settings::Document;
+use inkberry_core::settings::{Document, Source};
 use serde_json::json;
 
 const OLD: &str =
@@ -302,7 +302,17 @@ fn the_files_of_the_last_release_are_understood() {
     assert_eq!(settings.lang.as_deref(), Some("de"));
     assert!(settings.imperial && !settings.fast);
     assert_eq!(settings.place.unwrap().name, "Berlin");
-    assert_eq!(settings.calendars.len(), 1);
+    assert_eq!(settings.accounts.len(), 1);
+    let sources_of_events = settings.calendars.iter().map(|its| &its.source);
+    assert!(matches!(
+        sources_of_events.collect::<Vec<_>>()[..],
+        [
+            Source::Link(_),
+            Source::Account(_),
+            Source::File(_),
+            Source::Holidays(_)
+        ]
+    ));
     assert_eq!(settings.buttons.len(), 1);
     let plugins = settings.screens.iter().map(|screen| screen.plugin.as_str());
     assert_eq!(
