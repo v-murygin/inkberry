@@ -33,8 +33,6 @@ use confine::{CONFINES, confine};
 pub const TIME_LIMIT: Duration = Duration::from_secs(5);
 /// A stop for runaway plugins, not a target.
 pub const MEMORY_LIMIT: usize = 32 << 20;
-/// Below it Home and the notices have a page of their own, `small.html`.
-const SMALL_WIDTH: u32 = 400;
 /// The most bytes of JSON in a reply, and of its state alone.
 const LARGEST_REPLY: usize = 256 << 10;
 const LARGEST_STATE: usize = 64 << 10;
@@ -357,11 +355,17 @@ fn draw_panel(
     Ok(picture)
 }
 
+/// Whether Home and the notices have a page of their own, `small.html`, because the letters of the
+/// normal one would be too small here. Upright it needs less width, but also height.
+fn is_small(request: &JobRequest) -> bool {
+    let Surface { width, height, .. } = request.surface;
+    is_own(&request.plugin.id) && width < if height < 480 { 400 } else { 320 }
+}
+
 /// With labels, with the time of old data, or with both. Home and the notices have none on a small
 /// panel, on which nobody could read it.
 fn has_line(request: &JobRequest) -> bool {
-    let is_small = request.surface.width < SMALL_WIDTH && is_own(&request.plugin.id);
-    !is_small && (!request.line.is_empty() || request.data_from.is_some())
+    !is_small(request) && (!request.line.is_empty() || request.data_from.is_some())
 }
 
 /// The part of the panel that belongs to the plugin: all of it but the line.
@@ -392,6 +396,7 @@ fn of_panel(locale: &Locale, page_lang: &str) -> Value {
         "language": locale.lang,
         "page_language": page_lang,
         "units": units(locale),
+        "clock": if locale.twelve_hours { 12 } else { 24 },
         "place": locale.place,
         "region": locale.region,
         "time_zone": locale.time_zone,

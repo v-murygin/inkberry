@@ -107,6 +107,7 @@ fn a_plugin_reads_the_settings_of_the_panel() {
             .collect::<BTreeSet<_>>()
     };
     let main = [
+        "clock",
         "first_weekday",
         "language",
         "page_language",
@@ -124,6 +125,7 @@ fn a_plugin_reads_the_settings_of_the_panel() {
 
     request.locale.region = Some("US".to_owned());
     request.locale.imperial = true;
+    request.locale.twelve_hours = true;
     let berlin = Place {
         name: "Berlin".to_owned(),
         latitude: 52.52,
@@ -143,7 +145,10 @@ fn a_plugin_reads_the_settings_of_the_panel() {
         title: "Card".to_owned(),
         button: None,
         presses: 1,
-        summary: Some("{{ panel.place.name }} {{ panel.units }} {{ panel.width }}".to_owned()),
+        summary: Some(
+            "{{ panel.place.name }} {{ panel.units }} {{ panel.clock }} {{ panel.width }}"
+                .to_owned(),
+        ),
         texts: Vec::new(),
         settings: Default::default(),
         state: Default::default(),
@@ -160,12 +165,12 @@ fn a_plugin_reads_the_settings_of_the_panel() {
     request.parts = vec![part];
     request.plugin.template = "{{ tiles[0].fact }}".to_owned();
     let filled = fill(&request, &Value::Null).unwrap();
-    assert_eq!(filled.html.trim(), "Tokyo metric");
+    assert_eq!(filled.html.trim(), "Tokyo metric 12");
 
     // One that may not know its place does not get that of the panel.
     request.parts[0].place = None;
     let filled = fill(&request, &Value::Null).unwrap();
-    assert_eq!(filled.html.trim(), "metric");
+    assert_eq!(filled.html.trim(), "metric 12");
 }
 
 /// Changes a text around its values, which stay `{{like_this}}`.
@@ -277,7 +282,7 @@ type Change<'a> = Option<&'a dyn Fn(&str) -> String>;
 /// Draws every sample of our plugins and examples, Home and the notices in every look and shape, and
 /// gives what does not fit. With a change of its texts the language is an invented one. The pictures go into the
 /// folder `LOOK`, if it is set.
-fn wrong_in(lang: &str, change: Change) -> Vec<String> {
+fn wrong_in(lang: &str, change: Change, twelve_hours: bool) -> Vec<String> {
     let words = own_words();
     let mut wrong = Vec::new();
     for (plugin, is_own) in own()
@@ -305,6 +310,7 @@ fn wrong_in(lang: &str, change: Change) -> Vec<String> {
                     for view in views {
                         let mut request = request.clone();
                         request.view.clone_from(&view);
+                        request.locale.twelve_hours = twelve_hours;
                         let what =
                             format!("{} {name} {view:?} {theme} {size:?}", plugin.manifest.id);
                         wrong.extend(wrong_on(&request, photo.clone(), &words, change, &what));
@@ -318,9 +324,15 @@ fn wrong_in(lang: &str, change: Change) -> Vec<String> {
 
 fn examples() -> impl Iterator<Item = Plugin> {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
-    ["countdown", "launches"]
-        .map(|name| read(&folder.join(name)).unwrap())
-        .into_iter()
+    [
+        "countdown",
+        "launches",
+        "departures",
+        "feed",
+        "home-assistant",
+    ]
+    .map(|name| read(&folder.join(name)).unwrap())
+    .into_iter()
 }
 
 fn translated(mut plugin: Plugin, lang: &str, change: Change) -> Plugin {
@@ -370,8 +382,16 @@ fn wrong_on(
 
 #[test]
 fn every_language_fits() {
-    let langs = LOCALES.iter().map(|(lang, _)| wrong_in(lang, None));
+    let langs = LOCALES.iter().map(|(lang, _)| wrong_in(lang, None, false));
     let wrong = langs.collect::<Vec<_>>().concat();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The longest words for the halves of a day, and those that stand before the hour.
+#[test]
+fn a_clock_of_12_hours_fits() {
+    let langs = ["en", "es", "tr", "zh-Hans"];
+    let wrong = langs.map(|lang| wrong_in(lang, None, true)).concat();
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
@@ -382,14 +402,14 @@ fn texts_that_are_40_percent_longer_fit() {
         longer("Wednesday, {{day}} days"),
         "Wednesdaysday, {{day}} daysys"
     );
-    let wrong = wrong_in("en", Some(&longer));
+    let wrong = wrong_in("en", Some(&longer), false);
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 #[test]
 fn chinese_texts_fit() {
     assert_eq!(chinese("Open {{name}}, now."), "面板{{name}}，显示。");
-    let wrong = wrong_in("zh-Hans", Some(&chinese));
+    let wrong = wrong_in("zh-Hans", Some(&chinese), false);
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 

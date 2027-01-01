@@ -12,10 +12,11 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use inkberry::board::{Bench, Board, Clock, choose, draw_partial, run};
+use inkberry::board::{Bench, Board, Clock, choose, draw_partial, named, run, without_panel};
 use inkberry::display::{Wall, Wires, carry_out};
 use inkberry::fetch::{Fetch, FetchError, FetchRequest};
 use inkberry::new::create;
+use inkberry::problems::{Cause, Kind};
 use inkberry::run::Message;
 use inkberry_core::image::Frame;
 use inkberry_core::panel::{Chips, Description, Family, Op, Plan, known};
@@ -225,20 +226,29 @@ fn a_pause_is_kept() {
     assert_eq!(*tried, [(0x06, Duration::ZERO), (0x01, pause)]);
 }
 
+fn chosen(name: Option<&str>, eeprom: Result<[u8; 29], String>) -> Result<Description, Cause> {
+    choose(name.map(|name| named(name).unwrap()), eeprom)
+}
+
 #[test]
 fn a_panel_without_an_eeprom_is_named() {
     let none = || Err("the EEPROM of the panel, /dev/i2c-1: no answer".to_owned());
     for id in ["waveshare-7.3-e", "waveshare-7.5-v2"] {
-        assert_eq!(choose(Some(id), none()).unwrap().id, id);
-        assert_eq!(choose(Some(id), Ok([0xff; 29])).unwrap().id, id);
-        let error = choose(None, none()).unwrap_err();
+        assert_eq!(chosen(Some(id), none()).unwrap().id, id);
+        assert_eq!(chosen(Some(id), Ok([0xff; 29])).unwrap().id, id);
+        let error = chosen(None, none()).unwrap_err();
+        assert_eq!(error.kind, Kind::NotFound);
+        let error = error.text;
         assert!(error.starts_with("the EEPROM of the panel, "), "{error}");
         assert!(
             error.contains("--panel") && error.contains("inkberry panel list"),
             "{error}"
         );
     }
-    let error = choose(Some("waveshare"), none()).unwrap_err();
+    let empty = chosen(None, Ok([0xff; 29])).unwrap_err();
+    assert_eq!(empty.kind, Kind::NotFound);
+    assert_eq!(empty.text, "the EEPROM of the panel is empty");
+    let error = named("waveshare").unwrap_err();
     assert!(error.contains("`waveshare`"), "{error}");
     assert!(error.contains("inkberry panel list"), "{error}");
 }
@@ -249,17 +259,41 @@ fn an_eeprom_beats_a_wrong_name() {
     let mut eeprom = [0; 29];
     eeprom[..8].copy_from_slice(&[0x20, 0x03, 0xe0, 0x01, 0x06, 0x0c, 22, 0x15]);
     for name in [None, Some(inky)] {
-        assert_eq!(choose(name, Ok(eeprom)).unwrap().id, inky);
+        assert_eq!(chosen(name, Ok(eeprom)).unwrap().id, inky);
     }
-    let error = choose(Some("waveshare-7.5-v2"), Ok(eeprom)).unwrap_err();
+    let error = chosen(Some("waveshare-7.5-v2"), Ok(eeprom)).unwrap_err();
+    assert_eq!(error.kind, Kind::OtherPanel);
+    let error = error.text;
+    assert!(error.starts_with("`waveshare-7.5-v2` is not"), "{error}");
     assert!(error.contains("Inky Impression"), "{error}");
     // Other pins on an Inky of an unknown kind are no better.
     eeprom[6] = 13;
     for name in [None, Some(inky), Some("waveshare-7.5-v2")] {
-        let error = choose(name, Ok(eeprom)).unwrap_err();
+        let error = chosen(name, Ok(eeprom)).unwrap_err();
+        assert_eq!(error.kind, Kind::OtherPanel);
+        let error = error.text;
         assert!(error.contains("number 13 is not known yet"), "{error}");
         assert!(!error.contains("--panel"), "{error}");
     }
+}
+
+#[test]
+fn without_a_panel_its_kind_is_known_all_the_same() {
+    let [chosen, by_name, last] = ["waveshare-7.5-v2", "waveshare-7.3-e", "inky-what-red"];
+    let expected = |chosen: Option<&str>, name: Option<&str>, last, has_phone| {
+        let name = name.map(|name| named(name).unwrap());
+        let panel = without_panel(chosen.map(known_as), name, last, has_phone);
+        panel.map(|panel| panel.id)
+    };
+    let all = expected(Some(chosen), Some(by_name), Some(last), true);
+    assert_eq!(all.unwrap(), chosen);
+    let named = expected(None, Some(by_name), Some(last), true);
+    assert_eq!(named.unwrap(), by_name);
+    assert_eq!(expected(None, None, Some(last), true).unwrap(), last);
+    assert_eq!(expected(None, None, None, true), None);
+    assert_eq!(expected(None, None, Some("no longer known"), true), None);
+    let without_phone = expected(Some(chosen), Some(by_name), Some(last), false);
+    assert_eq!(without_phone, None);
 }
 
 struct NoNetwork;
@@ -274,10 +308,10 @@ fn board(id: &str, refresh: Refresh, see: Sender<Seen>) -> Board {
     let [light, log] = [see.clone(), see.clone()];
     Board {
         description: known_as(id),
-        display: Box::new(Wall {
+        display: Ok(Box::new(Wall {
             description: known_as(id),
             wires: wires(refresh, see),
-        }),
+        })),
         light: Some(Box::new(move |on| drop(light.send(Seen::Light(on))))),
         fetch: Arc::new(NoNetwork),
         clock: Clock::with("no such folder".into(), || {
@@ -287,7 +321,9 @@ fn board(id: &str, refresh: Refresh, see: Sender<Seen>) -> Board {
         listener: Err("no pages in this test".to_owned()),
         name: "inkberry".to_owned(),
         address: Box::new(|| None),
+        boot: None,
         alone: None,
+        system: None,
         log: Box::new(move |line| drop(log.send(Seen::Log(line.to_owned())))),
     }
 }

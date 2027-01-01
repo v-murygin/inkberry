@@ -2,7 +2,7 @@
   "name": "Notice",
   "open": "Or open",
   "code": "Code",
-  "offline": "It is not connected to the home network: check the router.",
+  "offline": "It is not connected to the home network. Is the router on? If the Wi-Fi is new, give it the old name and password.",
   "setup": {
     "title": "Set up the panel",
     "text": "Point the camera of a phone at the code."
@@ -17,7 +17,7 @@
   },
   "no_data": {
     "title": "No data have arrived yet",
-    "text": "Check that the internet works at home; the panel goes on by itself."
+    "text": "If they do not come soon, open the panel on a phone to see why."
   },
   "no_place": {
     "title": "The panel has no place yet",

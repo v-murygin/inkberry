@@ -2,8 +2,8 @@
 
 use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -25,6 +25,7 @@ use inkberry::photos;
 use inkberry::plugins::{Plugin, Plugins, open_beside};
 use inkberry::problems::{Cause, Kind, Problem, Topic};
 use inkberry::run::Subject;
+use inkberry::system::System;
 use inkberry::themes;
 use inkberry::web::auth::{Auth, Phone};
 use inkberry::web::live::Live;
@@ -35,7 +36,7 @@ use inkberry::web::{Connection, Limits, for_phones};
 use inkberry_core::app::{Event, Now, Setup};
 use inkberry_core::change::{Edit, Refusal};
 use inkberry_core::data::{CalendarEvent, Calendars};
-use inkberry_core::image::{Frame, Palette};
+use inkberry_core::image::{Edge, Frame, Palette};
 use inkberry_core::input::{self, Entry};
 use inkberry_core::manifest::{Category, Manifest};
 use inkberry_core::panel::Panel;
@@ -74,6 +75,7 @@ pub const ADDRESSES: &[&str] = &[
     "/settings/about",
     "/setup/language",
     "/setup/place",
+    "/setup/hangs",
     "/setup/ready",
     "/setup/done",
     "/install",
@@ -205,6 +207,9 @@ pub fn setup() -> Setup {
         panel: Panel {
             width: 800,
             height: 480,
+            edge: Edge::default(),
+            dot_um: 199,
+            most_margin: 15,
             palette: Palette::Spectra6,
             buttons: ["A", "B", "C", "D"].map(str::to_owned).to_vec(),
             normal: Duration::from_secs(19),
@@ -394,6 +399,7 @@ impl World {
             due: BTreeMap::new(),
             taken_over: None,
             data: Path::new(env!("CARGO_TARGET_TMPDIR")).join("no-photos"),
+            system: None,
         }));
         let is_real = Arc::new(AtomicBool::new(false));
         let (makes, board) = (is_real.clone(), state.clone());
@@ -713,6 +719,20 @@ impl World {
     }
 }
 
+/// Lets the pages switch the board off. Gives the folder for the wishes and the file for the word of
+/// root.
+pub fn with_system(world: &World) -> (PathBuf, PathBuf) {
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let number = NEXT.fetch_add(1, Ordering::SeqCst);
+    let name = format!("system-{}-{number}", env!("CARGO_CRATE_NAME"));
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let _ = std::fs::remove_dir_all(&folder); // an error means that there was none
+    let (wishes, word) = (folder.join("wishes"), folder.join("word"));
+    std::fs::create_dir_all(&wishes).unwrap();
+    world.state.lock().unwrap().system = Some(System::new(wishes.clone(), word.clone()));
+    (wishes, word)
+}
+
 /// Plugins that nobody has written, with something to type or to upload.
 const MADE_UP: [&str; 3] = [
     r#"
@@ -869,6 +889,16 @@ pub fn broken(name: &str, kind: Kind) -> Problem {
         since: Some("2026-12-28T20:40:00Z".parse().unwrap()),
         kept: None,
     }
+}
+
+/// The program runs without its panel.
+pub fn lose_panel(world: &World, kind: Kind) {
+    world.state.lock().unwrap().problems = vec![Problem {
+        topic: Topic::Panel,
+        cause: Cause::new(kind, "pin 8 is in use"),
+        since: Some("2026-12-28T20:40:00Z".parse().unwrap()),
+        kept: None,
+    }];
 }
 
 /// Which plugins the list has: this many, called `Plugin 1` and so on.

@@ -12,6 +12,12 @@
   "credit": "Dati meteo: {{name}}",
   "feels_like": "Percepita",
   "wind": "Vento",
+  "speed": {
+    "units": "km/h con °C, mi/h con °F",
+    "kmh": "km/h",
+    "mph": "mi/h",
+    "ms": "m/s"
+  },
   "humidity": "Umidità",
   "sunrise": "Alba",
   "sunset": "Tramonto",

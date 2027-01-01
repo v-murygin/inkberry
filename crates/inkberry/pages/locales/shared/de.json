@@ -7,7 +7,7 @@
     "settings": "Einstellungen",
     "bad_one": "ein Problem",
     "bad_other": "{{count}} Probleme",
-    "steps": "Drei Schritte der Einrichtung"
+    "steps": "Schritte der Einrichtung"
   },
   "missing": {
     "title": "Diese Seite gibt es nicht",
@@ -45,8 +45,9 @@
     "too_many": "Die Liste ist voll. Lösche zuerst ein Plugin.",
     "out_of_range": "Dieser Ort liegt nicht auf der Karte.",
     "minutes": "Gib {{from}} bis {{to}} Minuten ein.",
+    "millimetres": "Gib eine ganze Zahl von 0 bis {{most}} Millimeter ein.",
     "no_day": "Wähle mindestens einen Tag.",
-    "no_time": "Diese Uhrzeit gibt es nicht. Schreib sie so: 06:30.",
+    "no_time": "Diese Uhrzeit gibt es nicht. Schreib sie so: {{example}}.",
     "no_clock": "Das Panel weiß noch nicht, wie spät es ist, und deshalb auch nicht, welcher Tag heute ist.",
     "first": "Die erste Taste zeigt immer das nächste Plugin."
   },
@@ -60,12 +61,14 @@
   "things": {
     "language": "Sprache",
     "units": "Einheiten",
+    "clock": "Uhr",
     "zone": "Zeitzone",
     "place": "Ort",
     "look": "Stil",
     "panel": "Panel",
     "turn": "Wie das Panel hängt",
-    "fast": "Schneller zeichnen nach einem Tastendruck",
+    "margins": "Platz für ein Passepartout",
+    "fast": "Schneller zeichnen nach einem Druck",
     "light": "Lämpchen am Panel",
     "buttons": "Tasten",
     "button": "Taste {{name}}",
@@ -86,6 +89,10 @@
     "metric": "°C und km/h",
     "imperial": "°F und mi/h"
   },
+  "clock": {
+    "12": "12 Stunden",
+    "24": "24 Stunden"
+  },
   "looks": {
     "colour": "Farbflächen",
     "calendar": "Abreißkalender",
@@ -98,6 +105,13 @@
     "90": "{{shape}}, nach rechts gedreht",
     "180": "{{shape}}, auf dem Kopf",
     "270": "{{shape}}, nach links gedreht"
+  },
+  "sides": {
+    "top": "Oben",
+    "right": "Rechts",
+    "bottom": "Unten",
+    "left": "Links",
+    "mm": "mm"
   },
   "roles": {
     "offer": "Was das Plugin anbietet",
@@ -189,10 +203,25 @@
       "what": "Der kleine Computer hinter dem Rahmen läuft, aber das Panel antwortet ihm nicht.",
       "meanwhile": "Das alte Bild bleibt an der Wand, auch ohne Strom. Zieh den Stecker. Prüfe, ob das Panel fest auf dem Computer sitzt. Steck den Stecker wieder ein."
     },
+    "no_panel": {
+      "title": "Das Panel wurde nicht gefunden",
+      "what": "Der kleine Computer hinter dem Rahmen läuft, findet aber das Panel nicht.",
+      "meanwhile": "Das letzte Bild bleibt an der Wand. Zieh den Stecker, drück das Panel fest auf alle Stifte und steck den Stecker wieder ein. Bis dahin sucht Inkberry von selbst weiter."
+    },
+    "other_panel": {
+      "title": "Das ist ein anderes Panel",
+      "what": "Das Panel auf dem kleinen Computer ist nicht das ausgewählte, oder Inkberry kennt es noch nicht. Es wird nichts an das Panel gesendet.",
+      "meanwhile": "Setz das alte Panel wieder auf. Für das neue installier Inkberry noch einmal, mit --panel ask am Ende der Zeile. Die Einstellungen bleiben."
+    },
+    "taken": {
+      "title": "Das Panel ist nicht erreichbar",
+      "what": "Ein anderes Programm benutzt das Panel, oder sein Anschluss ist auf dem kleinen Computer ausgeschaltet.",
+      "meanwhile": "Beende das andere Programm, zum Beispiel InkyPi. Wenn es keines gibt, installier Inkberry noch einmal: Die Einstellungen bleiben. Inkberry versucht es von selbst weiter."
+    },
     "clock": {
       "title": "Das Panel weiß nicht, wie spät es ist",
       "what": "Normalerweise holt es sich die Uhrzeit aus dem Internet, aber nach dem Einschalten ging das nicht.",
-      "meanwhile": "Ohne Uhrzeit steht der Zeitplan still, und die Tasten lassen nur das Lämpchen blinken."
+      "meanwhile": "Ohne Uhrzeit steht der Zeitplan still, und es kann nichts Neues gezeigt werden."
     },
     "phone_clock": {
       "title": "Die Uhrzeit kommt von einem Handy",
@@ -220,6 +249,7 @@
       "meanwhile": "Das Panel arbeitet mit dem, was übrig ist. Wenn das noch einmal passiert, ist vielleicht die Speicherkarte abgenutzt."
     },
     "author": "Für den Autor des Plugins",
+    "report": "Was das Programm meldet",
     "act": {
       "show": "Jetzt versuchen",
       "settings": "Seine Einstellungen öffnen",

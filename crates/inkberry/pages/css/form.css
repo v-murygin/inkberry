@@ -1,6 +1,6 @@
 /* fields, hours and days, the line after a change */
 input:is([type=text], [type=number], [type=date], [type=url], [type=password]), textarea, select { width: 100%; min-height: 2.875rem; padding: .5rem .75rem; border: 1.5px solid var(--edge); border-radius: .25rem; background: var(--paper); }
-.clock, input[type=number] { width: 5.75rem !important; font: 650 1.25rem/1.2 var(--sign); font-variant-numeric: tabular-nums; text-align: center; }
+.clock, input[type=number] { width: 5.75rem !important; font: 650 1.25rem/1.2 var(--sign); font-variant-numeric: tabular-nums; text-align: center; } .clock[inputmode=text] { width: 8.5rem !important; }
 [aria-invalid=true] { border-color: var(--bad) !important; border-width: 2.5px !important; }
 select { max-width: 24rem; }
 .wrong { margin-top: .5rem; color: var(--bad); font-weight: 600; } p.night:empty { display: none; }

@@ -5,6 +5,7 @@ family = "uc"
 tested = false
 width = 250
 height = 122
+inches = 2.13
 turn = 270
 palette = "Bwry"
 # Waveshare's manuals: at least 180 s. Pimoroni names no time.

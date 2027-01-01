@@ -7,18 +7,20 @@ use inkberry_core::app::Meaning;
 use inkberry_core::buttons::{Press, meaning};
 use inkberry_core::change::Change;
 use inkberry_core::data::Place;
+use inkberry_core::image::Edge;
 use inkberry_core::settings::{Role, Screen, Settings, Turn};
-use jiff::civil::Date;
+use jiff::civil::{Date, time};
 use minijinja::{Value, context};
 use serde_json::json;
 
-use super::form::{degrees, role};
+use super::form::{self, degrees, role};
 use super::{Visit, languages, sky};
 use crate::fetch::escape_all;
 use crate::languages::formats;
 use crate::plugins::{action_label, own_text, title};
 use crate::problems::touches;
 use crate::release::{PROJECT, Version};
+use crate::system::{Progress, Wish};
 use crate::web::auth::Phone;
 
 pub(super) const TEMPLATES: &[(&str, &str)] = &[
@@ -39,12 +41,15 @@ pub(super) const TEMPLATES: &[(&str, &str)] = &[
     ),
     ("frame.html", include_str!("../../../pages/frame.html")),
     ("about.html", include_str!("../../../pages/about.html")),
+    ("doing.html", include_str!("../../../pages/doing.html")),
 ];
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// How many pictures stand in one row.
 const MOST_PROBLEMS: usize = 3;
 const MOST_DEVICES: usize = 4;
+/// How long a restart of the board takes, in seconds.
+const RESTART: u32 = 120;
 const OFL: &str = "OFL-1.1";
 /// What the program has from others, with licence and address. Without a licence it belongs to
 /// everybody. `tools/release` has the same list, and the licences themselves.
@@ -106,6 +111,11 @@ const PARTS: [(&str, &str, &str); 17] = [
 
 /// The page at `visit.path`, if it is one of these.
 pub(super) fn page(visit: &Visit) -> Option<String> {
+    if let "settings" | "settings/about" = &*visit.path
+        && let Some(page) = visit.goes_down()
+    {
+        return Some(page);
+    }
     let (name, values) = match &*visit.path {
         "settings" => ("settings.html", visit.present_settings()),
         "settings/problems" => ("problems.html", visit.all_problems()),
@@ -123,6 +133,32 @@ pub(super) fn page(visit: &Visit) -> Option<String> {
 impl Visit {
     fn settings(&self) -> &Settings {
         &self.state.setup.settings
+    }
+
+    /// What the pages say while the board goes off or restarts.
+    fn goes_down(&self) -> Option<String> {
+        let progress = self.state.system.as_ref()?.progress(self.now.steady);
+        let (wish, reload) = match progress? {
+            Progress::Waiting(wish) => (wish, Some(2)),
+            Progress::Doing(Wish::Restart) => (Wish::Restart, Some(RESTART)),
+            // The board does not come back, and what the phone shows has to stay.
+            Progress::Doing(Wish::Off) => (Wish::Off, None),
+            Progress::Early | Progress::Failed(_) => return None,
+        };
+        let reload = reload.map(|seconds| format!("{seconds};url=/settings"));
+        Some(self.render("doing.html", context! { wish => wish.name(), reload }))
+    }
+
+    /// The part about the board: why it has not done what somebody wanted. None: there is no such
+    /// part.
+    fn board(&self) -> Option<Value> {
+        let progress = self.state.system.as_ref()?.progress(self.now.steady);
+        let command = match progress {
+            Some(Progress::Failed(Wish::Off)) => Some("sudo poweroff"),
+            Some(Progress::Failed(Wish::Restart)) => Some("sudo reboot"),
+            _ => None,
+        };
+        Some(context! { command, is_early => progress == Some(Progress::Early) })
     }
 
     /// What each row says and shows.
@@ -166,13 +202,16 @@ impl Visit {
             place => settings.place.as_ref().map(|place| &place.name),
             // A name that somebody has written into the file can have its country behind it.
             town => settings.place.as_ref().and_then(|place| place.name.split(',').next()),
-            time => time.map(|time| time.strftime("%H:%M").to_string()),
+            time => time.map(|time| self.time_of_day(time.time())),
             sky => time.map(|time| sky(time.hour())),
             language => lang.map(|(_, name)| name),
             imperial => settings.imperial,
+            twelve_hours => settings.twelve_hours,
             turn => degrees(settings.rotation),
             is_tall => is_tall(settings.rotation),
+            has_mat => self.state.setup.panel.edge != Edge::default(),
             own => VERSION,
+            board => self.board(),
         }
     }
 
@@ -252,7 +291,7 @@ impl Visit {
             _ if today.and_then(|today| today.yesterday().ok()) == Some(day) => "yesterday",
             _ => "on",
         };
-        let vars = json!({ "date": formats(&self.lang).long_date(day) });
+        let vars = json!({ "date": self.formats().long_date(day) });
         self.text_with(&format!("settings.phones.{key}.{which}"), vars)
     }
 
@@ -395,38 +434,65 @@ impl Visit {
         let change = Change::Language {
             lang: String::new(),
             imperial: Some(false),
+            twelve_hours: Some(false),
         };
+        let evening = time(18, 30, 0, 0);
+        let clocks = [("24", false), ("12", true)];
+        let clocks =
+            clocks.map(|(hours, twelve)| (hours, formats(&self.lang, twelve).clock(evening)));
         context! {
             languages => languages(),
             language => settings.language(),
             imperial => settings.imperial,
+            twelve_hours => settings.twelve_hours,
+            clocks => clocks.to_vec(),
             hidden => self.hidden(&change),
         }
     }
 
-    fn frame(&self) -> Value {
-        let setup = &self.state.setup;
-        let (settings, panel) = (&setup.settings, &setup.panel);
-        // It is turned already.
-        let (width, height) = settings.rotation.size(panel.width, panel.height);
+    /// The ways to hang the frame, for the macro `hanging`.
+    pub(super) fn turns(&self) -> Vec<Value> {
         let turns = [Turn::None, Turn::Half, Turn::Right, Turn::Left];
         let turns = turns.map(|turn| {
             context! {
                 degrees => degrees(turn),
                 is_tall => is_tall(turn),
-                is_on => turn == settings.rotation,
+                is_on => turn == self.settings().rotation,
             }
+        });
+        turns.to_vec()
+    }
+
+    fn frame(&self) -> Value {
+        let setup = &self.state.setup;
+        let (settings, panel) = (&setup.settings, &setup.panel);
+        let (wide, high) = panel.whole();
+        // It is turned already.
+        let (width, height) = settings.rotation.size(wide, high);
+        let millimetres = |dots: u32| (dots * panel.dot_um + 500) / 1000;
+        let margins = (panel.most_margin > 0).then_some(settings.margins);
+        let sides = margins.map(|its| {
+            let sides = form::SIDES.iter().zip(form::margins(&its));
+            let sides = sides.map(|(name, margin)| {
+                // More counts no more, and could not be saved.
+                context! { name => *name, margin => margin.min(panel.most_margin) }
+            });
+            sides.collect::<Vec<_>>()
         });
         let change = Change::Panel {
             rotation: settings.rotation,
             fast: panel.fast.map(|_| settings.fast),
             light: panel.light.then_some(settings.light),
+            margins,
         };
         context! {
             name => &self.state.panel_name,
             width,
             height,
-            turns => turns.to_vec(),
+            turns => self.turns(),
+            sides,
+            wide_mm => millimetres(wide),
+            high_mm => millimetres(high),
             buttons => &panel.buttons,
             has_plugin => setup.list().next().is_some(),
             fast_seconds => panel.fast.map(|time| time.as_secs_f64().round() as u64),

@@ -13,6 +13,7 @@
       "lead": "Per tutta la casa. Le impostazioni dei singoli plugin sono in {{link}}.",
       "plugins": "«Plugin»",
       "itself": "il pannello stesso",
+      "clock": "orologio a 12 ore",
       "several": "{{count}}: {{names}}",
       "more": "{{count}}: {{names}} e altri",
       "in_one": "{{count}} dispositivo con accesso",
@@ -22,6 +23,25 @@
       "open": "Apri",
       "let": "Autorizza, rimuovi",
       "solve": "Cosa fare"
+    },
+    "board": {
+      "title": "La scheda",
+      "early": "La scheda si è appena avviata. Potrai spegnerla o riavviarla cinque minuti dopo l’avvio.",
+      "failed": "La scheda non ha reagito. Riprova oppure scrivi questo su un computer: {{command}}",
+      "restart": {
+        "word": "Riavvia la scheda",
+        "title": "Riavviare la scheda?",
+        "text": "Il pannello finisce prima la sua immagine. Tra circa due minuti tutto torna a funzionare.",
+        "doing": "La scheda si sta riavviando",
+        "wait": "Ci vogliono circa due minuti. Questa pagina torna da sola. Se non torna, aprila di nuovo."
+      },
+      "off": {
+        "word": "Spegni la scheda",
+        "title": "Spegnere la scheda?",
+        "text": "L’immagine resta sul pannello, ma non cambia più, e queste pagine non si possono aprire. Per riaccendere la scheda, qualcuno deve staccare la spina e reinserirla.",
+        "doing": "La scheda si sta spegnendo",
+        "wait": "Aspetta che la luce verde sulla scheda resti spenta, oppure due minuti. Poi puoi staccare la spina. Per riaccendere la scheda, reinseriscila."
+      }
     },
     "problems": {
       "one": "Uno solo. Tutto il resto funziona.",
@@ -109,7 +129,8 @@
     },
     "language": {
       "lead": "Per il pannello e per queste pagine.",
-      "units": "Temperatura e vento"
+      "units": "Temperatura e vento",
+      "clock": "{{hours}}, per esempio {{time}}"
     },
     "panel": {
       "picture": "Ecco come sarà appeso il pannello",
@@ -127,6 +148,10 @@
         "270": "Ruotato a sinistra"
       },
       "turn": "Gira tu la cornice sulla parete, poi indica qui come è appesa.",
+      "mat": "Spazio per un passe-partout",
+      "with_mat": "spazio per un passe-partout",
+      "mat_note": "Se un passe-partout copre il bordo dell’immagine, indica quanti millimetri copre su ogni lato. L’immagine di questo pannello misura circa {{width}} × {{height}} mm.",
+      "mat_edge": "Il bordo resta bianco. Se dopo il salvataggio il passe-partout copre ancora qualcosa, indica lì un millimetro in più.",
       "press": "Dopo aver premuto",
       "fast": "Disegna più in fretta",
       "fast_note": "Circa {{fast}} secondi invece di {{normal}}. Il produttore definisce questo metodo sperimentale e non ne conosce gli effetti negli anni.",

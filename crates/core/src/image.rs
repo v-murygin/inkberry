@@ -71,7 +71,34 @@ pub struct Frame {
     pub pixels: Vec<u8>,
 }
 
+/// What is around a page on the panel, in dots.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Edge {
+    pub top: u32,
+    pub right: u32,
+    pub bottom: u32,
+    pub left: u32,
+}
+
 impl Frame {
+    /// The same picture with white around it.
+    pub fn with_edge(&self, edge: Edge) -> Frame {
+        let width = edge.left + self.width + edge.right;
+        let height = edge.top + self.height + edge.bottom;
+        let mut pixels = vec![1; (width * height) as usize]; // white in every palette
+        let rows = pixels.chunks_exact_mut(width as usize);
+        let own = self.pixels.chunks_exact(self.width as usize);
+        for (row, own) in rows.skip(edge.top as usize).zip(own) {
+            row[edge.left as usize..][..own.len()].copy_from_slice(own);
+        }
+        Frame {
+            width,
+            height,
+            palette: self.palette,
+            pixels,
+        }
+    }
+
     /// Opaque RGBA, for looking at on a screen.
     pub fn rgba(&self) -> Vec<u8> {
         let colors = self.palette.colors();

@@ -13,6 +13,7 @@
       "lead": "Voor het hele huis. De instellingen van één plug-in vind je onder {{link}}.",
       "plugins": "“Plug-ins”",
       "itself": "het paneel zelf",
+      "clock": "12-uursklok",
       "several": "{{count}}: {{names}}",
       "more": "{{count}}: {{names}} en andere",
       "in_one": "{{count}} ingelogd",
@@ -21,6 +22,25 @@
       "open": "Openen",
       "let": "Toelaten, verwijderen",
       "solve": "Wat te doen"
+    },
+    "board": {
+      "title": "Het bordje",
+      "early": "Het bordje is net gestart. Vijf minuten na de start kun je het uitzetten of opnieuw starten.",
+      "failed": "Het bordje heeft niet gereageerd. Probeer het opnieuw of typ dit op een computer: {{command}}",
+      "restart": {
+        "word": "Bordje opnieuw starten",
+        "title": "Bordje opnieuw starten?",
+        "text": "Het paneel maakt eerst zijn afbeelding af. Over ongeveer twee minuten is alles weer terug.",
+        "doing": "Het bordje start opnieuw",
+        "wait": "Dit duurt ongeveer twee minuten. Deze pagina komt vanzelf terug. Zo niet, open haar dan opnieuw."
+      },
+      "off": {
+        "word": "Bordje uitzetten",
+        "title": "Bordje uitzetten?",
+        "text": "De afbeelding blijft op het paneel staan, maar verandert niet meer, en deze pagina’s zijn niet te openen. Om het bordje weer aan te zetten, moet iemand de stekker eruit halen en er weer in steken.",
+        "doing": "Het bordje gaat uit",
+        "wait": "Wacht tot het groene lampje op het bordje uit blijft, of twee minuten. Daarna kun je de stekker eruit halen. Steek hem er weer in om het bordje aan te zetten."
+      }
     },
     "problems": {
       "one": "Eén. Al het andere werkt.",
@@ -108,7 +128,8 @@
     },
     "language": {
       "lead": "Voor het paneel en voor deze pagina’s.",
-      "units": "Temperatuur en wind"
+      "units": "Temperatuur en wind",
+      "clock": "{{hours}}, bijvoorbeeld {{time}}"
     },
     "panel": {
       "picture": "Zo komt het paneel te hangen",
@@ -126,6 +147,10 @@
         "270": "Naar links gedraaid"
       },
       "turn": "Draai het frame zelf aan de muur en geef dan hier aan hoe het hangt.",
+      "mat": "Ruimte voor een passe-partout",
+      "with_mat": "ruimte voor een passe-partout",
+      "mat_note": "Bedekt een passe-partout de rand van het beeld? Vul dan per kant in hoeveel millimeter het bedekt. Het beeld van dit paneel is ongeveer {{width}} × {{height}} mm.",
+      "mat_edge": "De rand blijft wit. Bedekt het passe-partout na het opslaan nog iets, vul daar dan een millimeter meer in.",
       "press": "Na een druk op een knop",
       "fast": "Sneller tekenen",
       "fast_note": "Ongeveer {{fast}} seconden in plaats van {{normal}}. De fabrikant noemt deze methode experimenteel en weet niet wat het effect over de jaren is.",

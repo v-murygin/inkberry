@@ -23,6 +23,7 @@ pub fn request(template: &str) -> JobRequest {
             region: None,
             time_zone: "Europe/Berlin".to_owned(),
             imperial: false,
+            twelve_hours: false,
             place: None,
         },
         surface: Surface {
@@ -30,6 +31,7 @@ pub fn request(template: &str) -> JobRequest {
             height: 100,
             palette: Palette::Spectra6,
         },
+        edge: Default::default(),
         theme: "colour".to_owned(),
         view: None,
         page: 0,

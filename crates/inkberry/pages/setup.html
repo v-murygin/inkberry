@@ -1,7 +1,7 @@
-{#- The three steps, `step`; `done` after them, and `empty` after somebody has removed all plugins. -#}
+{#- The four steps, `step`; `done` after them, and `empty` after somebody has removed all plugins. -#}
 {%- extends "layout.html" -%}
 {%- import "parts.html" as p -%}
-{%- set css = ["shelf", "panel", "home", "in", "broken"] if step == "empty" else ["form", "parts", "shelf", "panel", "in", "broken"] -%}
+{%- set css = ["shelf", "panel", "home", "in", "broken"] if step == "empty" else ["form", "parts", "shelf", "panel", "ways", "in", "broken"] -%}
 {%- set js = ["in"] -%}
 {%- block title %}{{ t("pages.panel") if step == "empty" else t("setup." ~ step) }}{% endblock -%}
 {%- block content -%}
@@ -18,13 +18,20 @@
 <p>{{ t("setup.without") }}</p><noscript><p class="small">{{ t("setup.no_zone") }}</p></noscript><form class="gap" method="post" action="/change">{{ p.fields(hidden_zone) }}<input type="hidden" name="time_zone" value="UTC"><button class="do">{{ t("setup.without_do") }}</button></form>
 {%- endcall -%}
 </div></div>
+{%- elif step == "hangs" -%}
+{{ p.head(t("setup.hangs_title"), t("setup.hangs_lead")) }}
+<form method="post" action="/change">{{ p.fields(hidden) }}<div class="ways large">
+{%- for its in turns -%}
+<button name="rotation" value="{{ its.degrees }}"{% if its.is_on %} aria-current="true"{% endif %}>{{ p.hanging(its, buttons) }}</button>
+{%- endfor -%}
+</div></form>
 {%- elif step == "ready" -%}
 <div class="in">
 {{ p.head(t("setup.ready_title", name=first), t("plugins.sample") ~ t("space") ~ t("setup.ready_sample") if is_sample else "") }}
 {{ p.panel("/preview?change=start", t("setup.ready_picture")) }}
 <div class="body"><form method="post" action="/change">{{ p.fields(hidden) }}<button class="do main wide">{{ t("setup.ready_do") }}</button></form>
 {%- if others -%}
-<h2>{{ t("setup.others") }}</h2>{% if button %}<p>{{ t("setup.others_how", button=button) }}</p>{% endif %}
+<h2>{{ t("setup.others") }}</h2><p>{{ t("setup.others_how", button=button) if button else t("setup.others_how_plain") }}</p>
 <ul class="shelf">
 {%- for its in others %}<li><span class="stand">{{ p.print(its.src) if its.src else p.bare(its.name) }}<span class="tag">{{ its.name }}{% if its.note %}<small>{{ its.note }}</small>{% endif %}</span></span></li>{% endfor -%}
 </ul>
@@ -33,7 +40,11 @@
 {%- elif step == "empty" -%}
 <div class="home">
 <div class="now">{{ p.head(t("empty.title"), t("empty.what")) }}</div>
+{%- if no_panel %}
+{% call p.panel("/picture", no_panel) %}<p class="said">{{ no_panel }}{{ t("stop") }}<a href="/settings/problems">{{ t("side.what") }}</a></p>{% endcall %}
+{%- else %}
 {% call p.panel("/img/code.svg", t("sign_in.picture")) %}<p class="said quiet">{{ t("empty.meanwhile") }}</p>{% endcall %}
+{%- endif %}
 <div class="side"></div>
 <section class="part"><h2>{{ t("empty.add") }}</h2><ul class="shelf six">
 {%- for its in plugins -%}

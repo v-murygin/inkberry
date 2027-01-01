@@ -40,6 +40,8 @@ fn templates_format_values() {
     for (template, expected) in [
         ("{{ -5|degrees }}", "−5°"),
         ("{{ 19.1|speed }}", "19 km&#x2f;h"),
+        ("{{ 19.1|speed(none) }}", "19 km&#x2f;h"),
+        ("{{ 19.1|speed('ms') }}", "5 m&#x2f;s"),
         ("{{ 259|compass }}", "W"),
         ("{{ data.nothing|degrees }}", "–"),
         ("{{ data.unknown|degrees }}", "–"),
@@ -102,6 +104,22 @@ fn templates_say_when_an_event_is() {
     assert_eq!(filled(&request).0, "all day");
     let error = fill_error("\n{{ 'Dentist'|event_day }}");
     assert!(error.starts_with("template.html, line 2: "), "{error}");
+}
+
+/// Whatever plugin it is, by us or by others.
+#[test]
+fn templates_follow_the_clock_of_the_user() {
+    let template =
+        "{{ now|time }}, {{ data.at|time }}, {{ data.event|event_time }}, {{ panel.clock }}";
+    let mut request = request(template);
+    request.data = map(json!({ "at": "2026-12-29T17:00:00Z", "event": {
+        "calendar": "Home", "title": "", "location": null, "first": "2026-12-29", "last": "2026-12-29",
+        "start": "2026-12-29T08:00:00Z", "end": "2026-12-29T09:30:00Z"
+    } }));
+    assert_eq!(filled(&request).0, "06:15, 18:00, 09:00–10:30, 24");
+    request.locale.twelve_hours = true;
+    let page = filled(&request).0.replace('\u{202f}', " ");
+    assert_eq!(page, "6:15 AM, 6 PM, 9 AM–10:30 AM, 12");
 }
 
 /// What the template gives, and the page and the pages of the reply.

@@ -156,7 +156,7 @@ Take a `url` if one plain GET brings the data, and `load` for everything else. [
 
 ### Actions
 
-What a button does while the page is on the panel, the most important first. A plugin never names a button, because panels have different ones.
+What a button does while the page is on the panel, the most important first. A plugin never names a button, because panels have different ones. Many have none at all, so the page has to make sense without its actions.
 
 ```toml
 [[action]]
@@ -392,19 +392,19 @@ These filters write values in the language of the page, and in the time zone and
 
 | Filter | For example |
 |---|---|
-| `now\|time` | 10:15 |
+| `now\|time` | 10:15, or 10:15 AM for a user of 12 hours, and 6 PM for a full hour |
 | `now\|date("full")` | Wednesday 30 December; also `"long"`, `"short"`, `"day_month"`, `"month_year"`, `"long_year"`, `"weekday"`, `"weekday_long"`, `"day"`, `"month"`, `"iso"` |
 | `"2027-06-19"\|days_until` | 171, the days from today; 0 is today, below 0 is over, and `none` stands for a missing or empty date |
 | `1.0674\|number(2)` | 1.07, or 1,07 in Russian |
 | `7.4\|degrees` | 7°, from Celsius; 45° for a user of °F |
-| `19\|speed` | 19 km/h, from km/h; or 12 mph |
+| `19\|speed` | 19 km/h, from km/h; 12 mph for a user of °F. `speed("ms")` always writes 5 m/s, and `"kmh"` and `"mph"` the two others |
 | `259\|compass` | W, from degrees |
 | `["A", "B"]\|listed` | A, B |
 | `"diş"\|upper` | DİŞ in Turkish, DIŞ elsewhere; also `lower` and `capitalize` |
 
 Choose the style of a date for what it says and leave its parts together: Chinese and German order them in another way. `date("day")` and `date("month")` are for a page that sets the parts in different sizes.
 
-`time` wants a text with a zone, like `2026-12-30T09:15:00Z` or `…+01:00`; `date` also takes `2026-12-30`. Many services leave the zone out. If their time is UTC, add it: `(value ~ "Z")|time`. If it is already the local time, cut it out: `value[11:16]`. A number in quotation marks has to become one first: `value|float|number(2)`. Only a script can read seconds since 1970, or add days to a date other than today.
+`time` wants a text with a zone, like `2026-12-30T09:15:00Z` or `…+01:00`; `date` also takes `2026-12-30`. Many services leave the zone out. If their time is UTC, add it: `(value ~ "Z")|time`. If it is already the local time, cut it out: `value[11:16]`, which always has 24 hours. A number in quotation marks has to become one first: `value|float|number(2)`. Only a script can read seconds since 1970, or add days to a date other than today.
 
 What is different from Jinja2 in Python:
 
@@ -457,15 +457,66 @@ The user says once where the panel hangs and how it counts. Templates, `summary.
 | `panel.language` | the language of the panel, such as `"en"`, `"pt-BR"` or `"zh-Hans"` |
 | `panel.page_language` | the language in which this plugin appears |
 | `panel.units` | `"metric"` or `"imperial"` |
+| `panel.clock` | 12 or 24, the hours of the clock that the user has chosen |
 | `panel.place` | `name`, `latitude`, `longitude`, `time_zone`; only with `"place"` or `"weather"` in `uses`, and empty as long as nobody has chosen a place |
 | `panel.region` | the country as `"DE"`, if it is known |
 | `panel.time_zone` | such as `"Europe/Berlin"` |
 | `panel.first_weekday` | 1 for Monday to 7 for Sunday, by the region |
-| `panel.width`, `panel.height`, `panel.color` | the page, as above; `summary.txt` has no page and does not see them |
+| `panel.width`, `panel.height`, `panel.color` | the page, as above, without the edge that a mat covers; `summary.txt` has no page and does not see them |
 
-If a copy of the plugin has a place or units of its own, `panel` has those. The clock always has 24 hours: there is no setting for it. Nothing else is handed out: no links of calendars, and nothing of other plugins.
+If a copy of the plugin has a place or units of its own, `panel` has those. Nothing else is handed out: no links of calendars, and nothing of other plugins.
 
-You rarely need this, because the filters follow it by themselves. It is for a service that has texts or units of its own. An address may contain `{{panel.language}}` and `{{panel.units}}`; the data are then fetched again when the user chooses others. The place goes to nobody but the weather service.
+You rarely need this, because the filters follow it by themselves. It is for a service that has texts or units of its own. An address may contain `{{panel.language}}` and `{{panel.units}}`; the data are then fetched again when the user chooses others. `panel.clock` is only for the page: it cannot stand in an address, and a script that asks does not know it. The place goes to nobody but the weather service.
+
+### Follow what the user has chosen
+
+Make no setting for what the panel already knows. The user has chosen it once, and your plugin follows by itself:
+
+| For | Write | Not |
+|---|---|---|
+| a time | `event.time\|time` | `event.time[11:16]`, a pattern of your own, or "AM" in a text |
+| a temperature, a wind | `7\|degrees`, `19\|speed`, from °C and km/h | a setting for the units |
+| a date, a number | `\|date("long")`, `\|number(1)` | the order of day and month in the page |
+| a week | `month(0)`, or `panel.first_weekday` | Monday as the first day |
+| a text or a unit that the service writes itself | `{{panel.language}}`, `{{panel.units}}` in the address, or `ctx.panel` in a script that asks | a setting for the language |
+
+**What the filters do not cover,** such as a distance, asks `panel.units`. Keep the words in `locales/`:
+
+```jinja
+{% if panel.units == "imperial" %}{{ t("miles", value=(km * 0.621)|number(1)) }}{% else %}{{ t("km", value=km|number(1)) }}{% endif %}
+```
+
+**A choice that goes beyond the panel** starts with what the panel has, so that nobody has to set it. Weather does this for the wind, because many want m/s with °C:
+
+```toml
+[[settings]]
+key = "wind"
+label = "t:wind_in"
+type = "choice"
+options = ["units", "kmh", "mph", "ms"]   # `units`: as the panel has it
+default = "units"
+```
+
+```jinja
+{{ data.weather.now.wind_kmh|speed(settings.wind) }}
+```
+
+`speed` knows the word `units`. For a choice of another kind, take an option like `panel` as the default and ask for it: `{% set units = panel.units if settings.units == "panel" else settings.units %}`.
+
+**A local time without a zone,** like `2026-12-30T18:30`, can follow the clock too, if it is meant in the time zone of the user: a script makes `new Date(text).toISOString()` of it, and the page writes that with `time`.
+
+**Look at it with the other choices.** `check` and `render` always draw with 24 hours, °C and km/h. Put these lines at the top of a [list](share.md#put-it-on-the-board) and run `inkberry dev list.toml`:
+
+```toml
+twelve_hours = true
+imperial = true
+
+[[screens]]
+id = "mine"
+plugin = "mine"       # its folder lies beside the list
+```
+
+A time is then up to twice as long, "10:45 PM" instead of "22:45", and longer still in Spanish. Give it `white-space: nowrap; text-fit: shrink`, and no width that only five signs fit into.
 
 ## Themes and sizes
 
@@ -493,6 +544,7 @@ Build the page from the shared **parts**, such as `header`, `number`, `headline`
 **Every page has to work at 800×480 and 480×800**, in colour and in black and white; `check` also draws 1600×1200. The line at the bottom with the labels of the buttons takes a sixteenth of the shorter side.
 
 - Measure in `rem`. One rem is 10 px on the two small sizes and grows with the panel.
+- A page can have any size between these. Whoever frames the panel with a mat sets how much it covers, and the page gets what is left: `panel.width`, `panel.height`, `rem` and `vh` already count that way. Never write the size of a panel into the page.
 - `panel.height > panel.width` tells a template that it stands upright. In CSS it is `@media (max-aspect-ratio: 1/1)`.
 - Let rows share the height, `.row { flex: 1; max-height: 9rem; }`, and choose how many you show: `items[:9 if panel.height > panel.width else 7]`.
 - A row cuts a long text in its `span` and ends it with "…". For several lines use `display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-height: 1.3; overflow: hidden`; without the `line-height` the lower part of g and y is cut off.

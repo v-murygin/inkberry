@@ -3,7 +3,7 @@
 use icu_locale_core::LanguageIdentifier;
 use icu_plurals::{PluralCategory, PluralRules};
 use jiff::Timestamp;
-use jiff::civil::{Date, Weekday};
+use jiff::civil::{Date, Time, Weekday};
 use jiff::tz::{TimeZone, TimeZoneDatabase};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -28,6 +28,8 @@ pub struct Locale {
     pub region: Option<String>,
     pub time_zone: String,
     pub imperial: bool,
+    /// Whether the clock counts to 12, with words like "AM" and "PM".
+    pub twelve_hours: bool,
     pub place: Option<Place>,
 }
 
@@ -59,6 +61,29 @@ impl Texts {
             .iter()
             .find_map(|layer| layer.find(key, count))?;
         Some(fill(text, vars))
+    }
+
+    /// "18:30" or "6:30 PM", and "6 PM" at the full hour, which is as wide as "18:00". No line
+    /// breaks in it.
+    pub fn clock(&self, time: Time, twelve_hours: bool) -> String {
+        let (hour, minute) = (time.hour(), format!("{:02}", time.minute()));
+        if !twelve_hours {
+            return format!("{hour:02}:{minute}");
+        }
+        let period = if hour < 12 { "am" } else { "pm" };
+        let period = self.get(&format!("periods.{period}"), &Map::new());
+        let key = if time.minute() == 0 {
+            "hour_12"
+        } else {
+            "time_12"
+        };
+        let vars = [
+            ("hour", ((hour + 11) % 12 + 1).to_string()),
+            ("minute", minute),
+            ("period", period.unwrap_or_default()),
+        ];
+        let vars = vars.map(|(name, value)| (name.to_owned(), value.into()));
+        self.get(key, &Map::from_iter(vars)).unwrap_or_default()
     }
 }
 
@@ -217,6 +242,7 @@ pub struct Formats {
     texts: Texts,
     zone: TimeZone,
     imperial: bool,
+    twelve_hours: bool,
 }
 
 impl Formats {
@@ -227,6 +253,7 @@ impl Formats {
             texts: Texts::new(layers)?,
             zone: zone(&locale.time_zone)?,
             imperial: locale.imperial,
+            twelve_hours: locale.twelve_hours,
         })
     }
 
@@ -235,10 +262,14 @@ impl Formats {
         self.zone.to_datetime(at).date()
     }
 
-    /// The time of day in the locale's time zone, in 24 hours.
+    /// The time of day in the locale's time zone.
     pub fn time(&self, at: Timestamp) -> String {
-        let local = self.zone.to_datetime(at);
-        format!("{:02}:{:02}", local.hour(), local.minute())
+        self.clock(self.zone.to_datetime(at).time())
+    }
+
+    /// See [`Texts::clock`].
+    pub fn clock(&self, time: Time) -> String {
+        self.texts.clock(time, self.twelve_hours)
     }
 
     pub fn full_date(&self, date: Date) -> String {
@@ -380,18 +411,26 @@ impl Formats {
         format!("{}°", self.number(value, 0))
     }
 
-    pub fn speed(&self, kmh: f64) -> String {
-        let (key, value) = if self.imperial {
-            ("speed_imperial", kmh * MILES_PER_KM)
-        } else {
-            ("speed_metric", kmh)
+    /// `unit` is `kmh`, `mph`, `ms`, or `units` for the one that goes with the degrees. None: any
+    /// other.
+    pub fn speed(&self, kmh: f64, unit: &str) -> Option<String> {
+        let unit = match unit {
+            "units" if self.imperial => "mph",
+            "units" => "kmh",
+            unit => unit,
+        };
+        let (key, value) = match unit {
+            "kmh" => ("speed_metric", kmh),
+            "mph" => ("speed_imperial", kmh * MILES_PER_KM),
+            "ms" => ("speed_ms", kmh / 3.6),
+            _ => return None,
         };
         // Polish has a word for miles in each of its plural forms.
         let count = Value::from(value.round() as i64);
-        self.text(
+        Some(self.text(
             key,
             [("value", self.number(value, 0).into()), ("count", count)],
-        )
+        ))
     }
 
     /// The nearest of 8 directions; 0° is north, 90° is east.

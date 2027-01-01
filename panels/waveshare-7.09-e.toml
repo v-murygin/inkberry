@@ -7,6 +7,7 @@ family = "uc"
 tested = false
 width = 1600
 height = 1200
+inches = 7.09
 turn = 90
 palette = "Spectra6"
 # For photos: see inky-impression-7.3-e673.toml. Nobody has measured this panel.

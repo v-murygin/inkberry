@@ -33,14 +33,15 @@ use inkberry_core::change::{Change, Edit, Refusal};
 use inkberry_core::data::Place;
 use inkberry_core::image::Palette;
 use inkberry_core::input::{Entry, LineButton, Seen, SentLine};
-use inkberry_core::settings::{Hours, Role, Settings, Turn, Weekday};
+use inkberry_core::settings::{Hours, Margins, Role, Settings, Turn, Weekday};
 use jiff::civil::{date, time};
 use minijinja::context;
 use serde_json::{Map, Value, json};
 
 use common::{
     ADDRESSES, Answer, Call, RATES, RATES_PLACE, RATES_TEXTS, World, from_file, from_link, have,
-    listed, picture, plugin, setup, trial, with_calendars, with_inputs,
+    listed, lose_panel, page, picture, plugin, setup, trial, with_calendars, with_inputs,
+    with_system, words,
 };
 
 const PAGES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/pages");
@@ -85,11 +86,13 @@ fn every_form_becomes_its_change() {
     let order = "change=schedule&turns=1&change_every_minutes=15&by_hand_minutes=0\
         &order=weather&order=one&order=two&order=three";
     let usual = ["weather", "one", "two", "three"];
-    let panel = |rotation, fast, light| Change::Panel {
+    let hung = |rotation, fast, light, margins| Change::Panel {
         rotation,
-        fast: Some(fast),
-        light: Some(light),
+        fast,
+        light,
+        margins,
     };
+    let panel = |rotation, fast, light| hung(rotation, fast, light, None);
     let found = encoded(&place(&berlin()));
     let place = format!("change=place&place={found}");
     let weather = |when| Change::Screen {
@@ -184,10 +187,11 @@ fn every_form_becomes_its_change() {
     };
     let forms = [
         (
-            "change=language&lang=ru&units=imperial",
+            "change=language&lang=ru&units=imperial&clock=12",
             Change::Language {
                 lang: "ru".to_owned(),
                 imperial: Some(true),
+                twelve_hours: Some(true),
             },
         ),
         (
@@ -195,6 +199,7 @@ fn every_form_becomes_its_change() {
             Change::Language {
                 lang: "en".to_owned(),
                 imperial: None,
+                twelve_hours: None,
             },
         ),
         (
@@ -209,12 +214,31 @@ fn every_form_becomes_its_change() {
             },
         ),
         (
-            "change=panel&rotation=90&fast=on",
-            panel(Turn::Right, true, false),
+            "change=panel&rotation=90&fast=&fast=on&light=",
+            panel(Turn::Right, Some(true), Some(false)),
         ),
         (
-            "change=panel&rotation=0&light=on",
-            panel(Turn::None, false, true),
+            "change=panel&rotation=0&fast=&light=&light=on",
+            panel(Turn::None, Some(false), Some(true)),
+        ),
+        (
+            "change=panel&rotation=0&margin.top=3&margin.right=12&margin.bottom=&margin.left=+0+",
+            hung(
+                Turn::None,
+                None,
+                None,
+                Some(Margins {
+                    top: 3,
+                    right: 12,
+                    bottom: 0,
+                    left: 0,
+                }),
+            ),
+        ),
+        // The setup asks only for this.
+        (
+            "change=panel&setup=&rotation=270",
+            panel(Turn::Left, None, None),
         ),
         (
             "change=buttons&buttons.B=offer&buttons.C=refresh&buttons.D=screen.one&labels=on",
@@ -472,12 +496,16 @@ fn what_the_panel_cannot_is_not_a_change() {
     let mut mono = setup();
     mono.panel.palette = Palette::Mono;
     (mono.panel.fast, mono.panel.light) = (None, false);
+    mono.panel.most_margin = 0;
     let world = World::new(mono);
-    world.post("/change", "change=panel&rotation=180&fast=on&light=on");
+    let margins = "margin.top=1&margin.right=1&margin.bottom=1&margin.left=1";
+    let form = format!("change=panel&rotation=180&fast=on&light=on&{margins}");
+    world.post("/change", &form);
     let panel = Change::Panel {
         rotation: Turn::Half,
         fast: None,
         light: None,
+        margins: None,
     };
     world.post(
         "/change",
@@ -603,6 +631,7 @@ fn a_saved_form_leads_on() {
         ("change=language&setup=&lang=ru", "/setup"),
         ("change=zone&setup=&time_zone=UTC", "/setup"),
         (&format!("change=place&setup=&place={place}"), "/setup"),
+        ("change=panel&setup=&rotation=0", "/setup/ready"),
         ("change=start&setup=", "/setup/done"),
     ] {
         for (draws, end) in [(Some(true), "=draws"), (Some(false), "=still"), (None, "")] {
@@ -703,6 +732,85 @@ fn times_as_people_type_them() {
         "{page}"
     );
     assert!(page.contains("name=\"from\" value=\"half six\""));
+    for (lang, says) in [
+        ("en", "Write it like this: 6:30\u{202f}AM."),
+        ("es", "Escríbela así: 6:30\u{202f}a.\u{202f}m.<"),
+        ("zh-Hans", "像这样写：上午6:30。"),
+    ] {
+        let mut state = world.state.lock().unwrap();
+        state.setup.settings.lang = Some(lang.to_owned());
+        state.setup.settings.twelve_hours = true;
+        drop(state);
+        let page = world.post("/change", form).text();
+        assert!(page.contains(says), "{page}");
+    }
+}
+
+/// Those that people read, that stand in a field, or that a script says.
+#[test]
+fn with_12_hours_no_page_has_a_time_of_24() {
+    let is_digit = |text: &str| text.starts_with(|letter: char| letter.is_ascii_digit());
+    let (mut found, mut hours) = (0, BTreeSet::new());
+    for world in [with_problems(), with_calendars(), with_inputs("clock")] {
+        let mut state = world.state.lock().unwrap();
+        state.setup.settings.twelve_hours = true;
+        state.by_hand = Some(Some(Duration::from_secs(600)));
+        state.setup.settings.screens[0].when = Some(Hours {
+            days: Vec::new(),
+            from: time(22, 0, 0, 0),
+            to: time(9, 30, 0, 0),
+        });
+        drop(state);
+        *world.places.lock().unwrap() = Ok(vec![berlin()]);
+        *world.trial.lock().unwrap() = Ok(trial(None));
+        let mut pages: Vec<_> = ADDRESSES
+            .iter()
+            .chain(&["/settings/place?q=Berlin", "/plugins/today"])
+            .chain(&["/plugins/today/calendar?name=Work", "/plugins/note"])
+            .map(|address| (*address, world.get(address)))
+            .collect();
+        pages.push((
+            "tried",
+            world.post("/calendars/try", "from=today&link=club.example"),
+        ));
+        *world.saved.lock().unwrap() = Err(Refusal::Changed);
+        let form = "change=schedule&seen=7&turns=0&by_hand_minutes=10&order=weather&order=one\
+                    &when.weather=chosen&from.weather=6+AM&to.weather=9+PM&day.weather=mon";
+        pages.push(("refused", world.post("/change", form)));
+        for (address, answer) in pages {
+            let page = page(&answer);
+            let fields = page.split("class=\"clock\"").skip(1);
+            let fields = fields.map(|rest| values(rest, "value")[0]);
+            let fields = fields.collect::<Vec<_>>().join("\n");
+            let text = format!("{}\n{fields}\n", read_or_said(&page));
+            for (place, _) in text.match_indices(':') {
+                let (before, after) = (&text[..place], &text[place + 1..]);
+                let ends = before.ends_with(|letter: char| letter.is_ascii_digit());
+                // Not the port of an address.
+                let is_time = ends && is_digit(after) && is_digit(&after[1..]);
+                if is_time && !is_digit(&after[2..]) {
+                    let rest = &after[2..];
+                    let is_twelve = ["\u{202f}AM", "\u{202f}PM"]
+                        .iter()
+                        .any(|its| rest.starts_with(its));
+                    let begin = before.rfind('\n').map_or(0, |begin| begin + 1);
+                    assert!(is_twelve, "{address}: {}", &text[begin..place + 3]);
+                    found += 1;
+                    hours.insert(address);
+                }
+            }
+        }
+    }
+    assert!(found > 40, "{found}");
+    for address in [
+        "/",
+        "/schedule",
+        "/settings",
+        "/settings/place?q=Berlin",
+        "refused",
+    ] {
+        assert!(hours.contains(address), "{address} in {hours:?}");
+    }
 }
 
 #[test]
@@ -1449,6 +1557,13 @@ fn two_versions_differ_in_what_was_changed() {
     for text in ["What to show first", "The next days", "Today by the hour"] {
         assert!(page.contains(text), "no {text} in {page}");
     }
+    world.state.lock().unwrap().setup.settings.margins.top = 3;
+    let form = "margin.top=&margin.right=&margin.bottom=5&margin.left=10";
+    let form = format!("change=panel&seen=7&rotation=0&{form}");
+    let page = world.post("/change", &form).text();
+    for text in ["Space for a mat", "Top 3 mm", "Bottom 5 mm, Left 10 mm"] {
+        assert!(page.contains(text), "no {text} in {page}");
+    }
     let page = change("id=one&plugin=card&when=always&settings.of=Work").text();
     assert!(
         page.contains("<dd>All</dd>") && page.contains("<dd>Work</dd>"),
@@ -1738,7 +1853,32 @@ fn all_pages(world: &World) -> Vec<(String, String)> {
     ask_made_up(world, &mut pages);
     ask_calendars(&mut pages);
     ask_others(&mut pages);
+    ask_system(&mut pages);
     pages
+}
+
+/// Settings on a board that can be switched off, and what stands there while it goes off.
+fn ask_system(pages: &mut Vec<(String, String)>) {
+    let world = World::new(setup());
+    for (form, word) in [
+        ("do=off", "off"),
+        ("do=restart", "restart"),
+        ("do=off", "early"),
+        ("do=off", "failed-off"),
+    ] {
+        let (wishes, its_word) = with_system(&world);
+        let mut ask = |step| {
+            let answer = world.get("/settings");
+            assert_eq!(answer.status, StatusCode::OK, "{form} {step}");
+            pages.push((format!("{form} {step}"), answer.text()));
+        };
+        ask("before");
+        world.post("/system", form);
+        ask("asked");
+        fs::write(its_word, word).unwrap();
+        fs::remove_dir_all(wishes).unwrap();
+        ask(word);
+    }
 }
 
 /// The pages for plugins by other people.
@@ -2252,12 +2392,13 @@ fn the_language_is_chosen_in_two_places() {
 
 /// The picture on the page of the languages, before anything is saved.
 #[test]
-fn a_sample_has_the_language_and_units_that_are_asked_for() {
+fn a_sample_has_the_language_units_and_clock_that_are_asked_for() {
     let world = World::new(setup());
-    for (query, lang, imperial) in [
-        ("lang=ru&units=imperial", "ru", true),
-        ("lang=xx&units=metric", "en", false),
-        ("", "en", false),
+    for (query, lang, imperial, twelve_hours) in [
+        ("lang=ru&units=imperial&clock=24", "ru", true, false),
+        ("lang=ru&units=metric&clock=12", "ru", false, true),
+        ("lang=xx&units=metric", "en", false, false),
+        ("", "en", false, false),
     ] {
         world.calls();
         world.get(&format!("/samples/weather?{query}"));
@@ -2268,8 +2409,12 @@ fn a_sample_has_the_language_and_units_that_are_asked_for() {
             .clone()
             .unwrap_or_else(|| Box::new(setup().settings));
         assert_eq!(
-            (settings.language(), settings.imperial),
-            (lang, imperial),
+            (
+                settings.language(),
+                settings.imperial,
+                settings.twelve_hours
+            ),
+            (lang, imperial, twelve_hours),
             "{query}"
         );
     }
@@ -2371,7 +2516,8 @@ fn a_place_is_a_question() {
 
 /// Serves the site with a made-up board, to look at it: `cargo test -p inkberry --test site -- --ignored
 /// --nocapture look_at_the_pages`. `PORT` names the port, `STATE` what is wrong: `problems`, `refused`,
-/// `located`, `calendars`, and `LANGUAGE` the language.
+/// `located`, `calendars`, `system` for a board that can be switched off, `missing` for one without
+/// its panel, `LANGUAGE` the language, and `CLOCK=12` is the clock of 12 hours.
 #[test]
 #[ignore = "serves the pages until it is stopped"]
 fn look_at_the_pages() {
@@ -2381,12 +2527,21 @@ fn look_at_the_pages() {
         "calendars" => with_calendars(),
         _ => World::new(setup()),
     };
+    if state == "system" {
+        let (wishes, word) = with_system(&world);
+        println!("{} and {}", wishes.display(), word.display());
+    }
+    if state == "missing" {
+        lose_panel(&world, Kind::NotFound);
+    }
     if state == "refused" {
         *world.saved.lock().unwrap() = Err(Refusal::Changed);
     }
     if let Ok(lang) = std::env::var("LANGUAGE") {
         world.state.lock().unwrap().setup.settings.lang = Some(lang);
     }
+    let is_twelve = std::env::var("CLOCK").is_ok_and(|clock| clock == "12");
+    world.state.lock().unwrap().setup.settings.twelve_hours = is_twelve;
     let places = [
         ("Berlin", "State of Berlin, Germany"),
         ("Potsdam", "Brandenburg, Germany"),
@@ -2438,6 +2593,7 @@ fn a_get_changes_nothing() {
         "/calendars/again?from=calendar&name=Work",
         "/phones/remove?phone=1",
         "/phones/remove-others",
+        "/system?do=off",
         "/status",
         "/picture",
         "/input",
@@ -2501,6 +2657,7 @@ fn the_cookie_comes_first() {
             ("POST", "/clock"),
             ("POST", "/phones/remove"),
             ("POST", "/phones/remove-others"),
+            ("POST", "/system"),
             ("DELETE", "/change"),
         ] {
             let answer = world.ask(method, address, cookies, "change=language&lang=ru");
@@ -2664,6 +2821,57 @@ fn phones_are_signed_out() {
 }
 
 #[test]
+fn the_board_is_asked_to_go_off() {
+    let world = World::new(setup());
+    for form in ["do=off", "do=restart"] {
+        let answer = world.post("/system", form);
+        assert_eq!(answer.status, StatusCode::BAD_REQUEST, "it cannot");
+    }
+    for (form, name) in [("do=off", "off"), ("do=restart", "restart")] {
+        let (wishes, _) = with_system(&world);
+        let there = || fs::read_dir(&wishes).unwrap().count();
+        for wrong in ["", "do=", "do=update", "do=../off", "off"] {
+            let answer = world.post("/system", wrong);
+            assert_eq!(answer.status, StatusCode::BAD_REQUEST, "{wrong}");
+        }
+        for (method, cookies) in [("POST", ""), ("GET", &*format!("inkberry={}", world.token))] {
+            let answer = world.ask(method, "/system?do=off", cookies, form);
+            assert!(answer.status.is_client_error(), "{method}");
+        }
+        assert_eq!(there(), 0);
+        assert_eq!(world.post("/system", form).next(), "/settings");
+        assert_eq!(fs::read(wishes.join(name)).unwrap(), b"");
+        for other in ["do=off", "do=restart"] {
+            assert_eq!(world.post("/system", other).next(), "/settings");
+            assert_eq!(there(), 1, "it is under way already");
+        }
+    }
+
+    let mut world = World::new(setup());
+    let (wishes, _) = with_system(&world);
+    world.origin = "http://example.com".to_owned();
+    assert_eq!(
+        world.post("/system", "do=off").status,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(fs::read_dir(&wishes).unwrap().count(), 0);
+}
+
+/// Also if no phone looks any more, and whatever the wall clock does.
+#[tokio::test(start_paused = true)]
+async fn a_wish_that_nobody_takes_goes() {
+    let world = World::new(setup());
+    let (wishes, _) = with_system(&world);
+    world.send("POST", "/system", "do=off").await;
+    world.now.lock().unwrap().wall = Some("2027-02-01T07:15:00Z".parse().unwrap());
+    tokio::time::sleep(Duration::from_secs(14)).await;
+    assert!(wishes.join("off").exists());
+    world.now.lock().unwrap().steady = Duration::from_secs(15);
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert!(!wishes.join("off").exists());
+}
+
+#[test]
 fn a_phone_gives_its_time_and_presses() {
     let world = World::new(setup());
     assert_eq!(
@@ -2766,4 +2974,93 @@ fn the_files_can_be_kept() {
     assert_eq!(world.get("/status").header(CACHE_CONTROL), "no-store");
     world.live.lock().unwrap().page = Some(Page::Home);
     assert_eq!(world.get("/picture").status, StatusCode::OK);
+}
+
+/// What people read on a page, and what its scripts say to them.
+fn read_or_said(page: &str) -> String {
+    fn texts(value: &Value, all: &mut String) {
+        match value {
+            Value::String(text) => *all += &format!("{text}\n"),
+            Value::Array(values) => values.iter().for_each(|its| texts(its, all)),
+            // The page itself chooses between this one and `out_phone`; no script reads them.
+            Value::Object(values) => values
+                .iter()
+                .filter(|(key, _)| *key != "out_note")
+                .for_each(|(_, its)| texts(its, all)),
+            _ => {}
+        }
+    }
+    let mut all = words(page);
+    if let Some(data) = the_data(page) {
+        texts(&data, &mut all);
+    }
+    all
+}
+
+#[test]
+fn a_panel_without_buttons_reads_of_none() {
+    let read = |world: &World, address: &str| read_or_said(&page(&world.get(address)));
+    let text = read(&World::new(setup()), "/setup/ready");
+    assert!(text.contains("Button A on the frame shows them"), "{text}");
+    assert!(!text.contains("On the page “Panel”"), "{text}");
+
+    let mut setup = setup();
+    setup.panel.buttons.clear();
+    setup.settings.screens[1].out = true;
+    let world = World::new(setup);
+    let mut state = world.state.lock().unwrap();
+    state.problems = vec![Problem {
+        topic: Topic::Clock,
+        cause: Cause::new(Kind::Plain, "in English"),
+        since: None,
+        kept: None,
+    }];
+    drop(state);
+    for (shown, address) in [
+        (Page::Home, "/"),
+        (Page::Screen("weather".to_owned()), "/"),
+        (Page::Home, "/setup/ready"),
+        (Page::Home, "/schedule"),
+        (Page::Home, "/plugins"),
+        (Page::Home, "/plugins/weather"),
+        (Page::Home, "/settings/problems"),
+    ] {
+        world.live.lock().unwrap().page = Some(shown);
+        let text = read(&world, address);
+        let mut lines = text.lines();
+        let line = lines.find(|line| line.to_lowercase().contains("button"));
+        assert_eq!(line, None, "{address}");
+    }
+
+    // The page has the name that stands in the line of pages.
+    for lang in common::langs() {
+        world.state.lock().unwrap().setup.settings.lang = Some(lang.to_owned());
+        let visit = world.visit("setup/ready");
+        let text = |key| visit.fill(&format!("{{{{ t('{key}') }}}}"), context! {});
+        let [name, how] = ["pages.panel", "setup.others_how_plain"].map(|key| text(key).unwrap());
+        assert!(how.contains(&name), "{lang}: {how}");
+        assert!(read(&world, "/setup/ready").contains(&how), "{lang}");
+    }
+}
+
+#[test]
+fn without_the_panel_nothing_changes_on_it() {
+    let world = with_inputs("no-panel");
+    for draws in [Some(true), None] {
+        *world.saved.lock().unwrap() = Ok(Saved {
+            screen: None,
+            draws,
+        });
+        let save = |settings: &str| {
+            let form =
+                format!("change=screen&seen=7&id=note&plugin=note{settings}&input.text=Hello");
+            let answer = world.post("/change", &fresh(&world, &form));
+            answer.header(LOCATION).to_owned()
+        };
+        world.state.lock().unwrap().problems.clear();
+        assert_eq!(save("&settings.at_once=on"), "/plugins/note?saved=draws");
+        lose_panel(&world, Kind::NotFound);
+        assert_eq!(save("&settings.at_once=on"), "/plugins/note?saved=still");
+        assert_eq!(save(""), "/plugins/note?saved=still");
+    }
 }

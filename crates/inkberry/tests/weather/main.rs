@@ -278,6 +278,33 @@ fn every_page_says_it_in_both_languages() {
     }
 }
 
+/// A screen can have °F of its own, too, and the choice counts there as well.
+#[test]
+fn the_wind_has_the_unit_that_was_chosen() {
+    for (unit, celsius, fahrenheit) in [
+        (None, "19 km/h", "12 mph"),
+        (Some("units"), "19 km/h", "12 mph"),
+        (Some("kmh"), "19 km/h", "19 km/h"),
+        (Some("mph"), "12 mph", "12 mph"),
+        (Some("ms"), "5 m/s", "5 m/s"),
+    ] {
+        let mut sample = with_hours(|_| json!({ "wind_kmh": 19.1 }));
+        let unit = unit.map(|unit| ("speed".to_owned(), json!(unit)));
+        sample.settings.extend(unit);
+        for (imperial, expected) in [(false, celsius), (true, fahrenheit)] {
+            let request = request(&sample, "colour", "days");
+            for mut request in in_every_layout(&request).iter().flat_map(in_both_views) {
+                request.locale.imperial = imperial;
+                let (file, page) = (&request.plugin.file, html(&request));
+                let units = ["km/h", "mph", "m/s"].map(|unit| page.matches(unit).count());
+                let count = page.matches(&format!(">{expected}<")).count();
+                assert!(count > 0, "{file} {expected}");
+                assert_eq!(count, units.iter().sum::<usize>(), "{file} {expected}");
+            }
+        }
+    }
+}
+
 #[test]
 fn the_largest_picture_agrees_with_the_headline() {
     let sample = falling(95, &[15, 16]);
@@ -480,7 +507,10 @@ fn nothing_runs_off_the_page() {
     for request in &mut imperial {
         request.locale.imperial = true;
     }
-    let samples = [berlin(), cold(), at_times()];
+    // The words for miles are the longest.
+    let mut miles = cold();
+    miles.settings.insert("speed".to_owned(), json!("mph"));
+    let samples = [berlin(), cold(), at_times(), miles];
     let requests = [samples.iter().flat_map(everywhere).collect(), imperial].concat();
     for request in requests {
         let (surface, locale, view) = (page_surface(&request), &request.locale, &request.view);

@@ -22,6 +22,8 @@ BUILDS = {
     "arm64": ("aarch64-unknown-linux-gnu", []),
     "armv6": ("arm-unknown-linux-gnueabihf", ["--no-default-features"]),
 }
+# What lies beside the program as it is in packaging/.
+PARTS = ["inkberry.service", "inkberry-system.path", "inkberry-system.service", "system.sh"]
 # What may be part of the program. Another licence is a question for a person.
 KNOWN_LICENCES = {
     "0BSD", "Apache-2.0", "BlueOak-1.0.0", "BSD-2-Clause", "BSD-3-Clause", "BSL-1.0",
@@ -184,7 +186,7 @@ def main():
     for name, (target, features) in BUILDS.items():
         pack(OUTPUT / f"inkberry-{name}.tar.gz", {
             "inkberry": (programs[name], 0o755),
-            "inkberry.service": ((ROOT / "packaging/inkberry.service").read_bytes(), 0o644),
+            **{file: ((ROOT / "packaging" / file).read_bytes(), 0o644) for file in PARTS},
             "LICENSE": ((ROOT / "LICENSE").read_bytes(), 0o644),
             "THIRD-PARTY.txt": (notices(target, features).encode(), 0o644),
             "RUST-LIBRARY.html": (rust_library.read_bytes(), 0o644),

@@ -235,6 +235,7 @@ impl Loop {
                 height: panel.height,
                 palette: panel.palette,
             },
+            edge: panel.edge,
             line: line.collect(),
             event: job.event,
             now: job.now,

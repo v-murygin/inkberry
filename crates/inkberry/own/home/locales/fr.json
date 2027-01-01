@@ -3,5 +3,5 @@
   "open": "Ou ouvrez",
   "code": "Code",
   "more": "Encore {{count}}",
-  "offline": "Pas de réseau. Vérifiez le routeur."
+  "offline": "Pas de réseau. Le routeur est-il allumé ? Donnez à un nouveau Wi-Fi l’ancien nom et l’ancien mot de passe."
 }

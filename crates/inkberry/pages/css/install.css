@@ -46,9 +46,10 @@ html:not(.js) .take :is(.do, .drop) { display: none; }
 .sees .first { margin-top: 0; }
 @media (min-width: 45em) { .kinds { mask: none; } .kinds ul { flex-wrap: wrap; padding-right: 0; } }
 
-/* While a plugin is on its way: a bar that runs, and lines where its rights will stand. */
+/* While a plugin is on its way or the board restarts: a bar that runs, and lines where its rights will stand. */
 .load p { overflow-wrap: anywhere; } .load p > b { display: block; font: 700 1.375rem/1.25 var(--sign); }
 .bar { display: block; height: .5rem; margin-top: .9rem; background: var(--line); border-radius: .25rem; overflow: hidden; }
+header .bar { max-width: 36rem; }
 .bar::before { content: ""; display: block; width: 35%; height: 100%; background: var(--berry); border-radius: inherit; }
 .soon { margin-top: 2.25rem; } .soon h2 { font-size: 1.625rem; color: var(--quiet); }
 .soon i { display: block; height: 1.1rem; margin-top: 1.1rem; background: var(--line); border-radius: .2rem; } .soon i:nth-of-type(2) { width: 80%; } .soon i:nth-of-type(3) { width: 55%; }

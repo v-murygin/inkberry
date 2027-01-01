@@ -10,6 +10,7 @@ use minijinja::{Value, context};
 use serde_json::json;
 
 use super::Visit;
+use super::plugins::address;
 use super::start::seconds;
 use crate::fetch::escape_all;
 use crate::languages::layers;
@@ -30,18 +31,22 @@ pub(super) fn page(visit: &Visit) -> Option<String> {
         return None;
     }
     let shown = visit.page.as_ref();
+    let no_panel = visit.no_panel();
+    let lacks_panel = no_panel.is_some();
     // The panel may not have begun with the code that this phone has just asked for.
-    let is_asked = visit.query.get("code") == Some("asked") && shown != Some(&Page::Home);
+    let is_asked =
+        !lacks_panel && visit.query.get("code") == Some("asked") && shown != Some(&Page::Home);
     let press = seconds(setup.refresh_time());
     let draws = visit.status.drawing.or(is_asked.then_some(press));
     let on = if is_asked { Some(&Page::Home) } else { shown };
 
-    let (title, lead, back) = match draws {
-        Some(seconds) => {
+    let (title, lead, back) = match (no_panel, draws) {
+        (Some((title, lead)), _) => (title, lead, false),
+        (None, Some(seconds)) => {
             let takes = visit.text_with("live.takes", json!({ "seconds": seconds }));
             (drawing(visit, on), takes, false)
         }
-        None => now(visit, on),
+        (None, None) => now(visit, on),
     };
     let src = match on {
         // The panel has not begun with it.
@@ -60,8 +65,13 @@ pub(super) fn page(visit: &Visit) -> Option<String> {
     let reload = draws.or(has_pressed.then_some(LOOK_AGAIN));
 
     let (plugins, panel) = visit.problems();
-    let count = plugins.len() + panel.len();
-    let problems = plugins.into_iter().chain(panel).take(NAMED);
+    // The title says already that there is no panel.
+    let panel = panel.into_iter().filter(|its| {
+        let of = its.get_attr("title").unwrap_or_default();
+        !lacks_panel || of.as_str() != Some(&title)
+    });
+    let problems: Vec<_> = plugins.into_iter().chain(panel).collect();
+    let more = problems.len().saturating_sub(NAMED);
     let names = setup.panel.buttons.iter();
     let day = local(visit).map(|now| {
         let minute = minute(now);
@@ -84,12 +94,12 @@ pub(super) fn page(visit: &Visit) -> Option<String> {
         last => names.clone().next_back(),
         buttons => &visit.status.buttons,
         has_buttons => names.len() > 0,
-        problems => problems.collect::<Vec<_>>(),
-        more => count.saturating_sub(NAMED),
+        problems => problems.into_iter().take(NAMED).collect::<Vec<_>>(),
+        more,
         day,
         stays => setup.settings.by_hand_minutes,
         places => setup.settings.screens.iter().map(|its| place(visit, its)).collect::<Vec<_>>(),
-        data => visit.data(&["live"], json!({ "status": visit.status, "press": press })),
+        data => visit.data(&["live"], json!({ "status": visit.status, "press": press, "lacks_panel": lacks_panel })),
     };
     Some(visit.render("panel.html", values))
 }
@@ -185,12 +195,8 @@ fn by_schedule(visit: &Visit, id: &str) -> String {
     } else {
         "_tomorrow"
     };
-    let vars = json!({ "time": clock(*time), "name": name });
+    let vars = json!({ "time": visit.time_of_day(time.time()), "name": name });
     visit.text_with(&format!("now.{key}{day}"), vars)
-}
-
-fn clock(time: DateTime) -> String {
-    time.strftime("%H:%M").to_string()
 }
 
 /// `end` is that of `App::by_hand`.
@@ -209,7 +215,7 @@ fn by_hand(visit: &Visit, id: &str, end: Option<std::time::Duration>) -> String 
         [next] => ("hand", quoted(visit, next)),
         _ => ("hand_open", String::new()),
     };
-    let vars = json!({ "time": clock(end), "name": name });
+    let vars = json!({ "time": visit.time_of_day(end.time()), "name": name });
     visit.text_with(&format!("now.{key}"), vars)
 }
 
@@ -218,7 +224,7 @@ fn by_message(visit: &Visit, id: &str, until: Timestamp) -> String {
     let state = &visit.state;
     let screen = state.setup.screen(id).map(|(screen, _)| screen);
     let plugin = screen.and_then(|its| state.plugins.get(&its.plugin));
-    let vars = json!({ "time": clock(state.setup.zone().to_datetime(until)) });
+    let vars = json!({ "time": visit.time_of_day(state.setup.zone().to_datetime(until).time()) });
     let text = plugin.map(|plugin| visit.stays(plugin, "now.message", vars));
     text.unwrap_or_default()
 }
@@ -238,7 +244,10 @@ fn home(visit: &Visit) -> (String, String, bool) {
     };
     let until = code.until.and_then(|until| at(visit, until));
     let how = until.map_or(how.clone(), |until| {
-        let until = visit.text_with("now.code_until", json!({ "time": clock(until) }));
+        let until = visit.text_with(
+            "now.code_until",
+            json!({ "time": visit.time_of_day(until.time()) }),
+        );
         visit.sentences(&how, &until)
     });
     (visit.text("now.code"), how, true)
@@ -309,7 +318,9 @@ fn place(visit: &Visit, screen: &Screen) -> Value {
         name => visit.title(&screen.id),
         src,
         is_on,
-        is_stopped => is_stopped || waits,
+        is_off => is_stopped || visit.state.lacks_panel(),
+        // Where one that only waits gets what it lacks.
+        address => (waits && !is_stopped).then(|| address(&screen.id)),
         note,
     }
 }

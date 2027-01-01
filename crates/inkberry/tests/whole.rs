@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{MetadataExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicI64, AtomicU16, Ordering};
@@ -21,19 +21,21 @@ use std::thread::{self, JoinHandle, sleep};
 use std::time::{Duration, Instant};
 
 use hosts::{Files, Hosts, tar};
-use inkberry::board::{Board, Clock, run};
-use inkberry::display::Wall;
+use inkberry::board::{Board, Clock, End, Missing, run};
+use inkberry::display::{Display, Wall};
 use inkberry::fetch::{
     Download, ErrorKind, Fetch, FetchError, FetchRequest, Live, Reach, Received,
 };
 use inkberry::new::create;
+use inkberry::problems::{Cause, Kind};
 use inkberry::run::Message;
 use inkberry::store::Store;
 use inkberry::web::auth::Auth;
-use inkberry_core::app::Event;
+use inkberry_core::app::{Command as Wish, Event};
+use inkberry_core::image::Frame;
 use inkberry_core::job::JobRequest;
 use inkberry_core::panel::{Description, known};
-use inkberry_core::settings::Settings;
+use inkberry_core::settings::{Settings, Turn};
 use jiff::{SignedDuration, Timestamp};
 use panel::{Refresh, Seen, wires};
 use serde_json::Value;
@@ -463,10 +465,10 @@ impl Place {
         let port = listener.local_addr().unwrap().port();
         let mut board = Board {
             description: inky(),
-            display: Box::new(Wall {
+            display: Ok(Box::new(Wall {
                 description: inky(),
                 wires: wires(Refresh::Short, see),
-            }),
+            })),
             light: Some(Box::new(move |on| drop(light.send(Seen::Light(on))))),
             fetch: net.clone(),
             clock: clock(self.0.join("clock"), later.clone()),
@@ -477,7 +479,9 @@ impl Place {
                 let address = address.clone();
                 Box::new(move || *address.lock().unwrap())
             },
+            boot: Some("first".to_owned()),
             alone: None,
+            system: None,
             log: Box::new(move |line| {
                 let (_, text) = line.split_once(' ').unwrap();
                 let _ = log.send(Seen::Log(text.to_owned())); // the test may have ended
@@ -516,7 +520,7 @@ fn clock(folder: PathBuf, later: Arc<AtomicI64>) -> Clock {
 struct World {
     sender: Sender<Message>,
     seen: Receiver<Seen>,
-    thread: JoinHandle<Result<(), String>>,
+    thread: JoinHandle<Result<End, String>>,
     net: Arc<Net>,
     /// Seconds that the system's clock has jumped.
     later: Arc<AtomicI64>,
@@ -629,12 +633,14 @@ fn set_up(place: &Place, world: &World, phone: &Phone) {
     let berlin = attribute(&found[found.find("name=\"place\"").unwrap() - 1..], "value");
     let form = Form::of(&found, "name=\"place\"").with(&[("place", &berlin.unwrap())]);
     assert_eq!(phone.post(&form).next(), "/setup");
+    let next = phone.save("/setup", "name=\"rotation\"", &[("rotation", "0")]);
+    assert_eq!(next, "/setup/ready");
     assert!(
         place.settings().screens.is_empty(),
         "nothing before the last step"
     );
     let mark = "class=\"do main wide\"";
-    let next = phone.save("/setup", mark, &[]);
+    let next = phone.save("/setup/ready", mark, &[]);
     assert_eq!(next, "/setup/done");
     // The notice may have been drawn in the other languages meanwhile.
     while world.shown().0 != "today" {}
@@ -1179,6 +1185,97 @@ fn the_address_changes() {
     assert_eq!(world.shown().0, "home");
     assert_eq!(address("home"), *format!("192.0.2.88:{}", world.port));
     world.stop();
+    assert_eq!(place.read("told.json"), "");
+}
+
+/// A panel without buttons, on a board that was switched on so many times.
+fn bare(boot: &str) -> impl FnOnce(&mut Board) {
+    let boot = Some(boot.to_owned());
+    |board| {
+        board.description.pins.buttons.clear();
+        board.boot = boot;
+    }
+}
+
+#[test]
+fn without_buttons_the_address_comes_by_itself() {
+    let place = Place::new("bare", &[BERLIN, CARDS].concat());
+    let world = place.start_with(Net::default(), bare("first"));
+    assert_eq!(world.shown().0, "home");
+    let door = place.last("home").data["door"].clone();
+    assert_eq!(door["address"], *format!("192.0.2.10:{}", world.port));
+    world.tell(Event::Command(Wish::List));
+    assert_eq!(world.shown().0, "one");
+    world.tell(Event::Tick);
+    world.stays();
+    world.stop();
+
+    // The program starts again without the board, now at another port and so at a new address: the
+    // panel need not flash each time that the program fails.
+    let world = place.start_with(Net::default(), bare("first"));
+    assert_eq!(world.shown().0, "one");
+    world.stays();
+    world.stop();
+
+    let world = place.start_with(Net::default(), bare("second"));
+    assert_eq!(world.shown().0, "home");
+    world.stop();
+}
+
+#[test]
+fn an_address_that_comes_later_comes_by_itself() {
+    let place = Place::new("later", &[BERLIN, CARDS].concat());
+    let nowhere = Box::new(|| None);
+    let world = place.start_with(Net::default(), |board| {
+        bare("first")(board);
+        board.address = nowhere;
+    });
+    assert_eq!(world.shown().0, "one");
+    world.stays();
+    world.stop();
+    assert_eq!(place.read("told.json"), "");
+
+    let world = place.start_with(Net::default(), bare("first"));
+    let move_to = |address| {
+        *world.address.lock().unwrap() = address;
+        world.tell(Event::Tick);
+    };
+    assert_eq!(world.shown().0, "home");
+    world.tell(Event::Command(Wish::List));
+    assert_eq!(world.shown().0, "one");
+    move_to(None);
+    move_to(Some(Ipv4Addr::new(192, 0, 2, 10)));
+    world.stays();
+    world.stop();
+}
+
+/// Otherwise a program that fails at each refresh would flash for ever.
+#[test]
+fn it_is_noted_before_the_panel_is_done() {
+    let place = Place::new("noted", &[BERLIN, CARDS].concat());
+    let world = place.start_with(Net::default(), |board| {
+        bare("first")(board);
+        board.display = Ok(Box::new(Endless));
+    });
+    eventually("a note", || place.read("told.json").contains("192.0.2.10"));
+    assert!(!world.seen.try_iter().any(|seen| is_shown(&seen)));
+    // Its thread stays until the end of the tests, as if the program had been killed.
+    drop(world);
+
+    let same = place.start_with(Net::default(), bare("first"));
+    assert_eq!(same.shown().0, "one");
+    same.stop();
+}
+
+/// A panel whose refresh never ends.
+struct Endless;
+
+impl Display for Endless {
+    fn show(&mut self, _: &Frame, _: Turn, _: bool) -> Result<(), String> {
+        loop {
+            thread::park();
+        }
+    }
 }
 
 #[test]
@@ -1195,6 +1292,23 @@ fn a_turn_reaches_the_wires() {
 }
 
 #[test]
+fn a_mat_reaches_the_wires() {
+    let covered = "[margins]\ntop = 10\n".to_owned() + BERLIN + WEATHER + CARDS;
+    let world = Place::new("mat", &covered).start();
+    let expected = world.shown().1;
+    world.stop();
+    // Two white dots to a byte, in the 51 rows that 10 mm are.
+    let (edge, page) = expected.split_at(51 * 400);
+    assert!(edge.iter().all(|&byte| byte == 0x11));
+    assert!(page[..400].iter().any(|&byte| byte != 0x11));
+    let (_place, world, phone) = dashboard("mat", "");
+    let next = phone.save("/settings/panel", "id=\"edit\"", &[("margin.top", "10")]);
+    assert_eq!(next, "/settings/panel?saved=draws");
+    assert!(world.shown().1 == expected);
+    world.stop();
+}
+
+#[test]
 fn the_light_can_be_switched_off() {
     let (_place, world, phone) = dashboard("light", "");
     world.tell(Event::Button {
@@ -1203,7 +1317,7 @@ fn the_light_can_be_switched_off() {
     });
     world.until(|seen| *seen == Seen::Light(true));
     let form = Form::of(&phone.page("/settings/panel"), "id=\"edit\"");
-    phone.post(&form.without("light")).next();
+    phone.post(&form.with(&[("light", "")])).next();
     world.until(|seen| *seen == Seen::Light(false));
     world.tell(Event::Button {
         place: 0,
@@ -1856,4 +1970,150 @@ fn a_plugin_by_somebody_else() {
             assert!(!line.contains(private), "{line}");
         }
     }
+}
+
+type Look = Arc<Mutex<Result<(), Cause>>>;
+
+/// The panel is missing, and a look at it finds what the test says. So many looks count.
+fn missing(first: &Cause, look: &Look, looks: &Arc<AtomicI64>) -> impl FnOnce(&mut Board) + use<> {
+    let (cause, look, looks) = (first.clone(), look.clone(), looks.clone());
+    |board| {
+        board.description = known()[0].clone();
+        board.light = None;
+        board.display = Err(Missing {
+            cause,
+            look: Box::new(move || {
+                looks.fetch_add(1, Ordering::SeqCst);
+                look.lock().unwrap().clone()
+            }),
+            first: Duration::from_millis(50),
+            every: Duration::from_millis(50),
+        });
+    }
+}
+
+fn not_found() -> Cause {
+    Cause::new(Kind::NotFound, "the EEPROM of the panel: no answer")
+}
+
+#[test]
+fn without_its_panel_the_pages_are_open() {
+    let place = Place::new("no-panel", &[BERLIN, CARDS].concat());
+    let token = place.phone();
+    let look: Look = Arc::new(Mutex::new(Err(not_found())));
+    let looks = Arc::default();
+    let world = place.start_with(Net::default(), missing(&not_found(), &look, &looks));
+    let phone = world.phone(&token);
+    let mut seen = world.until(|seen| matches!(seen, Seen::Log(line) if line.contains("EEPROM")));
+    assert!(said(&phone.page("/")).contains("The panel is not found"));
+    let next = phone.save("/settings/language", "id=\"edit\"", &[("lang", "de")]);
+    assert_eq!(next, "/settings/language?saved=still");
+    assert_eq!(place.settings().lang.as_deref(), Some("de"));
+    phone.save("/settings/language", "id=\"edit\"", &[("lang", "en")]);
+    let next = phone.save("/plugins/one", "id=\"edit\"", &[("theme", "board")]);
+    assert_eq!(next, "/plugins/one?saved=still");
+    assert!(said(&phone.page(&next)).contains("Nothing on the panel changes now"));
+
+    // The loop tries all the same, but it neither shows nor says anything.
+    world.tell(Event::Command(Wish::Code { new: true }));
+    seen.extend(world.until(|seen| matches!(seen, Seen::Log(line) if line.starts_with("home: "))));
+    assert_eq!(place.code("home"), "00000000", "nobody could read one");
+    let before = looks.load(Ordering::SeqCst);
+    eventually("looks", || looks.load(Ordering::SeqCst) > before + 3);
+    let problems = phone.problems();
+    assert!(problems.contains("The panel is not found"), "{problems}");
+    assert!(!problems.contains("does not draw"), "{problems}");
+    let status: Value = serde_json::from_str(&phone.get("/status").text()).unwrap();
+    assert_eq!(
+        (&status["version"], &status["drawing"]),
+        (&0.into(), &Value::Null)
+    );
+    assert_eq!(world.stranger().get("/").status, 401);
+    let reply = world.stranger().ask("POST", "/sign-in", "code=00000000");
+    assert_eq!(reply.status, 401);
+    assert!(reply.header("set-cookie").is_none());
+
+    // Another reason has other words.
+    *look.lock().unwrap() = Err(Cause::new(Kind::Taken, "pin 8 is in use"));
+    eventually("other words", || {
+        phone.problems().contains("cannot be reached")
+    });
+    let before = looks.load(Ordering::SeqCst);
+    eventually("looks", || looks.load(Ordering::SeqCst) > before + 3);
+    seen.extend(world.stop());
+    let lines = log(&seen);
+    let of_panel = lines.iter().filter(|line| {
+        ["EEPROM", "pin 8", "panel:", "blinks", "anew"]
+            .iter()
+            .any(|part| line.contains(part))
+    });
+    let expected = ["the EEPROM of the panel: no answer", "pin 8 is in use"];
+    assert_eq!(of_panel.copied().collect::<Vec<_>>(), expected);
+    assert_eq!(place.read("panel.json"), "");
+}
+
+#[test]
+fn a_panel_that_comes_back_ends_the_run() {
+    let place = Place::new("panel-back", &[BERLIN, CARDS].concat());
+    let token = place.phone();
+    let look: Look = Arc::new(Mutex::new(Err(not_found())));
+    let looks = Arc::default();
+    let world = place.start_with(Net::default(), missing(&not_found(), &look, &looks));
+    let phone = world.phone(&token);
+    phone.save("/settings/language", "id=\"edit\"", &[("lang", "de")]);
+    *look.lock().unwrap() = Ok(());
+    assert_eq!(world.thread.join().unwrap(), Ok(End::Found));
+    assert_eq!(place.settings().lang.as_deref(), Some("de"));
+
+    // A signal that comes before is the usual end.
+    *look.lock().unwrap() = Err(not_found());
+    let world = place.start_with(Net::default(), missing(&not_found(), &look, &looks));
+    world.sender.send(Message::Stop).unwrap();
+    assert_eq!(world.thread.join().unwrap(), Ok(End::Stopped));
+}
+
+/// At most one that could be wrong each minute.
+#[test]
+fn a_panel_that_was_found_in_vain_is_looked_for_later() {
+    let first = |is_started_anew| {
+        let missing = Missing::new(not_found(), || Ok(()), is_started_anew);
+        assert_eq!(missing.every, Duration::from_secs(10));
+        missing.first
+    };
+    assert_eq!(first(false), Duration::from_secs(10));
+    assert_eq!(first(true), Duration::from_secs(60));
+}
+
+#[test]
+fn a_panel_without_buttons_gets_no_address_while_it_is_missing() {
+    let place = Place::new("no-bare-panel", &[BERLIN, CARDS].concat());
+    place.phone();
+    let look: Look = Arc::new(Mutex::new(Err(not_found())));
+    let missing = missing(&not_found(), &look, &Arc::default());
+    let world = place.start_with(Net::default(), |board| {
+        missing(board);
+        bare("first")(board);
+    });
+    world.until(|seen| matches!(seen, Seen::Log(line) if line.starts_with("one: picture")));
+    world.stop();
+    assert!(place.asked("home").is_empty());
+}
+
+#[test]
+fn the_panel_is_remembered() {
+    let place = Place::new("remembered", &[BERLIN, CARDS].concat());
+    let inode = || fs::metadata(place.file("panel.json")).unwrap().ino();
+    let world = place.start();
+    world.shown();
+    world.stop();
+    assert_eq!(place.read("panel.json"), format!("\"{}\"", inky().id));
+    let first = inode();
+    let world = place.start();
+    world.shown();
+    world.stop();
+    assert_eq!(inode(), first, "the card need not be written again");
+    let other = known().iter().find(|its| its.id != inky().id).unwrap();
+    place.write("panel.json", &format!("\"{}\"", other.id));
+    place.start().stop();
+    assert_eq!(place.read("panel.json"), format!("\"{}\"", inky().id));
 }

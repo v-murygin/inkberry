@@ -1,20 +1,21 @@
 //! Settings in words, as they stand in rows and beside another version of them.
 
 use std::collections::BTreeMap;
+use std::iter;
 
 use inkberry_core::Map;
 use inkberry_core::app::{Feed, Setup, feeds, missing};
 use inkberry_core::change::{Change, Refusal, offered};
 use inkberry_core::manifest::SettingKind;
-use inkberry_core::settings::{Hours, Role, Screen, Settings, Turn, Weekday, look};
+use inkberry_core::settings::{Hours, Margins, Role, Screen, Settings, Turn, Weekday, look};
 use jiff::Timestamp;
-use jiff::civil::Time;
+use jiff::civil::time;
 use minijinja::{Value, context};
 use serde_json::json;
 
 use super::day::days;
 use super::form::{self, Form};
-use super::{Visit, calendars, languages, others, text};
+use super::{Visit, calendars, languages, others, text, time_of_day};
 use crate::fetch::escape_all;
 use crate::languages::formats;
 use crate::plugins::{LONGEST_ABOUT, Plugin, cut, find_text, own_text, title};
@@ -96,6 +97,13 @@ impl Visit {
         [first, &self.text("space"), second].concat()
     }
 
+    /// What is wrong and what to do about it, if the program runs without its panel.
+    pub(super) fn no_panel(&self) -> Option<(String, String)> {
+        let its = self.state.problems.iter().find(|its| its.lacks_panel())?;
+        let words = problem(its, &self.state, &self.lang);
+        Some((words.title, self.sentences(&words.what, &words.meanwhile)))
+    }
+
     /// A name in the quotes of the language.
     pub fn quoted(&self, name: &str) -> String {
         self.text_with("quoted", json!({ "name": name }))
@@ -151,8 +159,8 @@ impl Visit {
 
     /// "06:30–09:00".
     pub(super) fn span(&self, hours: &Hours) -> String {
-        let clock = |time: Time| time.strftime("%H:%M").to_string();
-        let vars = json!({ "from": clock(hours.from), "to": clock(hours.to) });
+        let [from, to] = [hours.from, hours.to].map(|time| self.time_of_day(time));
+        let vars = json!({ "from": from, "to": to });
         self.text_with("hours.span", vars)
     }
 
@@ -173,7 +181,7 @@ impl Visit {
     /// The items side by side.
     pub(super) fn list(&self, items: impl IntoIterator<Item = impl Into<String>>) -> String {
         let items: Vec<_> = items.into_iter().map(Into::into).collect();
-        formats(&self.lang).list(&items)
+        self.formats().list(&items)
     }
 
     /// A length of time. `none` is the key of the text for 0.
@@ -196,16 +204,41 @@ impl Visit {
         })
     }
 
+    /// "24 hours".
+    pub(super) fn clock(&self, twelve_hours: bool) -> String {
+        self.text(match twelve_hours {
+            true => "clock.12",
+            false => "clock.24",
+        })
+    }
+
     /// How the panel hangs: "Tall, turned to the right".
     pub(super) fn turn(&self, turn: Turn) -> String {
         let panel = &self.state.setup.panel;
         let now = self.state.setup.settings.rotation;
-        let (width, height) = now.size(panel.width, panel.height);
+        let (width, height) = panel.whole();
+        let (width, height) = now.size(width, height);
         let (width, height) = turn.size(width, height);
         let shape = if width < height { "tall" } else { "wide" };
         let shape = self.text(&format!("turns.{shape}"));
         let key = format!("turns.{}", form::degrees(turn));
         self.text_with(&key, json!({ "shape": shape }))
+    }
+
+    /// "Top 3 mm, Right 10 mm".
+    fn margins(&self, margins: &Margins) -> String {
+        let sides = form::SIDES.iter().zip(form::margins(margins));
+        let sides = sides.filter(|(_, margin)| *margin > 0);
+        let sides: Vec<_> = sides
+            .map(|(side, margin)| {
+                let side = self.text(&format!("sides.{side}"));
+                format!("{side} {margin} {}", self.text("sides.mm"))
+            })
+            .collect();
+        match sides.is_empty() {
+            true => format!("0 {}", self.text("sides.mm")),
+            false => self.list(sides),
+        }
     }
 
     /// The title of a screen, or its id if it has gone.
@@ -301,6 +334,10 @@ impl Visit {
             since => words.since,
             meanwhile => words.meanwhile,
             author => words.author,
+            fold => match its.topic {
+                Topic::Panel => self.text("problems.report"),
+                _ => self.text("problems.author"),
+            },
             act,
         }
     }
@@ -322,10 +359,20 @@ impl Visit {
                 let least = self.state.setup.panel.min_interval.as_secs().div_ceil(60);
                 ("minutes", json!({ "from": least.max(1), "to": 720 }))
             }
+            ("millimetres", _) => (
+                reason,
+                json!({ "most": self.state.setup.panel.most_margin }),
+            ),
             ("out_of_range", "by_hand_minutes") => ("minutes", json!({ "from": 0, "to": 1440 })),
+            ("no_time", _) => (reason, json!({ "example": self.time_example() })),
             _ => (reason, json!({})),
         };
         self.text_with(&format!("wrong.{key}"), vars)
+    }
+
+    /// How a time can be typed.
+    pub(super) fn time_example(&self) -> String {
+        self.time_of_day(time(6, 30, 0, 0))
     }
 
     fn yes(&self, is: bool) -> String {
@@ -336,12 +383,17 @@ impl Visit {
     fn lines(&self, change: &Change, settings: &Settings) -> Lines {
         let line = |key: &str, value: String| (self.text(&format!("things.{key}")), value);
         match change {
-            Change::Language { imperial, .. } => {
+            Change::Language {
+                imperial,
+                twelve_hours,
+                ..
+            } => {
                 let mut langs = languages().into_iter();
                 let lang = langs.find(|(lang, _)| *lang == settings.language());
                 let units = imperial.map(|_| line("units", self.units(settings.imperial)));
+                let clock = twelve_hours.map(|_| line("clock", self.clock(settings.twelve_hours)));
                 let lang = lang.map(|(_, name)| line("language", name));
-                lang.into_iter().chain(units).collect()
+                lang.into_iter().chain(units).chain(clock).collect()
             }
             Change::Zone(_) => {
                 vec![line("zone", settings.time_zone.clone().unwrap_or_default())]
@@ -353,11 +405,18 @@ impl Visit {
                     place.unwrap_or_else(|| self.text("settings.place.none")),
                 )]
             }
-            Change::Panel { fast, light, .. } => {
+            Change::Panel {
+                fast,
+                light,
+                margins,
+                ..
+            } => {
+                let margins = margins.map(|_| line("margins", self.margins(&settings.margins)));
                 let fast = fast.map(|_| line("fast", self.yes(settings.fast)));
                 let light = light.map(|_| line("light", self.yes(settings.light)));
                 let turn = line("turn", self.turn(settings.rotation));
-                [turn].into_iter().chain(fast).chain(light).collect()
+                let more = margins.into_iter().chain(fast).chain(light);
+                iter::once(turn).chain(more).collect()
             }
             Change::Buttons { .. } => {
                 let buttons = self.state.setup.panel.buttons.iter().skip(1);
@@ -517,9 +576,15 @@ fn minutes_in_words(minutes: u32, lang: &str) -> String {
 /// and topic. No plugin has words of its own.
 pub fn problem(problem: &Problem, state: &State, lang: &str) -> Trouble {
     let setup = &state.setup;
+    let formats = formats(lang, setup.settings.twelve_hours);
     let (topic, kind) = (&problem.topic, problem.cause.kind);
     let own = match topic {
-        Topic::Panel => Some("panel"),
+        Topic::Panel => Some(match kind {
+            Kind::NotFound => "no_panel",
+            Kind::OtherPanel => "other_panel",
+            Kind::Taken => "taken",
+            _ => "panel",
+        }),
         Topic::Clock => Some("clock"),
         Topic::PhoneClock => Some("phone_clock"),
         Topic::Network => Some("network"),
@@ -531,8 +596,8 @@ pub fn problem(problem: &Problem, state: &State, lang: &str) -> Trouble {
     let say = |key: &str, vars| say(&format!("problems.{key}"), vars, lang);
     let moment = |key: &str, time: Timestamp| {
         let time = setup.zone().to_datetime(time);
-        let date = formats(lang).long_date(time.date());
-        let clock = time.strftime("%H:%M").to_string();
+        let date = formats.long_date(time.date());
+        let clock = time_of_day(time.time(), &setup.settings, lang);
         say(key, json!({ "date": date, "time": clock }))
     };
     let (title, what, meanwhile) = match own {
@@ -554,7 +619,7 @@ pub fn problem(problem: &Problem, state: &State, lang: &str) -> Trouble {
                     let names = names(problem, state, lang).into_iter();
                     let names =
                         names.map(|name| self::say("quoted", json!({ "name": name }), lang));
-                    let names = formats(lang).list(&names.collect::<Vec<_>>());
+                    let names = formats.list(&names.collect::<Vec<_>>());
                     let names = json!({ "names": names });
                     match kind {
                         Kind::Withdrawn => self::say("others.withdrawn.title", names, lang),
@@ -570,7 +635,7 @@ pub fn problem(problem: &Problem, state: &State, lang: &str) -> Trouble {
                         let label = setting_label(state, &keys.plugin, key, lang);
                         self::say("quoted", json!({ "name": label }), lang)
                     });
-                    let labels = formats(lang).list_with_and(&labels.collect::<Vec<_>>());
+                    let labels = formats.list_with_and(&labels.collect::<Vec<_>>());
                     let key = if keys.are_missing {
                         "no_key"
                     } else {
@@ -616,7 +681,9 @@ pub fn problem(problem: &Problem, state: &State, lang: &str) -> Trouble {
         what,
         since: problem.since.map(|since| moment("since", since)),
         meanwhile,
-        remedy: remedy(problem, setup),
+        // Without its panel nothing can be shown.
+        remedy: remedy(problem, setup)
+            .filter(|remedy| !matches!(remedy, Remedy::Show(_)) || !state.lacks_panel()),
         author: author(problem, setup),
     }
 }
@@ -650,7 +717,7 @@ fn word(topic: &Topic, kind: Kind) -> &'static str {
         Kind::Forbidden => "forbidden",
         Kind::Unreadable => "unreadable",
         Kind::NoAnswer => "no_answer",
-        Kind::Plain => "plain",
+        Kind::NotFound | Kind::OtherPanel | Kind::Taken | Kind::Plain => "plain",
     }
 }
 
@@ -676,13 +743,14 @@ fn setting_label(state: &State, plugin: &str, key: &str, lang: &str) -> String {
     label.unwrap_or_else(|| key.to_owned())
 }
 
-/// The line for whoever wrote the plugin, if that could help. It names no folder of the board.
+/// The line for whoever wrote the plugin or reports a missing panel, if that could help. It names no folder of the board.
 fn author(problem: &Problem, setup: &Setup) -> Option<String> {
     let id = match (&problem.topic, problem.cause.kind) {
         (_, Kind::NoAnswer | Kind::NeedsScripts | Kind::Plain) => return None,
         (_, Kind::NotConfined | Kind::Withdrawn) => return None,
         (Topic::Data(_), Kind::Setting) => return None,
         (Topic::Plugin(id), _) => return Some(without_folder(id, &problem.cause.text)),
+        (Topic::Panel, _) => return Some(problem.cause.text.clone()),
         (Topic::Screen(screen) | Topic::Data(Feed::Source { screen, .. }), _) => {
             &setup.screen(screen)?.0.plugin
         }

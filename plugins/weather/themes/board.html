@@ -44,6 +44,7 @@ body { padding: 1.6rem 2.4rem; line-height: .66; }
 
 .tiles { flex: 1; display: grid; grid-template-columns: repeat(8, 1fr); gap: .6rem; margin-top: 2rem; }
 .tile { justify-content: center; row-gap: 1.4rem; }
+.tile .time { max-width: 100%; text-fit: shrink; }
 .tile b { font-size: 5rem; }
 .tile .icon { width: 3.6rem; height: 3.6rem; margin: -.9rem 0; }
 /* Each day begins below the first of two tiles. */
@@ -64,7 +65,7 @@ body { padding: 1.6rem 2.4rem; line-height: .66; }
 .hours .row { height: auto; margin: 0; padding: 0 1rem; column-gap: 0; justify-content: space-between; }
 .hours .row.on { border-color: var(--ink); }
 .hours .row > div { min-width: 5rem; text-align: right; }
-.hours .row > div:first-child { min-width: 6.6rem; text-align: left; }
+.hours .row > div:first-child { width: {{ "9.6rem" if panel.clock == 12 else "6.6rem" }}; text-align: left; text-fit: shrink; }
 .dry b { font-size: 4.2rem; }
 .hours .wind { font-size: 3.2rem; }
 .hours .icon { width: 3.6rem; height: 3.6rem; }
@@ -118,7 +119,7 @@ body { padding: 1.6rem 2.4rem; line-height: .66; }
       {%- else %}
       <div>{{ t("by_day" if tonight is none else "by_night") }}<b>{{ (today.high if tonight is none else tonight)|degrees }}</b></div>
       {%- endif %}
-      <div>{{ t("wind") }}<b>{{ current.wind_kmh|speed }}</b></div>
+      <div>{{ t("wind") }}<b>{{ current.wind_kmh|speed(settings.speed) }}</b></div>
       {#- Beside a short number there is room for it. #}
       {%- if tonight is none and today.sunset and not is_portrait and temperature|length < (4 if view == "hours" else 3) %}
       <div>{{ t("sunset") }}<b>{{ today.sunset|time }}</b></div>
@@ -137,7 +138,7 @@ body { padding: 1.6rem 2.4rem; line-height: .66; }
     <div>{% if hour.rain_chance|default(0, true) >= 10 %}{{ percent(hour.rain_chance) }}{% endif %}</div>
     {%- endif %}
     {%- if has_wind %}
-    <div class="wind">{{ hour.wind_kmh|speed }}</div>
+    <div class="wind">{{ hour.wind_kmh|speed(settings.speed) }}</div>
     {%- endif %}
   </div>
   {%- endfor %}
@@ -150,7 +151,7 @@ body { padding: 1.6rem 2.4rem; line-height: .66; }
   {%- set is_short = not wet(ahead[at + 3:at + 4]) and wet(ahead[at + 1:at + 3]) %}
   {%- set hours = ahead[at:at + 3] if is_short else [hour] %}
   {%- set chance = hours|map(attribute="rain_chance")|select("number")|max %}
-  <div class="tile{% if wet([hour]) or is_short %} on{% endif %}">{{ hour.time|time }}<b>{{ hour.temperature|degrees }}</b>
+  <div class="tile{% if wet([hour]) or is_short %} on{% endif %}"><div class="time">{{ hour.time|time }}</div><b>{{ hour.temperature|degrees }}</b>
     {%- if is_dry %}{{ icon(hour.code|sky_icon(hour.is_day)) }}{% else %}{{ percent(chance) }}{% endif -%}
   </div>
   {%- endfor %}

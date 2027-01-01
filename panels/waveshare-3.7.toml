@@ -8,6 +8,7 @@ family = "ssd"
 tested = false
 width = 480
 height = 280
+inches = 3.7
 turn = 90
 palette = "Mono"
 # Waveshare's manuals: at least 180 s.

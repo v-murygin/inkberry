@@ -13,6 +13,7 @@
       "lead": "Für das ganze Zuhause. Die Einstellungen eines einzelnen Plugins findest du unter {{link}}.",
       "plugins": "„Plugins“",
       "itself": "das Panel selbst",
+      "clock": "12-Stunden-Uhr",
       "several": "{{count}}: {{names}}",
       "more": "{{count}}: {{names}} und andere",
       "in_one": "{{count}} angemeldet",
@@ -21,6 +22,25 @@
       "open": "Öffnen",
       "let": "Zulassen, entfernen",
       "solve": "Was tun?"
+    },
+    "board": {
+      "title": "Die Platine",
+      "early": "Die Platine ist gerade erst gestartet. Ausschalten oder neu starten kannst du sie fünf Minuten nach ihrem Start.",
+      "failed": "Die Platine hat nicht reagiert. Versuche es noch einmal oder gib an einem Computer ein: {{command}}",
+      "restart": {
+        "word": "Platine neu starten",
+        "title": "Platine neu starten?",
+        "text": "Das Panel zeichnet sein Bild erst fertig. In etwa zwei Minuten ist alles wieder da.",
+        "doing": "Die Platine startet neu",
+        "wait": "Das dauert etwa zwei Minuten. Diese Seite kommt von selbst wieder. Wenn nicht, öffne sie noch einmal."
+      },
+      "off": {
+        "word": "Platine ausschalten",
+        "title": "Platine ausschalten?",
+        "text": "Das Bild bleibt auf dem Panel, ändert sich aber nicht mehr, und diese Seiten lassen sich nicht öffnen. Zum Einschalten muss jemand den Stecker ziehen und wieder einstecken.",
+        "doing": "Die Platine schaltet sich aus",
+        "wait": "Warte, bis das grüne Licht auf der Platine aus bleibt, oder zwei Minuten. Dann kannst du den Stecker ziehen. Zum Einschalten steckst du ihn wieder ein."
+      }
     },
     "problems": {
       "one": "Eines. Alles andere funktioniert.",
@@ -108,7 +128,8 @@
     },
     "language": {
       "lead": "Für das Panel und für diese Seiten.",
-      "units": "Temperatur und Wind"
+      "units": "Temperatur und Wind",
+      "clock": "{{hours}}, zum Beispiel {{time}}"
     },
     "panel": {
       "picture": "So wird das Panel hängen",
@@ -126,6 +147,10 @@
         "270": "Nach links gedreht"
       },
       "turn": "Dreh den Rahmen an der Wand selbst und gib dann hier an, wie er hängt.",
+      "mat": "Platz für ein Passepartout",
+      "with_mat": "Platz für ein Passepartout",
+      "mat_note": "Wenn ein Passepartout den Rand des Bildes verdeckt, gib für jede Seite an, wie viele Millimeter es verdeckt. Das Bild dieses Panels misst etwa {{width}} × {{height}} mm.",
+      "mat_edge": "Der Rand bleibt weiß. Fehlt nach dem Speichern noch etwas vom Bild, gib dort einen Millimeter mehr ein.",
       "press": "Nach einem Tastendruck",
       "fast": "Schneller zeichnen",
       "fast_note": "Etwa {{fast}} statt {{normal}} Sekunden. Der Hersteller nennt dieses Verfahren experimentell und weiß nicht, wie es sich über die Jahre auswirkt.",

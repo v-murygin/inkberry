@@ -11,12 +11,18 @@ use inkberry_core::image::Palette;
 use inkberry_core::manifest::Manifest;
 use inkberry_core::panel::known;
 use inkberry_core::settings::{
-    Calendar, Hours, Link, Role, Screen, Secret, Settings, Turn, Weekday,
+    Calendar, Hours, Link, Margins, Role, Screen, Secret, Settings, Turn, Weekday,
 };
 use jiff::civil::time;
 use serde_json::json;
 
 const LANGS: [&str; 2] = ["en", "ru"];
+const MARGINS: Margins = Margins {
+    top: 3,
+    right: 12,
+    bottom: 5,
+    left: 10,
+};
 const THEMES: [&str; 2] = ["plain", "loud"];
 
 /// `card` has looks, views and the weather, `weather` and `today` have the weather.
@@ -215,6 +221,7 @@ fn different_things_do_not_meet() {
     let lang = Change::Language {
         lang: "ru".to_owned(),
         imperial: None,
+        twelve_hours: None,
     };
     for (first, second) in [
         (timed(Some("loud"), None), place(berlin(), "DE")),
@@ -235,16 +242,29 @@ fn different_things_do_not_meet() {
             "{first:?} is lost"
         );
     }
+
+    // The setup turns the panel with a form that has no margins.
+    let panel = |rotation, margins| Change::Panel {
+        rotation,
+        fast: None,
+        light: None,
+        margins,
+    };
+    let one = after(&start, panel(Turn::None, Some(MARGINS)));
+    let both = apply(&one, form(&start, panel(Turn::Half, None))).unwrap();
+    assert_eq!((both.rotation, both.margins), (Turn::Half, MARGINS));
 }
 
 #[test]
 fn the_same_thing_meets() {
     let start = setup();
-    let panel = |rotation| Change::Panel {
+    let hung = |rotation, margins| Change::Panel {
         rotation,
         fast: Some(true),
         light: Some(true),
+        margins,
     };
+    let panel = |rotation| hung(rotation, None);
     for (first, second) in [
         (text("a", "one"), text("a", "two")),
         (order(&["b", "a", "c"]), order(&["c", "b", "a"])),
@@ -255,6 +275,10 @@ fn the_same_thing_meets() {
         (text("a", "one"), remove("a")),
         (timed(Some("loud"), None), timed(Some("plain"), None)),
         (panel(Turn::Half), panel(Turn::Left)),
+        (
+            hung(Turn::None, Some(MARGINS)),
+            hung(Turn::None, Some(Margins { top: 1, ..MARGINS })),
+        ),
     ] {
         let one = after(&start, first);
         let late = form(&start, second.clone());
@@ -510,6 +534,7 @@ fn what_a_form_does_not_show_stays() {
             rotation: Turn::Right,
             fast: None,
             light: None,
+            margins: None,
         },
     );
     let expected = Settings {
@@ -523,6 +548,7 @@ fn what_a_form_does_not_show_stays() {
         Change::Language {
             lang: "ru".to_owned(),
             imperial: None,
+            twelve_hours: None,
         },
     );
     let expected = Settings {
@@ -727,11 +753,13 @@ fn a_change_does_what_it_says() {
             rotation: Turn::None,
             fast: Some(false),
             light: Some(false),
+            margins: Some(MARGINS),
         },
     );
     let expected = Settings {
         fast: false,
         light: false,
+        margins: MARGINS,
         ..start.settings.clone()
     };
     assert_eq!(new.settings, expected);
@@ -746,6 +774,7 @@ fn wrong_fields_are_named() {
     let lang = Change::Language {
         lang: "xx".to_owned(),
         imperial: None,
+        twelve_hours: None,
     };
     let at = |latitude, longitude| {
         let place = Place {
@@ -772,7 +801,31 @@ fn wrong_fields_are_named() {
     };
     after(&start, minutes(720, 1440));
     let long = "ж".repeat(1001);
+    let margins = |margins| Change::Panel {
+        rotation: Turn::None,
+        fast: None,
+        light: None,
+        margins: Some(margins),
+    };
+    let most = Margins {
+        left: 15,
+        ..MARGINS
+    };
+    after(&start, margins(most));
     let mut cases = vec![
+        (
+            margins(Margins { top: 16, ..MARGINS }),
+            "margin.top",
+            "millimetres",
+        ),
+        (
+            margins(Margins {
+                left: 16,
+                ..MARGINS
+            }),
+            "margin.left",
+            "millimetres",
+        ),
         (lang, "lang", "unknown"),
         (Change::Zone("Europe/xx".to_owned()), "time_zone", "unknown"),
         (Change::Zone(String::new()), "time_zone", "unknown"),
@@ -940,6 +993,31 @@ fn the_first_list() {
     // Two phones at the last step of the setup.
     let late = form(&empty, Change::Start);
     assert_eq!(apply(&first, late), Ok(first.settings.clone()));
+}
+
+/// Neither a country nor a language says how many hours a clock has.
+#[test]
+fn only_its_own_field_changes_the_clock() {
+    let language = |lang: &str, twelve_hours| Change::Language {
+        lang: lang.to_owned(),
+        imperial: Some(true),
+        twelve_hours,
+    };
+    let mut setup = setup();
+    setup.settings.place = None;
+    for twelve_hours in [false, true] {
+        let chosen = after(&setup, language("en", Some(twelve_hours)));
+        assert_eq!(chosen.settings.twelve_hours, twelve_hours);
+        for change in [language("ru", None), place(berlin(), "US")] {
+            let new = after(&chosen, change).settings;
+            assert_eq!(new.twelve_hours, twelve_hours);
+        }
+        // Somebody else has just chosen the other one.
+        let late = form(&setup, language("en", Some(twelve_hours)));
+        let mut other = setup.clone();
+        other.settings.twelve_hours = !setup.settings.twelve_hours;
+        assert!(apply(&other, late).is_err());
+    }
 }
 
 #[test]

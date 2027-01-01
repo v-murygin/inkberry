@@ -11,7 +11,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use inkberry::board::{Board, Clock, clock_is_set, pin_in_use, recognise, run};
+use inkberry::board::{Board, Clock, End, clock_is_set, pin_in_use, recognise, run};
 use inkberry::display::Wall;
 use inkberry::fetch::{Fetch, FetchError, FetchRequest, Live, Reach};
 use inkberry::new::create;
@@ -67,7 +67,7 @@ fn inky() -> Description {
 struct World {
     sender: Sender<Message>,
     seen: Receiver<Seen>,
-    thread: JoinHandle<Result<(), String>>,
+    thread: JoinHandle<Result<End, String>>,
 }
 
 impl World {
@@ -84,10 +84,10 @@ impl World {
         let first: Timestamp = "2026-12-29T19:05:00Z".parse().unwrap();
         let board = Board {
             description: inky(),
-            display: Box::new(Wall {
+            display: Ok(Box::new(Wall {
                 description: inky(),
                 wires: wires(refresh, see),
-            }),
+            })),
             light: Some(Box::new(move |on| drop(light.send(Seen::Light(on))))),
             fetch,
             clock: Clock::with("no such folder".into(), move || {
@@ -97,7 +97,9 @@ impl World {
             listener: TcpListener::bind("127.0.0.1:0").map_err(|error| error.to_string()),
             name: "inkberry".to_owned(),
             address: Box::new(|| None),
+            boot: None,
             alone: None,
+            system: None,
             log: Box::new(move |line| {
                 let (time, text) = line.split_once(' ').unwrap();
                 let (_, digits) = time.split_once('.').unwrap();
@@ -147,7 +149,7 @@ impl World {
     }
 
     /// The result of `run`, a panic too, and what nobody has asked for.
-    fn stop(self) -> (thread::Result<Result<(), String>>, Vec<Seen>) {
+    fn stop(self) -> (thread::Result<Result<End, String>>, Vec<Seen>) {
         let _ = self.sender.send(Message::Stop); // it may have ended by itself
         let result = self.thread.join();
         (result, self.seen.try_iter().collect())
@@ -196,7 +198,7 @@ fn an_unknown_panel_is_left_alone() {
         let id = recognise(&eeprom(number)).unwrap().id;
         assert_eq!(id, "inky-impression-7.3-e673");
     }
-    let error = recognise(&eeprom(13)).unwrap_err();
+    let error = recognise(&eeprom(13)).unwrap_err().text;
     assert!(error.contains("13"), "{error}");
     recognise(&[0xff; 29]).unwrap_err();
 }

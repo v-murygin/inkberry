@@ -97,6 +97,19 @@ pub fn wires(description: &Description) -> Result<Wires, String> {
     })
 }
 
+/// Whether nothing else has the pins of a panel. It only asks the kernel and requests none of them,
+/// so nothing changes on the wires.
+pub fn are_free(pins: &Pins) -> Result<(), String> {
+    Spidev::open(SPI).map_err(|error| explain(SPI, error))?;
+    Chip::from_path(CHIP).map_err(|error| explain(CHIP, error))?;
+    let wires = [pins.cs, pins.dc, pins.reset, pins.busy];
+    let others = [pins.second_cs, pins.power, pins.light];
+    let buttons = pins.buttons.iter().map(|button| button.pin);
+    let all = wires.into_iter().chain(others.into_iter().flatten());
+    let all: Vec<_> = all.chain(buttons).collect();
+    in_use(&all).map_or(Ok(()), Err)
+}
+
 fn sender(lines: Arc<Request>, mut spi: Spidev, selects: Vec<u32>, dc: u32) -> SendCommand {
     Box::new(move |to, command, data| {
         let chosen = match to {

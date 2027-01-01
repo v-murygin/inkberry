@@ -32,12 +32,12 @@ use inkberry_core::Map;
 use inkberry_core::app::{Blink, Command, Event, Feed, Now, Setup};
 use inkberry_core::change::Refusal;
 use inkberry_core::data::{CalendarEvent, Calendars, Fit, Place, Weather};
-use inkberry_core::image::{Frame, Palette};
+use inkberry_core::image::{Edge, Frame, Palette};
 use inkberry_core::input::Entry;
-use inkberry_core::job::{JobReply, JobRequest};
+use inkberry_core::job::{JobReply, JobRequest, Surface};
 use inkberry_core::manifest::Manifest;
 use inkberry_core::panel::{Panel, known};
-use inkberry_core::settings::{Calendar, Link, Role, Screen, Settings, Turn};
+use inkberry_core::settings::{Calendar, Link, Margins, Role, Screen, Settings, Turn};
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp, ToSpan};
@@ -270,7 +270,7 @@ impl World {
                         hangs.lock().unwrap().clone_from(due);
                         return;
                     }
-                    Report::Button { .. } | Report::Showing { .. } => return,
+                    Report::Button { .. } | Report::Showing { .. } | Report::Told(_) => return,
                     Report::Failed { page, error } => {
                         Seen::Failed(format!("{}: {error}", page.name()))
                     }
@@ -281,6 +281,8 @@ impl World {
             auth: auth.clone(),
             name: "inkberry".to_owned(),
             address: Box::new(move || door.lock().unwrap().clone()),
+            tells: false,
+            told: None,
             data: None,
             colors: Vec::new(),
             check: true,
@@ -575,6 +577,9 @@ fn panel(buttons: usize) -> Panel {
     Panel {
         width: 800,
         height: 480,
+        edge: Edge::default(),
+        dot_um: 199,
+        most_margin: 15,
         palette: Palette::Spectra6,
         buttons: names.map(str::to_owned).collect(),
         normal: Duration::from_secs(19),
@@ -1333,6 +1338,8 @@ fn a_stop_waits_for_the_panel() {
             auth: Arc::new(Mutex::new(Auth::new(Vec::new()))),
             name: "inkberry".to_owned(),
             address: Box::new(|| None),
+            tells: false,
+            told: None,
             data: None,
             colors: Vec::new(),
             check: false,
@@ -1403,6 +1410,94 @@ fn home_gets_what_its_screens_know() {
 
     assert_eq!(world.sign_in(&code(&first)), Err(Denied::Wrong));
     assert!(world.sign_in(&code(&second)).is_ok());
+}
+
+/// Nobody can ask for it without buttons.
+#[test]
+fn a_new_address_is_told_once() {
+    let (_, mut plugins) = starter();
+    let card = plugins.get_mut("card").unwrap();
+    Arc::make_mut(&mut card.manifest).update_minutes = 24 * 60; // it draws nothing meanwhile
+    let setup = setup(list(&plugins, &["card"]), &plugins, 0);
+    let start = Some(START.parse().unwrap());
+    let mut world = World::with(start, setup, plugins, nothing(), |outside, _| {
+        outside.tells = true;
+    });
+    let move_to = |world: &mut World, last: Option<u32>, seconds| {
+        *world.address.lock().unwrap() = last.map(|last| format!("192.0.2.{last}:8080"));
+        world.tick(seconds);
+    };
+    // Gives the page and the address on it.
+    let shown = |world: &mut World| {
+        let request = world.until_drawn();
+        world.until_picture();
+        world.refreshes.recv_timeout(LIMIT).unwrap();
+        let door = request.data.get("door");
+        let address = door.and_then(|door| door["address"].as_str());
+        let address = address.unwrap_or_default().replace(":8080", "");
+        (request.plugin.id, address)
+    };
+    let home = |last: u32| ("home".to_owned(), format!("192.0.2.{last}"));
+    let card = ("card".to_owned(), String::new());
+    assert_eq!(shown(&mut world), home(10));
+
+    // Once it was there, no job starts for it, neither now nor when it comes back: the next picture
+    // is another one.
+    for seconds in [10.0, 20.0, 30.0] {
+        world.tick(seconds);
+    }
+    world.tick(61.0);
+    assert_eq!(shown(&mut world), card);
+    move_to(&mut world, None, 300.0);
+    move_to(&mut world, Some(10), 400.0);
+    world.tick(5000.0);
+    let nothing = world.receiver.recv_timeout(Duration::from_millis(500));
+    assert!(world.seen.is_empty() && nothing.is_err());
+
+    // One that comes while Home stands there is drawn into it.
+    move_to(&mut world, Some(11), 5010.0);
+    assert_eq!(shown(&mut world), home(11));
+    move_to(&mut world, Some(12), 5020.0);
+    assert_eq!(shown(&mut world), home(12));
+    world.tick(5080.0);
+    assert_eq!(shown(&mut world), card);
+
+    // Within the hour nothing comes, and then only the newest.
+    move_to(&mut world, Some(13), 6000.0);
+    move_to(&mut world, Some(14), 8000.0);
+    world.tick(8611.0);
+    assert_eq!(shown(&mut world), home(14));
+}
+
+/// The job for the code finds it before the next look at the address does.
+#[test]
+fn an_address_that_is_being_shown_is_not_new() {
+    let (_, plugins) = starter();
+    let setup = setup(list(&plugins, &["card"]), &plugins, 0);
+    let start = Some(START.parse().unwrap());
+    let (go, wait) = channel();
+    let mut world = World::with(start, setup, plugins, nothing(), |outside, seen| {
+        outside.display = Box::new(Gate(Album(seen), wait));
+        outside.tells = true;
+        outside.told = Some("192.0.2.10:8080".to_owned());
+    });
+    assert_eq!(world.until_drawn().plugin.id, "card");
+    go.send(()).unwrap();
+    world.refreshes.recv_timeout(LIMIT).unwrap();
+
+    *world.address.lock().unwrap() = Some("192.0.2.11:8080".to_owned());
+    world.command(10.0, Command::Home);
+    assert_eq!(
+        world.until_drawn().data["door"]["address"],
+        "192.0.2.11:8080"
+    );
+    world.until_picture();
+    world.tick(20.0);
+    go.send(()).unwrap();
+    world.refreshes.recv_timeout(LIMIT).unwrap();
+    world.tick(30.0);
+    let nothing = world.receiver.recv_timeout(Duration::from_millis(500));
+    assert!(names(world.seen.make_contiguous()) == ["light false"] && nothing.is_err());
 }
 
 /// The time of a page, and what is there of its weather.
@@ -2081,6 +2176,61 @@ fn a_picture_keeps_its_turn() {
     world.seen.extend(seen);
     expect(&mut world, Turn::None);
     expect(&mut world, Turn::Right);
+}
+
+#[test]
+fn a_mat_covers_only_white() {
+    let plugins = Plugins::from([field_plugin("blue", "", "'#00f'")]);
+    let behind = |rotation: Turn, left, right| {
+        let mut setup = setup(list(&plugins, &["blue"]), &plugins, 4);
+        setup.settings.rotation = rotation;
+        setup.settings.labels = false;
+        setup.settings.margins = Margins {
+            top: 3,
+            right,
+            bottom: 5,
+            left,
+        };
+        let panel = &mut setup.panel;
+        (panel.width, panel.height) = rotation.size(panel.width, panel.height);
+        setup.panel = setup.panel.with_margins(&setup.settings.margins);
+        setup
+    };
+    // Everything is blue but the edge: nothing is cut, and nothing is from another mat.
+    let expect = |world: &mut World, left: u32, right: u32| {
+        let seen = world.until_picture();
+        let frame = frame(&seen);
+        assert_eq!((frame.width, frame.height), (800, 480));
+        for (at, pixel) in (0..).zip(&frame.pixels) {
+            let (x, y) = (at % 800, at / 800);
+            let is_page = (left..800 - right).contains(&x) && (16..480 - 26).contains(&y);
+            assert_eq!(*pixel, if is_page { BLUE } else { 1 }, "{x} {y}");
+        }
+    };
+    let start = behind(Turn::None, 10, 12);
+    let mut world = World::new(start.clone(), plugins.clone(), nothing());
+    let request = world.until_drawn();
+    let Surface { width, height, .. } = request.surface;
+    assert_eq!((width, height), (800 - 51 - 61, 480 - 16 - 26));
+    expect(&mut world, 51, 61);
+    // The page is the same, and only its place is another.
+    let moved = behind(Turn::None, 12, 10);
+    assert_eq!(world.change(1.0, &moved, &plugins), Some(true));
+    expect(&mut world, 61, 51);
+    // Another mat while the picture for this one is drawn.
+    world.press(2.0, 0);
+    world.setup(2.0, &start, &plugins);
+    expect(&mut world, 51, 61);
+
+    // A preview has no edge, and the size that the page has after saving.
+    let turned = behind(Turn::Right, 15, 0);
+    let png = answer(&world.draft("blue", Some(turned.settings.clone()))).unwrap();
+    let Ok(ImageSource::Bitmap(picture)) = ImageSource::from_bytes(&png) else {
+        panic!("no picture")
+    };
+    let size = (picture.width(), picture.height());
+    assert_eq!(size, (480 - 76, 800 - 16 - 26));
+    assert_eq!(size, (turned.panel.width, turned.panel.height));
 }
 
 #[test]

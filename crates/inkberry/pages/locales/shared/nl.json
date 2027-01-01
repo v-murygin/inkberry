@@ -7,7 +7,7 @@
     "settings": "Instellingen",
     "bad_one": "één probleem",
     "bad_other": "{{count}} problemen",
-    "steps": "Drie stappen van het instellen"
+    "steps": "Stappen van het instellen"
   },
   "missing": {
     "title": "Deze pagina bestaat niet",
@@ -45,8 +45,9 @@
     "too_many": "De lijst is vol. Verwijder eerst een plug-in.",
     "out_of_range": "Deze plaats staat niet op de kaart.",
     "minutes": "Vul een aantal minuten in van {{from}} tot en met {{to}}.",
+    "millimetres": "Vul een heel aantal millimeters in van 0 tot en met {{most}}.",
     "no_day": "Kies minstens één dag.",
-    "no_time": "Deze tijd bestaat niet. Schrijf hem zo: 06:30.",
+    "no_time": "Deze tijd bestaat niet. Schrijf hem zo: {{example}}.",
     "no_clock": "Het paneel weet nog niet hoe laat het is, en dus ook niet welke dag het vandaag is.",
     "first": "De eerste knop toont altijd de volgende plug-in."
   },
@@ -60,12 +61,14 @@
   "things": {
     "language": "Taal",
     "units": "Eenheden",
+    "clock": "Klok",
     "zone": "Tijdzone",
     "place": "Plaats",
     "look": "Stijl",
     "panel": "Paneel",
     "turn": "Hoe het paneel hangt",
-    "fast": "Sneller tekenen na een druk op een knop",
+    "margins": "Ruimte voor een passe-partout",
+    "fast": "Sneller tekenen na een druk",
     "light": "Lampje op het paneel",
     "buttons": "Knoppen",
     "button": "Knop {{name}}",
@@ -86,6 +89,10 @@
     "metric": "°C en km/u",
     "imperial": "°F en mi/h"
   },
+  "clock": {
+    "12": "12 uur",
+    "24": "24 uur"
+  },
   "looks": {
     "colour": "Kleurvlakken",
     "calendar": "Scheurkalender",
@@ -98,6 +105,13 @@
     "90": "{{shape}}, naar rechts gedraaid",
     "180": "{{shape}}, ondersteboven",
     "270": "{{shape}}, naar links gedraaid"
+  },
+  "sides": {
+    "top": "Boven",
+    "right": "Rechts",
+    "bottom": "Onder",
+    "left": "Links",
+    "mm": "mm"
   },
   "roles": {
     "offer": "Wat de plug-in aanbiedt",
@@ -189,10 +203,25 @@
       "what": "De kleine computer achter het frame werkt, maar het paneel antwoordt hem niet.",
       "meanwhile": "De oude afbeelding blijft aan de muur, ook zonder stroom. Trek de stekker eruit. Controleer of het paneel stevig op de computer zit. Steek de stekker er weer in."
     },
+    "no_panel": {
+      "title": "Het paneel is niet gevonden",
+      "what": "De kleine computer achter het frame werkt, maar vindt het paneel niet.",
+      "meanwhile": "De laatste afbeelding blijft aan de muur. Trek de stekker eruit, druk het paneel stevig op alle pinnen en steek de stekker er weer in. Tot dan blijft Inkberry vanzelf zoeken."
+    },
+    "other_panel": {
+      "title": "Dit is een ander paneel",
+      "what": "Het paneel op de kleine computer is niet het gekozen paneel, of Inkberry kent het nog niet. Er wordt niets naartoe gestuurd.",
+      "meanwhile": "Zet het oude paneel terug. Wil je het nieuwe gebruiken, installeer Inkberry dan opnieuw met --panel ask aan het eind van de regel. De instellingen blijven bewaard."
+    },
+    "taken": {
+      "title": "Het paneel is niet bereikbaar",
+      "what": "Een ander programma gebruikt het paneel, of de aansluiting ervan staat uit op de kleine computer.",
+      "meanwhile": "Stop het andere programma, bijvoorbeeld InkyPi. Is er geen, installeer Inkberry dan opnieuw: de instellingen blijven bewaard. Inkberry blijft het vanzelf proberen."
+    },
     "clock": {
       "title": "Het paneel weet niet hoe laat het is",
       "what": "Normaal haalt het de tijd van internet, maar dat lukte niet nadat het werd aangezet.",
-      "meanwhile": "Zonder de tijd staat het schema stil en laten de knoppen alleen het lampje knipperen."
+      "meanwhile": "Zonder de tijd staat het schema stil en kan er niets nieuws worden getoond."
     },
     "phone_clock": {
       "title": "De tijd komt van een telefoon",
@@ -220,6 +249,7 @@
       "meanwhile": "Het paneel werkt met wat er over is. Als het nog eens gebeurt, is de geheugenkaart misschien versleten."
     },
     "author": "Voor de maker van de plug-in",
+    "report": "Wat het programma meldt",
     "act": {
       "show": "Nu proberen",
       "settings": "Instellingen openen",

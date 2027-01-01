@@ -96,6 +96,6 @@ form.onsubmit = e => {
 const tick = () => {
   const n = now(); light(n);
   put($(".now"), { a: n / DAY }); $(".now time").textContent = hm(n);
-  $$(".hours span", edit).forEach((s, k) => { s.hidden = Math.abs(k * 180 - n) < (wide.matches ? 95e3 / wall.clientWidth : 45); }); // too narrow for both
+  $$(".hours span", edit).forEach((s, k) => { s.hidden = Math.abs(k * 180 - n) < (wide.matches ? (edit.matches(".twelve") ? 13e4 : 95e3) / wall.clientWidth : 45); }); // too narrow for both
 };
 $$(".hours span, .mini .paper").forEach(spot); edit.classList.add("set"); draw(); tick(); setInterval(tick, 30000);

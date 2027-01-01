@@ -8,6 +8,7 @@ family = "uc"
 tested = false
 width = 240
 height = 240
+inches = 1.54
 palette = "Spectra6"
 # For photos: see inky-impression-7.3-e673.toml. Nobody has measured this panel.
 measured = [[38, 27, 44], [200, 200, 200], [214, 197, 1], [140, 28, 19], [33, 81, 159], [52, 101, 71]]

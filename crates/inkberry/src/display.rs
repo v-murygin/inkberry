@@ -62,6 +62,18 @@ impl Display for Absent {
     }
 }
 
+/// Stands for a real panel that is missing.
+pub struct Unplugged;
+
+/// What `Unplugged` says to every picture.
+pub const UNPLUGGED: &str = "it is missing";
+
+impl Display for Unplugged {
+    fn show(&mut self, _: &Frame, _: Turn, _: bool) -> Result<(), String> {
+        Err(UNPLUGGED.to_owned())
+    }
+}
+
 /// With times that show a refresh, but do not make someone wait who only looks at a page.
 pub fn hurried(mut description: Description) -> Description {
     description.refresh.normal.seconds = 3.0;

@@ -68,11 +68,13 @@ crates/inkberry/  the program
   keeper  store   changes and saves settings; files that survive a loss of power
   hw              the only code that touches pins (Linux)
   board  dev      the program on a board; the virtual panel for authors of plugins
+  system          leaves the wish to switch the board off or restart it
   web             server, sign-in, pages
   own/  pages/    Home and notices; templates, styles and scripts of the phone pages
 panels/  plugins/  themes/  locales/  fonts/
 examples/         plugins that others install by their link
 catalog/          the list of plugins that every board reads
+packaging/        the installer, the services, and system.sh, all that root does for the program
 skills/           how an AI assistant makes a plugin
 ```
 
@@ -105,9 +107,9 @@ A **screen** is a plugin with its settings; the phone pages say "plugin" for it.
 - A screen with nothing to show is skipped. Next walks through the whole list, whatever the hours say.
 - Hours are always in the time of the panel, also for a screen with a place of its own.
 
-**Home** is a picture with one short line for each screen, the address and the sign-in code. It closes after a minute, or stays up to 10 minutes for a phone that needs the code. **Notices** take the place of a screen before the setup, without a clock, without any data, and if everything fails.
+**Home** is a picture with one short line for each screen, the address and the sign-in code. It closes after a minute, or stays up to 10 minutes for a phone that needs the code. On a panel without buttons it also comes by itself, when the board was switched on and with a new address, because nobody could ask for it there. After the first time it does so at most once an hour, for the newest address, so that one that keeps changing does not flash the panel day and night. **Notices** take the place of a screen before the setup, without a clock, without any data, and if everything fails.
 
-**When it refreshes:** at the start, when the visible picture has really changed, and on a press. A refresh takes 10 to 20 seconds on a colour panel and flashes, so it must be worth it:
+**When it refreshes:** at the start, when the visible picture has really changed, on a press, and on a panel without buttons for a new address. A refresh takes 10 to 20 seconds on a colour panel and flashes, so it must be worth it:
 
 - Refreshes that nobody asked for keep the minimum interval of the panel. Presses and changed settings do not wait.
 - A press uses the fast refresh, if there is one and the user has not switched it off. Everything else uses the normal one.
@@ -121,7 +123,7 @@ A **screen** is a plugin with its settings; the phone pages say "plugin" for it.
 | 3 or more | short: next screen; hold: Home | actions of the plugin, the most important first | opens one chosen screen, at first Calendar, and goes back |
 | 2 | the same | | the first action |
 | 1 | short: next screen; hold: the first action | | |
-| 0 | everything from the phone | | |
+| 0 | everything from the phone; Home [comes by itself](#what-the-panel-shows) | | |
 
 - **Plugins declare actions by meaning, in the order of importance, never buttons.** So they work with any number of them. An action without a button is on the phone.
 - **The first button belongs to the system** and cannot be given away, so no plugin can trap anyone. The user can give every other one an action, a screen, a refresh or nothing, and this beats the plugin.
@@ -143,7 +145,7 @@ Built-in plugins are folders like all others and have no private powers. What th
 - **Looks** are fonts, colours by meaning and shared parts. A plugin that is built from the parts is right in every theme, also in one that comes later.
 - **What people type** on the phone, a text or a list, is declared in the manifest as `[[input]]`. The program makes the page and keeps the entries in the state of the screen, so script and phone change the same object. Everything that concerns one screen is handled in order: a change from the phone waits for a running script and is applied to its result.
 - **Photos** are turned and made smaller on the phone, without what the camera has noted. The board takes them in with a short process of its own and refuses anything larger.
-- English is the main language. A text that a plugin lacks in the chosen one appears in English, and without English in the first language that has it. Dates and numbers follow the language in which the plugin appears.
+- English is the main language. A text that a plugin lacks in the chosen one appears in English, and without English in the first language that has it. Dates and numbers follow the language in which the plugin appears. Whether the clock has 12 or 24 hours is one setting of the whole frame, and the unit of the wind one of Weather: neither follows the country or the language.
 - The fonts do not have every character. Signs that are missing are left out and words become "…", never empty boxes.
 - Pages use only the pure colours of the panel: every other one becomes a pattern of dots, which looks dirty in text and areas. Only photos are meant to be dithered, and that to the measured colours of the panel.
 
@@ -226,11 +228,14 @@ A plugin comes from its link, from a ZIP file or from the list, and all three go
 ## Phone pages
 
 - The language is chosen in the first step of the setup and under Settings, and nowhere else. No page and no notice speaks two languages at once.
+- **The setup** asks for the language, the place and how the frame hangs, and then shows the first plugin. How it hangs comes before that, so that the first picture is the right way up.
 - Every page works without script, except for adding photos.
 - **A form is one change.** It is compared with what its page showed, so that two phones do not overwrite each other. One thread applies the changes in order, saves them, and then tells the main loop.
 - **Settings follow the panel.** Its description says what it can do, and the pages show only what applies. No code asks for a model by name. Settings that no longer fit are kept but hidden, so that going back loses nothing.
-- **Nobody comes in without the panel.** Its code counts once and for 10 minutes. On a notice it counts as long as the picture stands, because a new one every ten minutes would flash all night.
+- **Nobody comes in without the panel.** Its code counts once and for 10 minutes. On a notice it counts as long as the picture stands, because a new one every ten minutes would flash all night. If the panel is missing, only devices that are signed in already get in, and no code is made for others.
 - **Changes come only from signed-in devices and from our own pages,** and no GET changes anything. Host names that are not the board's are refused. Otherwise other websites could reach it through the browser, and a plugin through its sources.
+- **The program has no rights over the system.** To switch the board off or restart it, it leaves an empty file in `/run/inkberry`. systemd sees it and starts `packaging/system.sh` as root, which knows these two names and reads nothing else. It answers with a word in `/run/inkberry-system`: what it does, or that it has failed at this wish. A wish that nobody takes within 15 seconds is taken back, so that no board goes off when nobody expects it any more.
+- **In its first five minutes a board refuses to go off.** The script checks this, not the page. Otherwise a stolen sign-in could switch it off after every start, before its owner can remove that phone.
 - The port is 8080, because the program runs as an ordinary user, who may not open port 80.
 - Traffic at home is not encrypted: no public authority certifies an address there. [phone.md](phone.md#what-to-know-about-safety) tells the user what follows from it.
 - "Find my place" asks a service on the internet, because browsers tell a place only to pages over HTTPS. It asks only when someone presses the button, and sets nothing without a yes.
@@ -249,18 +254,22 @@ A plugin comes from its link, from a ZIP file or from the list, and all three go
 
 - Settings are TOML that a person can read, states are JSON. The folder is open only to the user of the program.
 - A file is written beside the old one, flushed and then renamed. The last good copy stays as `.old`, a damaged file as `.bad`.
+- `told.json` has the address that a panel without buttons has shown last, and in which start of the board. It is written before the refresh, so a program that keeps failing does not show Home each time. It is no setting and may be lost.
+- `panel.json` holds the name of the panel that was recognised last. It is no setting either.
 - Unknown keys are kept and written back, so that an older version or a plugin that is gone loses nothing.
 - A mistake in the settings is reported with its line and key, never with the value.
 
 ## Panels
 
-Each panel is a file in `panels/` with its size, palette, pins, buttons, light, times and the steps of a refresh. A **family** is the way in which a controller switches the high voltage, not a model. `crates/core/src/panel/steps.rs` turns the steps into a plan and refuses a file that breaks the rules of its family. [CONTRIBUTING.md](../CONTRIBUTING.md#add-a-panel) says how to add one.
+Each panel is a file in `panels/` with its size in dots and inches, palette, pins, buttons, light, times and the steps of a refresh. A **family** is the way in which a controller switches the high voltage, not a model. `crates/core/src/panel/steps.rs` turns the steps into a plan and refuses a file that breaks the rules of its family. [CONTRIBUTING.md](../CONTRIBUTING.md#add-a-panel) says how to add one.
 
 - A plan is a list of operations for one picture: reset, command with data, pause, wait until ready. The list can be tested without hardware.
 - A plan has a start, a refresh, which begins by switching the high voltage on, and closing operations. **After the start, the closing ones always run,** whatever has failed, because the voltage must not stay on.
 - The program waits up to 40 seconds for a refresh, or longer if the file says so, since the cold makes it slower. A panel that never says that it is busy gets this time in full.
 - Only the pins that the file names are touched. Buttons are not taken for granted: on some boards the same pin means something else.
 - `tested = true` is only for a panel that somebody has seen working.
+- **If the panel is missing** at the start or cannot be opened, the pages open all the same, with the size and colours of the panel that was chosen or recognised last. Nothing is sent to a panel that is not recognised. The program looks every 10 seconds, without requesting a pin, and starts itself anew once the panel is there. Before the first phone has signed in, it ends with an error instead.
+- **A mat** can cover the edge of the picture. A page is then as large as what the mat leaves, so everything that is drawn or cropped for the panel fits by itself, and `run` puts a white edge around the finished picture, before it is compared with the last one and shown on the phone. The sides are those that one sees and do not turn with the panel. Small panels have no margins: the code on Home would become too small to read, and nobody could sign in and take them back.
 - When the program is stopped, it lets a refresh finish first.
 
 ## Tests
@@ -270,4 +279,4 @@ Each panel is a file in `panels/` with its size, palette, pins, buttons, light, 
 - Pages are compared with reference pictures, with a small tolerance. They are made on Linux in a container only, because each system draws a little differently. Dithering is compared exactly.
 - The plan of every panel is compared with a trace of the maker's own driver, in `tests/traces/`. A list in the test names the few places where Inkberry departs from it.
 - There are plugins that hang, crash and eat memory, damaged files and archives, and sites and redirects that are not allowed. A test cuts the power at every step of an update.
-- The reference pictures show 800×480 and 480×800, every look, colour and black and white, and more than one language. 1600×1200 is only checked for errors. Home and the notices also have a layout for 250×122. Weather is also checked for errors at 480×600 and 300×400. On other sizes the pages shrink or grow, and nobody looks at them.
+- The reference pictures show 800×480 and 480×800, every look, colour and black and white, and more than one language. 1600×1200 is only checked for errors. Home and the notices also have a layout for small panels, shown at 250×122. It is for pages less than 400 dots wide, or less than 320 if they are at least 480 high. Both are also checked for errors on upright panels of several shapes. Weather is also checked for errors at 480×600 and 300×400, and Home and the notices in what the largest margins leave of the smallest panel that can have them. On other sizes the pages shrink or grow, and nobody looks at them.

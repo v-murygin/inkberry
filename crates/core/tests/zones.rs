@@ -6,7 +6,7 @@ use std::{env, fs};
 use inkberry_core::app::Setup;
 use inkberry_core::data::Place;
 use inkberry_core::i18n::zone;
-use inkberry_core::image::Palette;
+use inkberry_core::image::{Edge, Palette};
 use inkberry_core::panel::Panel;
 use inkberry_core::settings::Settings;
 use jiff::tz::{TimeZone, TimeZoneDatabase};
@@ -62,6 +62,9 @@ fn setup(time_zone: &str) -> Setup {
         panel: Panel {
             width: 800,
             height: 480,
+            edge: Edge::default(),
+            dot_um: 199,
+            most_margin: 15,
             palette: Palette::Mono,
             buttons: Vec::new(),
             normal: Duration::ZERO,

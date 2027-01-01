@@ -76,12 +76,19 @@
     "6": "Sob.",
     "7": "Niedz."
   },
+  "time_12": "{{hour}}:{{minute}} {{period}}",
+  "hour_12": "{{hour}} {{period}}",
+  "periods": {
+    "am": "AM",
+    "pm": "PM"
+  },
   "decimal": ",",
   "speed_metric": "{{value}} km/godz.",
   "speed_imperial_one": "{{value}} mila/h",
   "speed_imperial_few": "{{value}} mile/h",
   "speed_imperial_many": "{{value}} mil/h",
   "speed_imperial_other": "{{value}} mili/h",
+  "speed_ms": "{{value}} m/s",
   "list": ", ",
   "list_end": " i "
 }

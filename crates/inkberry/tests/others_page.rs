@@ -563,6 +563,12 @@ fn every_fault_has_its_sentence() {
     }
     let (_, html) = follow(&world, &paste(&world, LINK));
     assert!(html.contains("role=\"alert\""));
+
+    world.state.lock().unwrap().setup.settings.twelve_hours = true;
+    let (host, until) = (host(), at);
+    fails(&world, Fault::Pause { host, until });
+    let (_, html) = follow(&world, &paste(&world, LINK));
+    assert!(html.contains("Try again after 3:40\u{202f}PM."), "{html}");
 }
 
 /// A manifest without anything that may do something, and with these lines.

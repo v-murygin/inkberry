@@ -3,6 +3,7 @@
 #[path = "common/layout.rs"]
 mod layout;
 
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -22,6 +23,8 @@ use inkberry_core::app::{Missing, Notice};
 use inkberry_core::data::Sample;
 use inkberry_core::image::{Palette, dither};
 use inkberry_core::job::{JobRequest, Part};
+use inkberry_core::panel::known;
+use inkberry_core::settings::{Margins, Turn};
 use layout::overlaps;
 use qrcode::{Color, EcLevel, QrCode};
 use serde_json::{Value, json};
@@ -183,6 +186,13 @@ fn in_every_look(request: &JobRequest) -> Vec<JobRequest> {
             looks.push(look);
         }
     }
+    looks
+}
+
+/// The same in black and white only, where a test is about sizes and many of them.
+fn in_every_theme(request: &JobRequest) -> Vec<JobRequest> {
+    let mut looks = in_every_look(request);
+    looks.retain(|look| look.surface.palette == Palette::Mono);
     looks
 }
 
@@ -392,9 +402,48 @@ fn long_names_do_not_break_home() {
     }
 }
 
+/// The longest time that a language has is still a figure and not a text, and a text is still none.
+#[test]
+fn home_writes_times_of_12_hours_as_large_as_others() {
+    let summary = "{{ '2026-12-29T09:45:00Z'|time }}\nDentist";
+    let mut requests = everywhere(&[part("Today", Some(summary))]);
+    let texts = everywhere(&[part("Note", Some("Back at 8"))]);
+    for (request, mut text) in requests.iter_mut().zip(texts) {
+        let page_before = page(&text);
+        for request in [&mut *request, &mut text] {
+            request.locale.twelve_hours = true;
+        }
+        assert!(!page(request).contains("fact words"), "{}", request.theme);
+        assert!(page(&text) == page_before, "{}", text.theme);
+    }
+    assert!(page(&requests[0]).contains("10:45\u{202f}AM"));
+    assert_fine(&requests, "12 hours");
+}
+
+/// Without its end nobody knows which half of the day it is.
+#[test]
+fn a_small_home_never_cuts_a_time() {
+    let summary = "{{ '2026-12-29T09:45:00Z'|time }}\nDentist";
+    for (lang, _) in LOCALES {
+        let parts = [part("Calendar", Some(summary))];
+        let mut request = home(&parts, "colour", lang, SMALL, Palette::Mono);
+        request.locale.twelve_hours = true;
+        let page = page(&request);
+        let drawn = |page: &str| {
+            let picture = draw(page, &page_surface(&request), lang, false).unwrap();
+            picture.rgba
+        };
+        let without = page.replace("text-overflow: ellipsis", "");
+        assert!(drawn(&page) == drawn(&without), "{lang}");
+    }
+}
+
 #[test]
 fn home_without_a_network_says_so() {
-    for (lang, text) in [("en", "No network"), ("ru", "Нет сети")] {
+    for (lang, texts) in [
+        ("en", ["No network", "router", "old name and password"]),
+        ("ru", ["Нет сети", "роутер", "старые имя и пароль"]),
+    ] {
         for size in SIZES.into_iter().chain([SMALL]) {
             let mut request = home(&many(8), "colour", lang, size, Palette::Spectra6);
             let door = Door {
@@ -404,10 +453,37 @@ fn home_without_a_network_says_so() {
             request.data = home_data(&door, Some("A"));
             for request in in_every_look(&request) {
                 let words = words(&request);
-                assert!(words.contains(text), "{words}");
+                for text in texts {
+                    assert!(words.contains(text), "{words}");
+                }
                 assert!(!words.contains("4839"), "nothing to type it into: {words}");
                 assert_fine(&[request], "no network");
             }
+        }
+    }
+}
+
+/// The longest text of Home and the notices, in each language beside a full list, and also on small
+/// panels that hang upright or are square.
+#[test]
+fn what_helps_without_a_network_fits_in_every_language() {
+    let door = Door {
+        address: None,
+        ..door()
+    };
+    let small = [SMALL, (SMALL.1, SMALL.0), (152, 152)];
+    for size in SIZES.into_iter().chain(small) {
+        for (lang, _) in LOCALES {
+            let mut requests = Vec::new();
+            for count in [1, 5, 12] {
+                let mut request = home(&many(count), "colour", lang, size, Palette::Mono);
+                request.data = home_data(&door, Some("A"));
+                requests.extend(in_every_look(&request));
+            }
+            for kind in NOTICES {
+                requests.extend(in_every_look(&notice(kind, &door, true, lang, size)));
+            }
+            assert_fine(&requests, "no network");
         }
     }
 }
@@ -429,26 +505,26 @@ fn every_notice_says_what_to_do() {
             [
                 ["There is nothing to show yet", "choose what it shows"],
                 ["The panel does not know the time", "takes the time from"],
-                ["No data have arrived yet", "internet"],
+                ["No data have arrived yet", "on a phone to see why"],
                 ["The panel has no place yet", "where it hangs"],
                 ["No calendar is connected yet", "connect one"],
                 ["A calendar or a place is missing", "choose a place"],
                 ["“Bus” cannot be drawn", "why"],
             ],
-            "router",
+            ["router", "old name and password"],
         ),
         (
             "ru",
             [
                 ["Показывать пока нечего", "выберите, что показывать"],
                 ["Панель не знает, который час", "возьмёт время"],
-                ["Данные ещё не пришли", "интернет"],
+                ["Данные ещё не пришли", "чтобы узнать почему"],
                 ["У панели ещё нет места", "где она висит"],
                 ["Календарь ещё не подключён", "подключите его"],
                 ["Не хватает календаря или места", "выберите место"],
                 ["«Bus» не получается нарисовать", "почему"],
             ],
-            "роутер",
+            ["роутер", "старые имя и пароль"],
         ),
     ] {
         for (kind, [wrong, to_do]) in NOTICES.into_iter().zip(sentences) {
@@ -468,9 +544,11 @@ fn every_notice_says_what_to_do() {
                 );
                 for request in in_every_look(&notice(kind, &offline, true, lang, size)) {
                     let words = words(&request);
-                    assert!(words.contains(wrong) && words.contains(look), "{words}");
+                    for text in [wrong].iter().chain(&look) {
+                        assert!(words.contains(text), "{size:?} {text}: {words}");
+                    }
                     assert!(!words.contains(to_do) && !words.contains("4839"), "{words}");
-                    assert_fine(&[request], look);
+                    assert_fine(&[request], "offline");
                 }
             }
         }
@@ -522,7 +600,10 @@ fn small_panels_can_be_read() {
         assert_eq!(page_surface(&request), request.surface, "there is no line");
         assert_eq!(scan(&request), Some(3), "{}", request.plugin.id);
         let page = page(&request);
-        assert!(!page.contains("rem"), "a rem is smaller than a letter here");
+        let mut units = page.match_indices("rem");
+        let is_unit =
+            |(at, _): (usize, &str)| page[..at].ends_with(|sign: char| sign.is_ascii_digit());
+        assert!(!units.any(is_unit), "a rem is smaller than a letter here");
         for size in page.split("font-size:").skip(1) {
             let (size, _) = size.split_once("px").unwrap();
             assert!(size.trim().parse::<f32>().unwrap() >= 11.0, "{size}");
@@ -548,6 +629,164 @@ fn the_code_can_be_scanned() {
                 module.is_some_and(|module| module >= 4),
                 "{id} {theme} {size:?}: {module:?}"
             );
+        }
+    }
+}
+
+/// What the largest margins leave of every panel that can have some, lying and upright, with one or
+/// both on two sides.
+fn behind_mats() -> BTreeSet<(u32, u32)> {
+    let mut sizes = BTreeSet::new();
+    for description in known() {
+        for turn in [Turn::None, Turn::Right] {
+            let panel = description.panel(turn);
+            let most = panel.most_margin;
+            for (beside, above) in [(most, most), (most, 0), (0, most)] {
+                let panel = panel.with_margins(&Margins {
+                    top: above,
+                    right: beside,
+                    bottom: above,
+                    left: beside,
+                });
+                if most > 0 {
+                    sizes.insert((panel.width, panel.height));
+                }
+            }
+        }
+    }
+    sizes
+}
+
+/// Nobody could sign in and take the margins back.
+#[test]
+fn no_mat_hides_the_code() {
+    let sizes = behind_mats();
+    assert!(sizes.len() > 20);
+    for size in sizes {
+        let requests = [
+            home(&many(8), "colour", "en", size, Palette::Mono),
+            notice(Notice::Start, &door(), false, "en", size),
+        ];
+        for request in requests.iter().flat_map(in_every_look) {
+            let (id, theme) = (&request.plugin.id, &request.theme);
+            let module = scan(&request);
+            assert!(
+                module.is_some_and(|module| module >= 2),
+                "{id} {theme} {size:?}: {module:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn own_pages_fit_behind_the_largest_mat() {
+    let area = |(width, height): &(u32, u32)| width * height;
+    let sizes = behind_mats();
+    let (wide, tall): (Vec<_>, Vec<_>) = sizes.into_iter().partition(|(w, h)| w > h);
+    for sizes in [wide, tall] {
+        let size = sizes.into_iter().min_by_key(area).unwrap();
+        for (lang, _) in LOCALES {
+            for parts in [parts(), many(12)] {
+                let request = home(&parts, "colour", lang, size, Palette::Mono);
+                assert_fine(&in_every_look(&request), "home");
+            }
+            for kind in NOTICES {
+                let request = notice(kind, &door(), true, lang, size);
+                assert_fine(&in_every_look(&request), "notice");
+            }
+        }
+    }
+}
+
+/// What a mat leaves that covers 3 mm above, 12 on the right, 5 below and 10 on the left.
+fn behind_a_usual_mat(id: &str, turn: Turn) -> (u32, u32) {
+    let description = known().iter().find(|panel| panel.id == id).unwrap();
+    let panel = description.panel(turn).with_margins(&Margins {
+        top: 3,
+        right: 12,
+        bottom: 5,
+        left: 10,
+    });
+    (panel.width, panel.height)
+}
+
+#[test]
+fn upright_behind_a_mat_the_pages_stay_normal() {
+    let usual = behind_a_usual_mat("waveshare-7.3-e", Turn::Right);
+    assert_eq!(usual, (368, 758));
+    // The others are behind the largest mat of 800x480, and the smallest normal page.
+    for size in [usual, (320, 640), (320, 480)] {
+        for (lang, _) in LOCALES {
+            let mut requests = vec![
+                home(&parts()[..3], "colour", lang, size, Palette::Mono),
+                home(&many(12), "colour", lang, size, Palette::Mono),
+            ];
+            let time = "{{ '2026-12-29T09:45:00Z'|time }}";
+            let times = [time, time, time].map(|time| part("Today", Some(time)));
+            let mut twelve = home(&times, "colour", lang, size, Palette::Mono);
+            twelve.locale.twelve_hours = true;
+            requests.push(twelve);
+            requests.extend(NOTICES.map(|kind| notice(kind, &door(), true, lang, size)));
+            for request in requests.iter().flat_map(in_every_theme) {
+                let words = words(&request);
+                assert!(words.contains(ADDRESS), "{size:?}: {words}");
+                let (id, theme) = (&request.plugin.id, &request.theme);
+                assert!(scan(&request) >= Some(3), "{id} {theme} {lang} {size:?}");
+                assert_fine(&[request], "behind a mat");
+            }
+        }
+    }
+    for size in [(300, 400), (240, 416), (272, 792), (360, 240), (390, 246)] {
+        let small = home(&parts(), "colour", "en", size, Palette::Mono);
+        assert!(!words(&small).contains(ADDRESS), "{size:?}");
+    }
+}
+
+#[test]
+fn lying_behind_a_mat_the_code_stays_large() {
+    let size = behind_a_usual_mat("waveshare-5.65-f", Turn::None);
+    for request in in_every_look(&home(&many(8), "colour", "en", size, Palette::Mono)) {
+        assert!(scan(&request) >= Some(3), "{} {size:?}", request.theme);
+        assert_fine(&[request], "behind a mat");
+    }
+}
+
+/// The last one has a square page above the line of labels.
+#[test]
+fn own_pages_fit_upright_panels_of_every_shape() {
+    let long = "Donaudampfschifffahrtsgesellschaftskapitän ".repeat(2)[..61].to_owned();
+    let summary = format!("{long}\n{long}");
+    for size in [
+        (480, 800),
+        (1200, 1600),
+        (680, 960),
+        (480, 648),
+        (448, 600),
+        (480, 510),
+    ] {
+        let mut requests = Vec::new();
+        for lang in ["de", "fr", "pl", "ru"] {
+            for count in 1..=9 {
+                let with_long = vec![part(&long, Some(&summary)); count];
+                for parts in [many(count), with_buttons(with_long, 4)] {
+                    requests.push(home(&parts, "colour", lang, size, Palette::Mono));
+                }
+            }
+        }
+        for (lang, _) in LOCALES {
+            requests.extend(NOTICES.map(|kind| notice(kind, &door(), true, lang, size)));
+        }
+        for mut request in requests.iter().flat_map(in_every_theme) {
+            if request.locale.lang == "de" {
+                let (id, theme) = (&request.plugin.id, &request.theme);
+                assert!(scan(&request) >= Some(3), "{id} {theme} {size:?}");
+            }
+            // Or what has too little height would slide under the next part in silence. Only the part
+            // of a notice with the code, the second one, may give way.
+            let parts = if request.plugin.id == "notice" { 1 } else { 2 };
+            let template = &request.plugin.template;
+            request.plugin.template = template.replacen("min-height: 0", "min-height: auto", parts);
+            assert_fine(&[request], "upright");
         }
     }
 }

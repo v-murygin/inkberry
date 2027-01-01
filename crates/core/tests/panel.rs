@@ -4,9 +4,9 @@ use std::collections::HashSet;
 use std::fs;
 use std::time::Duration;
 
-use inkberry_core::image::{Frame, Palette};
+use inkberry_core::image::{Edge, Frame, Palette};
 use inkberry_core::panel::{Description, Family, Op, Panel, Plan, eeprom_number, known};
-use inkberry_core::settings::Turn;
+use inkberry_core::settings::{Margins, Turn};
 
 const INKY: &str = include_str!("../../../panels/inky-impression-7.3-e673.toml");
 const WAVESHARE: &str = include_str!("../../../panels/waveshare-7.5-v2.toml");
@@ -150,6 +150,9 @@ fn known_panels_are_right() {
         let description = Description::parse(&fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(path.file_stem().unwrap(), description.id.as_str());
         assert!(known.contains(&description), "{}", description.id);
+        let (name, _) = description.name.split_once('"').unwrap();
+        let (_, inches) = name.rsplit_once(' ').unwrap();
+        assert_eq!(inches.parse(), Ok(description.inches), "{name}");
         files += 1;
     }
     assert_eq!(known.len(), files);
@@ -163,6 +166,9 @@ fn a_panel_for_the_core() {
     let expected = Panel {
         width: 800,
         height: 480,
+        edge: Edge::default(),
+        dot_um: 199,
+        most_margin: 15,
         palette: Palette::Spectra6,
         buttons: ["A", "B", "C", "D"].map(str::to_owned).to_vec(),
         normal: Duration::from_secs(19),
@@ -179,6 +185,105 @@ fn a_panel_for_the_core() {
     };
     assert_eq!(inky().panel(Turn::Right), turned);
     assert_eq!(inky().panel(Turn::Left), turned);
+}
+
+#[test]
+fn a_mat_leaves_a_smaller_page() {
+    let margins = Margins {
+        top: 3,
+        right: 12,
+        bottom: 5,
+        left: 10,
+    };
+    // A dot measures 0.199 mm, and one that is covered in part counts whole.
+    let edge = Edge {
+        top: 16,
+        right: 61,
+        bottom: 26,
+        left: 51,
+    };
+    for (turn, size) in [
+        (Turn::None, (688, 438)),
+        (Turn::Right, (368, 758)),
+        (Turn::Half, (688, 438)),
+        (Turn::Left, (368, 758)),
+    ] {
+        let bare = inky().panel(turn);
+        let panel = bare.with_margins(&margins);
+        assert_eq!(panel.edge, edge, "the sides are those that one sees");
+        assert_eq!((panel.width, panel.height), size);
+        assert_eq!(panel.whole(), (bare.width, bare.height));
+        // Another mat counts from the whole panel.
+        assert_eq!(panel.with_margins(&Margins::default()), bare);
+    }
+}
+
+#[test]
+fn most_of_every_panel_stays() {
+    let all = |mm| Margins {
+        top: mm,
+        right: mm,
+        bottom: mm,
+        left: mm,
+    };
+    for description in known() {
+        let bare = description.panel(Turn::None);
+        let panel = bare.with_margins(&all(u32::MAX));
+        assert_eq!(panel, bare.with_margins(&all(bare.most_margin)));
+        for (left, whole) in [(panel.width, bare.width), (panel.height, bare.height)] {
+            assert!(
+                (left + 2) * 3 >= whole * 2, // a dot on each side is rounded up
+                "{}: {left} of {whole}",
+                description.id
+            );
+        }
+    }
+    for (id, most) in [
+        ("inky-impression-7.3-e673", 15),
+        ("inky-impression-13.3-el133uf1", 33),
+        // Nobody could sign in any more and take the margins back.
+        ("waveshare-4.2-v2", 0),
+        ("waveshare-2.13-v4", 0),
+    ] {
+        let known = known().iter().find(|its| its.id == id).unwrap();
+        assert_eq!(known.panel(Turn::Right).most_margin, most, "{id}");
+    }
+}
+
+/// The page keeps its place, and around it is white, whatever the panel can show.
+#[test]
+fn a_frame_gets_an_edge() {
+    let edge = Edge {
+        top: 1,
+        right: 2,
+        bottom: 0,
+        left: 3,
+    };
+    for palette in [
+        Palette::Mono,
+        Palette::Bwr,
+        Palette::Bwy,
+        Palette::Bwry,
+        Palette::Spectra6,
+        Palette::Acep7,
+    ] {
+        assert_eq!(palette.colors()[1], [255; 3], "{palette:?}");
+        let page = Frame {
+            width: 2,
+            height: 2,
+            palette,
+            pixels: vec![0, 1, 0, 0],
+        };
+        let whole = page.with_edge(edge);
+        assert_eq!((whole.width, whole.height), (7, 3));
+        let rows = [
+            [1, 1, 1, 1, 1, 1, 1],
+            [1, 1, 1, 0, 1, 1, 1],
+            [1, 1, 1, 0, 0, 1, 1],
+        ];
+        assert_eq!(whole.pixels, rows.concat());
+        assert_eq!(page.with_edge(Edge::default()), page);
+    }
 }
 
 #[test]
@@ -210,6 +315,11 @@ fn parts_that_do_not_fit_together_are_refused() {
         ("light = 13", "light = 27", "pin 27 is used twice"),
         ("cs = 8", "cs = 8\nsecond_cs = 8", "pin 8 is used twice"),
         ("name = \"B\"", "name = \"A\"", "two buttons are called `A`"),
+        (
+            "inches = 7.3",
+            "inches = 0.0",
+            "`inches`: the diagonal of the picture",
+        ),
         ("[0x30, 0x08]", "[]", "an empty command"),
         (
             "seconds = 19.0",

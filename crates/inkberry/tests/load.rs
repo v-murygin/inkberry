@@ -21,6 +21,7 @@ use std::time::Duration;
 use inkberry::fetch::exchange::{Answered, Exchange};
 use inkberry::fetch::{Fetch, FetchError, FetchRequest, Live, Reach};
 use inkberry::job::{Fetched, Shown, run};
+use inkberry::plugins::read;
 use inkberry::problems::Kind;
 use inkberry::run::Delivery;
 use inkberry_core::app::{Feed, Setup};
@@ -209,6 +210,161 @@ fn a_script_asks_several_times_and_nothing_twice() {
 }
 
 /// Neither those who look at the panel nor the log may read it, even if a site repeats it.
+/// The plugin in `examples/` with the states that Home Assistant gives for these entities.
+fn at_home(states: &[(&str, Value)], token: &str) -> Delivery {
+    let answers: Vec<_> = states
+        .iter()
+        .map(|(name, answer)| (format!("/api/states/{name}"), answer.to_string()))
+        .collect();
+    let home = serve(move |path, head| {
+        if !head.contains(&format!("Bearer {KEY}")) {
+            return reply("401 Unauthorized", "");
+        }
+        match answers.iter().find(|(its, _)| its == path) {
+            Some((_, answer)) => reply("200 OK\r\nContent-Type: application/json", answer),
+            None => reply("404 Not Found", ""),
+        }
+    });
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/home-assistant");
+    let mut setup = setup(&home.url, "");
+    let screen = &mut setup.settings.screens[0];
+    screen.plugin = "home-assistant".to_owned();
+    let names: Vec<_> = states.iter().map(|(name, _)| *name).collect();
+    let names = names.join(", ") + " sensor.nobody";
+    screen.settings.insert("entities".to_owned(), names.into());
+    let token = Secret::new(token).unwrap();
+    screen.secrets = [("token".to_owned(), token)].into();
+    let manifest = read(Path::new(folder)).unwrap().manifest;
+    setup.plugins = [("home-assistant".to_owned(), manifest)].into();
+    let feed = Feed::Source {
+        screen: "one".to_owned(),
+        name: "home".to_owned(),
+    };
+    live(Arc::new(Live::new(
+        Reach::ThisComputerToo,
+        Duration::from_secs(10),
+    )))(&feed, &setup, Some("2026-12-29T05:15:00Z".parse().unwrap()))
+}
+
+#[test]
+fn what_home_assistant_says_becomes_readable() {
+    let is = |state: &str, attributes: Value| json!({ "state": state, "attributes": attributes });
+    let of = |kind: &str| json!({ "device_class": kind });
+    let degrees = json!({ "unit_of_measurement": "°C" });
+    for states in [
+        [
+            (
+                "sensor.a",
+                is("21.4376", degrees.clone()),
+                json!({ "value": 21.4376, "places": 1, "unit": "°C" }),
+            ),
+            (
+                "sensor.b",
+                is("-3", degrees),
+                json!({ "value": -3, "places": 0, "unit": "°C" }),
+            ),
+            (
+                "sensor.price",
+                is("0.2431", json!({ "unit_of_measurement": "EUR/kWh" })),
+                json!({ "value": 0.2431, "places": 2, "unit": "EUR/kWh" }),
+            ),
+            (
+                "sensor.code",
+                is("02134", json!({})),
+                json!({ "value": "02134", "unit": "" }),
+            ),
+            (
+                "sensor.c",
+                is("unavailable", of("door")),
+                json!({ "value": null }),
+            ),
+            (
+                "binary_sensor.door",
+                is("on", of("door")),
+                json!({ "word": "open" }),
+            ),
+            (
+                "binary_sensor.battery",
+                is("off", of("battery")),
+                json!({ "word": "ok" }),
+            ),
+        ],
+        [
+            (
+                "binary_sensor.any",
+                is("on", json!({})),
+                json!({ "word": "on" }),
+            ),
+            (
+                "lock.door",
+                is("locked", json!({})),
+                json!({ "word": "locked" }),
+            ),
+            (
+                "person.ada",
+                is("not_home", json!({})),
+                json!({ "word": "away" }),
+            ),
+            (
+                "person.bob",
+                is("Work", json!({})),
+                json!({ "value": "Work", "unit": "" }),
+            ),
+            (
+                "sun.sun",
+                is("below_horizon", json!({})),
+                json!({ "word": "down" }),
+            ),
+            (
+                "sensor.mode",
+                is("very_quiet", json!({})),
+                json!({ "value": "very quiet", "unit": "" }),
+            ),
+            (
+                "sensor.ready",
+                is("2026-12-31T22:10:00+00:00", of("timestamp")),
+                json!({ "time": "2026-12-31T22:10:00+00:00" }),
+            ),
+        ],
+    ] {
+        let asked: Vec<_> = states
+            .iter()
+            .map(|(name, its, _)| (*name, its.clone()))
+            .collect();
+        let answer = value(at_home(&asked, KEY));
+        for (its, (name, _, wanted)) in answer["states"].as_array().unwrap().iter().zip(&states) {
+            let mut wanted = wanted.clone();
+            wanted["name"] = json!(name);
+            assert_eq!(its, &wanted);
+        }
+        // One that is not there spoils nothing.
+        assert_eq!(
+            answer["states"][7],
+            json!({ "name": "sensor.nobody", "value": null })
+        );
+    }
+    let named = json!({ "friendly_name": "Front door " });
+    let answer = value(at_home(
+        &[
+            ("lock.door", is("locked", named)),
+            ("sensor.feeder", is("True", json!({}))),
+            ("sensor.mower", is("charging", of("enum"))),
+            ("sensor.fault", is("no_error", of("enum"))),
+        ],
+        KEY,
+    ));
+    for (at, name, word) in [
+        (0, "Front door", "locked"),
+        (1, "sensor.feeder", "on"),
+        (2, "sensor.mower", "charging"),
+        (3, "sensor.fault", "ok"),
+    ] {
+        assert_eq!(answer["states"][at], json!({ "name": name, "word": word }));
+    }
+    let (kind, text) = problem(at_home(&[("sun.sun", json!({}))], "wrong"));
+    assert_eq!(kind, Kind::Forbidden, "{text}");
+}
+
 #[test]
 fn a_key_is_in_no_data_and_in_no_error() {
     let (site, _) = listening(|_, _| reply("200 OK", ""));

@@ -3,5 +3,5 @@
   "open": "Oppure apri",
   "code": "Codice",
   "more": "Altri {{count}}",
-  "offline": "Nessuna rete. Controlla il router."
+  "offline": "Nessuna rete. Il router è acceso? A un Wi-Fi nuovo dai il nome e la password di prima."
 }

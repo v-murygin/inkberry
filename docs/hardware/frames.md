@@ -24,7 +24,7 @@ Blank is all that lies beside the picture. Where the opening is larger than the 
 
 For sizes that are not in the table, nothing has been computed. Compare the sizes on the page of your panel with the openings below.
 
-**The mat hides too much?** Have one cut to the size of the picture, which the page of your panel gives, or print an insert. Pages of Inkberry have a margin of their own, but not 10 mm.
+**The mat hides too much?** Have one cut to the size of the picture, which the page of your panel gives, or print an insert. Or tell Inkberry how many millimetres it hides on each side, under Settings → The panel itself → Space for a mat: the pages then fit into what is left, and the edge stays white. This works up to a sixth of the shorter side, such as 15 mm at 7.3", and not on panels with fewer than 340 pixels on the shorter side, such as 4.2".
 
 ## Frames by IKEA
 
@@ -46,7 +46,7 @@ The links lead to the British shop. Other countries have other article numbers a
 
 ## Built by somebody
 
-- **Inky Impression 7.3" of 2025 in RÖDALM 13×18 cm:** two people [report](https://github.com/fatihak/InkyPi/discussions/97) that it fits. One of them set a margin of 40 pixels in InkyPi, another program, to see the whole page. Inkberry has no such setting.
+- **Inky Impression 7.3" of 2025 in RÖDALM 13×18 cm:** two people [report](https://github.com/fatihak/InkyPi/discussions/97) that it fits. One of them set a margin of 40 pixels in InkyPi, another program, to see the whole page. In Inkberry this is [a setting](#which-size-for-which-panel).
 - **The same with a battery:** [eink-pictures](https://github.com/deAmber/eink-pictures) has a printed insert and wall slides for a Zero 2 W with a Witty Pi 4, in a RÖDALM that its author calls 7", probably 13×18 cm. It leaves the mat out and drills holes into the frame.
 - **Inky Impression 7.3", edition not named, in a RÖDALM, probably 13×18 cm:** a printed [surround and brace](https://github.com/fatihak/InkyPi/issues/61) take the place of the inner parts.
 - **Waveshare 7.5" V2 in RÖDALM 13×18 cm:** [e-paper-display](https://github.com/bli-blu-bla/e-paper-display) has printed inner parts, made for an ESP32, not for a Raspberry Pi.

@@ -7,6 +7,7 @@ family = "uc"
 tested = false
 width = 128
 height = 80
+inches = 1.02
 turn = 90
 palette = "Mono"
 # Waveshare's manuals: at least 180 s.

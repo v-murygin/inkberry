@@ -1,6 +1,6 @@
 # Install Inkberry
 
-It takes about 20 minutes, most of it waiting. You type or paste three commands and need no other knowledge of Linux.
+It takes about 20 minutes, most of it waiting. You type or paste a few commands and need no other knowledge of Linux.
 
 ## What you need
 
@@ -35,13 +35,13 @@ The first time, it asks for a restart at the end:
 sudo reboot
 ```
 
-An Inky panel says itself which one it is. For any other panel, connect again now and repeat the line from above: see [Which panel it is](#which-panel-it-is).
+This closes the connection. After about two minutes connect again as you did before, and paste the same line once more. It tests the panel with a test card, and asks which one it is if the panel does not say so: see [Which panel it is](#which-panel-it-is). If the panel already shows a code, you can leave this out.
 
 ## 3. Go on with the phone
 
-Within two minutes the panel shows a code. Open it with the camera of a phone that is in the same Wi-Fi. The phone asks for the language, your place and, if you want, your calendars.
+In a minute the panel shows a code. Point the camera of your phone at it; the phone has to be in the same Wi-Fi. The phone asks for the language, your place, how the frame hangs and, if you want, your calendars.
 
-If the panel stays as it was, connect again and repeat the line from step 2. It then tests the panel, draws a test card and says what is wrong.
+If the panel stays as it was, connect again and repeat the line from step 2. It then tests the panel and says what is wrong.
 
 ## Which panel it is
 
@@ -56,7 +56,7 @@ Which panel is it?
 Number:
 ```
 
-Some panels were made in several versions. [Panels, cases and frames](hardware/README.md#all-sizes) says how to tell them apart.
+Panels of one size differ in colour and version, and the back of yours often names both, such as V2 or B. [Panels, cases and frames](hardware/README.md#all-sizes) says how to tell them apart.
 
 It draws a test card and keeps the answer for all updates. If you have chosen the wrong one or connect another panel later, let it look and ask again:
 
@@ -101,16 +101,17 @@ It is always safe to repeat the installation, also after it was interrupted or t
 | What you see | What to do |
 |---|---|
 | `Could not resolve host`, or a file could not be fetched | The board has no internet. Look at its Wi-Fi with `sudo raspi-config`, System Options, Wireless LAN. |
+| The Wi-Fi has a new name or password | Give it the old name and password in the router, and the board comes back by itself. If you want to keep the new ones, connect a screen and a keyboard to the board and enter them with `sudo raspi-config`, System Options, Wireless LAN. A Zero 2 W needs a Wi-Fi with 2.4 GHz. |
 | The checksum is wrong | The download was damaged. Repeat it. If it happens again, do not install it, and report it. |
 | Nothing could be written | The card is full: `df -h /` shows how much is free. Inkberry needs about 60 MB for an update. |
 | The card is protected, or `config.txt` cannot be written | In `sudo raspi-config`, Performance Options, switch the overlay file system off, restart and repeat. If a card becomes read-only by itself, it is worn out: use a new one. |
 | It asks for a restart again and again | Something else in `/boot/firmware/config.txt` keeps SPI or I2C off. Look there for other lines about them. |
-| The panel does not answer | Switch the power off, push the panel onto the pins again, switch it on, and repeat the installation. |
+| The panel does not answer | Switch the power off, push the panel onto the pins again, switch it on, and repeat the installation. After the first setup the phone says the same. |
 | It says that the panel is another one | Its own number does not fit the panel that was chosen. Repeat the installation with [`--panel ask`](#which-panel-it-is). |
 | A panel with some number is not known yet | Inkberry cannot drive this panel. Please report the number and the name of the panel. |
 | Inkberry does not keep running | `journalctl -u inkberry -n 20` shows its last messages. |
 
-Do not cut the power while the panel flashes. To switch the board off, type `sudo poweroff` and wait up to two minutes: Inkberry lets the panel finish first.
+Do not cut the power while the panel flashes. To switch the board off, open **Settings** on the phone and press "Switch the board off", or type `sudo poweroff`. Then wait up to two minutes: Inkberry lets the panel finish first. In the first five minutes after a start the page does not switch the board off or restart it; `sudo poweroff` and `sudo reboot` always do.
 
 ## Remove
 
@@ -130,7 +131,8 @@ It explains itself while it runs, and you can read [the script](../packaging/ins
 - makes the system user `_inkberry`, who cannot sign in and may only use the pins, SPI and I2C;
 - puts the program into `/usr/local/lib/inkberry/`, with the licences of all its parts, and the command `inkberry` into `/usr/local/bin/`;
 - keeps the panel that you have chosen, if it had to ask, in `/etc/default/inkberry`;
-- adds the service `inkberry`, which starts with the board, runs as that user and can write only to its own folder, `/var/lib/inkberry`.
+- adds the service `inkberry`, which starts with the board, runs as that user and can write only to its own folder, `/var/lib/inkberry`;
+- adds `inkberry-system`, [a short script](../packaging/system.sh) that runs as root when you switch the board off or restart it on the phone, and can do nothing else.
 
 **What to know about safety**
 
@@ -168,10 +170,14 @@ A panel that is not found by itself needs its name at the end of both commands: 
 
 With an empty folder the panel shows an address and a code: [docs/phone.md](phone.md) says how to go on. The pages are at port 8080, or at that of `--port`. `inkberry run data --virtual` does the same on any computer, with the panel on a page of its own; add `--slow` and it takes as long as a real one.
 
-The folder holds `settings.toml`, which looks like [this list](../crates/inkberry/starter/list.toml), and your own plugins in `plugins/`, each in a folder with the name of its id. The list uses `card`, which is such a plugin: `inkberry new data/plugins/card` makes it. In each of `[[screens]]`, `theme` says how it looks: `calendar`, which it is without that line, `colour` or `board`, if its plugin is made for that. Two settings that the list does not have:
+The folder holds `settings.toml`, which looks like [this list](../crates/inkberry/starter/list.toml), and your own plugins in `plugins/`, each in a folder with the name of its id. The list uses `card`, which is such a plugin: `inkberry new data/plugins/card` makes it. In each of `[[screens]]`, `theme` says how it looks: `calendar`, which it is without that line, `colour` or `board`, if its plugin is made for that. Some settings that the list does not have:
 
 ```toml
 rotation = 90                # how far the panel hangs turned clockwise: 0, 90, 180 or 270; above [place]
+
+[margins]                    # what a mat covers of the picture, in millimetres
+left = 10
+right = 10
 
 [buttons]
 D = { screen = "three" }     # the last button opens this screen, and goes back

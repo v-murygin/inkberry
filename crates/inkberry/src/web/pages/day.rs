@@ -2,7 +2,7 @@
 
 use inkberry_core::schedule::{Stretch, stretches};
 use inkberry_core::settings::{Hours, Screen};
-use jiff::civil::Date;
+use jiff::civil::{self, Date, Time};
 use minijinja::context;
 use minijinja::value::Value;
 use serde_json::json;
@@ -13,6 +13,8 @@ use crate::fetch::escape_all;
 use crate::plugins::own_text;
 
 const DAY: u32 = 24 * 60;
+/// The hours proposed for a plugin.
+pub(super) const USUAL: [Time; 2] = [civil::time(12, 0, 0, 0), civil::time(14, 0, 0, 0)];
 
 impl Visit {
     /// Who is on the panel when.
@@ -73,7 +75,7 @@ impl Visit {
             let name = self.quoted(&self.title(&its.id));
             self.text_with(
                 key,
-                json!({ "name": name, "from": clock(from), "to": clock(to) }),
+                json!({ "name": name, "from": self.clock_at(from), "to": self.clock_at(to) }),
             )
         });
         let parts = self.list(parts);
@@ -141,9 +143,9 @@ impl Visit {
                         self.span(hours)
                     }
                     Some(_) if from > 0 => {
-                        self.text_with("day.since", json!({ "from": clock(from) }))
+                        self.text_with("day.since", json!({ "from": self.clock_at(from) }))
                     }
-                    Some(_) => self.text_with("day.till", json!({ "to": clock(to) })),
+                    Some(_) => self.text_with("day.till", json!({ "to": self.clock_at(to) })),
                 };
                 context! {
                     kind => "word",
@@ -217,7 +219,7 @@ impl Visit {
         }
         let hours = [0, 6, 12, 18, 24].map(|hour| {
             let minute: u32 = hour * 60;
-            context! { x => share(minute.into()), text => format!("{hour:02}:00") }
+            context! { x => share(minute.into()), text => self.hour(hour) }
         });
         back.extend(front);
         let day =
@@ -297,13 +299,11 @@ impl Visit {
                 on => is_on(day),
             }
         });
-        let time = |time: Option<_>, usual: &str| {
-            time.map_or(usual.to_owned(), |time| clock(minute(time)))
-        };
+        let time = |time: Option<_>, usual| self.time_of_day(time.unwrap_or(usual));
         let night = match hours {
             Some(hours) if hours.from == hours.to => self.text("hours.same"),
             Some(hours) if hours.from > hours.to && minute(hours.to) > 0 => {
-                let to = clock(minute(hours.to));
+                let to = self.time_of_day(hours.to);
                 self.text_with("hours.next_day", json!({ "to": to }))
             }
             _ => String::new(),
@@ -315,10 +315,26 @@ impl Visit {
         context! {
             kind,
             out => self.text(out),
-            from => time(hours.map(|hours| hours.from), "12:00"),
-            to => time(hours.map(|hours| hours.to), "14:00"),
+            from => time(hours.map(|hours| hours.from), USUAL[0]),
+            to => time(hours.map(|hours| hours.to), USUAL[1]),
+            twelve_hours => self.state.setup.settings.twelve_hours,
+            example => self.time_example(),
             days => week.collect::<Vec<_>>(),
             night,
+        }
+    }
+
+    /// The time at this minute of the day.
+    pub(super) fn clock_at(&self, minute: u32) -> String {
+        let (hour, minute) = ((minute / 60 % 24) as i8, (minute % 60) as i8);
+        self.time_of_day(civil::time(hour, minute, 0, 0))
+    }
+
+    /// A full hour beside a whole day, which ends at 24:00 or at 12 AM.
+    pub(super) fn hour(&self, hour: u32) -> String {
+        match self.state.setup.settings.twelve_hours {
+            true => self.clock_at(hour * 60),
+            false => format!("{hour:02}:00"),
         }
     }
 
@@ -365,7 +381,7 @@ fn pieces(hours: Option<&Hours>, day: Date) -> Vec<(u32, u32)> {
     evening.into_iter().chain(morning).collect()
 }
 
-fn minute(time: jiff::civil::Time) -> u32 {
+fn minute(time: Time) -> u32 {
     time.hour() as u32 * 60 + time.minute() as u32
 }
 
@@ -381,10 +397,6 @@ fn end(hours: &Hours) -> u32 {
 pub(super) fn days(hours: &Hours) -> impl Iterator<Item = inkberry_core::settings::Weekday> {
     WEEK.into_iter()
         .filter(|day| hours.days.is_empty() || hours.days.contains(day))
-}
-
-pub(super) fn clock(minute: u32) -> String {
-    format!("{:02}:{:02}", minute / 60 % 24, minute % 60)
 }
 
 fn tile(id: &str) -> String {

@@ -13,6 +13,7 @@
       "lead": "Para toda la casa. Los ajustes de cada plugin están en {{link}}.",
       "plugins": "“Plugins”",
       "itself": "el propio panel",
+      "clock": "reloj de 12 horas",
       "several": "{{count}}: {{names}}",
       "more": "{{count}}: {{names}} y otros",
       "in_one": "{{count}} con acceso",
@@ -22,6 +23,25 @@
       "open": "Abrir",
       "let": "Dar acceso, quitar",
       "solve": "Qué hacer"
+    },
+    "board": {
+      "title": "La placa",
+      "early": "La placa acaba de arrancar. Podrás apagarla o reiniciarla cinco minutos después de su arranque.",
+      "failed": "La placa no ha respondido. Inténtalo de nuevo o escribe esto en una computadora: {{command}}",
+      "restart": {
+        "word": "Reiniciar la placa",
+        "title": "¿Reiniciar la placa?",
+        "text": "El panel termina antes su imagen. En unos dos minutos todo vuelve a funcionar.",
+        "doing": "La placa se está reiniciando",
+        "wait": "Tarda unos dos minutos. Esta página vuelve sola. Si no vuelve, ábrela de nuevo."
+      },
+      "off": {
+        "word": "Apagar la placa",
+        "title": "¿Apagar la placa?",
+        "text": "La imagen se queda en el panel, pero ya no cambia, y estas páginas no se pueden abrir. Para volver a encender la placa, alguien tiene que desenchufarla y enchufarla otra vez.",
+        "doing": "La placa se está apagando",
+        "wait": "Espera hasta que la luz verde de la placa se quede apagada, o dos minutos. Después puedes desenchufarla. Para volver a encenderla, enchúfala otra vez."
+      }
     },
     "problems": {
       "one": "Uno. Todo lo demás funciona.",
@@ -109,7 +129,8 @@
     },
     "language": {
       "lead": "Para el panel y para estas páginas.",
-      "units": "Temperatura y viento"
+      "units": "Temperatura y viento",
+      "clock": "{{hours}}, por ejemplo {{time}}"
     },
     "panel": {
       "picture": "Así quedará colgado el panel",
@@ -127,6 +148,10 @@
         "270": "Girado a la izquierda"
       },
       "turn": "Gira tú el marco en la pared y luego indica aquí cómo está colgado.",
+      "mat": "Espacio para un paspartú",
+      "with_mat": "espacio para un paspartú",
+      "mat_note": "Si un paspartú tapa el borde de la imagen, escribe cuántos milímetros tapa en cada lado. La imagen de este panel mide unos {{width}} × {{height}} mm.",
+      "mat_edge": "El borde queda en blanco. Si después de guardar el paspartú aún tapa algo, escribe ahí un milímetro más.",
       "press": "Al presionar un botón",
       "fast": "Dibujar más rápido",
       "fast_note": "Unos {{fast}} segundos en lugar de {{normal}}. El fabricante llama experimental a este método y no conoce su efecto con los años.",

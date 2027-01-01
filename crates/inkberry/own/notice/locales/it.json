@@ -2,7 +2,7 @@
   "name": "Avviso",
   "open": "Oppure apri",
   "code": "Codice",
-  "offline": "Non è collegato alla rete di casa: controlla il router.",
+  "offline": "Non è collegato alla rete di casa. Il router è acceso? Se il Wi-Fi è nuovo, dagli il nome e la password di prima.",
   "setup": {
     "title": "Configura il pannello",
     "text": "Inquadra il codice con la fotocamera di un telefono."
@@ -17,7 +17,7 @@
   },
   "no_data": {
     "title": "Non sono ancora arrivati dati",
-    "text": "Controlla che internet funzioni a casa; il pannello riprende da solo."
+    "text": "Se non arrivano presto, apri il pannello su un telefono per vedere perché."
   },
   "no_place": {
     "title": "Il pannello non ha ancora un luogo",

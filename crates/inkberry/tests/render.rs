@@ -5,7 +5,10 @@ use std::process::{Command, Output};
 use std::sync::Arc;
 
 use inkberry::languages::LOCALES;
-use inkberry::plugins::{Plugin, SIZES, open, open_beside, sample_request, sample_requests, title};
+use inkberry::plugins::{
+    Plugin, SIZES, built_in, draw_sample, open, open_beside, read_sample, sample_request,
+    sample_requests, title,
+};
 use inkberry::themes;
 use inkberry_core::data::Sample;
 use inkberry_core::image::Palette;
@@ -94,6 +97,25 @@ fn assert_every_picture(id: &str, themes: &[&str], out: &Path) {
         .map(|file| file.unwrap().file_name().into_string().unwrap())
         .collect::<BTreeSet<_>>();
     assert_eq!(written, expected);
+}
+
+/// What a usual mat leaves of 800×480, and the largest one of the smallest panel that can have it.
+#[test]
+fn the_plugins_fit_behind_a_mat() {
+    let program = Path::new(env!("CARGO_BIN_EXE_inkberry"));
+    for plugin in built_in() {
+        for (name, json) in &plugin.samples {
+            let sample = read_sample(name, json).unwrap();
+            for size in [(680, 420), (420, 680), (398, 254), (254, 398)] {
+                for (theme, lang) in plugin.looks().into_iter().zip(["en", "ru", "de"]) {
+                    let request =
+                        sample_request(&plugin, &sample, theme, lang, size, Palette::Mono);
+                    let (reply, _) = draw_sample(program, &plugin, &request).unwrap();
+                    assert_eq!(reply.problems, [""; 0], "{name} {theme} {lang} {size:?}");
+                }
+            }
+        }
+    }
 }
 
 #[test]

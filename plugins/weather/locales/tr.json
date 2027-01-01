@@ -12,6 +12,12 @@
   "credit": "Hava durumu: {{name}}",
   "feels_like": "Hissedilen",
   "wind": "Rüzgâr",
+  "speed": {
+    "units": "°C ile km/sa, °F ile mil/sa",
+    "kmh": "km/sa",
+    "mph": "mil/sa",
+    "ms": "m/sn"
+  },
   "humidity": "Nem",
   "sunrise": "Doğuş",
   "sunset": "Batış",

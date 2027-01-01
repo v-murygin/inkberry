@@ -19,7 +19,6 @@ use super::form::{self, Form};
 use super::others::{self, Given};
 use super::{Visit, start};
 use crate::fetch::{escape_all, unfilled};
-use crate::languages::formats;
 use crate::plugins::{LONGEST_ABOUT, LONGEST_NAME, Plugin, cut, tidy, written, written_in};
 use crate::problems::Kind;
 use crate::run::screen_title;
@@ -579,7 +578,7 @@ impl Visit {
                 title,
                 lead,
                 address => &its.address,
-                show => (!missing.any() && !is_blank).then(|| self.show_it()),
+                show => (!missing.any() && !is_blank && !self.state.lacks_panel()).then(|| self.show_it()),
                 said => message.is_some().then_some("inputs.text.said"),
                 form => page,
                 gone => removal,
@@ -678,7 +677,8 @@ impl Visit {
                 false => Some(tile(id)),
             },
             name => self.title(id),
-            show => (!missing.any() && !is_blank && !takes_over).then(|| self.show_it()),
+            show => (!missing.any() && !is_blank && !takes_over && !self.state.lacks_panel())
+                .then(|| self.show_it()),
             is_sent => takes_over,
             never => self.never(&its).filter(|_| self.hidden_by(&self.state.setup, id).is_some() && !its.screen.out),
         };
@@ -912,7 +912,7 @@ impl Visit {
             }
             None => self.text("plugins.gone.rest"),
         };
-        let vars = json!({ "begin": begin, "count": names.len(), "names": formats(&self.lang).list_with_and(&names) });
+        let vars = json!({ "begin": begin, "count": names.len(), "names": self.formats().list_with_and(&names) });
         Some(match names.is_empty() {
             true => self.text_with("plugins.gone.nobody", vars),
             false if setup.settings.change_every_minutes > 0 => self.text("plugins.gone.turns"),
@@ -1003,7 +1003,7 @@ fn credits(plugin: &Plugin, weather: &str, data: &str) -> Vec<Value> {
     weather.into_iter().chain(own).collect()
 }
 
-fn address(id: &str) -> String {
+pub(super) fn address(id: &str) -> String {
     format!("/plugins/{}", escape_all(id))
 }
 

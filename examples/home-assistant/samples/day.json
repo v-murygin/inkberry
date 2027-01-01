@@ -3,16 +3,17 @@
   "time_zone": "Europe/Berlin",
   "settings": {
     "address": "http://homeassistant.local:8123",
-    "entities": "sensor.living_room, sensor.humidity, switch.coffee, sensor.power, sensor.garden"
+    "entities": "sensor.living_room, sensor.humidity, lock.front_door, switch.coffee, sensor.washing_machine, sensor.garden"
   },
   "data": {
     "home": {
       "states": [
-        { "name": "Living room", "value": "21.4", "unit": "°C" },
-        { "name": "Humidity", "value": "43", "unit": "%" },
-        { "name": "Coffee machine", "value": "on", "unit": "" },
-        { "name": "Power now", "value": "412", "unit": "W" },
-        { "name": "Garden", "value": null, "unit": "°C" }
+        { "name": "Living room", "value": 21.4, "places": 1, "unit": "°C" },
+        { "name": "Humidity", "value": 43, "places": 0, "unit": "%" },
+        { "name": "Front door", "word": "locked" },
+        { "name": "Coffee machine", "word": "on" },
+        { "name": "Washing machine ready", "time": "2027-01-04T08:45:00+00:00" },
+        { "name": "Garden", "value": null }
       ]
     }
   }

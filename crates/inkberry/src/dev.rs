@@ -421,6 +421,8 @@ impl Dev {
                 auth: Arc::new(Mutex::new(Auth::new(Vec::new()))),
                 name: "inkberry".to_owned(),
                 address: Box::new(move || Some(address.clone())),
+                tells: false,
+                told: None,
                 data: None,
                 colors: colors(),
                 check: true,
@@ -648,7 +650,8 @@ fn show(report: Report, page: &Page, shared: &Shared) {
         | Report::List { .. }
         | Report::Entered { .. }
         | Report::Photos(_)
-        | Report::Due(_) => {}
+        | Report::Due(_)
+        | Report::Told(_) => {}
     }
     status.error = mistakes.text();
 }

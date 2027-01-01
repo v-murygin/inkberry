@@ -1,3 +1,4 @@
+use std::env;
 use std::fs;
 use std::io::{self, Write};
 use std::net::{Ipv4Addr, TcpListener};
@@ -11,7 +12,7 @@ use inkberry_core::job::JobRequest;
 use inkberry_core::panel::{Description, known};
 use inkberry_core::settings::Turn;
 
-use crate::board::{self, Bench, Board, Clock, SetLight, draw_card, draw_partial};
+use crate::board::{self, Bench, Board, Clock, Missing, SetLight, draw_card, draw_partial};
 use crate::check::{self, Lack, Lines, Problem, Verdict, Weight};
 use crate::dev;
 use crate::display::{Absent, Display, hurried, png};
@@ -23,6 +24,7 @@ use crate::others::{self, Host};
 use crate::photos;
 use crate::plugins::{self, Plugin, draw_sample, has_photos, sample_requests, visible};
 use crate::run::Message;
+use crate::system::System;
 use crate::themes;
 use crate::trial;
 use crate::web::live::soften;
@@ -394,8 +396,7 @@ fn run_folder(folder: &Path, options: &[&str]) -> ExitCode {
 /// Has a page for this computer, one port higher than the others, in place of the panel. `is_slow`:
 /// it takes as long as a real one.
 fn run_virtual(folder: &Path, name: Option<&str>, port: u16, is_slow: bool) -> Result<(), String> {
-    let first = &known()[0];
-    let mut description = board::choose(Some(name.unwrap_or(&first.id)), Err(String::new()))?;
+    let mut description = name.map_or(Ok(&known()[0]), board::named)?.clone();
     if !is_slow {
         description = hurried(description);
     }
@@ -413,18 +414,18 @@ fn run_virtual(folder: &Path, name: Option<&str>, port: u16, is_slow: bool) -> R
     });
     let board = Board {
         alone: Some(alone),
-        ..on_this_computer(description, display, None, port)
+        ..on_this_computer(description, Ok(display), None, port)
     };
     if board.listener.is_ok() {
         println!("The pages are at http://localhost:{port}");
     }
-    board::run(folder, board, sender, messages)
+    board::run(folder, board, sender, messages).map(drop)
 }
 
 /// With everything that any computer has.
 fn on_this_computer(
     description: Description,
-    display: Box<dyn Display>,
+    display: Result<Box<dyn Display>, Missing>,
     light: Option<SetLight>,
     port: u16,
 ) -> Board {
@@ -442,7 +443,9 @@ fn on_this_computer(
         listener: listener.map_err(|error| format!("port {port}: {error}")),
         name: board::host_name(),
         address: Box::new(board::address),
+        boot: board::boot(),
         alone: None,
+        system: System::of_service(env::var_os("RUNTIME_DIRECTORY").as_deref()),
         log: Box::new(|line| {
             let _ = writeln!(io::stderr(), "{line}"); // the terminal may be gone
         }),
@@ -485,35 +488,79 @@ fn done(result: Result<(), String>) -> ExitCode {
 #[cfg(target_os = "linux")]
 mod on_board {
     use std::path::Path;
-    use std::sync::mpsc::channel;
+    use std::sync::mpsc::{Sender, channel};
 
     use inkberry_core::app::Event;
     use inkberry_core::panel::{Description, eeprom_number};
 
     use super::{Draw, on_this_computer};
-    use crate::board::{self, Bench};
-    use crate::display::Wall;
+    use crate::board::{self, Bench, End, Missing, SetLight};
+    use crate::display::{Display, Wall};
     use crate::hw;
     use crate::job::own_program;
+    use crate::problems::{Cause, Kind};
     use crate::run::Message;
+    use crate::store::Store;
 
-    /// Shows the screens of a folder on the panel until a signal asks for a stop.
+    /// Shows the screens of a folder on the panel until a signal asks for a stop. If the panel is
+    /// missing, only the pages are there until it comes.
     pub fn run(folder: &Path, name: Option<&str>, port: u16) -> Result<(), String> {
         let (sender, messages) = channel();
-        board::stop_on_signals(sender.clone())?;
-        let description = board::choose(name, hw::eeprom())?;
-        let light = description.pins.light.map(hw::light).transpose()?;
-        let wall = Wall {
-            wires: hw::wires(&description)?,
-            description: description.clone(),
+        let has_signal = board::stop_on_signals(sender.clone())?;
+        let named = name.map(board::named).transpose()?;
+        let board = match open(named, &sender) {
+            Ok((description, display, light)) => {
+                on_this_computer(description, Ok(display), light, port)
+            }
+            Err((chosen, cause)) => {
+                let description = Store::open(folder).ok().and_then(|store| {
+                    let has_phone = !store.phones().0.is_empty();
+                    let chosen = chosen.map(|chosen| *chosen);
+                    board::without_panel(chosen, named, store.panel().as_deref(), has_phone)
+                });
+                let description = description.ok_or_else(|| cause.text.clone())?;
+                let missing = Missing::new(cause, move || look(named), board::is_started_anew());
+                on_this_computer(description, Err(missing), None, port)
+            }
         };
-        let presses = sender.clone();
-        hw::buttons(&description.pins.buttons, move |place, down| {
-            let press = Message::Event(Event::Button { place, down });
-            let _ = presses.send(press); // the loop may have ended
-        })?;
-        let board = on_this_computer(description, Box::new(wall), light, port);
-        board::run(folder, board, sender, messages)
+        match board::run(folder, board, sender, messages)? {
+            End::Stopped => Ok(()),
+            End::Found => board::start_anew(&has_signal),
+        }
+    }
+
+    type Opened = (Description, Box<dyn Display>, Option<SetLight>);
+
+    /// A panel that is not recognised gets neither pins nor data. If only its parts cannot be opened,
+    /// the error says which panel it is.
+    fn open(
+        named: Option<&Description>,
+        sender: &Sender<Message>,
+    ) -> Result<Opened, (Option<Box<Description>>, Cause)> {
+        let description = board::choose(named, hw::eeprom()).map_err(|cause| (None, cause))?;
+        let parts = || -> Result<(Wall, Option<SetLight>), String> {
+            let light = description.pins.light.map(hw::light).transpose()?;
+            let wall = Wall {
+                wires: hw::wires(&description)?,
+                description: description.clone(),
+            };
+            let presses = sender.clone();
+            hw::buttons(&description.pins.buttons, move |place, down| {
+                let press = Message::Event(Event::Button { place, down });
+                let _ = presses.send(press); // the loop may have ended
+            })?;
+            Ok((wall, light))
+        };
+        match parts() {
+            Ok((wall, light)) => Ok((description, Box::new(wall), light)),
+            Err(text) => Err((Some(Box::new(description)), Cause::new(Kind::Taken, text))),
+        }
+    }
+
+    /// Whether `open` could work now.
+    fn look(named: Option<&Description>) -> Result<(), Cause> {
+        let description = board::choose(named, hw::eeprom())?;
+        hw::are_free(&description.pins).map_err(|text| Cause::new(Kind::Taken, text))
     }
 
     /// Prints what the panel says about itself. This fails only if it says nothing: then it needs
@@ -522,7 +569,10 @@ mod on_board {
         let eeprom = hw::eeprom()?;
         eeprom_number(&eeprom).ok_or("the EEPROM of the panel is empty")?;
         let found = board::recognise(&eeprom);
-        println!("{}", found.map_or_else(|error| error, |panel| panel.name));
+        println!(
+            "{}",
+            found.map_or_else(|cause| cause.text, |panel| panel.name)
+        );
         Ok(())
     }
 
@@ -530,9 +580,10 @@ mod on_board {
     pub fn test_panel(draw: Draw, name: Option<&str>) -> Result<(), String> {
         let (sender, messages) = channel();
         board::stop_on_signals(sender)?;
+        let named = name.map(board::named).transpose()?;
         let eeprom = hw::eeprom();
         let number = eeprom.as_ref().ok().and_then(eeprom_number);
-        let description = board::choose(name, eeprom)?;
+        let description = board::choose(named, eeprom).map_err(|cause| cause.text)?;
         if !description.tested {
             eprintln!("{}: not tested on a real panel yet", description.name);
         }

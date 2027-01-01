@@ -261,6 +261,8 @@ pub enum Report<'a> {
     Photos(&'a BTreeMap<String, Vec<String>>),
     /// What `App::photo` says now of every screen, if it is something new.
     Due(&'a BTreeMap<String, String>),
+    /// The panel is about to show this address. Only if `Outside::tells`.
+    Told(&'a str),
 }
 
 /// What comes of a fetch. One calendar can fail beside the events of the others.
@@ -309,6 +311,10 @@ pub struct Outside {
     pub name: String,
     /// Where a phone reaches the pages now, with the port.
     pub address: Box<dyn FnMut() -> Option<String> + Send>,
+    /// Whether Home opens by itself for a new address, because nobody can ask for it at the panel.
+    pub tells: bool,
+    /// The one that the panel has shown last since the board was switched on.
+    pub told: Option<String>,
     /// The folder with the photos of the screens. None: a screen has the pictures of its plugin.
     pub data: Option<PathBuf>,
     /// What the colours of the panel look like in photos, in the order of its palette.
@@ -355,6 +361,10 @@ pub fn run(
             host: outside.name,
             address: None,
             find_address: outside.address,
+            tells: outside.tells,
+            is_untold: false,
+            showing: None,
+            told: outside.told,
             program: outside.program,
             supply: outside.supply,
             clock: outside.clock,
@@ -362,6 +372,9 @@ pub fn run(
             check: outside.check,
             sender,
         };
+        if main.told.is_some() {
+            main.app.has_told((main.clock)());
+        }
         // A screen whose photos `App` does not know yet would count as empty.
         let effects = main.renew_photos();
         main.carry_out(effects);
@@ -428,6 +441,14 @@ struct Loop {
     /// As it was at the last look.
     address: Option<String>,
     find_address: Box<dyn FnMut() -> Option<String> + Send>,
+    /// See `Outside`.
+    tells: bool,
+    /// Whether `App` knows that the panel has not shown the address yet.
+    is_untold: bool,
+    /// The address in the picture that the panel is drawing. Only if it `tells`.
+    showing: Option<String>,
+    /// The last one that it has shown.
+    told: Option<String>,
     program: PathBuf,
     supply: Supply,
     clock: Box<dyn FnMut() -> Now + Send>,
@@ -613,8 +634,12 @@ impl Loop {
 
     fn look_for_address(&mut self) {
         let address = (self.find_address)();
-        if mem::replace(&mut self.address, address) != self.address {
-            self.tell(Event::Door);
+        let is_told = address == self.told || address == self.showing;
+        let tell = self.tells && address.is_some() && !is_told;
+        let is_new = mem::replace(&mut self.address, address) != self.address;
+        let was_untold = mem::replace(&mut self.is_untold, tell);
+        if is_new || tell && !was_untold {
+            self.tell(Event::Door { tell });
         }
     }
 
@@ -628,6 +653,16 @@ impl Loop {
                 Effect::Show { fast } => {
                     if let Some(frame) = self.frame.take() {
                         self.is_busy = true;
+                        let is_own = self
+                            .app
+                            .on_panel()
+                            .is_some_and(|page| page.screen().is_none());
+                        let tells = self.tells && is_own;
+                        self.showing = self.address.clone().filter(|_| tells);
+                        if let Some(address) = &self.showing {
+                            // Not afterwards: what ends the program meanwhile could do so each time.
+                            (self.report)(Report::Told(address));
+                        }
                         (self.report)(Report::Showing { fast });
                         let turn = self.app.setup().settings.rotation;
                         let _ = self.frames.send((frame, turn, fast)); // its thread lives as long as the loop
@@ -755,11 +790,14 @@ impl Loop {
         for problem in &reply.problems {
             (self.report)(Report::Problem(format!("{name}: {problem}")));
         }
-        self.frame = (!pixels.is_empty()).then_some(Frame {
-            width: reply.width,
-            height: reply.height,
-            palette: request.surface.palette,
-            pixels,
+        self.frame = (!pixels.is_empty()).then(|| {
+            let page = Frame {
+                width: reply.width,
+                height: reply.height,
+                palette: request.surface.palette,
+                pixels,
+            };
+            page.with_edge(request.edge)
         });
         if self.frame.is_none() {
             (self.report)(Report::Empty(format!("{name}: nothing to show")));
@@ -821,6 +859,9 @@ impl Loop {
             let page = self.app.on_panel();
             let has_code = page.is_some_and(|page| page.screen().is_none());
             lock(&self.auth).on_panel(has_code);
+            if self.showing.is_some() {
+                self.told = self.showing.take();
+            }
         } else {
             self.shown = None;
         }
@@ -1216,7 +1257,7 @@ mod tests {
     use std::process::Command;
 
     use inkberry_core::data::{Place, Shared};
-    use inkberry_core::image::Palette;
+    use inkberry_core::image::{Edge, Palette};
     use inkberry_core::panel::Panel;
     use inkberry_core::settings::{Calendar, Link};
     use serde_json::json;
@@ -1244,6 +1285,9 @@ mod tests {
             panel: Panel {
                 width: 800,
                 height: 480,
+                edge: Edge::default(),
+                dot_um: 199,
+                most_margin: 15,
                 palette: Palette::Mono,
                 buttons: Vec::new(),
                 normal: Duration::ZERO,
@@ -1284,6 +1328,10 @@ mod tests {
             host: "inkberry".to_owned(),
             address: None,
             find_address: Box::new(|| None),
+            tells: false,
+            is_untold: false,
+            showing: None,
+            told: None,
             program: PathBuf::from("no such program"),
             supply: Arc::new(|feed, _, _| {
                 let value = match feed {

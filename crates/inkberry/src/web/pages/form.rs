@@ -1,10 +1,11 @@
 //! Reads what a form sends. Every form has the hidden fields `change`, its kind, and `seen`; those
 //! of the setup have `setup` as well. Its other fields:
 //!
-//! - `language`: `lang`; `units`, `metric` or `imperial`, if it shows them
+//! - `language`: `lang`; `units`, `metric` or `imperial`, and `clock`, `12` or `24`, if it shows them
 //! - `zone`: `time_zone`
 //! - `place`: `place`, as `place` gives it
-//! - `panel`: `rotation` in degrees; the boxes `fast` and `light` if the panel has them
+//! - `panel`: `rotation` in degrees; if the form shows them the boxes `fast` and `light`, each also
+//!   once empty, so that one that is off is not missing
 //! - `buttons`: `buttons.B` and so on, as `role` gives it, or `offer` for what the screen offers; the
 //!   box `labels`
 //! - `schedule`: `order` for each screen, in order; for each of them `when.ID`, `always`, `chosen` or
@@ -46,11 +47,13 @@ use inkberry_core::home::whole;
 use inkberry_core::input::{Entry, LineButton, Seen, SentLine};
 use inkberry_core::manifest::{InputKind, Manifest, Setting, SettingKind};
 use inkberry_core::schedule::hidden_by;
-use inkberry_core::settings::{Hours, Role, Secret, Settings, Turn};
+use inkberry_core::settings::{Hours, Margins, Role, Secret, Settings, Turn};
 use jiff::civil::{Date, Time};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
+use super::day::USUAL;
+use super::time_of_day;
 use super::words::WEEK;
 use crate::fetch::escape_all;
 use crate::fetch::places::Found;
@@ -203,6 +206,7 @@ impl Form {
         if self.get("setup").is_some() {
             return match kind {
                 "language" => "setup/language",
+                "panel" => "setup/hangs",
                 "start" => "setup/ready",
                 _ => "setup/place",
             }
@@ -242,6 +246,7 @@ impl Form {
         let is_setup = self.get("setup").is_some();
         let page = match (change, &saved.screen) {
             (Change::Start, _) => return "/setup/done".to_owned(),
+            (Change::Panel { .. }, _) if is_setup => return "/setup/ready".to_owned(),
             // It knows the next step.
             _ if is_setup => return "/setup".to_owned(),
             (Change::Screen { id: None, .. }, Some(id)) => {
@@ -294,9 +299,10 @@ impl Form {
         }
         let has_hours = |id: &&str| self.get(&format!("when.{id}")) == Some("chosen");
         if let Some(id) = self.get("give").filter(|id| !has_hours(id)) {
-            let fields = [("when", "chosen"), ("from", "12:00"), ("to", "14:00")];
-            for (name, value) in fields {
-                form.set(&format!("{name}.{id}"), [value.to_owned()]);
+            let settings = &state.setup.settings;
+            let [from, to] = USUAL.map(|time| time_of_day(time, settings, settings.language()));
+            for (name, value) in [("when", "chosen".to_owned()), ("from", from), ("to", to)] {
+                form.set(&format!("{name}.{id}"), [value]);
             }
             let week = WEEK.map(|day| json!(day).as_str().unwrap_or_default().to_owned());
             form.set(&format!("day.{id}"), week);
@@ -318,12 +324,13 @@ impl Form {
     /// The schedule as the form has it now, but for hours and numbers that cannot be read.
     pub(super) fn draw(&self, settings: &Settings) -> Settings {
         let mut settings = settings.clone();
+        let lang = settings.language().to_owned();
         let place = |id: &str| self.all("order").position(|other| other == id);
         settings
             .screens
             .sort_by_key(|screen| place(&screen.id).unwrap_or(usize::MAX));
         for screen in &mut settings.screens {
-            if let Ok(Some(when)) = hours(self, &format!(".{}", screen.id)) {
+            if let Ok(Some(when)) = hours(self, &format!(".{}", screen.id), &lang) {
                 screen.when = when;
             }
         }
@@ -351,6 +358,46 @@ impl Form {
     fn has(&self, name: &str) -> bool {
         self.get(name).is_some()
     }
+
+    /// Whether a box is on. None: the form does not show it.
+    fn shown(&self, name: &str) -> Option<bool> {
+        self.has(name)
+            .then(|| self.all(name).any(|value| value == "on"))
+    }
+}
+
+/// As the names of the fields and of the texts have them, in the order of CSS.
+pub(super) const SIDES: [&str; 4] = ["top", "right", "bottom", "left"];
+
+/// In the order of `SIDES`.
+pub(super) fn margins(its: &Margins) -> [u32; 4] {
+    [its.top, its.right, its.bottom, its.left]
+}
+
+/// None: the form does not show them. An empty field is 0.
+fn read_margins(form: &Form) -> Result<Option<Margins>, Refusal> {
+    let mut sides = [0; 4];
+    for (name, side) in SIDES.iter().zip(&mut sides) {
+        let field = format!("margin.{name}");
+        let Some(typed) = form.get(&field) else {
+            return Ok(None);
+        };
+        let typed = typed.trim();
+        if !typed.is_empty() {
+            let wrong = |_| Refusal::Wrong {
+                field,
+                reason: "millimetres",
+            };
+            *side = typed.parse().map_err(wrong)?;
+        }
+    }
+    let [top, right, bottom, left] = sides;
+    Ok(Some(Margins {
+        top,
+        right,
+        bottom,
+        left,
+    }))
 }
 
 /// What a form wants to change. `Edit::apply` checks the rest. `today` is the day of the board; none
@@ -367,10 +414,12 @@ pub fn read(form: &Form, state: &State, today: Option<Date>) -> Result<Edit, Ref
             })
     };
     let panel = &state.setup.panel;
+    let lang = state.setup.settings.language();
     let change = match form.get("change").unwrap_or_default() {
         "language" => Change::Language {
             lang: text("lang")?,
             imperial: form.get("units").map(|units| units == "imperial"),
+            twelve_hours: form.get("clock").map(|clock| clock == "12"),
         },
         "zone" => Change::Zone(text("time_zone")?),
         "place" => {
@@ -379,8 +428,12 @@ pub fn read(form: &Form, state: &State, today: Option<Date>) -> Result<Edit, Ref
         }
         "panel" => Change::Panel {
             rotation: form.read("rotation", |turn| from_json(&turn.parse::<i64>().ok()?))?,
-            fast: panel.fast.map(|_| form.has("fast")),
-            light: panel.light.then(|| form.has("light")),
+            fast: panel.fast.and_then(|_| form.shown("fast")),
+            light: form.shown("light").filter(|_| panel.light),
+            margins: match panel.most_margin {
+                0 => None,
+                _ => read_margins(form)?,
+            },
         },
         "buttons" => Change::Buttons {
             roles: roles(form)?,
@@ -391,7 +444,7 @@ pub fn read(form: &Form, state: &State, today: Option<Date>) -> Result<Edit, Ref
             let order: Vec<_> = form.all("order").map(str::to_owned).collect();
             let mut when = BTreeMap::new();
             for id in &order {
-                let hours = hours(&form, &format!(".{id}"))?;
+                let hours = hours(&form, &format!(".{id}"), lang)?;
                 when.extend(hours.map(|hours| (id.clone(), hours)));
             }
             let turns = form.read("turns", |turns| match turns {
@@ -417,7 +470,7 @@ pub fn read(form: &Form, state: &State, today: Option<Date>) -> Result<Edit, Ref
                 name: form.get("name").map(str::to_owned),
                 view: form.get("view").map(str::to_owned),
                 out: form.get("when").map(|when| when == "off"),
-                when: hours(form, "")?,
+                when: hours(form, "", lang)?,
                 theme: form.get("theme").map(str::to_owned),
                 place: own_place(form)?,
                 imperial: own_units(form)?,
@@ -541,8 +594,8 @@ fn from_json<T: DeserializeOwned>(value: &(impl Clone + Into<Value>)) -> Option<
     serde_json::from_value(value.clone().into()).ok()
 }
 
-/// `end` follows the names of the fields, like `.weather`. None: they stay.
-fn hours(form: &Form, end: &str) -> Result<Option<Option<Hours>>, Refusal> {
+/// `end` follows the names of the fields, like `.weather`. `lang` is that of the page. None: they stay.
+fn hours(form: &Form, end: &str, lang: &str) -> Result<Option<Option<Hours>>, Refusal> {
     let name = |field: &str| format!("{field}{end}");
     let when = name("when");
     if !form.has(&when) {
@@ -562,7 +615,7 @@ fn hours(form: &Form, end: &str) -> Result<Option<Option<Hours>>, Refusal> {
             let days = form.all(&days).filter_map(|day| from_json(&day)).collect();
             let time = |field: &str| {
                 let field = name(field);
-                let time = form.get(&field).and_then(time_of);
+                let time = form.get(&field).and_then(|text| time_of(text, lang));
                 time.ok_or(Refusal::Wrong {
                     field,
                     reason: "no_time",
@@ -574,21 +627,46 @@ fn hours(form: &Form, end: &str) -> Result<Option<Option<Hours>>, Refusal> {
     }
 }
 
-/// As people type it: 6, 06, 630, 0630, 6:30, 6.30, 6,30 or 6 30. 24:00 is midnight.
-fn time_of(text: &str) -> Option<Time> {
-    let text = text.trim();
-    let (hour, minute) = match text.split_once([':', '.', ',', ' ']) {
+/// As people type it: 6, 06, 630, 0630, 6:30, 6.30, 6,30 or 6 30, also as 6:30 PM, 6.30pm, 6p or with
+/// the words of the page. Without such a word it has 24 hours, and 24:00 is midnight. `minutes` in
+/// form.js reads the same.
+fn time_of(text: &str, lang: &str) -> Option<Time> {
+    let is_digit = |letter: char| letter.is_ascii_digit();
+    let (first, last) = (text.find(is_digit)?, text.rfind(is_digit)?);
+    let (number, after) = text[first..].split_at(last + 1 - first);
+    let (hour, minute) = match number.split_once([':', '：', '.', ',', ' ']) {
         Some(parts) => parts,
-        None if text.len() > 2 => text.split_at_checked(text.len() - 2)?,
-        None => (text, "00"),
+        None if number.len() > 2 => number.split_at_checked(number.len() - 2)?,
+        None => (number, "00"),
     };
-    let is_number = |digits: &str| digits.bytes().all(|byte| byte.is_ascii_digit());
+    let is_number = |digits: &str| digits.chars().all(is_digit);
     if hour.len() > 2 || minute.len() != 2 || !is_number(hour) || !is_number(minute) {
         return None;
     }
     let (hour, minute) = (hour.parse().ok()?, minute.parse().ok()?);
-    let hour = if (hour, minute) == (24, 0) { 0 } else { hour };
-    Time::new(hour, minute, 0, 0).ok()
+
+    let plain = |text: &str| {
+        let letters = text.to_lowercase();
+        let letters = letters.chars();
+        let letters = letters.filter(|letter| !letter.is_whitespace() && *letter != '.');
+        letters.collect::<String>()
+    };
+    let none = ["hour", "period"].map(|name| (name.to_owned(), "".into()));
+    let none = Map::from_iter(none);
+    let own = |key: &str| plain(&super::text(key, &none, lang).unwrap_or_default());
+    // Chinese has a sign for the hour.
+    let word = plain(&[&text[..first], after].concat()).replace(&own("hour_12"), "");
+    let noon = match &*word {
+        "" if (hour, minute) == (24, 0) => return Some(Time::midnight()),
+        "" => return Time::new(hour, minute, 0, 0).ok(),
+        "a" | "am" => 0,
+        "p" | "pm" => 12,
+        _ if word == own("periods.am") => 0,
+        _ if word == own("periods.pm") => 12,
+        _ => return None,
+    };
+    let is_there = (1..=12).contains(&hour);
+    is_there.then(|| Time::new(hour % 12 + noon, minute, 0, 0).ok())?
 }
 
 /// None: the form does not show it.

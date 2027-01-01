@@ -13,3 +13,13 @@ a.stand:hover .tag, button.stand:hover .tag { text-decoration: underline; text-d
 .stand .tag { order: 2; }
 .stand > .print, .stand::after { flex: none; }
 @media (min-width: 56em) { .shelf { grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); } }
+
+/* your own plugins, on the page "Plugins" */
+.shelf.big { grid-template-columns: minmax(0, 1fr); row-gap: 2.5rem; }
+.big .print { padding: 2.2%; } .big .stand { padding-inline: 5%; } .big .stand::after { margin-inline: -5.6%; height: 1.25rem; }
+@media (min-width: 45em) { .shelf.big { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 56em) {
+  .shelf.big { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 3.5rem; }
+  .shelf.big:has(> :last-child:nth-child(3n + 1)) { grid-template-columns: repeat(4, 1fr); }
+  .shelf.big:has(> :last-child:is(:nth-child(1), :nth-child(2))) { grid-template-columns: repeat(2, 1fr); }
+}

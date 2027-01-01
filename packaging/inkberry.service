@@ -12,6 +12,9 @@ User=_inkberry
 SupplementaryGroups=spi i2c gpio
 StateDirectory=inkberry
 StateDirectoryMode=0700
+# What it asks of root goes there, see system.sh.
+RuntimeDirectory=inkberry
+RuntimeDirectoryMode=0700
 UMask=0077
 Restart=on-failure
 RestartSec=60

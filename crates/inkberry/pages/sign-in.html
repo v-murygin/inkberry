@@ -1,6 +1,6 @@
 {#- For everyone in the home network, so it shows nothing of the panel. `way`: `usual`; `short`, `wrong`
     or `over` after a try, `on_panel` if the code hangs there; `asked`, `shown` or `wait` after the wish for a code; `let_in` or `used` if
-    the code came with the address. `button`: the first one of the panel; none if it has no buttons. -#}
+    the code came with the address; `no_panel` if the panel is missing, which would show it. `button`: the first one of the panel; none if it has no buttons. -#}
 {%- extends "layout.html" -%}
 {%- import "parts.html" as p -%}
 {%- set css = ["form", "panel", "keys", "in"] -%}
@@ -17,6 +17,7 @@
 {%- macro hint(text, more="") -%}<p class="hint{{ more }}">{{ text }}</p>{%- endmacro -%}
 {%- set how = t("sign_in.how", button=button) if button else t("sign_in.how_plain") -%}
 {%- set heads = {
+  "no_panel": [t("problems.no_panel.title"), t("sign_in.no_panel")],
   "let_in": [t("sign_in.let_in"), t("sign_in.let_in_what")],
   "used": [t("sign_in.over"), t("sign_in.used_why")],
   "over": [t("sign_in.over"), t("sign_in.over_why")],
@@ -32,6 +33,7 @@
 {%- if way == "let_in" %}
 <div class="body"><form method="post" action="/sign-in"><input type="hidden" name="code" value="{{ code }}"><button class="do main wide">{{ t("sign_in.enter") }}</button></form>{{ hint(t("sign_in.once"), " quiet") }}</div>
 {%- endif %}
+{%- if way != "no_panel" %}
 {% call p.panel("/img/code.svg", t("sign_in.picture"), draws=time if way == "asked" else none) -%}
 {%- if button and not is_shown and way not in ["asked", "let_in"] %}{{ p.keys(buttons) }}{% endif -%}
 {%- endcall %}
@@ -53,6 +55,7 @@
 {{ show() }}{{ field(is_wrong) }}{{ hint(t("sign_in.camera")) }}{{ hint(t("sign_in.once"), " quiet") }}
 {%- endif -%}
 </div>
+{%- endif %}
 {%- endif %}
 </div>
 {%- endblock -%}

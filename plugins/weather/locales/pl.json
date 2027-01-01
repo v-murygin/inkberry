@@ -12,6 +12,12 @@
   "credit": "Dane pogodowe: {{name}}",
   "feels_like": "Odczuwalna",
   "wind": "Wiatr",
+  "speed": {
+    "units": "km/godz. przy °C, mile/h przy °F",
+    "kmh": "km/godz.",
+    "mph": "mile/h",
+    "ms": "m/s"
+  },
   "humidity": "Wilgotność",
   "sunrise": "Wschód",
   "sunset": "Zachód",

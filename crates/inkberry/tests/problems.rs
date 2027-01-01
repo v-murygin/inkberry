@@ -240,7 +240,7 @@ fn every_topic() -> Vec<Topic> {
     ]
 }
 
-const EVERY_KIND: [Kind; 14] = [
+const EVERY_KIND: [Kind; 17] = [
     Kind::TookTooLong,
     Kind::TooMuchMemory,
     Kind::Stopped,
@@ -254,8 +254,14 @@ const EVERY_KIND: [Kind; 14] = [
     Kind::Forbidden,
     Kind::Unreadable,
     Kind::NoAnswer,
+    Kind::NotFound,
+    Kind::OtherPanel,
+    Kind::Taken,
     Kind::Plain,
 ];
+
+/// Why there is no panel.
+const MISSING: [Kind; 3] = [Kind::NotFound, Kind::OtherPanel, Kind::Taken];
 
 #[test]
 fn a_problem_marks_what_it_touches() {
@@ -328,6 +334,9 @@ fn each_problem_has_one_remedy() {
         (Topic::States, None),
     ] {
         assert_eq!(does(topic.clone(), Kind::Plain), expected, "{topic:?}");
+    }
+    for kind in MISSING {
+        assert_eq!(does(Topic::Panel, kind), None, "{kind:?}");
     }
 }
 
@@ -503,6 +512,38 @@ fn problems_are_for_every_plugin() {
 }
 
 #[test]
+fn a_missing_panel_says_what_to_do() {
+    let mut state = state(full());
+    let say = |kind, lang| problem(&about(Topic::Panel, kind), &state, lang);
+    for (kind, title, to_do) in [
+        (Kind::NotFound, "The panel is not found", "push the panel"),
+        (Kind::OtherPanel, "This is another panel", "--panel ask"),
+        (Kind::Taken, "The panel cannot be reached", "InkyPi"),
+    ] {
+        let words = say(kind, "en");
+        assert_eq!(words.title, title);
+        assert!(words.meanwhile.contains(to_do), "{}", words.meanwhile);
+        assert_eq!(words.author.unwrap(), "rates.example: a reason");
+        for (lang, _) in LOCALES {
+            let words = say(kind, lang);
+            assert_ne!(words.title, say(Kind::Plain, lang).title, "{lang}");
+            let has_command = words.meanwhile.contains("--panel ask");
+            assert_eq!(has_command, kind == Kind::OtherPanel, "{lang}");
+        }
+    }
+    assert_eq!(say(Kind::Plain, "en").title, "The panel does not draw");
+    assert_eq!(say(Kind::Plain, "en").author, None);
+
+    // A plugin that fails cannot be tried now.
+    let broken = about(Topic::Screen("one".to_owned()), Kind::Mistake);
+    assert!(problem(&broken, &state, "en").remedy.is_some());
+    state.problems = vec![about(Topic::Panel, Kind::Plain)];
+    assert!(problem(&broken, &state, "en").remedy.is_some());
+    state.problems = vec![about(Topic::Panel, Kind::Taken)];
+    assert_eq!(problem(&broken, &state, "en").remedy, None);
+}
+
+#[test]
 fn the_line_for_the_author_is_short_and_names_no_folder() {
     let state = state(full());
     let say = |topic: Topic, kind, text: &str| {
@@ -568,6 +609,18 @@ fn old_data_have_their_time() {
         kept.starts_with("The panel keeps the data from 29 December, 05:30."),
         "{kept}"
     );
+
+    let mut setup = full();
+    setup.settings.twelve_hours = true;
+    silent.since = silent.kept;
+    let words = problem(&silent, &self::state(setup), "es");
+    let time = "5:30\u{202f}a.\u{202f}m.";
+    assert_eq!(
+        words.since.unwrap(),
+        format!("Desde el 29 de diciembre, {time}")
+    );
+    let kept = format!("El panel conserva los datos del 29 de diciembre, {time} El plugin");
+    assert!(words.meanwhile.starts_with(&kept), "{}", words.meanwhile);
 }
 
 #[test]

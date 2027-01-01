@@ -1,14 +1,16 @@
 {#- Home in the theme `board`: a departure board with a line for every screen, beside or below it the code. -#}
-{%- if panel.width < 400 %}{% include "small.html" %}{% else -%}
+{%- if is_small %}{% include "small.html" %}{% else -%}
 {%- from "own.html" import key, qr -%}
 {%- set door, shown = data.door, tiles[:8] -%}
 {%- set more = tiles|length - shown|length -%}
-{%- set rem = panel.width / 48 if panel.height > panel.width else [panel.width / 80, panel.height / 45]|min -%}
+{%- set is_portrait = panel.height >= panel.width -%}
+{%- set rem = [panel.width / 48, panel.height / 77]|min if is_portrait else [panel.width / 80, panel.height / 45]|min -%}
 <!doctype html>
 <html>
 <head>
 <style>
 {% include "parts.css" %}
+html { font-size: {{ rem }}px; }
 .header { height: 6.6rem; border: none; }
 .header b { font-size: 5rem; text-fit: shrink; }
 .page { flex: 1; min-height: 0; display: flex; column-gap: 2.4rem; padding: 0 2.4rem 1.2rem; }
@@ -60,7 +62,7 @@
 </section>
 <section class="door">
   {%- if door.address %}
-  {{ qr(door, (rem * 0.5)|int) }}
+  {{ qr(door, [(rem * 0.5)|int, 3 if is_portrait else 1]|max) }}
   <div>{{ t("open") }}</div>
   <div class="address"><b>{{ door.address }}</b></div>
   <div class="address"><b>{{ door.name }}</b></div>

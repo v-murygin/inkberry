@@ -27,7 +27,7 @@ use jiff::Timestamp;
 use jiff::civil::Date;
 use serde_json::json;
 use tokio::sync::{Semaphore, oneshot};
-use tokio::time::timeout;
+use tokio::time::{sleep, timeout};
 
 use super::auth::{Auth, Phone};
 use super::live::{self, Inks, Input, Live, lock, soften};
@@ -44,6 +44,7 @@ use crate::plugins::{Plugins, Refused};
 use crate::problems::{Kind, Problem, Topic};
 use crate::release::Version;
 use crate::run::{Draft, Subject};
+use crate::system::{PATIENCE, System, Wish};
 
 /// Pairs of address and content, as they stand below `pages`.
 macro_rules! files {
@@ -57,8 +58,8 @@ const FILES: &[(&str, &[u8])] = files![
     "css/site.css" "css/form.css" "css/parts.css" "css/shelf.css" "css/ask.css" "css/why.css"
     "css/still.css" "css/places.css" "css/refused.css" "css/panel.css" "css/keys.css"
     "css/home.css" "css/in.css" "css/plugin.css" "css/calendar.css" "css/broken.css"
-    "css/schedule.css" "css/settings.css" "css/glance.css"
-    "css/date.css" "css/note.css" "css/tasks.css" "css/photos.css" "css/place.css"
+    "css/schedule.css" "css/week.css" "css/settings.css" "css/glance.css"
+    "css/date.css" "css/ways.css" "css/note.css" "css/tasks.css" "css/photos.css" "css/place.css"
     "css/install.css"
     "js/room.js" "js/site.js" "js/day.js" "js/form.js" "js/hours.js" "js/sheets.js" "js/panel.js"
     "js/panel-parts.js" "js/fly.js" "js/in.js" "js/plugin.js" "js/schedule.js" "js/buttons.js" "js/link.js"
@@ -121,9 +122,16 @@ pub struct State {
     pub taken_over: Option<(String, Timestamp)>,
     /// The folder with the photos, for `Photos::new`.
     pub data: PathBuf,
+    /// If the board can be switched off from here.
+    pub system: Option<System>,
 }
 
 impl State {
+    /// Whether the program runs without its panel, see `Problem::lacks_panel`.
+    pub fn lacks_panel(&self) -> bool {
+        self.problems.iter().any(Problem::lacks_panel)
+    }
+
     /// Whether a plugin has a picture now. If not, the loop need not be asked for one.
     pub fn draws(&self, id: &str) -> bool {
         let its = self.setup.screen(id);
@@ -276,6 +284,7 @@ pub fn router(
         .route("/problems/again", post(check_again))
         .route("/phones/remove", post(remove_phone))
         .route("/phones/remove-others", post(remove_other_phones))
+        .route("/system", post(ask_system))
         .merge(pages::routes())
         .merge(uploads::routes())
         .merge(others::routes())
@@ -511,8 +520,8 @@ async fn tile(Of(site): Of<Arc<Site>>, Path(screen): Path<String>) -> Result<Res
     site.image(Subject::Screen(screen), None, None).await
 }
 
-/// A plugin by its first sample, whether or not it is in the list. `?lang=de&units=imperial` shows it
-/// with another language and other units than the panel has.
+/// A plugin by its first sample, whether or not it is in the list. `?lang=de&units=imperial&clock=12`
+/// shows it with another language, other units and another clock than the panel has.
 async fn sample(
     Of(site): Of<Arc<Site>>,
     Path(plugin): Path<String>,
@@ -529,6 +538,7 @@ async fn sample(
             let mut settings = Box::new(state.setup.settings.clone());
             settings.lang = Some(lang.to_owned());
             settings.imperial = query.get("units") == Some("imperial");
+            settings.twelve_hours = query.get("clock") == Some("12");
             settings
         })
     };
@@ -607,13 +617,39 @@ async fn remove_other_phones(
     Redirect::to(pages::PHONES)
 }
 
+/// `do`: the name of a `Wish`.
+async fn ask_system(Of(site): Of<Arc<Site>>, body: Bytes) -> Response {
+    let form = Form::parse(&body);
+    let now = (site.links.now)().steady;
+    let wish = form.get("do").and_then(Wish::named);
+    match (wish, &mut lock(&site.state).system) {
+        (Some(wish), Some(system)) => system.ask(wish, now),
+        _ => return StatusCode::BAD_REQUEST.into_response(),
+    }
+    tokio::spawn(take_back(site.clone()));
+    Redirect::to("/settings").into_response()
+}
+
+/// Has a wish end when nobody waits for it any more, also if no phone looks.
+async fn take_back(site: Arc<Site>) {
+    sleep(PATIENCE).await;
+    let now = (site.links.now)().steady;
+    if let Some(system) = &mut lock(&site.state).system {
+        system.take_back(now);
+    }
+}
+
 impl Site {
     pub async fn save(&self, edit: Edit) -> Result<Saved, Refusal> {
         let (answer, answered) = oneshot::channel();
         let answer = Box::new(|result| drop(answer.send(result))); // the phone may have gone
         (self.links.change)((edit, answer));
         let nobody = Refusal::NotSaved("nobody has answered".to_owned());
-        answered.await.unwrap_or(Err(nobody))
+        let mut saved = answered.await.unwrap_or(Err(nobody))?;
+        if lock(&self.state).lacks_panel() {
+            saved.draws = Some(false);
+        }
+        Ok(saved)
     }
 
     /// Changes what a form says, and sends what was typed into its plugin. A mistake in one of the
@@ -688,7 +724,8 @@ impl Site {
         let answer = Box::new(|result| drop(answer.send(result))); // the phone may have gone
         (self.links.enter)((screen, entry, answer));
         let nobody = Refusal::NotSaved("nobody has answered".to_owned());
-        answered.await.unwrap_or(Err(nobody))
+        let draws = answered.await.unwrap_or(Err(nobody))?;
+        Ok(draws && !lock(&self.state).lacks_panel())
     }
 
     /// Looks for places first, if the page wants some.
@@ -836,8 +873,9 @@ fn is_untouched(entry: &Entry, note: &Note) -> bool {
 
 /// A sheet with nothing on it.
 pub(super) fn blank(state: &State) -> Response {
-    let mut blank = live::blank(&state.setup.panel);
-    soften(&mut blank, state.setup.panel.palette);
+    let panel = &state.setup.panel;
+    let mut blank = live::blank((panel.width, panel.height), panel.palette);
+    soften(&mut blank, panel.palette);
     ([(CONTENT_TYPE, "image/png")], blank).into_response()
 }
 

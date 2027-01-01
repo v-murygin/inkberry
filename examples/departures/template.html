@@ -9,6 +9,7 @@
 <style>
 {% include "parts.css" %}
 .header b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.number { text-fit: shrink; }
 .headline { flex: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: {{ 2 if is_portrait else 1 }}; overflow: hidden; overflow-wrap: anywhere; }
 .row { flex: 1; max-height: 9rem; }
 </style>

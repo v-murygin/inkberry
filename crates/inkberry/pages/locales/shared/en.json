@@ -7,7 +7,7 @@
     "settings": "Settings",
     "bad_one": "one problem",
     "bad_other": "{{count}} problems",
-    "steps": "Three steps of the setup"
+    "steps": "Steps of the setup"
   },
   "missing": {
     "title": "There is no such page",
@@ -45,8 +45,9 @@
     "too_many": "The list is full. Delete a plugin first.",
     "out_of_range": "This place is not on the map.",
     "minutes": "Enter a number of minutes from {{from}} to {{to}}.",
+    "millimetres": "Enter a whole number of millimetres from 0 to {{most}}.",
     "no_day": "Choose at least one day.",
-    "no_time": "There is no such time. Write it like this: 06:30.",
+    "no_time": "There is no such time. Write it like this: {{example}}.",
     "no_clock": "The panel does not know the time yet, so it does not know which day is today.",
     "first": "The first button always shows the next plugin."
   },
@@ -60,12 +61,14 @@
   "things": {
     "language": "Language",
     "units": "Units",
+    "clock": "Clock",
     "zone": "Time zone",
     "place": "Place",
     "look": "Look",
     "panel": "Panel",
     "turn": "How the panel hangs",
-    "fast": "Faster refresh when a button is pressed",
+    "margins": "Space for a mat",
+    "fast": "Faster refresh after a press",
     "light": "Light on the panel",
     "buttons": "Buttons",
     "button": "Button {{name}}",
@@ -86,6 +89,10 @@
     "metric": "°C and km/h",
     "imperial": "°F and mph"
   },
+  "clock": {
+    "12": "12 hours",
+    "24": "24 hours"
+  },
   "looks": {
     "colour": "Colour fields",
     "calendar": "Tear-off calendar",
@@ -98,6 +105,13 @@
     "90": "{{shape}}, turned to the right",
     "180": "{{shape}}, upside down",
     "270": "{{shape}}, turned to the left"
+  },
+  "sides": {
+    "top": "Top",
+    "right": "Right",
+    "bottom": "Bottom",
+    "left": "Left",
+    "mm": "mm"
   },
   "roles": {
     "offer": "What the plugin offers",
@@ -189,10 +203,25 @@
       "what": "The small computer behind the frame works, but the panel does not answer it.",
       "meanwhile": "The old picture stays on the wall, even without power. Unplug the panel. Check that it sits firmly on the computer. Plug it in again."
     },
+    "no_panel": {
+      "title": "The panel is not found",
+      "what": "The small computer behind the frame works, but it does not find the panel.",
+      "meanwhile": "The last picture stays on the wall. Switch the power off, push the panel firmly onto all its pins, and switch it on again. Until then it keeps looking by itself."
+    },
+    "other_panel": {
+      "title": "This is another panel",
+      "what": "The panel on the small computer is not the one that was chosen, or Inkberry does not know it yet. Nothing is sent to it.",
+      "meanwhile": "Put the old panel back. To use the new one, install Inkberry again with --panel ask at the end of the line. The settings stay."
+    },
+    "taken": {
+      "title": "The panel cannot be reached",
+      "what": "Another program uses the panel, or its connection is switched off on the small computer.",
+      "meanwhile": "Stop the other program, such as InkyPi. If there is none, install Inkberry again: the settings stay. It keeps trying by itself."
+    },
     "clock": {
       "title": "The panel does not know the time",
       "what": "It usually gets the time from the internet, but could not do so after it was switched on.",
-      "meanwhile": "Without the time the schedule stands still, and the buttons only make the light blink."
+      "meanwhile": "Without the time the schedule stands still, and nothing new can be shown."
     },
     "phone_clock": {
       "title": "The time comes from a phone",
@@ -220,6 +249,7 @@
       "meanwhile": "The panel works with what is left. If it happens again, the memory card may be worn out."
     },
     "author": "For the author of the plugin",
+    "report": "What the program reports",
     "act": {
       "show": "Try it now",
       "settings": "Open its settings",
