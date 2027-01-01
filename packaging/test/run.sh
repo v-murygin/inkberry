@@ -802,6 +802,26 @@ version "2.0.0 arm64"
 power_returns
 whole 1.0
 
+running_board "the power goes while it goes back, and then the card is full"
+make_release 2.0.0
+units=${unit%/*}
+mv "$units" /small/units # on one card with the program
+mv /usr/local/lib/* /small
+rmdir /usr/local/lib
+ln -s /small /usr/local/lib
+ln -s /small/units "$units"
+echo "touch $fake/stopping" >$fake/meanwhile
+echo 2.0.0 >$fake/broken
+updates
+there $trying
+rm "$lib"/*.next # the first step of going back
+head -c 2000000 /dev/zero >/small/full 2>/dev/null || true
+power_returns
+whole 1.0
+word back
+rm "$units"
+mv /small/units "$units"
+
 running_board "an installation in the terminal after an update that failed"
 make_release 2.0.0
 echo 2.0.0 >$fake/broken

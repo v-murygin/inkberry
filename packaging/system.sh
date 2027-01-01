@@ -128,9 +128,10 @@ go_back() {
   fi
 }
 
+# Only renames: the card may be full.
 restore() {
   [ -e $LIB/inkberry.old ] || return 0 # it is back already
-  put_unit $LIB/inkberry.service.old inkberry.service || return
+  [ ! -e $LIB/inkberry.service.old ] || mv -f $LIB/inkberry.service.old $UNITS/inkberry.service || return
   # Before the exchange both are one file, which mv refuses.
   cmp -s $LIB/inkberry.old $LIB/inkberry || mv -f $LIB/inkberry.old $LIB/inkberry || return
   sync -f $LIB
