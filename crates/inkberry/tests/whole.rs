@@ -1577,6 +1577,22 @@ fn a_calendar_comes_from_a_file() {
     world.stop();
 }
 
+/// Nothing can be drawn until its events have come.
+#[test]
+fn a_program_hears_that_the_first_calendar_draws() {
+    let list = "\n[[screens]]\nid = \"calendar\"\nplugin = \"calendar\"\n";
+    let place = Place::new("first-calendar", &[BERLIN, list].concat());
+    let token = place.phone();
+    let world = place.start();
+    assert_eq!(world.shown().0, "notice");
+    let phone = world.phone(&token);
+    let link = r#"{"link": "https://example.com/family.ics", "name": "Family"}"#;
+    let answer = json(&phone.ask("POST", "/api/calendars", link).text());
+    assert_eq!(answer["result"], "drawing", "{answer}");
+    assert_eq!(world.shown().0, "calendar");
+    world.stop();
+}
+
 #[test]
 fn the_panel_alone_is_for_this_computer() {
     let place = Place::new("alone", &[BERLIN, WEATHER, CARDS].concat());

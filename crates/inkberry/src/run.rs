@@ -962,7 +962,7 @@ impl Loop {
             match &asker {
                 _ if !has_clock => {}
                 // It has the time to wait for the data of the picture.
-                Asker::Program(_) if may_draw => self.askers.push(asker),
+                Asker::Program(_) if may_draw || awaits => self.askers.push(asker),
                 Asker::Page(_) if awaits => {}
                 _ => asker.hear(false),
             }
