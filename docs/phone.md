@@ -80,6 +80,7 @@ Under names that the board does not know as its own, it shows no pages. This kee
 
 ## What to know about safety
 
+- **An AI assistant that you let in with a code is a signed-in computer.** It can change everything, like you, and its maker gets what it reads: your notes, tasks, the next events of your calendars, the photos that it looks at, and the picture on the panel. It stands with "(AI)" among the phones and computers, where you can remove it. It asks before it installs, deletes or switches off because [its skill](control.md#with-an-ai-assistant) tells it so, and not because the board stops it. The [addresses made for programs](control.md#from-a-program-of-your-own) never give out saved keys, the links, names and passwords of calendars, nor the picture with the sign-in code.
 - **Traffic at home is not encrypted.** The pages come over HTTP, because no public authority certifies an address at home. Whoever listens in your Wi-Fi can read what is sent, also the link of a calendar, a password or a key while you enter it, and can take over the sign-in of a phone. "Remove all but this one" ends every such sign-in except your own; to end that one too, sign out and come in with a new code.
 - Whoever is signed in can change everything, switch the board off and update Inkberry. There are no guests with fewer rights.
 - The sign-in is a cookie, and a cookie does not tell the ports of an address apart. Other programs on the same board, on another port, get it too when you open them. Run only such programs beside Inkberry that you trust.
@@ -107,7 +108,7 @@ Under names that the board does not know as its own, it shows no pages. This kee
 | you open **Settings, About** | GitHub, at most once a day | that someone looks for a newer version. A program built without the address of its project asks nobody |
 | you press **Update** there | GitHub | that this home installs the new version |
 
-As with every request, each of them also sees the internet address of your home. The phone itself asks only the board.
+As with every request, each of them also sees the internet address of your home. The phone itself asks only the board. If a program does something of this for you, such as an AI assistant, the board asks the same.
 
 ## Without script, without the internet
 

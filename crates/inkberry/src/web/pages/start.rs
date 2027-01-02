@@ -6,11 +6,11 @@ use std::time::Duration;
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::{ConnectInfo, DefaultBodyLimit, Path, State as Of};
-use axum::http::header::{HeaderMap, SET_COOKIE, USER_AGENT};
+use axum::http::header::{HeaderMap, SET_COOKIE};
 use axum::http::{StatusCode, Uri};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::get;
-use inkberry_core::app::{Command, Event, Missing, Notice, Page, missing};
+use inkberry_core::app::{Missing, Notice, Page, missing};
 use inkberry_core::change::Change;
 use inkberry_core::data::Place;
 use inkberry_core::settings::Screen;
@@ -22,15 +22,14 @@ use super::panel::notice_title;
 use super::{Visit, languages};
 use crate::fetch::escape_all;
 use crate::web::Connection;
-use crate::web::auth::{Ask, Denied};
+use crate::web::auth::{Ask, DIGITS, Denied, digits};
 use crate::web::live::lock;
-use crate::web::site::{STAYS, Site, cookie, token};
+use crate::web::site::{STAYS, Site, cookie};
 
 pub(super) const TEMPLATES: &[(&str, &str)] = &[
     ("sign-in.html", include_str!("../../../pages/sign-in.html")),
     ("setup.html", include_str!("../../../pages/setup.html")),
 ];
-const DIGITS: usize = 8;
 /// More than a code needs.
 const LARGEST_FORM: usize = 1024;
 const MINUTE: u64 = 60;
@@ -84,23 +83,14 @@ async fn enter(
     let way = match code.len() == DIGITS {
         _ if lacks_panel => "no_panel",
         false => "short",
-        true => {
-            let browser = headers.get(USER_AGENT);
-            let browser = browser.and_then(|browser| browser.to_str().ok());
-            let (browser, old) = (browser.unwrap_or_default(), token(&headers));
-            let (now, today) = ((site.links.now)().steady, site.today());
-            let mut auth = lock(&site.auth);
-            match auth.sign_in(&code, connection.from, browser, old, now, today) {
-                Ok(token) => {
-                    (site.links.send)(Event::SignedIn);
-                    (site.links.phones)(auth.phones().to_vec());
-                    let cookie = cookie(&token, STAYS);
-                    return ([(SET_COOKIE, cookie)], Redirect::to("/")).into_response();
-                }
-                Err(Denied::Wrong) => "wrong",
-                Err(Denied::Over) => "over",
+        true => match site.let_in(&code, connection.from, None, &headers) {
+            Ok(token) => {
+                let cookie = cookie(&token, STAYS);
+                return ([(SET_COOKIE, cookie)], Redirect::to("/")).into_response();
             }
-        }
+            Err(Denied::Wrong) => "wrong",
+            Err(Denied::Over) => "over",
+        },
     };
     let visit = site.stranger(&headers, &uri, connection.from);
     let page = Html(sign_in_page(&visit, way, &code));
@@ -116,26 +106,12 @@ async fn ask(
     if lock(&site.state).lacks_panel() {
         return Redirect::to("/");
     }
-    let is_signed_in = site.phone(&headers).is_some();
-    let now = (site.links.now)().steady;
-    let answer = lock(&site.auth).ask(now, connection.from, is_signed_in);
-    let send = |new| (site.links.send)(Event::Command(Command::Code { new }));
-    let query = match answer {
-        Ask::New => {
-            send(true);
-            "code=asked".to_owned()
-        }
-        Ask::Shown => {
-            send(false);
-            "code=shown".to_owned()
-        }
+    let query = match site.ask_for_code(connection.from, &headers) {
+        Ask::New => "code=asked".to_owned(),
+        Ask::Shown => "code=shown".to_owned(),
         Ask::Wait(rest) => format!("wait={}", rest.as_secs().div_ceil(MINUTE).max(1)),
     };
     Redirect::to(&format!("/?{query}"))
-}
-
-fn digits(typed: &str) -> String {
-    typed.chars().filter(char::is_ascii_digit).collect()
 }
 
 /// What a stranger sees.

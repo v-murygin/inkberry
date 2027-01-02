@@ -5,7 +5,7 @@ mod server;
 #[path = "common/supply.rs"]
 mod supply;
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fs;
 use std::mem;
 use std::net::{IpAddr, Ipv4Addr, TcpListener};
@@ -25,11 +25,13 @@ use inkberry::new::create;
 use inkberry::photos::{self, Held, Photos};
 use inkberry::plugins::{Plugin, all, open, open_beside};
 use inkberry::problems::{Cause, Kind, Problem, Topic, note};
-use inkberry::run::{Delivery, Draft, Message, Outside, Report, Subject, Supply, draws, run};
+use inkberry::run::{
+    Asker, Delivery, Draft, Message, Outside, Report, Subject, Supply, Word, draws, run,
+};
 use inkberry::themes;
 use inkberry::web::auth::{Auth, Denied};
 use inkberry_core::Map;
-use inkberry_core::app::{Blink, Command, Event, Feed, Now, Setup};
+use inkberry_core::app::{Blink, Command, Done, Event, Feed, Now, Obstacle, Page, Setup};
 use inkberry_core::change::Refusal;
 use inkberry_core::data::{CalendarEvent, Calendars, Fit, Place, Weather};
 use inkberry_core::image::{Edge, Frame, Palette};
@@ -157,6 +159,8 @@ struct World {
     photos: Arc<Mutex<BTreeMap<String, Vec<String>>>>,
     /// What the last `Report::Due` said.
     due: Arc<Mutex<BTreeMap<String, String>>>,
+    /// What the last `Report::Rest` said.
+    resting: Arc<Mutex<BTreeSet<String>>>,
     auth: Arc<Mutex<Auth>>,
     address: Arc<Mutex<Option<String>>>,
     /// What has been received but not asked for.
@@ -210,6 +214,8 @@ impl World {
         let found = photos.clone();
         let due = Arc::new(Mutex::new(BTreeMap::new()));
         let hangs = due.clone();
+        let resting = Arc::new(Mutex::new(BTreeSet::new()));
+        let rest = resting.clone();
         let own = seen.clone();
         let mut outside = Outside {
             program: PathBuf::from(env!("CARGO_BIN_EXE_inkberry")),
@@ -271,7 +277,14 @@ impl World {
                         hangs.lock().unwrap().clone_from(due);
                         return;
                     }
-                    Report::Button { .. } | Report::Showing { .. } | Report::Told(_) => return,
+                    Report::Rest(resting) => {
+                        rest.lock().unwrap().clone_from(resting);
+                        return;
+                    }
+                    Report::Button { .. }
+                    | Report::Showing { .. }
+                    | Report::Busy(_)
+                    | Report::Told(_) => return,
                     Report::Failed { page, error } => {
                         Seen::Failed(format!("{}: {error}", page.name()))
                     }
@@ -305,6 +318,7 @@ impl World {
             calendars,
             photos,
             due,
+            resting,
             auth,
             address,
             seen: VecDeque::new(),
@@ -435,13 +449,47 @@ impl World {
         answers
     }
 
+    /// The same as a program does it, which hears it when the picture is made.
+    fn change_surely(&mut self, seconds: f64, setup: &Setup, plugins: &Plugins) -> Receiver<bool> {
+        let (drawn, hears) = word();
+        let message = Message::Setup {
+            setup: Box::new(setup.clone()),
+            plugins: shared(plugins),
+            states: None,
+            answer: Some(Asker::Program(drawn)),
+        };
+        self.at(seconds, message);
+        hears
+    }
+
     /// Types something on a phone.
     fn enter(&self, screen: &str, entry: Entry) -> Receiver<Result<bool, Refusal>> {
+        self.enter_with(screen, entry, None)
+    }
+
+    fn enter_with(
+        &self,
+        screen: &str,
+        entry: Entry,
+        drawn: Option<Word>,
+    ) -> Receiver<Result<bool, Refusal>> {
         let (answer, answers) = channel();
         let message = Message::Entry {
             screen: screen.to_owned(),
             entry,
+            drawn,
             answer: Box::new(move |result| drop(answer.send(result))),
+        };
+        self.sender.send(message).unwrap();
+        answers
+    }
+
+    /// As a program does it.
+    fn ask(&self, command: Command) -> Receiver<Result<Done, Obstacle>> {
+        let (answer, answers) = channel();
+        let message = Message::Ask {
+            command,
+            answer: Box::new(move |result| answer.send(result).unwrap()),
         };
         self.sender.send(message).unwrap();
         answers
@@ -449,10 +497,20 @@ impl World {
 
     /// Gives the name of the photo.
     fn upload(&self, screen: &str, held: Held) -> Receiver<Result<String, photos::Refusal>> {
+        self.upload_with(screen, held, None)
+    }
+
+    fn upload_with(
+        &self,
+        screen: &str,
+        held: Held,
+        drawn: Option<Word>,
+    ) -> Receiver<Result<String, photos::Refusal>> {
         let (answer, answers) = channel();
         let message = Message::Upload {
             screen: screen.to_owned(),
             held,
+            drawn,
             answer: Box::new(move |result| answer.send(result).unwrap()),
         };
         self.sender.send(message).unwrap();
@@ -460,10 +518,20 @@ impl World {
     }
 
     fn remove_photo(&self, screen: &str, name: &str) -> Result<(), String> {
+        self.remove_photo_with(screen, name, None)
+    }
+
+    fn remove_photo_with(
+        &self,
+        screen: &str,
+        name: &str,
+        drawn: Option<Word>,
+    ) -> Result<(), String> {
         let (answer, answers) = channel();
         let message = Message::RemovePhoto {
             screen: screen.to_owned(),
             name: name.to_owned(),
+            drawn,
             answer: Box::new(move |result| answer.send(result).unwrap()),
         };
         self.sender.send(message).unwrap();
@@ -622,6 +690,12 @@ fn only_weather() -> (Settings, Plugins) {
 }
 
 /// A plugin without files; `template` is its page.
+/// What a program gives the loop, and where it hears of it.
+fn word() -> (Word, Receiver<bool>) {
+    let (said, hears) = channel();
+    (Box::new(move |draws| said.send(draws).unwrap()), hears)
+}
+
 fn plugin(id: &str, more: &str, template: &str) -> (String, Plugin) {
     let first = format!("id = \"{id}\"\napi = 0\nname = \"{id}\"\nupdate = \"1h\"\n");
     let plugin = Plugin {
@@ -1249,6 +1323,8 @@ fn nothing_to_show_is_a_line_in_the_log() {
     let seen = names(&world.until_picture());
     let expected = ["problem: card `one`: nothing to show", "two", "normal"];
     assert_eq!(seen, expected);
+    let one = BTreeSet::from(["one".to_owned()]);
+    assert_eq!(*world.resting.lock().unwrap(), one, "and the pages know it");
 }
 
 #[test]
@@ -2101,6 +2177,113 @@ fn a_change_says_whether_it_draws() {
     assert_eq!(hears.recv_timeout(LIMIT).unwrap(), None, "a stopped loop");
     let took = start.elapsed();
     assert!(took >= Duration::from_secs(2) && took < Duration::from_secs(4));
+}
+
+/// Another picture can be made for a change and be the same as before. A page need not wait for that,
+/// but a program would announce what never comes.
+#[test]
+fn a_program_hears_whether_the_panel_draws() {
+    let tasks = "looks = [\"calendar\", \"board\"]\n\
+                 [[input]]\nkey = \"tasks\"\ntype = \"list\"\nlabel = \"Tasks\"\n";
+    let plugins = Plugins::from([
+        plugin(
+            "first",
+            tasks,
+            "first {% if state.tasks is defined and state.tasks|length > 2 %}three{% endif %}",
+        ),
+        plugin("weather", "uses = [\"weather\"]\n", "weather"),
+    ]);
+    let mut setup = setup(list(&plugins, &["first"]), &plugins, 4);
+    let (ask, questions) = channel();
+    let supply: Supply = Arc::new(move |feed, _, _| {
+        let (sender, answer) = channel();
+        ask.send(sender).unwrap();
+        let ended = |_| Cause::new(Kind::Plain, "the test has ended");
+        Delivery::of(feed, answer.recv().map_err(ended))
+    });
+    let start = Some(START.parse().unwrap());
+    let (go, wait) = channel();
+    let mut world = World::starting(start, setup.clone(), plugins.clone(), supply, |seen| {
+        Box::new(Gate(Album(seen), wait))
+    });
+    world.until_picture();
+    let hears = |drawn: &Receiver<bool>| drawn.recv_timeout(LIMIT);
+
+    // While the panel draws, it is not known yet.
+    setup.settings.lang = Some("de".to_owned());
+    let drawn = world.change_surely(1.0, &setup, &plugins);
+    world.settle();
+    drawn.try_recv().unwrap_err();
+    go.send(()).unwrap();
+    assert_eq!(hears(&drawn), Ok(false), "the page is the same");
+    setup.settings.screens[0].theme = Some("board".to_owned());
+    setup.settings.rotation = Turn::Half;
+    let drawn = world.change_surely(2.0, &setup, &plugins);
+    assert_eq!(hears(&drawn), Ok(true));
+    world.until_picture();
+    go.send(()).unwrap();
+    world.refreshes.recv_timeout(LIMIT).unwrap();
+
+    // The page shows only whether there are three.
+    for (text, draws) in [("one", false), ("two", false), ("three", true)] {
+        let entry = Entry::List {
+            lines: Vec::new(),
+            new: vec![text.to_owned()],
+            button: None,
+        };
+        let (word, drawn) = word();
+        let entered = world.enter_with("first", entry, Some(word));
+        assert_eq!(entered.recv_timeout(LIMIT).unwrap(), Ok(true));
+        assert_eq!(hears(&drawn), Ok(draws), "{text}");
+    }
+    world.until_picture();
+    go.send(()).unwrap();
+    world.refreshes.recv_timeout(LIMIT).unwrap();
+
+    // It has the time to wait for data.
+    setup.settings.screens[0] = screen("weather", "weather");
+    let drawn = world.change_surely(3.0, &setup, &plugins);
+    let asked = questions.recv_timeout(LIMIT).unwrap();
+    world.settle();
+    drawn.try_recv().unwrap_err();
+    let now = wall(0.0);
+    let forecast = forecasts(|| Ok(FORECAST.as_bytes().to_vec()));
+    let forecast = forecast(&Feed::Weather(None), &setup, Some(now)).value;
+    asked.send(forecast.unwrap()).unwrap();
+    while let Ok(asked) = questions.recv_timeout(Duration::from_millis(200)) {
+        drop(asked); // the air
+    }
+    assert_eq!(hears(&drawn), Ok(true));
+    world.until_picture();
+    go.send(()).unwrap();
+}
+
+/// A source that no longer answers would otherwise hold up every command.
+#[test]
+fn a_program_does_not_wait_for_the_data_of_another_screen() {
+    let plugins = Plugins::from([
+        plugin("first", "", "first"),
+        plugin("weather", "uses = [\"weather\"]\n", "weather"),
+    ]);
+    let mut setup = setup(list(&plugins, &["first", "weather"]), &plugins, 4);
+    let (ask, questions) = channel();
+    let supply: Supply = Arc::new(move |feed, _, _| {
+        let (sender, answer) = channel::<Value>();
+        ask.send(sender).unwrap();
+        let ended = |_| Cause::new(Kind::Plain, "it does not answer");
+        Delivery::of(feed, answer.recv().map_err(ended))
+    });
+    let mut world = World::new(setup.clone(), plugins.clone(), supply);
+    world.until_drawn();
+    while let Ok(asked) = questions.recv_timeout(Duration::from_millis(200)) {
+        drop(asked); // it has failed
+    }
+    world.settle();
+    setup.settings.light = false;
+    let drawn = world.change_surely(10.0, &setup, &plugins);
+    let asked = questions.recv_timeout(LIMIT).unwrap();
+    assert_eq!(drawn.recv_timeout(LIMIT), Ok(false), "it is asked again");
+    drop(asked);
 }
 
 #[test]
@@ -3122,6 +3305,42 @@ fn a_press_and_a_phone_meet() {
     assert_eq!(names(&world.stop()), [""; 0]);
 }
 
+/// Each program hears what comes of its own command, and only once.
+#[test]
+fn a_program_hears_what_happens() {
+    let (settings, mut plugins) = starter();
+    plugins.extend([plugin("broken", "", "{{ nothing.at.all() }}")]);
+    let mut setup = setup(settings, &plugins, 4);
+    setup.settings.screens.push(screen("broken", "broken"));
+    let mut world = World::new(setup, plugins, recorded());
+    world.until_picture();
+    world.settle();
+
+    let show = |id: &str| Command::Show(id.to_owned());
+    let first = world.ask(show("two"));
+    let second = world.ask(show("three"));
+    assert_eq!(second.recv_timeout(LIMIT).unwrap(), Err(Obstacle::Busy));
+    let done = Done {
+        page: Page::Screen("two".to_owned()),
+        draws: true,
+        stays: Some(Some(Duration::from_secs(600))),
+    };
+    assert_eq!(first.recv_timeout(LIMIT).unwrap(), Ok(done));
+    world.until_dark();
+
+    let broken = world.ask(show("broken"));
+    assert_eq!(broken.recv_timeout(LIMIT).unwrap(), Err(Obstacle::Failed));
+    world.settle();
+    for answers in [first, second, broken] {
+        assert!(answers.recv_timeout(Duration::ZERO).is_err());
+    }
+
+    // The loop ends with one that still waits.
+    let waits = world.ask(show("two"));
+    world.stop();
+    waits.recv_timeout(LIMIT).unwrap_err();
+}
+
 #[test]
 fn a_photo_reaches_the_panel() {
     let data = board("photo");
@@ -3205,6 +3424,24 @@ fn one_short_process_at_a_time() {
     let taken = "take-photo";
     let expected = ["job", taken, "job", taken, taken, "job", "job"];
     assert_eq!(log.lines().collect::<Vec<_>>(), expected);
+}
+
+/// Only the first photo brings its plugin on the panel, and only if nothing else is there.
+#[test]
+fn a_program_hears_whether_a_photo_draws() {
+    let first = plugin("first", "", "first");
+    for (test, before, draws) in [("alone", vec![], true), ("beside", vec![first], false)] {
+        let data = board(&format!("photo-{test}"));
+        let (setup, plugins) = with_photos(&before);
+        let mut world = album(&data, &setup, &plugins, &[]);
+        world.until_picture();
+        world.refreshes.recv_timeout(LIMIT).unwrap();
+        let (word, drawn) = word();
+        let held = hold(&data, "photos", &plain(IN_RED));
+        let uploaded = world.upload_with("photos", held, Some(word));
+        uploaded.recv_timeout(LIMIT).unwrap().unwrap();
+        assert_eq!(drawn.recv_timeout(LIMIT), Ok(draws), "{test}");
+    }
 }
 
 #[test]
@@ -3293,6 +3530,32 @@ fn a_photo_is_removed() {
     assert!(world.remove_photo("photos", "../x.png").is_err());
     world.settle();
     assert_eq!(names(&world.stop()), [""; 0]);
+}
+
+/// The one that is due goes, and then one that is not.
+#[test]
+fn a_program_hears_whether_the_panel_draws_without_a_photo() {
+    let data = board("removed-by-a-program");
+    let (setup, plugins) = with_photos(&[]);
+    let files = [IN_RED, IN_BLUE, IN_RED].map(plain);
+    let mut world = album(&data, &setup, &plugins, &files);
+    world.until_picture();
+    world.refreshes.recv_timeout(LIMIT).unwrap();
+    let all = world.photos_of("photos");
+    for (name, draws) in [(&all[0], true), (&all[2], false)] {
+        let (word, drawn) = word();
+        let removed = world.remove_photo_with("photos", name, Some(word));
+        assert_eq!(removed, Ok(()));
+        assert_eq!(drawn.recv_timeout(LIMIT), Ok(draws), "{name}");
+        if draws {
+            world.until_picture();
+            world.refreshes.recv_timeout(LIMIT).unwrap();
+        }
+    }
+    let (word, drawn) = word();
+    let refused = world.remove_photo_with("photos", "../x.png", Some(word));
+    assert!(refused.is_err());
+    assert!(drawn.recv_timeout(LIMIT).is_err(), "nobody knows");
 }
 
 #[test]

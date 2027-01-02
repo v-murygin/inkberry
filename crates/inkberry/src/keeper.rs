@@ -24,7 +24,7 @@ use crate::photos::Photos;
 use crate::plugins::{self, Plugins};
 use crate::problems::{Cause, Kind, Problem, Topic};
 use crate::release::own_version;
-use crate::run::{Message, draws, screen_title};
+use crate::run::{Asker, Message, Word, draws, screen_title};
 use crate::store::{Store, Told};
 use crate::themes;
 use crate::web::auth::Phone;
@@ -49,7 +49,8 @@ pub enum Order {
         answer: Answer<Result<bool, Refusal>>,
         result: Result<bool, Refusal>,
     },
-    Edit(Box<Edit>, Answer<Result<Saved, Refusal>>),
+    /// All of them or none. With a `Word` the answer does not wait to hear whether the panel draws.
+    Edit(Vec<Edit>, Option<Word>, Answer<Result<Saved, Refusal>>),
     Phones(Vec<Phone>),
     /// The panel shows this from now on.
     Told(Told),
@@ -146,9 +147,9 @@ impl Keeper {
                 let saved = refused.map_or(saved, Err).map_err(Refusal::NotSaved);
                 answer(result.and_then(|draws| saved.map(|()| draws)));
             }
-            Order::Edit(edit, answer) => {
+            Order::Edit(edits, drawn, answer) => {
                 let _ = self.save(now); // the problems say why not
-                self.edit(*edit, answer, now);
+                self.edit(edits, drawn, answer, now);
             }
             Order::Phones(phones) => {
                 self.phones = phones;
@@ -203,21 +204,44 @@ impl Keeper {
         false
     }
 
-    fn edit(&mut self, edit: Edit, answer: Answer<Result<Saved, Refusal>>, now: Duration) {
-        let (setup, screen) = match self.change(edit, now) {
+    fn edit(
+        &mut self,
+        edits: Vec<Edit>,
+        drawn: Option<Word>,
+        answer: Answer<Result<Saved, Refusal>>,
+        now: Duration,
+    ) {
+        let (setup, screen) = match self.change(edits, now) {
             Ok(done) => done,
             Err(refusal) => return answer(Err(refusal)),
         };
-        let word = draws(move |draws| answer(Ok(Saved { screen, draws })));
-        self.renew(setup, Some(word));
+        match drawn {
+            Some(word) => {
+                self.renew(setup, Some(Asker::Program(word)));
+                let draws = None;
+                answer(Ok(Saved { screen, draws }));
+            }
+            None => {
+                let asker = draws(move |draws| answer(Ok(Saved { screen, draws })));
+                self.renew(setup, Some(asker));
+            }
+        }
     }
 
     /// Saves changed settings. Gives the setup with them, which nobody else has yet, and the id of a
     /// new screen.
-    fn change(&mut self, edit: Edit, now: Duration) -> Result<(Setup, Option<String>), Refusal> {
+    fn change(
+        &mut self,
+        edits: Vec<Edit>,
+        now: Duration,
+    ) -> Result<(Setup, Option<String>), Refusal> {
         let old = lock(&self.shared.state).setup.clone();
         let langs: Vec<_> = LOCALES.iter().map(|(lang, _)| *lang).collect();
-        let settings = edit.apply(&old, &langs, &themes::names())?;
+        let mut new = old.clone();
+        for edit in edits {
+            new.settings = edit.apply(&new, &langs, &themes::names())?;
+        }
+        let settings = new.settings;
         let mut document = self.document.clone();
         document.replace(settings.clone());
         let saved = self.store.save_settings(&document);
@@ -327,12 +351,12 @@ impl Keeper {
                 plugin: plugin.clone(),
             };
             let seen = change.seen(&self.document.settings);
-            let (setup, _) =
-                self.change(Edit { change, seen }, now)
-                    .map_err(|refusal| match refusal {
-                        Refusal::NotSaved(error) => Fault::Failed(error),
-                        _ => Fault::Changed,
-                    })?;
+            let (setup, _) = self
+                .change(vec![Edit { change, seen }], now)
+                .map_err(|refusal| match refusal {
+                    Refusal::NotSaved(error) => Fault::Failed(error),
+                    _ => Fault::Changed,
+                })?;
             lock(&self.shared.state).setup = setup;
         }
         let done = disk::take_out(&self.plugins, &plugin);
@@ -421,7 +445,7 @@ impl Keeper {
     }
 
     /// Gives the setup to the pages first, then to the loop.
-    fn renew(&self, setup: Setup, answer: Option<Box<dyn FnOnce(bool) + Send>>) {
+    fn renew(&self, setup: Setup, answer: Option<Asker>) {
         let plugins = {
             let state = &mut *lock(&self.shared.state);
             state.setup = setup.clone();
@@ -598,6 +622,7 @@ mod tests {
             states: BTreeMap::new(),
             photos: BTreeMap::new(),
             due: BTreeMap::new(),
+            resting: BTreeSet::new(),
             taken_over: None,
             data: folder.clone(),
             system: None,
@@ -677,9 +702,53 @@ mod tests {
         let seen = change.seen(&keeper.document.settings);
         let (sender, answer) = channel();
         let answer_it = Box::new(move |result| sender.send(result).unwrap());
-        let edit = Box::new(Edit { change, seen });
-        give(keeper, Order::Edit(edit, answer_it), 0);
+        let edit = Edit { change, seen };
+        give(keeper, Order::Edit(vec![edit], None, answer_it), 0);
         answer.recv().unwrap()
+    }
+
+    /// Otherwise the panel would draw for each, and a mistake in the last one would leave the others.
+    #[test]
+    fn several_changes_are_made_at_once_or_not_at_all() {
+        let (mut keeper, _folder) = keeper("several");
+        let (sender, messages) = channel();
+        keeper.sender = sender;
+        let before = keeper.document.settings.clone();
+        let schedule = |minutes, settings: &Settings| {
+            let change = Change::Schedule {
+                order: settings.screens.iter().map(|its| its.id.clone()).collect(),
+                when: BTreeMap::new(),
+                change_every_minutes: settings.change_every_minutes,
+                by_hand_minutes: minutes,
+            };
+            let seen = change.seen(settings);
+            Edit { change, seen }
+        };
+        let remove = |id: &str| {
+            let change = Change::Remove { id: id.to_owned() };
+            let seen = change.seen(&before);
+            Edit { change, seen }
+        };
+        let id = before.screens[0].id.clone();
+        let make = |keeper: &mut Keeper, last: Edit| {
+            let (sender, answer) = channel();
+            let answer_it = Box::new(move |result| sender.send(result).unwrap());
+            let edits = vec![schedule(30, &before), last];
+            give(
+                keeper,
+                Order::Edit(edits, Some(Box::new(|_| ())), answer_it),
+                0,
+            );
+            answer.recv().unwrap()
+        };
+        assert!(make(&mut keeper, schedule(100_000, &before)).is_err());
+        assert_eq!(keeper.document.settings, before);
+        assert!(messages.try_recv().is_err());
+        make(&mut keeper, remove(&id)).unwrap();
+        let after = &keeper.document.settings;
+        assert_eq!(after.by_hand_minutes, 30);
+        assert!(!has(after, &id));
+        assert_eq!(messages.try_iter().count(), 1);
     }
 
     #[test]

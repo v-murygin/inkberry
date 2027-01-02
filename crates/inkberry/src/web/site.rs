@@ -10,7 +10,7 @@ use axum::body::Bytes;
 use axum::extract::{ConnectInfo, Path, RawQuery, Request, State as Of};
 use axum::http::header::{
     ACCEPT, ACCEPT_LANGUAGE, CACHE_CONTROL, CONTENT_TYPE, COOKIE, HOST, HeaderMap, HeaderValue,
-    REFERER, SET_COOKIE,
+    REFERER, SET_COOKIE, USER_AGENT,
 };
 use axum::http::{StatusCode, Uri};
 use axum::middleware::{Next, from_fn, from_fn_with_state};
@@ -18,7 +18,9 @@ use axum::response::{AppendHeaders, Html, IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use axum::{Extension, Router};
 use inkberry_core::Map;
-use inkberry_core::app::{Event, Feed, Now, Setup, feeds, lacks_data, missing};
+use inkberry_core::app::{
+    Command, Done, Event, Feed, Now, Obstacle, Setup, feeds, lacks_data, missing,
+};
 use inkberry_core::change::{Change, Edit, Refusal};
 use inkberry_core::data::Calendars;
 use inkberry_core::input::{self, Entry, Note};
@@ -29,13 +31,13 @@ use serde_json::json;
 use tokio::sync::{Semaphore, oneshot};
 use tokio::time::{sleep, timeout};
 
-use super::auth::{Auth, Phone};
+use super::auth::{Ask, Auth, Denied, Phone};
 use super::live::{self, Inks, Input, Live, lock, soften};
 use super::others::Checked;
 use super::pages::calendars::Trials;
 use super::pages::form::{self, Form};
 use super::pages::{self, Visit};
-use super::{Connection, others, uploads, whole};
+use super::{Connection, api, others, uploads, whole};
 use crate::fetch::caldav::{self, Unfound};
 use crate::fetch::device::Stranger;
 use crate::fetch::for_script;
@@ -47,7 +49,7 @@ use crate::photos::{self, Held};
 use crate::plugins::{Plugins, Refused};
 use crate::problems::{Kind, Problem, Topic};
 use crate::release::{Version, own_version};
-use crate::run::{Draft, Subject};
+use crate::run::{Draft, Subject, Word};
 use crate::system::{PATIENCE, System, Wish};
 
 /// Pairs of address and content, as they stand below `pages`.
@@ -122,6 +124,8 @@ pub struct State {
     pub photos: BTreeMap<String, Vec<String>>,
     /// The name of the photo that is due on each of them, as `App::photo` says it.
     pub due: BTreeMap<String, String>,
+    /// The screens that have nothing to show now, as `App::rests` says it.
+    pub resting: BTreeSet<String>,
     /// The screen whose message has the panel, and until when.
     pub taken_over: Option<(String, Timestamp)>,
     /// The folder with the photos, for `Photos::new`.
@@ -201,10 +205,20 @@ type Link<A> = Box<dyn Fn(A) + Send + Sync>;
 /// What a search for places finds.
 pub type Search = Result<Vec<Found>, String>;
 
-/// Each begins with the id of a screen.
-pub type Entering = (String, Entry, Answer<Result<bool, Refusal>>);
-pub type Uploading = (String, Held, Answer<Result<String, photos::Refusal>>);
-pub type Removing = (String, String, Answer<Result<(), String>>);
+/// With a `Word`, as a program asks, the answer says nothing of the panel.
+pub type Changing = (Vec<Edit>, Option<Word>, Answer<Result<Saved, Refusal>>);
+/// Each begins with the id of a screen. The `Word` is that of `Message::Entry` and its like.
+pub type Entering = (String, Entry, Option<Word>, Answer<Result<bool, Refusal>>);
+pub type Uploading = (
+    String,
+    Held,
+    Option<Word>,
+    Answer<Result<String, photos::Refusal>>,
+);
+pub type Removing = (String, String, Option<Word>, Answer<Result<(), String>>);
+
+/// What a program wants.
+pub type Asking = (Command, Answer<Result<Done, Obstacle>>);
 
 /// Who wants to sign in for calendars, and which ones there are.
 pub type SigningIn = (Account, Answer<Result<caldav::Listed, Unfound>>);
@@ -222,11 +236,13 @@ pub type Uninstalling = (String, Answer<Result<(), NoPlugin>>);
 pub struct Links {
     pub now: Box<dyn Fn() -> Now + Send + Sync>,
     pub send: Link<Event>,
-    /// Answers after `State` has the change.
-    pub change: Link<(Edit, Answer<Result<Saved, Refusal>>)>,
+    /// Makes all of these changes or none. Answers after `State` has them.
+    pub change: Link<Changing>,
     /// What somebody has typed or chosen for a screen. Answers whether the panel draws, after it is
     /// saved.
     pub enter: Link<Entering>,
+    /// Answers once it is known whether the panel draws. Its data may have to come first.
+    pub ask: Link<Asking>,
     /// A photo for a screen. Answers with its name, after `State` has it.
     pub upload: Link<Uploading>,
     /// A photo of a screen, by its name. Answers when it has gone from the card and from `State`.
@@ -269,7 +285,7 @@ pub struct Links {
 /// What every route has.
 pub(super) struct Site {
     pub state: Arc<Mutex<State>>,
-    live: Arc<Mutex<Live>>,
+    pub live: Arc<Mutex<Live>>,
     pub auth: Arc<Mutex<Auth>>,
     pub links: Links,
     /// For photos on their way.
@@ -277,6 +293,8 @@ pub(super) struct Site {
     /// When somebody last had the problems checked, on the clock of `Now::steady`.
     checked: Mutex<Option<Duration>>,
     pub trials: Mutex<Trials>,
+    /// For everything by which a program has the panel draw.
+    pub bucket: Mutex<api::Bucket>,
     /// Of a plugin by somebody else.
     pub check: Mutex<Option<Checked>>,
 }
@@ -296,6 +314,7 @@ pub fn router(
         places: Arc::new(Semaphore::new(uploads::PLACES)),
         checked: Mutex::new(None),
         trials: Mutex::default(),
+        bucket: Mutex::default(),
         check: Mutex::default(),
     });
     let own = site.clone();
@@ -322,6 +341,7 @@ pub fn router(
         .merge(uploads::long_routes().with_state(site.clone()))
         .merge(others::long_routes().with_state(site.clone()))
         .merge(pages::long_routes().with_state(site.clone()))
+        .merge(api::routes(site.clone()).with_state(site.clone()))
         .layer(from_fn_with_state(site.clone(), signed_in));
     let files = FILES
         .iter()
@@ -330,7 +350,7 @@ pub fn router(
             let headers = [(CONTENT_TYPE, kind), (CACHE_CONTROL, KEEP)];
             router.route(address, get(async move || (headers, content)))
         });
-    let open = files.merge(pages::open_routes());
+    let open = files.merge(pages::open_routes()).merge(api::open_routes());
     open.with_state(site).merge(private)
 }
 
@@ -353,6 +373,9 @@ async fn signed_in(
     next: Next,
 ) -> Response {
     let Some(phone) = site.phone(request.headers()) else {
+        if request.uri().path().starts_with("/api/") {
+            return api::no_access();
+        }
         let visit = site.stranger(request.headers(), request.uri(), connection.from);
         return (StatusCode::UNAUTHORIZED, Html(pages::sign_in(&visit))).into_response();
     };
@@ -673,7 +696,7 @@ async fn ask_system(Of(site): Of<Arc<Site>>, body: Bytes) -> Response {
 }
 
 /// Has a wish end when nobody waits for it any more, also if no phone looks.
-async fn take_back(site: Arc<Site>) {
+pub(super) async fn take_back(site: Arc<Site>) {
     sleep(PATIENCE).await;
     let now = (site.links.now)().steady;
     if let Some(system) = &mut lock(&site.state).system {
@@ -683,15 +706,19 @@ async fn take_back(site: Arc<Site>) {
 
 impl Site {
     pub async fn save(&self, edit: Edit) -> Result<Saved, Refusal> {
-        let (answer, answered) = oneshot::channel();
-        let answer = Box::new(|result| drop(answer.send(result))); // the phone may have gone
-        (self.links.change)((edit, answer));
-        let nobody = Refusal::NotSaved("nobody has answered".to_owned());
-        let mut saved = answered.await.unwrap_or(Err(nobody))?;
+        let mut saved = self.change(vec![edit], None).await?;
         if lock(&self.state).lacks_panel() {
             saved.draws = Some(false);
         }
         Ok(saved)
+    }
+
+    pub async fn change(&self, edits: Vec<Edit>, drawn: Option<Word>) -> Result<Saved, Refusal> {
+        let (answer, answered) = oneshot::channel();
+        let answer = Box::new(|result| drop(answer.send(result))); // the phone may have gone
+        (self.links.change)((edits, drawn, answer));
+        let nobody = Refusal::NotSaved("nobody has answered".to_owned());
+        answered.await.unwrap_or(Err(nobody))
     }
 
     /// Changes what a form says, and sends what was typed into its plugin. A mistake in one of the
@@ -762,40 +789,59 @@ impl Site {
     /// Sends what somebody has typed or chosen for a screen. Gives whether the panel draws, after it
     /// is saved.
     pub async fn enter(&self, screen: String, entry: Entry) -> Result<bool, Refusal> {
+        self.enter_with(screen, entry, None).await
+    }
+
+    /// The same with the `drawn` of `Message::Entry`.
+    pub async fn enter_with(
+        &self,
+        screen: String,
+        entry: Entry,
+        drawn: Option<Word>,
+    ) -> Result<bool, Refusal> {
         let (answer, answered) = oneshot::channel();
         let answer = Box::new(|result| drop(answer.send(result))); // the phone may have gone
-        (self.links.enter)((screen, entry, answer));
+        (self.links.enter)((screen, entry, drawn, answer));
         let nobody = Refusal::NotSaved("nobody has answered".to_owned());
         let draws = answered.await.unwrap_or(Err(nobody))?;
         Ok(draws && !lock(&self.state).lacks_panel())
     }
 
+    /// Looks for places with this name, in this language.
+    pub async fn find(&self, name: String, lang: String) -> Search {
+        let (answer, found) = oneshot::channel();
+        let answer = Box::new(|result| drop(answer.send(result))); // the phone may have gone
+        (self.links.find)((name, lang, answer));
+        found.await.unwrap_or_else(|_| nobody_has_looked())
+    }
+
     /// Looks for places first, if the page wants some.
     async fn show(&self, mut visit: Visit) -> Response {
-        let nobody = || Err("nobody has looked".to_owned());
         if visit.locates() {
             let (answer, found) = oneshot::channel();
             let answer = Box::new(|result| drop(answer.send(result))); // the phone may have gone
             (self.links.locate)((visit.lang.clone(), answer));
-            visit.located = Some(found.await.unwrap_or_else(|_| nobody()));
+            visit.located = Some(found.await.unwrap_or_else(|_| nobody_has_looked()));
         } else if let Some(text) = visit.searched() {
-            let (answer, found) = oneshot::channel();
-            let answer = Box::new(|result| drop(answer.send(result))); // the phone may have gone
-            (self.links.find)((text, visit.lang.clone(), answer));
-            visit.found = Some(found.await.unwrap_or_else(|_| nobody()));
+            visit.found = Some(self.find(text, visit.lang.clone()).await);
         }
         if visit.path == ABOUT && visit.under_way().is_none() {
-            let (answer, version) = oneshot::channel();
-            (self.links.newest)(Box::new(|version| {
-                let _ = answer.send(version); // it may be too late
-            }));
-            let version = timeout(NEWEST_LIMIT, version).await;
-            visit.newest = version.ok().and_then(Result::ok).flatten();
+            visit.newest = self.newest().await;
         }
         match pages::show(&visit) {
             Some(page) => Html(page).into_response(),
             None => (StatusCode::NOT_FOUND, Html(pages::missing(&visit))).into_response(),
         }
+    }
+
+    /// The newest version of Inkberry. None: nobody has said it in time.
+    pub async fn newest(&self) -> Option<Version> {
+        let (answer, version) = oneshot::channel();
+        (self.links.newest)(Box::new(|version| {
+            let _ = answer.send(version); // it may be too late
+        }));
+        let version = timeout(NEWEST_LIMIT, version).await;
+        version.ok().and_then(Result::ok).flatten()
     }
 
     pub fn phone(&self, headers: &HeaderMap) -> Option<Phone> {
@@ -807,6 +853,40 @@ impl Site {
             (self.links.phones)(auth.phones().to_vec());
         }
         Some(phone)
+    }
+
+    /// Has the panel show a code, unless it is too soon for another one.
+    pub fn ask_for_code(&self, from: IpAddr, headers: &HeaderMap) -> Ask {
+        let is_signed_in = self.phone(headers).is_some();
+        let now = (self.links.now)().steady;
+        let answer = lock(&self.auth).ask(now, from, is_signed_in);
+        let send = |new| (self.links.send)(Event::Command(Command::Code { new }));
+        match answer {
+            Ask::New => send(true),
+            Ask::Shown => send(false),
+            Ask::Wait(_) => {}
+        }
+        answer
+    }
+
+    /// Gives the token for the digits of a code. Without a name it lets a browser in.
+    pub fn let_in(
+        &self,
+        code: &str,
+        from: IpAddr,
+        name: Option<&str>,
+        headers: &HeaderMap,
+    ) -> Result<String, Denied> {
+        let old = token(headers);
+        let (now, today) = ((self.links.now)().steady, self.today());
+        let mut auth = lock(&self.auth);
+        let token = match name {
+            Some(name) => auth.let_in(code, from, name, old, now, today),
+            None => auth.sign_in(code, from, browser(headers), old, now, today),
+        }?;
+        (self.links.send)(Event::SignedIn);
+        (self.links.phones)(auth.phones().to_vec());
+        Ok(token)
     }
 
     /// None: the clock is not set.
@@ -905,6 +985,10 @@ impl Site {
     }
 }
 
+fn nobody_has_looked() -> Search {
+    Err("nobody has looked".to_owned())
+}
+
 /// Whether a form has the message that is there as it is.
 fn is_untouched(entry: &Entry, note: &Note) -> bool {
     let Entry::Text { text, seen } = entry else {
@@ -919,6 +1003,13 @@ pub(super) fn blank(state: &State) -> Response {
     let mut blank = live::blank((panel.width, panel.height), panel.palette);
     soften(&mut blank, panel.palette);
     ([(CONTENT_TYPE, "image/png")], blank).into_response()
+}
+
+/// The User-Agent.
+pub(super) fn browser(headers: &HeaderMap) -> &str {
+    let browser = headers.get(USER_AGENT);
+    let browser = browser.and_then(|browser| browser.to_str().ok());
+    browser.unwrap_or_default()
 }
 
 /// The token of a phone that has signed in once.

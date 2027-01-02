@@ -7,8 +7,8 @@ use std::time::Duration;
 
 use inkberry_core::Map;
 use inkberry_core::app::{
-    App, Blink, Command, Drawn, Effect, Event, Feed, Job, Label, Meaning, Notice, Now, Page, Setup,
-    feeds, missing, same_data,
+    App, Blink, Command, Done, Drawn, Effect, Event, Feed, Job, Label, Meaning, Notice, Now, Page,
+    Setup, feeds, missing, same_data,
 };
 
 use inkberry_core::data::{Fit, Place};
@@ -325,6 +325,10 @@ struct World {
     /// Counts the entries, and those with an answer.
     entries: u64,
     answered: u64,
+    /// Counts the commands of programs.
+    asks: u64,
+    /// Those without an answer.
+    open: BTreeSet<u64>,
     /// What went to the card since the last look.
     saved: Vec<(String, Map)>,
 }
@@ -361,6 +365,8 @@ impl World {
             panel_broken: false,
             entries: 0,
             answered: 0,
+            asks: 0,
+            open: BTreeSet::new(),
             saved: Vec::new(),
         }
     }
@@ -411,7 +417,9 @@ impl World {
             Event::Shown { .. } => self.drawing = false,
             _ => {}
         }
-        for effect in self.app.handle(self.now, event) {
+        let effects = self.app.handle(self.now, event);
+        self.check_answers(&effects);
+        for effect in effects {
             let at = self.now.steady.as_millis() as f64 / 1000.0;
             self.log.push(format!("{at} {}", describe(&effect)));
             self.carry_out(effect);
@@ -459,9 +467,27 @@ impl World {
                 self.answered += 1;
                 return;
             }
+            Effect::Answered { number, .. } => {
+                assert!(self.open.remove(&number), "nobody waits for {number}");
+                return;
+            }
             Effect::Blink(_) => return,
         };
         self.coming.push((self.now.steady + after, reply));
+    }
+
+    /// What a program hears is what the panel does.
+    fn check_answers(&self, effects: &[Effect]) {
+        for effect in effects {
+            if let Effect::Answered {
+                result: Ok(done), ..
+            } = effect
+            {
+                assert_eq!(self.app.on_panel(), Some(&done.page));
+                let shows = |effect: &Effect| matches!(effect, Effect::Show { .. });
+                assert_eq!(done.draws, effects.iter().any(shows));
+            }
+        }
     }
 
     /// A notice may not hide a screen that can be drawn.
@@ -575,6 +601,24 @@ impl World {
     fn command(&mut self, command: Command, at: f64) {
         self.until(at);
         self.send(Event::Command(command));
+    }
+
+    /// The same by a program, which waits for the answer.
+    fn ask(&mut self, command: Command, at: f64) {
+        self.until(at);
+        self.asks += 1;
+        self.open.insert(self.asks);
+        let number = self.asks;
+        self.send(Event::Ask { number, command });
+    }
+
+    /// The answers since the last look.
+    #[track_caller]
+    fn expect_answers(&mut self, end: f64, answers: &[&str]) {
+        self.until(end);
+        let mut log = std::mem::take(&mut self.log);
+        log.retain(|line| line.contains(" answered "));
+        assert_eq!(log, answers);
     }
 
     fn change(&mut self, at: f64, setup: Setup, states: Option<Value>) {
@@ -720,6 +764,18 @@ fn describe(effect: &Effect) -> String {
             format!("save {screen} {}", Value::Object(state.clone()))
         }
         Effect::Entered { number, result } => format!("entered {number} {result:?}"),
+        Effect::Answered { number, result } => match result {
+            Ok(Done { page, draws, stays }) => {
+                let does = if *draws { "draws" } else { "keeps" };
+                let stays = match stays {
+                    Some(Some(time)) => format!(" for {} s", time.as_secs_f64()),
+                    Some(None) => " for good".to_owned(),
+                    None => String::new(),
+                };
+                format!("answered {number} {does} {}{stays}", name(page))
+            }
+            Err(obstacle) => format!("answered {number} {obstacle:?}"),
+        },
     }
 }
 
@@ -1284,6 +1340,42 @@ fn the_interval_holds_for_schedules_not_for_presses() {
     let mut world = ends_soon();
     world.press('A', 100.0);
     world.expect_runs(1000.0, &["0 run a", "101.2 run b"]);
+}
+
+/// So nobody takes the picture that still hangs there for the new one.
+#[test]
+fn it_is_known_that_a_picture_is_on_its_way() {
+    let setup = setup_with(|setup| setup.plugins.extend([plugin("a", SOURCE)]));
+    let mut world = World::new(setup.clone());
+    world.skip(1000.0);
+    assert!(!world.app.is_busy(), "the schedule only waits");
+
+    world.command(Command::Show("b".to_owned()), 1000.0);
+    for at in [1000.0, 1000.1, 1000.3, 1009.6] {
+        world.until(at);
+        assert!(world.app.is_busy(), "{at}");
+    }
+    world.until(1009.8);
+    assert!(!world.app.is_busy());
+
+    // Its data are fetched first, and until then no job runs.
+    world.command(Command::Show("a".to_owned()), 1100.0);
+    world.until(1200.0);
+    let mut other = setup;
+    set(&mut other, "a", "text", json!("other"));
+    world.number = 1;
+    world.change(1200.0, other, None);
+    for at in [1200.0, 1200.4, 1200.6, 1200.8, 1219.6] {
+        world.until(at);
+        assert!(world.app.is_busy(), "{at}");
+    }
+    world.until(1219.8);
+    assert!(!world.app.is_busy());
+
+    // Nothing can be drawn, so nothing is on its way.
+    let mut world = World::at(setup_with(|_| {}), None);
+    world.change(1.0, setup_with(|_| {}), None);
+    assert!(!world.app.is_busy());
 }
 
 #[test]
@@ -3503,6 +3595,23 @@ fn an_address_in_a_picture_with_the_code_is_told() {
     world.expect_runs(2600.0, &runs);
 }
 
+/// The picture of Home from before has the old address, and would never have left the panel.
+#[test]
+fn a_new_address_after_a_failure_on_home() {
+    let mut world = World::new(five(0));
+    world.skip(100.0);
+    world.command(Command::Code { new: true }, 100.0);
+    world.skip(400.0);
+    world.job_time = 2.0;
+    world.failing.insert("b");
+    world.command(Command::Show("b".to_owned()), 400.0);
+    world.number = 1;
+    world.event(TELL, 401.0);
+    world.expect_runs(420.0, &["400 run b", "402 run home"]);
+    world.failing.clear();
+    world.expect_runs(500.0, &["483 run b"]);
+}
+
 #[test]
 fn a_new_address_while_home_tells_one() {
     let mut world = untold(five(0));
@@ -3867,6 +3976,348 @@ fn an_action_whose_data_are_gone_is_refused() {
             "2814 dark",
         ],
     );
+}
+
+// Programs
+
+fn show(id: &str) -> Command {
+    Command::Show(id.to_owned())
+}
+
+fn action(id: &str) -> Command {
+    Command::Action(id.to_owned())
+}
+
+/// The data of `a` arrive or fail after 25 seconds, and until then it has nothing to show. `b` is on
+/// the panel.
+fn with_slow_data(ok: bool) -> World {
+    let mut world = World::new(setup_with(|setup| {
+        setup.plugins.extend([plugin("a", SOURCE)]);
+        setup.settings.screens[0].when = hours(1, 2);
+    }));
+    let feed = Feed::Source {
+        screen: "a".to_owned(),
+        name: "rates".to_owned(),
+    };
+    world.slow.insert(feed, 25.0);
+    world.offline = !ok;
+    world.skip(20.0);
+    world
+}
+
+#[test]
+fn a_program_hears_what_comes_of_its_command() {
+    let mut world = World::new(setup());
+    world.skip(100.0);
+    world.ask(show("w"), 100.0);
+    world.expect(
+        120.0,
+        &[
+            "100 light",
+            "100 run w:days",
+            "100.2 show fast",
+            "100.2 answered 1 draws w for 599.8 s",
+            "109.7 dark",
+        ],
+    );
+    world.ask(action("switch"), 120.0);
+    world.expect_answers(140.0, &["120.2 answered 2 draws w for 599.8 s"]);
+    world.ask(Command::List, 140.0);
+    world.expect_answers(160.0, &["140.2 answered 3 draws a"]);
+    world.ask(Command::List, 160.0);
+    world.expect_answers(180.0, &["160.2 answered 4 keeps a"]);
+    world.ask(Command::Refresh, 180.0);
+    world.expect_answers(200.0, &["180.2 answered 5 keeps a"]);
+    world.ask(Command::Next, 200.0);
+    world.expect_answers(220.0, &["201.2 answered 6 draws b for 598.8 s"]);
+    // It stays no longer because of that.
+    world.ask(Command::Refresh, 300.0);
+    world.expect_answers(320.0, &["300.2 answered 7 keeps b for 499.8 s"]);
+
+    let mut setup = setup();
+    setup.settings.by_hand_minutes = 0;
+    let mut world = World::new(setup);
+    world.skip(100.0);
+    world.ask(show("b"), 100.0);
+    world.expect_answers(120.0, &["100.2 answered 1 draws b for good"]);
+}
+
+#[test]
+fn a_program_hears_at_once_what_cannot_be() {
+    let mut world = World::at(setup(), None);
+    world.skip(1.0);
+    world.ask(show("a"), 1.0);
+    world.expect(1.0, &["1 answered 1 NoClock"]);
+
+    let mut world = World::new(setup());
+    world.skip(100.0);
+    for (command, expected) in [
+        (show("nobody"), "NoSuchScreen"),
+        (action("switch"), "NoSuchAction"),
+    ] {
+        world.ask(command, 100.0);
+        let answer = format!("100 answered {} {expected}", world.asks);
+        // The light and the blinks are for those who stand in front of it.
+        world.expect(100.0, &[&answer]);
+    }
+
+    // It is known, but the folder of its plugin is gone.
+    let broken = setup_with(|setup| drop(setup.plugins.remove("c")));
+    let mut world = World::new(broken);
+    world.skip(100.0);
+    world.ask(show("c"), 100.0);
+    world.expect_answers(100.0, &["100 answered 1 NothingToShow"]);
+
+    // Nothing is left to do for its button.
+    let mut world = World::at_ten(
+        typed(&["t"]),
+        json!({ "t": { "tasks": [
+        { "id": 1, "text": "Milk", "done": "2026-12-29T07:00:00Z" }
+    ] } }),
+    );
+    world.skip(100.0);
+    world.ask(action("done"), 100.0);
+    world.expect_answers(100.0, &["100 answered 1 NothingToShow"]);
+    world.ask(Command::Next, 101.0);
+    world.expect_answers(101.0, &["101 answered 2 NothingToShow"]);
+
+    let mut world = World::new(only(0));
+    world.skip(100.0);
+    for command in [Command::Next, Command::Refresh, Command::List] {
+        world.ask(command, 100.0);
+    }
+    let nothing = [1, 2, 3].map(|number| format!("100 answered {number} NothingToShow"));
+    world.expect_answers(100.0, &nothing.each_ref().map(|line| &**line));
+}
+
+#[test]
+fn a_program_takes_nobodys_place() {
+    let mut world = World::new(setup());
+    let expect_busy = |world: &mut World, at: f64| {
+        world.ask(show("w"), at);
+        let answer = format!("{at} answered {} Busy", world.asks);
+        world.expect_answers(at, &[&answer]);
+    };
+    for at in [0.1, 5.0] {
+        expect_busy(&mut world, at); // the first picture
+    }
+    world.press('A', 100.0);
+    for at in [100.3, 101.3, 105.0] {
+        expect_busy(&mut world, at); // more presses could come, its job, its refresh
+    }
+    world.button('A', true, 200.0);
+    expect_busy(&mut world, 200.1);
+    world.button('A', false, 200.2);
+    world.skip(300.0);
+
+    // Two programs at once.
+    world.ask(show("w"), 300.0);
+    world.ask(show("c"), 300.1);
+    let answers = [
+        "300.1 answered 8 Busy",
+        "300.2 answered 7 draws w for 599.8 s",
+    ];
+    world.expect_answers(320.0, &answers);
+}
+
+#[test]
+fn a_press_comes_before_a_program() {
+    for (press, drawn) in [
+        (Command::Next, "b"),
+        (show("c"), "c"),
+        (Command::Home, "home"),
+    ] {
+        let mut world = with_slow_data(true);
+        world.ask(show("a"), 20.0);
+        world.command(press, 21.0);
+        world.expect_answers(23.0, &["21 answered 1 Replaced"]);
+        assert_eq!(name(&world.last_job().page), drawn);
+    }
+}
+
+#[test]
+fn a_program_waits_for_data() {
+    let mut world = with_slow_data(true);
+    world.ask(show("a"), 20.0);
+    assert!(world.app.is_busy());
+    world.expect_answers(100.0, &["25.2 answered 1 draws a for 594.8 s"]);
+
+    let mut world = with_slow_data(false);
+    world.ask(show("a"), 20.0);
+    world.expect_answers(100.0, &["25 answered 1 NothingToShow"]);
+}
+
+/// Then another one is drawn in its place, and that is not what the program has asked for.
+#[test]
+fn a_program_hears_that_its_plugin_is_gone() {
+    let mut world = with_slow_data(true);
+    world.ask(show("a"), 20.0);
+    let mut without = world.app.setup().clone();
+    without.settings.screens.remove(0);
+    world.change(22.0, without, None);
+    world.expect_answers(100.0, &["22.2 answered 1 Replaced"]);
+    assert_eq!(world.on_panel, Some(Page::Screen("b".to_owned())));
+
+    // Any other change only makes it wait once more.
+    let mut world = with_slow_data(true);
+    world.ask(show("a"), 20.0);
+    let mut other = world.app.setup().clone();
+    other.settings.screens.remove(2);
+    world.change(22.0, other, None);
+    world.expect_answers(100.0, &["47.2 answered 1 draws a for 572.8 s"]);
+}
+
+#[test]
+fn a_program_hears_that_a_plugin_fails() {
+    let mut world = World::new(setup());
+    world.skip(100.0);
+    world.failing.insert("b");
+    world.ask(show("b"), 100.0);
+    world.expect_answers(120.0, &["100.2 answered 1 Failed"]);
+    world.empty.insert("c");
+    world.ask(show("c"), 120.0);
+    world.expect_answers(140.0, &["120.2 answered 2 NothingToShow"]);
+    assert_eq!(world.on_panel, Some(Page::Screen("a".to_owned())));
+}
+
+#[test]
+fn a_program_hears_what_the_user_has_to_give() {
+    let mut without_place = with_weather("b");
+    without_place.settings.place = None;
+    for setup in [without_place, typed(&["c", "b", "p"])] {
+        let id = if setup.screen("p").is_some() {
+            "p"
+        } else {
+            "b"
+        };
+        let mut world = World::new(setup);
+        world.skip(100.0);
+        world.ask(show(id), 100.0);
+        world.expect_answers(100.0, &["100 answered 1 NeedsSetup"]);
+    }
+}
+
+/// Home would have a new code each time, and is no plugin.
+#[test]
+fn next_by_a_program_leaves_home_out() {
+    let mut world = World::new(five(1));
+    world.skip(100.0);
+    let mut at = 100.0;
+    for expected in ["b", "c", "d", "e", "a"] {
+        world.ask(Command::Next, at);
+        at += 100.0;
+        world.until(at);
+        assert_eq!(world.on_panel, Some(Page::Screen(expected.to_owned())));
+    }
+    // Also if those at the end have nothing to show.
+    world.empty = ["d", "e"].into();
+    world.ask(show("c"), at);
+    world.skip(at + 20.0);
+    world.ask(Command::Next, at + 20.0);
+    world.expect_answers(at + 40.0, &["621.6 answered 7 draws a for 598.4 s"]);
+    assert_eq!(world.code, 0);
+
+    // A button still gets there.
+    world.empty.clear();
+    world.command(show("e"), at + 50.0);
+    world.press('A', at + 100.0);
+    world.until(at + 120.0);
+    assert_eq!(world.on_panel, Some(Page::Home));
+}
+
+#[test]
+fn a_program_closes_home() {
+    let commands = [show("b"), Command::Next, Command::List, Command::Refresh];
+    for (command, expected) in commands.into_iter().zip(["b", "a", "a", "a"]) {
+        let mut world = World::new(setup());
+        world.skip(100.0);
+        world.command(Command::Code { new: true }, 100.0);
+        world.skip(120.0);
+        world.ask(action("switch"), 120.0);
+        world.expect_answers(120.0, &["120 answered 1 NoSuchAction"]);
+        world.ask(command, 120.0);
+        world.until(140.0);
+        assert_eq!(world.on_panel, Some(Page::Screen(expected.to_owned())));
+        assert!(world.open.is_empty());
+    }
+}
+
+#[test]
+fn a_program_ticks_a_task_off() {
+    let mut world = World::at_ten(typed(&["t", "c"]), two_tasks());
+    world.skip(100.0);
+    world.ask(action("done"), 100.0);
+    world.expect_answers(120.0, &["100.2 answered 1 draws t for 599.8 s"]);
+    assert_eq!(world.tasks(), ["+One", "Two"]);
+
+    // Done is done, whatever the panel shows then.
+    world.empty.insert("t");
+    world.ask(action("done"), 120.0);
+    world.expect_answers(140.0, &["120.4 answered 2 draws c"]);
+
+    let mut world = World::at_ten(typed(&["t", "c"]), two_tasks());
+    world.skip(100.0);
+    world.failing.insert("t");
+    world.ask(action("done"), 100.0);
+    world.expect_answers(120.0, &["100.2 answered 1 Failed"]);
+    assert_eq!(world.tasks(), ["One", "Two"]);
+}
+
+/// What a program has heard is over, and nothing may come of it later.
+#[test]
+fn an_action_of_a_program_waits_for_data() {
+    // `w` can do without calendars, and somebody has them fetched once more.
+    let on_w = || {
+        let mut setup = typed(&["w", "n", "c"]);
+        let more = format!("uses = [\"weather\", \"calendars\"]{ACTIONS}");
+        setup.plugins.extend([plugin("w", &more)]);
+        setup.settings.calendars = with_calendars().settings.calendars;
+        let mut world = World::at_ten(setup, json!({}));
+        world.dead.insert(Feed::Calendars);
+        world.skip(100.0);
+        world.dead.clear();
+        world.slow.insert(Feed::Calendars, 20.0);
+        world.event(Event::Renew(Feed::Calendars), 100.0);
+        world
+    };
+    let mut world = on_w();
+    world.ask(action("done"), 101.0);
+    world.expect_answers(150.0, &["120.2 answered 1 keeps w for 580.8 s"]);
+
+    let mut world = on_w();
+    world.ask(action("done"), 101.0);
+    world.command(show("c"), 102.0);
+    world.expect_runs(150.0, &["102 run c"]);
+    assert!(world.open.is_empty());
+
+    let mut world = on_w();
+    world.ask(action("done"), 101.0);
+    world.message("n", "Hello", 102.0);
+    world.expect_runs(150.0, &["102 run n"]);
+    assert!(world.open.is_empty());
+
+    // That of a person still comes, so the panel is busy until then.
+    let mut world = on_w();
+    world.press('C', 101.0);
+    world.message("n", "Hello", 102.0);
+    world.skip(115.0);
+    world.ask(show("c"), 115.0);
+    world.expect_answers(115.0, &["115 answered 1 Busy"]);
+    world.expect_runs(130.0, &["120 run w:days done"]);
+}
+
+#[test]
+fn a_message_comes_before_a_program() {
+    let mut world = World::at_ten(typed(&["c", "n", "b"]), json!({}));
+    world.skip(100.0);
+    world.message("n", "Hello", 100.0);
+    world.skip(200.0);
+    world.ask(action("got-it"), 200.0);
+    world.expect_answers(220.0, &["200.2 answered 1 draws c"]);
+    world.message("n", "Hello", 300.0);
+    world.skip(400.0);
+    world.ask(Command::Next, 400.0);
+    world.expect_answers(420.0, &["401.2 answered 2 draws c"]);
 }
 
 // What people type
@@ -4832,7 +5283,7 @@ fn random_event(world: &mut World, dice: &mut Dice, buttons: usize) -> bool {
     let now = world.now.steady.as_secs_f64();
     let place = dice.below(buttons.max(1) as u64) as usize;
     let name = "ABCDE".as_bytes()[place] as char;
-    let kind = dice.below(21);
+    let kind = dice.below(23);
     match kind {
         0..=6 => world.press(name, now),
         7 => {
@@ -4864,6 +5315,7 @@ fn random_event(world: &mut World, dice: &mut Dice, buttons: usize) -> bool {
             let event = [Event::Door { tell }, Event::SignedIn][dice.below(2) as usize].clone();
             world.event(event, now);
         }
+        19 | 20 => random_ask(world, dice, &SCREENS),
         _ => {
             world.empty = dice.some(&SCREENS).into_iter().collect();
             world.failing = dice.some(&FAILING).into_iter().collect();
@@ -4883,6 +5335,23 @@ fn random_event(world: &mut World, dice: &mut Dice, buttons: usize) -> bool {
         }
     }
     kind <= 10 || (14..=16).contains(&kind)
+}
+
+/// A command by a program. While the panel is busy, nothing may come of it.
+fn random_ask(world: &mut World, dice: &mut Dice, ids: &[&str]) {
+    let id = ids[dice.below(ids.len() as u64) as usize];
+    let its = ["switch", "done", "next-page", "got-it"][dice.below(4) as usize];
+    let command = match dice.below(8) {
+        0 | 1 => Command::Next,
+        2 => Command::List,
+        3 => Command::Refresh,
+        4 | 5 => action(its),
+        _ => show(id),
+    };
+    let is_busy = world.app.is_busy();
+    world.ask(command, world.now.steady.as_secs_f64());
+    let waits = world.open.contains(&world.asks);
+    assert!(!is_busy || !waits);
 }
 
 fn berlin() -> TimeZone {
@@ -4953,6 +5422,9 @@ fn random_days_end_in_order() {
                     "{buttons} buttons, event {count}: {:?}",
                     world.log
                 );
+            }
+            if pause >= 100.0 {
+                assert!(world.open.is_empty(), "{buttons} buttons, event {count}");
             }
             if count % 500 == 0 {
                 check_quiet(&mut world);
@@ -5032,7 +5504,8 @@ fn random_entries_are_all_answered() {
             let mut pressed = false;
             world.log.clear();
             world.saved.clear();
-            match dice.below(16) {
+            match dice.below(18) {
+                16 | 17 => random_ask(&mut world, &mut dice, &["n", "w", "t", "p", "m", "c"]),
                 0..=6 => {
                     let (screen, entry) = random_entry(&world, &mut dice);
                     world.enter(screen, entry, now);
@@ -5086,6 +5559,7 @@ fn random_entries_are_all_answered() {
             }
             if pause >= 100.0 {
                 assert_eq!(world.answered, world.entries, "event {count}");
+                assert!(world.open.is_empty(), "event {count}");
                 let is_answered = !pressed || world.log.iter().any(|line| is_answer(line));
                 assert!(is_answered, "event {count}: {:?}", world.log);
             }

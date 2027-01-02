@@ -445,6 +445,7 @@ impl Dev {
                 Ok(Input::Entry { screen, entry }) => self.send(Message::Entry {
                     screen,
                     entry,
+                    drawn: None,
                     answer: Box::new(|_| {}), // `show` hears of it too
                 }),
                 Err(RecvTimeoutError::Timeout) => {
@@ -648,9 +649,11 @@ fn show(report: Report, page: &Page, shared: &Shared) {
         | Report::Trouble { .. }
         | Report::Calendars { .. }
         | Report::List { .. }
+        | Report::Busy(_)
         | Report::Entered { .. }
         | Report::Photos(_)
         | Report::Due(_)
+        | Report::Rest(_)
         | Report::Told(_) => {}
     }
     status.error = mistakes.text();

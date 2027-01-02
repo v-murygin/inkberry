@@ -1,7 +1,8 @@
 #![allow(dead_code, reason = "each test uses a part of it")]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::mem;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -27,7 +28,7 @@ use inkberry::others::{self, Follow, From, Host, Offer, Place, Repo, Source, Sta
 use inkberry::photos;
 use inkberry::plugins::{Plugin, Plugins, open_beside};
 use inkberry::problems::{Cause, Kind, Problem, Topic};
-use inkberry::run::Subject;
+use inkberry::run::{Subject, Word};
 use inkberry::system::System;
 use inkberry::themes;
 use inkberry::web::auth::{Auth, Phone};
@@ -36,7 +37,7 @@ use inkberry::web::pages::Visit;
 use inkberry::web::pages::form::Form;
 use inkberry::web::site::{Links, Saved, State, router};
 use inkberry::web::{Connection, Limits, for_phones};
-use inkberry_core::app::{Event, Now, Setup};
+use inkberry_core::app::{Command, Done, Event, Now, Obstacle, Page, Setup};
 use inkberry_core::change::{Edit, Refusal};
 use inkberry_core::data::{CalendarEvent, Calendars};
 use inkberry_core::image::{Edge, Frame, Palette};
@@ -100,6 +101,7 @@ pub enum Call {
         photo: Option<String>,
         entry: Option<Entry>,
     },
+    Ask(Command),
     /// For the screen with this id.
     Enter(String, Entry),
     Upload(String),
@@ -142,6 +144,10 @@ pub struct World {
     pub saved: Arc<Mutex<Result<Saved, Refusal>>>,
     /// What comes of the next entries.
     pub entered: Arc<Mutex<Result<bool, Refusal>>>,
+    /// Whether the panel draws after entries and photos for which it is to do so. None: nobody says it.
+    pub draws: Arc<Mutex<Option<bool>>>,
+    /// What comes of the next commands of programs.
+    pub done: Arc<Mutex<Result<Done, Obstacle>>>,
     /// What comes of the next photos: their name.
     pub uploaded: Arc<Mutex<Result<String, photos::Refusal>>>,
     /// Whether changes are made as the loop makes them, unless `saved` and its neighbours are errors.
@@ -170,7 +176,7 @@ pub struct World {
     pub kind: String,
     /// Whether somebody says what the newest version is.
     pub knows_newest: Arc<AtomicBool>,
-    /// Whether changes, entries, photos, checks and looks are answered only by what is in `late`.
+    /// Whether changes, entries, commands of programs, photos, checks and looks are answered only by what is in `late`.
     pub is_slow: Arc<AtomicBool>,
     pub late: Late,
 }
@@ -334,6 +340,13 @@ pub fn picture() -> Vec<u8> {
     })
 }
 
+/// As the loop does it. None: it does not know.
+fn tell(drawn: Option<Word>, draws: Option<bool>) {
+    if let (Some(drawn), Some(draws)) = (drawn, draws) {
+        drawn(draws);
+    }
+}
+
 impl World {
     pub fn new(setup: Setup) -> World {
         let calls = Arc::new(Mutex::new(Vec::new()));
@@ -364,6 +377,15 @@ impl World {
             move |call| calls.lock().unwrap().push(call)
         };
         let entered = Arc::new(Mutex::new(Ok(true)));
+        let draws = Arc::new(Mutex::new(Some(true)));
+        let (draws_entry, draws_photo) = (draws.clone(), draws.clone());
+        let draws_removal = draws.clone();
+        let done = Arc::new(Mutex::new(Ok(Done {
+            page: Page::Screen("weather".to_owned()),
+            draws: true,
+            stays: Some(Some(Duration::from_millis(599_800))),
+        })));
+        let (asks, comes_of_it) = (log(&calls), done.clone());
         let uploaded = Arc::new(Mutex::new(Ok("1767000000.png".to_owned())));
         let (enter, upload, remove) = (log(&calls), log(&calls), log(&calls));
         let (send, change, draw) = (log(&calls), log(&calls), log(&calls));
@@ -390,7 +412,7 @@ impl World {
                 false => answer(),
             }
         };
-        let (enter_later, upload_later) = (later(), later());
+        let (enter_later, upload_later, ask_later) = (later(), later(), later());
         let (check_later, look_later, change_later) = (later(), later(), later());
         let (time, result, found) = (now.clone(), saved.clone(), places.clone());
         let state = Arc::new(Mutex::new(State {
@@ -410,6 +432,7 @@ impl World {
             states: BTreeMap::new(),
             photos: BTreeMap::new(),
             due: BTreeMap::new(),
+            resting: BTreeSet::new(),
             taken_over: None,
             data: Path::new(env!("CARGO_TARGET_TMPDIR")).join("no-photos"),
             system: None,
@@ -431,19 +454,37 @@ impl World {
         let links = Links {
             now: Box::new(move || *time.lock().unwrap()),
             send: Box::new(move |event| send(Call::Send(event))),
-            change: Box::new(move |(edit, answer)| {
-                change(Call::Change(edit.clone()));
+            change: Box::new(move |(edits, drawn, answer)| {
                 let mut result = result.lock().unwrap().clone();
+                for edit in &edits {
+                    change(Call::Change(edit.clone()));
+                }
                 if result.is_ok() && makes.load(Ordering::SeqCst) {
                     let setup = &mut board.lock().unwrap().setup;
-                    match edit.apply(setup, &langs(), &themes::names()) {
-                        Ok(settings) => setup.settings = settings,
+                    let made = edits.into_iter().try_fold(setup.clone(), |mut made, edit| {
+                        made.settings = edit.apply(&made, &langs(), &themes::names())?;
+                        Ok(made)
+                    });
+                    match made {
+                        Ok(made) => {
+                            let old = mem::replace(&mut setup.settings, made.settings).screens;
+                            let mut ids = setup.settings.screens.iter().map(|its| &its.id);
+                            let new = ids.find(|id| old.iter().all(|its| its.id != **id)).cloned();
+                            result = result.map(|saved| Saved {
+                                screen: saved.screen.or(new),
+                                ..saved
+                            });
+                        }
                         Err(refusal) => result = Err(refusal),
                     }
                 }
-                change_later(Box::new(move || answer(result)));
+                let draws = result.as_ref().ok().and_then(|saved| saved.draws);
+                change_later(Box::new(move || {
+                    answer(result);
+                    tell(drawn, draws);
+                }));
             }),
-            enter: Box::new(move |(id, entry, answer)| {
+            enter: Box::new(move |(id, entry, drawn, answer)| {
                 enter(Call::Enter(id.clone(), entry.clone()));
                 let mut result = its_result.lock().unwrap().clone();
                 if result.is_ok() && enters.load(Ordering::SeqCst) {
@@ -455,9 +496,19 @@ impl World {
                     let done = input::enter(its, manifest, &settings, entry, now);
                     result = done.and(result);
                 }
-                enter_later(Box::new(move || answer(result)));
+                let draws = *draws_entry.lock().unwrap();
+                let draws = draws.filter(|_| result == Ok(true));
+                enter_later(Box::new(move || {
+                    answer(result);
+                    tell(drawn, draws);
+                }));
             }),
-            upload: Box::new(move |(id, _, answer)| {
+            ask: Box::new(move |(command, answer)| {
+                asks(Call::Ask(command));
+                let result = comes_of_it.lock().unwrap().clone();
+                ask_later(Box::new(move || answer(result)));
+            }),
+            upload: Box::new(move |(id, _, drawn, answer)| {
                 upload(Call::Upload(id.clone()));
                 let result = name.lock().unwrap().clone();
                 if let Ok(name) = &result
@@ -466,15 +517,20 @@ impl World {
                     let photos = &mut wall.lock().unwrap().photos;
                     photos.entry(id).or_default().push(name.clone());
                 }
-                upload_later(Box::new(move || answer(result)));
+                let draws = draws_photo.lock().unwrap().filter(|_| result.is_ok());
+                upload_later(Box::new(move || {
+                    answer(result);
+                    tell(drawn, draws);
+                }));
             }),
-            remove_photo: Box::new(move |(id, name, answer)| {
+            remove_photo: Box::new(move |(id, name, drawn, answer)| {
                 remove(Call::RemovePhoto(id.clone(), name.clone()));
                 if removes.load(Ordering::SeqCst) {
                     let photos = &mut its_wall.lock().unwrap().photos;
                     photos.entry(id).or_default().retain(|its| *its != name);
                 }
                 answer(Ok(()));
+                tell(drawn, *draws_removal.lock().unwrap());
             }),
             draw: Box::new(move |draft| {
                 if draft.photo.is_some() || draft.entry.is_some() {
@@ -533,6 +589,12 @@ impl World {
                         code: Some("DE-BY".to_owned()),
                         group: None,
                         name: "Bavaria".to_owned(),
+                    }],
+                    // Only its schools differ.
+                    "NL" => vec![Region {
+                        code: None,
+                        group: Some("NL-NO".to_owned()),
+                        name: "North".to_owned(),
                     }],
                     _ => Vec::new(),
                 }));
@@ -624,6 +686,8 @@ impl World {
             now,
             saved,
             entered,
+            draws,
+            done,
             uploaded,
             is_real,
             places,
@@ -687,13 +751,17 @@ impl World {
 
     /// Sends a file as a browser does.
     pub fn send_file(&self, name: &str, content: &str) -> Answer {
+        self.send_file_to("/install/file", name, content)
+    }
+
+    pub fn send_file_to(&self, address: &str, name: &str, content: &str) -> Answer {
         let body = format!(
             "--edge\r\nContent-Disposition: form-data; name=\"archive\"; filename=\"{name}\"\r\n\
              Content-Type: application/zip\r\n\r\n{content}\r\n--edge--\r\n"
         );
         let kind = "multipart/form-data; boundary=edge";
         let cookies = format!("inkberry={}", self.token);
-        self.ask_with("POST", "/install/file", &cookies, kind, &body)
+        self.ask_with("POST", address, &cookies, kind, &body)
     }
 
     pub fn ask(&self, method: &str, address: &str, cookies: &str, body: &str) -> Answer {
@@ -1001,17 +1069,7 @@ pub fn words(html: &str) -> String {
         None => "",
     });
     let parts = [before].into_iter().chain(parts);
-    let pairs = [
-        ("&quot;", "\""),
-        ("&#x27;", "'"),
-        ("&#x2f;", "/"),
-        ("&lt;", "<"),
-        ("&gt;", ">"),
-        ("&amp;", "&"),
-    ];
-    let words = parts.collect::<Vec<_>>().join("");
-    let pairs = pairs.into_iter();
-    pairs.fold(words, |text, (code, letter)| text.replace(code, letter))
+    plain(&parts.collect::<Vec<_>>().join(""))
 }
 
 /// What stands between two pieces of a page.
@@ -1022,4 +1080,85 @@ pub fn between<'a>(html: &'a str, from: &str, to: &str) -> &'a str {
         .split_once(to)
         .unwrap_or_else(|| panic!("no {to} in {rest}"));
     part
+}
+
+pub fn plain(html: &str) -> String {
+    let pairs = [
+        ("&quot;", "\""),
+        ("&#x27;", "'"),
+        ("&#x2f;", "/"),
+        ("&lt;", "<"),
+        ("&gt;", ">"),
+        ("&amp;", "&"),
+    ];
+    let pairs = pairs.into_iter();
+    pairs.fold(html.to_owned(), |text, (code, letter)| {
+        text.replace(code, letter)
+    })
+}
+
+pub fn attribute(tag: &str, name: &str) -> Option<String> {
+    let (_, rest) = tag.split_once(&format!(" {name}=\""))?;
+    Some(plain(rest.split_once('"')?.0))
+}
+
+/// What a browser would send if one pressed the first button of this form.
+pub fn sent(html: &str, form: &str) -> Vec<(String, String)> {
+    let start = html.split_once(form).unwrap_or_else(|| panic!("no {form}"));
+    let body = start.1.split("</form>").next().unwrap();
+    let mut fields = Vec::new();
+    let mut select = String::new();
+    for tag in body.split('<').filter_map(|tag| tag.split('>').next()) {
+        let name = attribute(tag, "name").unwrap_or_default();
+        let value = attribute(tag, "value").unwrap_or_default();
+        let is = |word: &str| tag.split(' ').any(|part| part == word);
+        match tag.split(' ').next().unwrap() {
+            "input" => {
+                let is_box = tag.contains("\"radio\"") || tag.contains("\"checkbox\"");
+                if !name.is_empty() && (!is_box || is("checked")) {
+                    fields.push((name, value));
+                }
+            }
+            "select" => select = name,
+            "option" if is("selected") => fields.push((select.clone(), value)),
+            _ => {}
+        }
+    }
+    fields
+}
+
+pub const EDIT: &str = "id=\"edit\"";
+
+pub fn encoded(fields: &[(String, String)]) -> String {
+    let mut text = form_urlencoded::Serializer::new(String::new());
+    text.extend_pairs(fields).finish()
+}
+
+pub fn with(fields: &[(String, String)], changes: &[(&str, &str)]) -> Vec<(String, String)> {
+    let mut fields = fields.to_vec();
+    fields.retain(|(name, _)| changes.iter().all(|(change, _)| name != change));
+    let changes = changes.iter();
+    fields.extend(changes.map(|(name, value)| (name.to_string(), value.to_string())));
+    fields
+}
+
+/// What a program gets.
+pub fn json(answer: &Answer) -> Value {
+    assert_eq!(
+        answer.header(CONTENT_TYPE),
+        "application/json",
+        "{}",
+        answer.text()
+    );
+    serde_json::from_slice(&answer.body).unwrap()
+}
+
+/// Its text has to say something, and may be any.
+pub fn expect_error(answer: &Answer, status: u16, error: &str) -> String {
+    let body = json(answer);
+    assert_eq!(answer.status.as_u16(), status, "{body}");
+    assert_eq!(body["error"], error, "{body}");
+    let text = body["text"].as_str().unwrap();
+    assert!(text.ends_with('.'), "{text}");
+    text.to_owned()
 }

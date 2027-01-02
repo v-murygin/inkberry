@@ -1,5 +1,30 @@
 # Changes
 
+## 0.3.0
+
+AI assistants can control the panel. Still a beta.
+
+**Ask your assistant**
+
+- Claude Code, Codex, Cursor and others that can run commands now do what you say: "Write on the panel: back at six", "We have milk", "The weather only from 6 to 10 at weekends", "Show the football table". Install the skill with `npx skills add v-murygin/inkberry --skill inkberry-panel -g`. It needs Python 3.9 and the home network of the panel
+- The first time, the assistant asks you for the 8 digits on the panel, as a phone does. Your computer then stands among the phones with "(AI)" behind its name, and you remove it there
+- It can do nearly everything that the pages on the phone can: show plugins and press their buttons, notes, tasks and photos, hours and settings, the store, calendars of every kind, and update, restart or switch off the board
+- It never gets saved keys, links or passwords of calendars, the list of phones or the sign-in code. It asks you before it installs or deletes something, or switches the board off
+- So that the panel does not flash all the time, assistants can change it five times in a row, then once in three minutes
+- For scripts and Home Assistant, [docs/control.md](https://github.com/v-murygin/inkberry/blob/main/docs/control.md) names all addresses and answers
+
+**The list of plugins**
+
+- The cards are shorter: what a plugin may do and whether it needs a key opens at a press on "What it may do"
+
+**Repaired**
+
+- The page with the sign-in code could stay on the panel for good if the board got a new address while a plugin failed
+
+Tried on a Raspberry Pi Zero 2 W with an Inky Impression 7.3" (Spectra 6): signing in, plugins and their buttons, notes, tasks, a photo, a plugin from the store, holidays, a calendar from a file, and restarting the board. Claude Code and Codex were tried with a virtual panel. **Not tried yet:** switching the board off and calendars with a password by an assistant, Cursor, and a computer with Windows. Please tell how it went.
+
+To install or update, follow [docs/install.md](https://github.com/v-murygin/inkberry/blob/main/docs/install.md).
+
 ## 0.2.1
 
 Weather and Calendar can do much more by themselves, the store has fewer plugins that do the same, and setting one up takes less typing. Still a beta.

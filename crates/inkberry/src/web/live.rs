@@ -53,9 +53,20 @@ pub struct Live {
     pub panel: Panel,
     /// What the picture is of; none before the first.
     pub page: Option<Page>,
+    /// The one of its views that the picture has.
+    pub view: Option<String>,
     pub status: Status,
     /// A PNG file.
     pub picture: Vec<u8>,
+    /// As `App::is_busy` says it: the picture is about to become another one.
+    pub is_busy: bool,
+    /// Whether the panel may show the code for signing in, with Home or a notice. The page is no
+    /// measure: it is the next one before the panel has drawn it.
+    pub has_code: bool,
+    /// Whether the panel draws Home or a notice, or did so last.
+    draws_own: bool,
+    /// When the last refresh began.
+    began: Instant,
     /// Whether the page is one with a photo.
     is_photo: bool,
 }
@@ -118,6 +129,7 @@ impl Live {
     pub fn new(panel: Panel, screens: Vec<(String, String)>) -> Live {
         Live {
             page: None,
+            view: None,
             status: Status {
                 version: 0,
                 drawing: None,
@@ -131,6 +143,10 @@ impl Live {
                 buttons: buttons(&panel, &[]),
             },
             picture: blank(panel.whole(), panel.palette),
+            is_busy: false,
+            has_code: false,
+            draws_own: false,
+            began: Instant::now(),
             is_photo: false,
             panel,
         }
@@ -157,6 +173,12 @@ impl Live {
         mem::replace(&mut self.picture, picture)
     }
 
+    /// What is left of the refresh that runs now.
+    pub fn left(&self) -> Duration {
+        let whole = self.status.drawing.unwrap_or_default();
+        Duration::from_secs(whole.into()).saturating_sub(self.began.elapsed())
+    }
+
     fn time(&self, fast: bool) -> Duration {
         let fast = self.panel.fast.filter(|_| fast);
         fast.unwrap_or(self.panel.normal)
@@ -170,6 +192,7 @@ impl Live {
             .collect();
         self.status.screen = page.screen().map(str::to_owned);
         self.page = Some(page.clone());
+        self.view = request.view.clone();
         self.is_photo = has_photos(&plugin.manifest, &request.data);
     }
 }
@@ -208,11 +231,18 @@ pub fn note(live: &Mutex<Live>, report: &Report) {
             ..
         } => live.drawn(page, plugin, request),
         Report::List { buttons: line, .. } => live.status.buttons = buttons(&live.panel, line),
-        Report::Showing { fast } => {
+        Report::Busy(is_busy) => live.is_busy = *is_busy,
+        Report::Showing { fast, is_own } => {
             live.status.drawing = Some(live.time(*fast).as_secs_f64().round() as u32);
+            live.draws_own = *is_own;
+            live.began = Instant::now();
+            live.has_code |= is_own;
         }
-        Report::Shown { .. }
-        | Report::Trouble {
+        Report::Shown { .. } => {
+            live.status.drawing = None;
+            live.has_code = live.draws_own;
+        }
+        Report::Trouble {
             topic: Topic::Panel,
             cause: Some(_),
             ..

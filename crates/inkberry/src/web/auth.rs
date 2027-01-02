@@ -11,12 +11,14 @@ use ring::rand::{SecureRandom, SystemRandom};
 use serde::{Deserialize, Serialize};
 
 const CODES: u64 = 100_000_000;
-const DIGITS: usize = 8;
+pub const DIGITS: usize = 8;
 /// How long a code counts that does not last as long as its picture.
 const CODE_TIME: Duration = Duration::from_secs(10 * 60);
 /// How many wrong tries end a code for the address they come from, and for everyone.
 const TRIES_EACH: u32 = 5;
 const TRIES: u32 = 20;
+/// Of the name of a computer, in letters.
+const LONGEST_NAME: usize = 40;
 /// Between two codes for strangers. It doubles with each.
 const SHORTEST_PAUSE: Duration = Duration::from_secs(60);
 const LONGEST_PAUSE: Duration = Duration::from_secs(60 * 60);
@@ -176,13 +178,26 @@ impl Auth {
         Ask::New
     }
 
-    /// Gives the token for the cookie. `browser` is the User-Agent, of which the name is made;
-    /// `old` the cookie that the phone still has, whose entry is replaced.
+    /// Lets a browser in. `browser` is its User-Agent, of which the name is made.
     pub fn sign_in(
         &mut self,
         digits: &str,
         from: IpAddr,
         browser: &str,
+        old: Option<&str>,
+        now: Duration,
+        today: Option<Date>,
+    ) -> Result<String, Denied> {
+        self.let_in(digits, from, device(browser), old, now, today)
+    }
+
+    /// Gives the token for the cookie. `name` gets a number from the second one on; `old` is the
+    /// cookie that the phone still has, whose entry is replaced.
+    pub fn let_in(
+        &mut self,
+        digits: &str,
+        from: IpAddr,
+        name: &str,
         old: Option<&str>,
         now: Duration,
         today: Option<Date>,
@@ -202,7 +217,7 @@ impl Auth {
         self.code = None;
         self.next = Duration::ZERO;
         self.pause = SHORTEST_PAUSE;
-        Ok(self.add(browser, old, today))
+        Ok(self.add(name, old, today))
     }
 
     /// The phone, and whether its day has changed, which is worth saving.
@@ -230,7 +245,7 @@ impl Auth {
     }
 
     /// Adds a phone and gives its token.
-    fn add(&mut self, browser: &str, old: Option<&str>, today: Option<Date>) -> String {
+    fn add(&mut self, name: &str, old: Option<&str>, today: Option<Date>) -> String {
         if let Some(old) = old.map(hash) {
             self.phones.retain(|phone| phone.hash != old);
         }
@@ -246,23 +261,45 @@ impl Auth {
         self.phones.push(Phone {
             id: last.unwrap_or_default() + 1,
             hash: hash(&token),
-            name: self.free_name(browser),
+            name: self.free_name(name),
             since: today,
             seen: today,
         });
         token
     }
 
-    /// The kind of device, with a number from the second one on.
-    fn free_name(&self, browser: &str) -> String {
-        let mut devices = DEVICES.into_iter();
-        let device = devices.find(|device| browser.contains(device));
-        let device = device.unwrap_or("Browser");
-        let numbered = (2..).map(|number| format!("{device} {number}"));
-        let mut names = [device.to_owned()].into_iter().chain(numbered);
+    /// The name, with a number from the second one on.
+    fn free_name(&self, name: &str) -> String {
+        let numbered = (2..).map(|number| format!("{name} {number}"));
+        let mut names = [name.to_owned()].into_iter().chain(numbered);
         let is_free = |name: &String| self.phones.iter().all(|phone| phone.name != *name);
         names.find(is_free).expect("there is always a next number")
     }
+}
+
+/// The kind of device that a User-Agent names.
+fn device(browser: &str) -> &'static str {
+    let mut devices = DEVICES.into_iter();
+    let device = devices.find(|device| browser.contains(device));
+    device.unwrap_or("Browser")
+}
+
+/// What a computer is called whose assistants come in. It says its name itself, so only the usual
+/// signs are taken. Without any, it is the kind of device, as for a browser.
+pub fn computer(name: &str, browser: &str) -> String {
+    let is_usual = |sign: &char| sign.is_alphanumeric() || " -_.".contains(*sign);
+    let usual: String = name.chars().filter(is_usual).collect();
+    let usual: String = usual.trim().chars().take(LONGEST_NAME).collect();
+    let name = match usual.contains(char::is_alphanumeric) {
+        true => usual.trim(),
+        false => device(browser),
+    };
+    format!("{name} (AI)")
+}
+
+/// Those of a code as somebody has typed it, whatever stands between them.
+pub fn digits(typed: &str) -> String {
+    typed.chars().filter(char::is_ascii_digit).collect()
 }
 
 pub(crate) fn random<const LENGTH: usize>() -> [u8; LENGTH] {

@@ -18,6 +18,7 @@ Inkberry turns an e-ink panel and a Raspberry Pi into a quiet picture on the wal
 - **Three looks and [11 languages](docs/translating.md),** on a panel that hangs lying or upright.
 - **Quick:** a Raspberry Pi Zero 2 W prepares a picture in about 0.2 seconds. The panel then needs 10 to 20 seconds to show it.
 - **Keeps going:** without the internet the last data stay, and one broken plugin does not stop the others.
+- **Works with your AI assistant:** say "put the weather on the panel", "write: back at six". [One line installs the skill](docs/control.md#with-an-ai-assistant) for Claude Code, Codex, Cursor and others.
 - **Private:** the board asks only [the services that you use](docs/phone.md#whom-the-board-asks). At every plugin by somebody else you see what it may do, before you install it.
 
 ## From any phone or computer
@@ -39,7 +40,7 @@ Inkberry has no app: its pages open in the browser of an iPhone, an Android phon
 - **Tasks:** a list that everybody at home can edit, ticked off with a button
 - **Note:** a few words that are on the panel as soon as you send them
 
-These six are always there. **Many more are one press away:** news, departures, launches of rockets, prices, sport, the smart home. On the phone, open **Plugins** and **More plugins**, find what you like and press **Install**. Each card shows a picture and says what the plugin may do and whether it needs a key. You can also [look at all of them on GitHub](https://github.com/v-murygin/inkberry-plugins).
+These six are always there. **Many more are one press away:** news, departures, launches of rockets, prices, sport, the smart home. On the phone, open **Plugins** and **More plugins**, find what you like and press **Install**. Each card shows a picture, and "What it may do" says what it asks for and whether it needs a key. You can also [look at all of them on GitHub](https://github.com/v-murygin/inkberry-plugins).
 
 <details>
 <summary><b>See the plugins</b> (scroll sideways)</summary>
@@ -105,6 +106,7 @@ cargo run -p inkberry -- dev crates/inkberry/starter/list.toml   # then open htt
 - [Install](docs/install.md): the card, the installer, updates, problems
 - [Move to Inkberry](docs/move.md): bring your plugins and settings from another program, such as InkyPi, with an AI assistant
 - [Use it from the phone](docs/phone.md): plugins, hours, photos, privacy
+- [Control it from a computer](docs/control.md): with an AI assistant, in a terminal or from your own program
 - [Choose, write and share plugins](https://github.com/v-murygin/inkberry-plugins): a repository of their own, with guides
 - [What a plugin can use](docs/plugins/): the reference and the looks
 - [Translate](docs/translating.md): improve a text or add a language, without programming

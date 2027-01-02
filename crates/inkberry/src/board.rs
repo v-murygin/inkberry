@@ -287,6 +287,7 @@ pub fn run(
             states: states.clone(),
             photos: photos(folder, &setup),
             due: BTreeMap::new(),
+            resting: BTreeSet::new(),
             taken_over: None,
             data: folder.to_owned(),
             system: board.system,
@@ -522,27 +523,33 @@ impl Ways {
         Links {
             now: Box::new(move || clock.now()),
             send: link(ways, |ways, event| ways.tell(Message::Event(event))),
-            change: link(ways, |ways, (edit, answer)| {
-                ways.order(Order::Edit(Box::new(edit), answer));
+            change: link(ways, |ways, (edits, drawn, answer)| {
+                ways.order(Order::Edit(edits, drawn, answer));
             }),
-            enter: link(ways, |ways, (screen, entry, answer)| {
+            enter: link(ways, |ways, (screen, entry, drawn, answer)| {
                 ways.tell(Message::Entry {
                     screen,
                     entry,
+                    drawn,
                     answer,
                 });
             }),
-            upload: link(ways, |ways, (screen, held, answer)| {
+            ask: link(ways, |ways, (command, answer)| {
+                ways.tell(Message::Ask { command, answer });
+            }),
+            upload: link(ways, |ways, (screen, held, drawn, answer)| {
                 ways.tell(Message::Upload {
                     screen,
                     held,
+                    drawn,
                     answer,
                 });
             }),
-            remove_photo: link(ways, |ways, (screen, name, answer)| {
+            remove_photo: link(ways, |ways, (screen, name, drawn, answer)| {
                 ways.tell(Message::RemovePhoto {
                     screen,
                     name,
+                    drawn,
                     answer,
                 });
             }),
@@ -877,6 +884,7 @@ fn reporter(
             }
             Report::Photos(photos) => lock(&shared.state).photos = (*photos).clone(),
             Report::Due(due) => lock(&shared.state).due = (*due).clone(),
+            Report::Rest(resting) => lock(&shared.state).resting = (*resting).clone(),
             Report::Told(address) => {
                 if let Some(boot) = boot.clone() {
                     let address = (*address).to_owned();
@@ -929,9 +937,11 @@ fn describe(report: Report, buttons: &[String]) -> Option<String> {
         | Report::Trouble { .. }
         | Report::Calendars { .. }
         | Report::List { .. }
+        | Report::Busy(_)
         | Report::Entered { .. }
         | Report::Photos(_)
         | Report::Due(_)
+        | Report::Rest(_)
         | Report::Told(_) => return None,
     })
 }

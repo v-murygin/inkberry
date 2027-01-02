@@ -43,7 +43,8 @@ html:not(.js) .take :is(.do, .drop) { display: none; }
 .kinds a { display: flex; align-items: center; gap: .4rem; min-height: 2.75rem; padding: 0 .9rem; border: 1.5px solid var(--edge); border-radius: .35rem; color: var(--ink); font-weight: 600; text-decoration: none; }
 .kinds a:hover { border-color: var(--berry); } .kinds [aria-current] { border-color: var(--berry); background: var(--berry); color: var(--on-berry); } .kinds [aria-current] small { color: inherit; }
 /* What a plugin of the list may do, in one paragraph. */
-.can { margin: .5rem 0 0; padding: 0; list-style: none; font-size: .9375rem; line-height: 1.4; } .can li { display: inline; overflow-wrap: anywhere; } .can li:not(:last-child)::after { content: "\a0· "; color: var(--quiet); } .can .key { font-weight: 650; }
+.more { display: block; font-size: .9rem; } .more + .why + form .do { margin-top: 0; }
+.may-do { border-top-color: var(--berry); } .offers .can { margin: .5rem 0 0; padding: 0; list-style: none; line-height: 1.4; } .offers .can li { display: block; padding: .35rem 0; overflow-wrap: anywhere; } .can li + li { border-top: 1px solid var(--line); } .can .key { font-weight: 650; }
 .pages { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem; margin-top: 2rem; }
 .sees .first { margin-top: 0; }
 @media (min-width: 45em) { .kinds { mask: none; } .kinds ul { flex-wrap: wrap; padding-right: 0; } }
