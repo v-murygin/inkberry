@@ -16,7 +16,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use super::changes::{edit, no_such_plugin, said, save, wrong};
-use super::{MOMENT, answer, look, read, refuse};
+use super::{MOMENT, look, read, refuse, word};
 use crate::web::Connection;
 use crate::web::live::lock;
 use crate::web::site::Site;
@@ -81,23 +81,29 @@ async fn add_photo(
     request: Request,
 ) -> Result<Response, Response> {
     let mut pieces = Pieces::new(&connection, request);
-    // Elsewhere it waits for its turn.
-    let is_on_panel = {
-        let live = lock(&site.live);
-        live.page.as_ref().is_some_and(|page| page.name() == id)
+    // Others wait for their turn, but the plugin itself can come on the panel with its first one.
+    let is_first = {
+        let state = lock(&site.state);
+        state.photos.get(&id).is_some_and(Vec::is_empty)
     };
-    if is_on_panel && let Err(answer) = site.take_turn() {
+    if is_first && let Err(answer) = site.take_turn() {
         pieces.drain().await;
         return Err(answer);
     }
-    let taken = take(&site, &connection, &id, &mut pieces).await;
+    let (word, drawn) = word();
+    let word = is_first.then_some(word);
+    let taken = take(&site, &connection, &id, word, &mut pieces).await;
     let name = taken.map_err(|(status, key)| {
-        if is_on_panel {
+        if is_first {
             site.give_turn_back();
         }
         not_taken(status, key)
     })?;
-    Ok(answer(json!({ "result": "saved", "id": id, "name": name })))
+    let draws = match is_first {
+        true => site.hear(drawn).await,
+        false => Some(false),
+    };
+    Ok(said(&site, draws, json!({ "id": id, "name": name })))
 }
 
 /// `key`: as a page gets it.

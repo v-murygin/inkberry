@@ -11,13 +11,16 @@ use inkberry_core::data::{PhotoFacts, Shared};
 use inkberry_core::job::JobError;
 use inkberry_core::settings::Screen;
 
-use super::{Loop, Message, Report};
+use super::{Asker, Loop, Message, Report, Word};
 use crate::job;
 use crate::photos::{Held, Photos, Refusal};
 use crate::web::site::Answer;
 
 /// By the screen's id, in the order of adding.
 type Names = BTreeMap<String, Vec<String>>;
+
+/// The screen of an upload, with its `drawn` and `answer`.
+type Taking = (String, Option<Word>, Answer<Result<String, Refusal>>);
 
 pub(super) struct Album {
     /// See `Outside::data`.
@@ -27,13 +30,14 @@ pub(super) struct Album {
     /// The content of the last `Report::Due`.
     due: BTreeMap<String, String>,
     uploads: VecDeque<Upload>,
-    /// Whose upload is being taken in: the screen, and who waits for the name.
-    taking: Option<(String, Answer<Result<String, Refusal>>)>,
+    /// Whose upload is being taken in.
+    taking: Option<Taking>,
 }
 
 pub(super) struct Upload {
     pub screen: String,
     pub held: Held,
+    pub drawn: Option<Word>,
     pub answer: Answer<Result<String, Refusal>>,
 }
 
@@ -187,7 +191,7 @@ impl Loop {
 
     fn take_in(&mut self, photos: Photos, upload: Upload) {
         self.is_working = true;
-        self.album.taking = Some((upload.screen, upload.answer));
+        self.album.taking = Some((upload.screen, upload.drawn, upload.answer));
         let (program, held, now) = (self.program.clone(), upload.held, (self.clock)().wall);
         self.start(
             move |sender| {
@@ -205,9 +209,11 @@ impl Loop {
 
     pub(super) fn taken(&mut self, result: Result<String, Refusal>) {
         let effects = self.renew_photos();
-        if let Some((screen, answer)) = self.album.taking.take() {
+        if let Some((screen, drawn, answer)) = self.album.taking.take() {
             // Its folder may have been removed in this moment.
             let is_there = self.shows_photos(&screen);
+            let drawn = drawn.filter(|_| is_there && result.is_ok());
+            self.askers.extend(drawn.map(Asker::Program));
             answer(if is_there { result } else { Err(Refusal::Gone) });
         }
         self.carry_out(effects);

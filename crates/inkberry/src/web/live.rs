@@ -65,6 +65,8 @@ pub struct Live {
     pub has_code: bool,
     /// Whether the panel draws Home or a notice, or did so last.
     draws_own: bool,
+    /// When the last refresh began.
+    began: Instant,
     /// Whether the page is one with a photo.
     is_photo: bool,
 }
@@ -144,6 +146,7 @@ impl Live {
             is_busy: false,
             has_code: false,
             draws_own: false,
+            began: Instant::now(),
             is_photo: false,
             panel,
         }
@@ -168,6 +171,12 @@ impl Live {
             soften(&mut picture, self.panel.palette);
         }
         mem::replace(&mut self.picture, picture)
+    }
+
+    /// What is left of the refresh that runs now.
+    pub fn left(&self) -> Duration {
+        let whole = self.status.drawing.unwrap_or_default();
+        Duration::from_secs(whole.into()).saturating_sub(self.began.elapsed())
     }
 
     fn time(&self, fast: bool) -> Duration {
@@ -226,6 +235,7 @@ pub fn note(live: &Mutex<Live>, report: &Report) {
         Report::Showing { fast, is_own } => {
             live.status.drawing = Some(live.time(*fast).as_secs_f64().round() as u32);
             live.draws_own = *is_own;
+            live.began = Instant::now();
             live.has_code |= is_own;
         }
         Report::Shown { .. } => {

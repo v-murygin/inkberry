@@ -218,6 +218,18 @@ class Asking(Case):
         text = self.refused("failed", "next")["text"]
         self.assertEqual(text, "Look at `status`. `add` adds one. Ask with `connect`, then "
                                "`connect --code`.")
+        # Word for word as the board says them.
+        for text, own in [
+            ('No plugin for this is in the list. POST /api/plugins with {"plugin": "note"} adds one.',
+             "No plugin for this is in the list. `add note` adds one."),
+            ("No place chosen. POST /api/panel with a `place` sets one for all plugins.",
+             "No place chosen. `panel --place` sets one for all plugins."),
+            ("No calendar connected. POST /api/calendars connects one.",
+             "No calendar connected. `calendar` connects one."),
+            ("No photos yet. POST /api/photos/{id} adds one.", "No photos yet. `photo` adds one."),
+        ]:
+            self.board.says("POST /api/command", (409, {"error": "needs_setup", "text": text}))
+            self.assertEqual(self.refused("needs_setup", "next")["text"], own)
 
     def test_waits_only_while_the_panel_is_busy(self):
         self.sign_in()
@@ -375,6 +387,8 @@ class Commands(Case):
         self.refused("bad_request", "plugin", "house", "--set", "a")
         self.refused("bad_request", "plugin", "house", "--hours", "6")
         self.refused("bad_request", "plugin", "house", "--always", "--days", "sat")
+        answer = self.refused("bad_request", "plugin", "house", "--days", "sat,Sunday")
+        self.assertIn("--days takes mon,", answer["text"])
         self.sends("/api/plugins/a%2F..%2Fb/delete", {}, "delete", "a/../b")
 
     def test_keys_stand_in_no_command(self):
@@ -464,8 +478,13 @@ class Installing(Case):
         self.assertEqual(short[3], broken)
 
         self.board.says("POST /api/catalog", {"store": "here", "plugins": []})
-        self.done("catalog", "--now")
+        self.assertNotIn("text", self.done("catalog", "--now"))
         self.assertEqual(self.board.bodies("/api/catalog")[-1:], [{}])
+
+    def test_an_empty_catalog_says_why(self):
+        for store in ["loading", "silent", "newer", "none"]:
+            self.board.says("GET /api/catalog", {"store": store, "plugins": []})
+            self.assertIn("store", self.done("catalog", "football")["text"])
 
     def test_what(self):
         path = "/api/install"
@@ -502,6 +521,13 @@ class Installing(Case):
         (self.home / "rates.zip").write_bytes(b"PK as it is")
         self.done("install", "rates.zip")
         self.assertEqual(self.file_of(*self.board.asked[-1][2:]), b"PK as it is")
+        secret = folder / "secret"
+        secret.write_text("")
+        secret.chmod(0)
+        if not os.access(secret, os.R_OK):  # the administrator of a container reads everything
+            answer = self.refused("no_such_file", "install", "./rates")
+            self.assertIn("secret", answer["text"])
+        secret.unlink()
         (folder / "plugin.toml").unlink()
         self.refused("bad_request", "install", "./rates")
 

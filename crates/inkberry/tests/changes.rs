@@ -517,6 +517,26 @@ fn a_change_says_what_comes_of_it() {
     assert_eq!(json(&change())["result"], "saved");
 }
 
+/// One calendar, as a text. All of them are the empty list, as on the page.
+#[test]
+fn a_calendar_can_be_a_text() {
+    let world = world();
+    for (sent, kept) in [
+        (json!("Work"), json!(["Work"])),
+        (json!(""), json!([])),
+        (json!(["Family", "Work"]), json!([])),
+    ] {
+        let body = json!({ "settings": { "shown": sent } });
+        done(&world, "/api/plugins/house", &body);
+        assert_eq!(screen(&world, "house").settings["shown"], kept, "{sent}");
+    }
+    let only_family = |settings: &mut Settings| settings.calendars.truncate(1);
+    only_family(&mut world.state.lock().unwrap().setup.settings);
+    let body = json!({ "settings": { "shown": "Family" } });
+    done(&world, "/api/plugins/house", &body);
+    assert_eq!(screen(&world, "house").settings["shown"], json!([]));
+}
+
 /// Otherwise an assistant would say that all is well, and the plugin would stay empty.
 #[test]
 fn a_key_that_goes_with_its_address_is_named() {
@@ -575,6 +595,11 @@ fn what_cannot_be_is_refused() {
         ),
         (
             json!({ "settings": { "shown": ["Wrok"] } }),
+            "settings.shown",
+            "unknown",
+        ),
+        (
+            json!({ "settings": { "shown": "Wrok" } }),
             "settings.shown",
             "unknown",
         ),
@@ -651,11 +676,9 @@ fn what_cannot_be_is_refused() {
         assert!(!text.contains("k3y") && !text.contains("1234567"), "{text}");
     }
     let unknown = json!({ "plugin": "nobody" });
-    expect_error(
-        &post(&world, "/api/plugins", &unknown),
-        404,
-        "no_such_plugin",
-    );
+    let answer = post(&world, "/api/plugins", &unknown);
+    let text = expect_error(&answer, 404, "no_such_plugin");
+    assert!(text.contains("POST /api/install "), "{text}");
     expect_error(
         &post(&world, "/api/plugins", &json!({})),
         400,
@@ -895,6 +918,14 @@ fn a_new_note_replaces_the_old_one() {
     assert_eq!(said["replaced"], "Back at six");
     assert_eq!(states(&world)["note"]["message"]["text"], "Back at\nseven");
 
+    // The panel can show the same all the same, and that uses up nothing.
+    for (draws, result) in [(Some(false), "saved"), (None, "pending")] {
+        *world.draws.lock().unwrap() = draws;
+        for _ in 0..if draws.is_some() { 10 } else { 1 } {
+            assert_eq!(write(json!({ "text": "Back at\nseven" }))["result"], result);
+        }
+    }
+
     *world.entered.lock().unwrap() = Ok(false);
     let said = write(json!({ "text": null }));
     let cleared = json!({ "result": "saved", "id": "note", "replaced": "Back at\nseven" });
@@ -934,6 +965,17 @@ fn a_note_needs_one_plugin() {
         let body = json!({ "text": "x", "id": id });
         expect_error(&post(&world, "/api/note", &body), 404, "no_such_plugin");
     }
+    let screens = world.state.lock().unwrap().setup.settings.screens.clone();
+    world.state.lock().unwrap().setup.settings.screens.clear();
+    for (address, body, plugin) in [
+        ("/api/note", json!({ "text": "x" }), "note"),
+        ("/api/tasks", json!({ "add": ["x"] }), "tasks"),
+    ] {
+        let text = expect_error(&post(&world, address, &body), 404, "no_such_plugin");
+        let helps = format!("POST /api/plugins with {{\"plugin\": \"{plugin}\"}} adds one.");
+        assert!(text.contains(&helps), "{text}");
+    }
+    world.state.lock().unwrap().setup.settings.screens = screens;
     // Any plugin into which people write can be meant.
     let second = Screen {
         id: "door".to_owned(),

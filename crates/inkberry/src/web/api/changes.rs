@@ -22,7 +22,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Value, json};
 use tokio::time::timeout;
 
-use super::{PATIENCE, answer, look, read, refuse, whole_seconds};
+use super::{PATIENCE, answer, look, no_clock, read, refuse, whole_seconds, word};
 use crate::fetch::places::Found;
 use crate::web::live::lock;
 use crate::web::pages::Visit;
@@ -91,12 +91,7 @@ pub(super) fn refused(visit: &Visit, refusal: &Refusal) -> Response {
                 .to_owned(),
         ),
         Refusal::NotSaved(_) => ("not_saved", visit.text("refused.card")),
-        Refusal::NoClock => (
-            "no_clock",
-            "The board does not know the time yet. It comes from the network, or from a phone that \
-             opens the pages."
-                .to_owned(),
-        ),
+        Refusal::NoClock => return no_clock(),
         Refusal::Gone => return no_such_plugin(),
     };
     refuse(status(refusal), error, text, None)
@@ -134,10 +129,16 @@ fn writes<'a>(
     match list[..] {
         [its] => Ok(its),
         [] => {
-            let text = format!(
-                "No such plugin in the list takes this. GET /api/status shows those with `{what}`. \
-                 POST /api/plugins adds one: {{\"plugin\": \"{what}\"}}."
-            );
+            let text = match id {
+                Some(_) => format!(
+                    "No plugin in the list with this id takes this. GET /api/status shows those \
+                     with `{what}`."
+                ),
+                None => format!(
+                    "No plugin for this is in the list. POST /api/plugins with {{\"plugin\": \
+                     \"{what}\"}} adds one."
+                ),
+            };
             Err(refuse(StatusCode::NOT_FOUND, "no_such_plugin", text, None))
         }
         _ => {
@@ -149,8 +150,7 @@ fn writes<'a>(
     }
 }
 
-/// Sends what is written, and says whether the panel draws. None: it takes longer, because the plugin
-/// is being drawn just now.
+/// Sends what is written, and says whether the panel draws. None: it takes longer.
 async fn enter(
     site: &Site,
     visit: &Visit,
@@ -158,8 +158,15 @@ async fn enter(
     entry: Entry,
 ) -> Result<Option<bool>, Response> {
     site.take_turn()?;
-    let entered = timeout(PATIENCE, site.enter(id.to_owned(), entry)).await;
-    let draws = entered.ok().transpose().map_err(|refusal| {
+    let (word, drawn) = word();
+    let draws = async {
+        match site.enter_with(id.to_owned(), entry, Some(word)).await {
+            Ok(true) => Ok(drawn.await.ok()), // the picture can be the same all the same
+            other => other.map(Some),
+        }
+    };
+    let draws = timeout(PATIENCE, draws).await.unwrap_or(Ok(None));
+    let draws = draws.map_err(|refusal| {
         site.give_turn_back();
         refused(visit, &refusal)
     })?;
@@ -270,35 +277,22 @@ async fn write_tasks(
     Ok(said(&site, draws, json!({ "id": screen.id })))
 }
 
-/// Makes the changes one after the other. Gives the id of a new plugin and whether the panel draws.
+/// Makes all changes or none. Gives the id of a new plugin and whether the panel draws.
 pub(super) async fn save(
     site: &Site,
     visit: &Visit,
     edits: Vec<Edit>,
 ) -> Result<(Option<String>, Option<bool>), Response> {
-    let (mut new, mut draws) = (None, Some(false));
     if edits.is_empty() {
-        return Ok((new, draws));
+        return Ok((None, Some(false)));
     }
     site.take_turn()?;
-    for edit in edits {
-        let saved = site.save(edit).await.map_err(|refusal| {
-            if draws == Some(false) {
-                site.give_turn_back();
-            }
-            refused(visit, &refusal)
-        })?;
-        new = new.or(saved.screen);
-        draws = match (draws, saved.draws) {
-            (Some(true), _) | (_, Some(true)) => Some(true),
-            (None, _) | (_, None) => None,
-            _ => Some(false),
-        };
-    }
-    if draws == Some(false) {
+    let (word, drawn) = word();
+    let saved = site.change(edits, Some(word)).await.map_err(|refusal| {
         site.give_turn_back();
-    }
-    Ok((new, draws))
+        refused(visit, &refusal)
+    })?;
+    Ok((saved.screen, site.hear(drawn).await))
 }
 
 /// A change of what is there now.
@@ -442,7 +436,8 @@ async fn add(
         return Err(refuse(StatusCode::BAD_REQUEST, "bad_request", text, None));
     };
     if !lock(&site.state).plugins.contains_key(&plugin) {
-        let text = "There is no plugin with this id on the board.";
+        let text = "There is no plugin with this id on the board. POST /api/install reads one from \
+                    the store.";
         return Err(refuse(StatusCode::NOT_FOUND, "no_such_plugin", text, None));
     }
     set(&site, &headers, &uri, None, plugin, wishes).await
@@ -676,7 +671,13 @@ fn wished(
     for (key, value) in wishes.settings {
         let value = match (kind(&key), value) {
             (Some(SettingKind::Address), Value::String(typed)) => form::address(&typed).into(),
-            (Some(SettingKind::Calendar), Value::Array(names)) => {
+            (Some(SettingKind::Calendar), names @ (Value::Array(_) | Value::String(_))) => {
+                // A text is one of them, or none. That stands in old settings, so the core takes it.
+                let names = match names {
+                    Value::Array(names) => names,
+                    name if name == "" => Vec::new(),
+                    name => vec![name],
+                };
                 let names: Option<Vec<_>> = names.iter().map(Value::as_str).collect();
                 let all = &state.setup.settings;
                 let names = names.filter(|its| its.iter().all(|its| all.calendar(its).is_some()));

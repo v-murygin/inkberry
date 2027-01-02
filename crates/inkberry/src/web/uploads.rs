@@ -30,7 +30,7 @@ use super::pages::{self, photo_page};
 use super::site::{JSON, Site, status};
 use crate::fetch::escape_all;
 use crate::photos::{self, Held, MOST_BYTES, Photos};
-use crate::run::{Draft, Subject};
+use crate::run::{Draft, Subject, Word};
 
 /// How many come at once. Each has a place from its first byte to the answer.
 pub(super) const PLACES: usize = 2;
@@ -68,7 +68,7 @@ async fn upload(
     request: Request,
 ) -> Response {
     let mut pieces = Pieces::new(&connection, request);
-    match take(&site, &connection, &screen, &mut pieces).await {
+    match take(&site, &connection, &screen, None, &mut pieces).await {
         Ok(name) => {
             let added = json!({ "name": name, "page": photo_page(&screen, &name) }).to_string();
             (StatusCode::CREATED, [(CONTENT_TYPE, JSON)], added).into_response()
@@ -77,11 +77,12 @@ async fn upload(
     }
 }
 
-/// Takes in the photo that is on its way. Gives its name.
+/// Takes in the photo that is on its way. Gives its name. `drawn` as in `Message::Upload`.
 pub(super) async fn take(
     site: &Site,
     connection: &Connection,
     screen: &str,
+    drawn: Option<Word>,
     pieces: &mut Pieces,
 ) -> Result<String, Refused> {
     let (held, place) = match hold(site, screen, pieces).await {
@@ -97,7 +98,7 @@ pub(super) async fn take(
         drop(place);
         let _ = answer.send(result); // the phone may have gone
     });
-    (site.links.upload)((screen.to_owned(), held, answer));
+    (site.links.upload)((screen.to_owned(), held, drawn, answer));
     match timeout(connection.limits.answer, answered).await {
         Ok(Ok(result)) => result.map_err(|refusal| refused(&refusal)),
         _ => Err(FAILED),

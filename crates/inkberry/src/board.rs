@@ -523,23 +523,25 @@ impl Ways {
         Links {
             now: Box::new(move || clock.now()),
             send: link(ways, |ways, event| ways.tell(Message::Event(event))),
-            change: link(ways, |ways, (edit, answer)| {
-                ways.order(Order::Edit(Box::new(edit), answer));
+            change: link(ways, |ways, (edits, drawn, answer)| {
+                ways.order(Order::Edit(edits, drawn, answer));
             }),
-            enter: link(ways, |ways, (screen, entry, answer)| {
+            enter: link(ways, |ways, (screen, entry, drawn, answer)| {
                 ways.tell(Message::Entry {
                     screen,
                     entry,
+                    drawn,
                     answer,
                 });
             }),
             ask: link(ways, |ways, (command, answer)| {
                 ways.tell(Message::Ask { command, answer });
             }),
-            upload: link(ways, |ways, (screen, held, answer)| {
+            upload: link(ways, |ways, (screen, held, drawn, answer)| {
                 ways.tell(Message::Upload {
                     screen,
                     held,
+                    drawn,
                     answer,
                 });
             }),

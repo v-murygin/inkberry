@@ -354,16 +354,38 @@ fn a_program_adds_photos() {
     }
 }
 
-/// Only where the new photo can come on the panel at once.
+/// A plugin comes on the panel with its first photo. Others beside it change nothing there.
 #[test]
-fn photos_on_the_panel_count_as_changes() {
+fn only_a_first_photo_counts_as_a_change() {
     let world = with_inputs("photos-that-count");
-    let is_taken = || world.post("/api/photos/photos", "a").status == StatusCode::OK;
-    assert!((0..10).all(|_| is_taken()));
+    let send = || world.post("/api/photos/photos", "a");
     world.live.lock().unwrap().page = Some(Page::Screen("photos".to_owned()));
-    assert_eq!((0..10).filter(|_| is_taken()).count(), 5);
-    let answer = world.post("/api/photos/photos", "a");
-    expect_error(&answer, 429, "too_soon");
+    for _ in 0..10 {
+        assert_eq!(done(&send())["result"], "saved");
+    }
+    let empty = || {
+        let state = &mut *world.state.lock().unwrap();
+        state.photos.insert("photos".to_owned(), Vec::new());
+    };
+    empty();
+    *world.draws.lock().unwrap() = Some(false);
+    for _ in 0..10 {
+        assert_eq!(done(&send())["result"], "saved");
+    }
+    *world.draws.lock().unwrap() = Some(true);
+    for _ in 0..5 {
+        let said = done(&send());
+        assert_eq!(
+            (&said["result"], &said["seconds"]),
+            (&json!("drawing"), &json!(19))
+        );
+    }
+    expect_error(&send(), 429, "too_soon");
+    expect_error(
+        &world.post("/api/photos/nobody", "a"),
+        404,
+        "no_such_plugin",
+    );
 }
 
 fn paused() -> Runtime {

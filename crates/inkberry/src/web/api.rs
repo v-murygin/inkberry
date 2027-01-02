@@ -19,7 +19,7 @@ use axum::middleware::{Next, from_fn};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Extension, Router};
-use inkberry_core::app::{Command, Obstacle};
+use inkberry_core::app::{Command, Obstacle, Page, missing};
 use inkberry_core::image::Palette;
 use inkberry_core::manifest::InputKind;
 use inkberry_core::settings::Screen;
@@ -38,6 +38,7 @@ use super::{Connection, whole};
 use crate::plugins::action_label;
 use crate::problems::{Problem, Topic, touches};
 use crate::release::own_version;
+use crate::run::Word;
 
 /// More than a code and a name need.
 const LARGEST_ACCESS: usize = 1024;
@@ -129,6 +130,12 @@ fn no_panel() -> Response {
     refuse(StatusCode::SERVICE_UNAVAILABLE, "no_panel", text, None)
 }
 
+fn no_clock() -> Response {
+    let text = "The board does not know the time yet. It comes from the network, or from a phone that \
+                opens the pages.";
+    refuse(StatusCode::SERVICE_UNAVAILABLE, "no_clock", text, None)
+}
+
 async fn no_such_route(method: Method, OriginalUri(uri): OriginalUri) -> Response {
     let text = format!("There is no {method} {}.", uri.path());
     refuse(StatusCode::NOT_FOUND, "no_such_route", text, None)
@@ -169,6 +176,7 @@ async fn connect(
     if lacks_panel {
         return no_panel();
     }
+    let time = time + lock(&site.live).left(); // the code comes after it
     match site.ask_for_code(connection.from, &headers) {
         Ask::New => answer(json!({ "result": "asked", "seconds": whole_seconds(time) })),
         Ask::Shown => answer(json!({ "result": "shown" })),
@@ -260,6 +268,13 @@ async fn status(Of(site): Of<Arc<Site>>, headers: HeaderMap, uri: Uri) -> Respon
         }
         words
     });
+    // Two kinds of data can lack the same.
+    let problems = problems.fold(Vec::new(), |mut all, its| {
+        if !all.contains(&its) {
+            all.push(its);
+        }
+        all
+    });
     let (width, height) = setup.panel.whole();
     answer(json!({
         "api": VERSION,
@@ -275,7 +290,7 @@ async fn status(Of(site): Of<Arc<Site>>, headers: HeaderMap, uri: Uri) -> Respon
         "drawing": is_busy,
         "panel_failed": state.problems.iter().any(|its| its.topic == Topic::Panel),
         "plugins": plugins.collect::<Vec<_>>(),
-        "problems": problems.collect::<Vec<_>>(),
+        "problems": problems,
     }))
 }
 
@@ -336,7 +351,24 @@ fn why(visit: &Visit, screen: &Screen) -> String {
     let its = |topic: &&Problem| touches(topic, &state.setup).contains(&screen.id);
     let problem = || Some(problem(state.problems.iter().find(its)?, state, LANG).what);
     let why = visit.lacks(screen).or_else(problem);
-    why.unwrap_or_else(|| "It has nothing to show at the moment.".to_owned())
+    why.unwrap_or_else(|| {
+        let text = match state.setup.plugins.contains_key(&screen.plugin) {
+            true => "It has nothing to show at the moment.",
+            false => "Its plugin is not on the board. Install it first.",
+        };
+        text.to_owned()
+    })
+}
+
+/// What gives a plugin what it lacks before it can be shown.
+fn helps(visit: &Visit, screen: &Screen) -> Option<&'static str> {
+    let setup = &visit.state.setup;
+    let missing = missing(&setup.settings, screen, setup.plugins.get(&screen.plugin)?);
+    Some(match (missing.place, missing.calendars) {
+        (true, _) => " POST /api/panel with a `place` sets one for all plugins.",
+        (_, true) => " POST /api/calendars connects one.",
+        _ => " POST /api/photos/{id} adds one.",
+    })
 }
 
 /// The picture on the panel, a PNG file, unless it has the code: it would go to the maker of the
@@ -413,6 +445,29 @@ impl Site {
         let interval = lock(&self.state).setup.panel.min_interval;
         lock(&self.bucket).give_back(interval);
     }
+
+    /// Waits until it is sure whether the panel draws for a change that has a turn. None: that takes
+    /// longer.
+    async fn hear(&self, drawn: oneshot::Receiver<bool>) -> Option<bool> {
+        let lacks_panel = lock(&self.state).lacks_panel();
+        let draws = match lacks_panel {
+            true => Some(false),
+            false => timeout(PATIENCE, drawn).await.ok().and_then(Result::ok),
+        };
+        if draws == Some(false) {
+            self.give_turn_back();
+        }
+        draws
+    }
+}
+
+/// What the loop says by it comes out at the other end.
+fn word() -> (Word, oneshot::Receiver<bool>) {
+    let (word, drawn) = oneshot::channel();
+    let word = |draws| {
+        let _ = word.send(draws); // nobody may wait any more
+    };
+    (Box::new(word), drawn)
 }
 
 /// Exactly one of them.
@@ -453,7 +508,12 @@ async fn command(
     if lock(&site.state).lacks_panel() {
         return Err(no_panel());
     }
-    site.take_turn()?;
+    site.take_turn().map_err(|too_soon| {
+        // What is wrong now is wrong after the wait, too.
+        let wrong = unknown(&site, &order);
+        let explain = |why| explain(&look(&site, &headers, &uri), &order, why, MOMENT);
+        wrong.map_or(too_soon, explain)
+    })?;
     let command = match &order {
         Order::Show(id) => Command::Show(id.clone()),
         Order::Next(_) => Command::Next,
@@ -475,10 +535,13 @@ async fn command(
         explain(&look(&site, &headers, &uri), &order, why, rest)
     })?;
     let mut said = json!({ "result": "unchanged", "id": done.page.name() });
-    if done.draws {
-        let time = lock(&site.state).setup.refresh_time();
-        said["result"] = "drawing".into();
-        said["seconds"] = whole_seconds(time).into();
+    match done.draws {
+        true => {
+            let time = lock(&site.state).setup.refresh_time();
+            said["result"] = "drawing".into();
+            said["seconds"] = whole_seconds(time).into();
+        }
+        false => site.give_turn_back(),
     }
     if let Some(stays) = done.stays {
         said["stays_minutes"] = json!(stays.map(|time| whole_seconds(time).div_ceil(60)));
@@ -486,23 +549,46 @@ async fn command(
     Ok(answer(said))
 }
 
+/// Whether a command names what is not there, as `App` would say it.
+fn unknown(site: &Site, order: &Order) -> Option<Obstacle> {
+    let (page, is_busy) = {
+        let live = lock(&site.live);
+        (live.page.clone(), live.is_busy)
+    };
+    let setup = &lock(&site.state).setup;
+    match order {
+        Order::Show(id) => {
+            let mut screens = setup.settings.screens.iter();
+            let is_there = screens.any(|screen| screen.id == *id);
+            (!is_there).then_some(Obstacle::NoSuchScreen)
+        }
+        Order::Press(id) if !is_busy => {
+            let plugin = page.as_ref().and_then(Page::screen);
+            let plugin = plugin.and_then(|id| setup.screen(id));
+            let mut actions = plugin.iter().flat_map(|(_, manifest)| &manifest.actions);
+            let is_there = actions.any(|action| action.id == *id);
+            (!is_there).then_some(Obstacle::NoSuchAction)
+        }
+        _ => None,
+    }
+}
+
 /// Why nothing comes of a command. `rest`: how long the panel is still busy.
 fn explain(visit: &Visit, order: &Order, obstacle: Obstacle, rest: Duration) -> Response {
     let why = match order {
         Order::Show(id) => {
             let mut screens = visit.state.setup.settings.screens.iter();
-            screens.find(|its| its.id == *id).map(|its| why(visit, its))
+            screens.find(|its| its.id == *id).map(|its| {
+                let why = why(visit, its);
+                let helps = (obstacle == Obstacle::NeedsSetup).then(|| helps(visit, its));
+                let helps = helps.flatten().unwrap_or_default();
+                format!("{}.{helps}", why.trim_end_matches('.'))
+            })
         }
         _ => None,
     };
-    let why = why.map(|why| format!("{}.", why.trim_end_matches('.')));
     let (status, error, text) = match obstacle {
-        Obstacle::NoClock => (
-            StatusCode::SERVICE_UNAVAILABLE,
-            "no_clock",
-            "The board does not know the time yet. It comes from the network, or from a phone that \
-             opens the pages.",
-        ),
+        Obstacle::NoClock => return no_clock(),
         Obstacle::NoSuchScreen => (
             StatusCode::NOT_FOUND,
             "no_such_plugin",

@@ -63,9 +63,8 @@ pub enum Message {
         setup: Box<Setup>,
         plugins: Plugins,
         states: Option<BTreeMap<String, Map>>,
-        /// Takes whether the picture on the panel changes. Dropped if that is not known. See
-        /// `draws`.
-        answer: Option<Word>,
+        /// Hears whether the picture on the panel changes.
+        answer: Option<Asker>,
     },
     /// From the thread of a job.
     Drawn {
@@ -93,7 +92,10 @@ pub enum Message {
     Entry {
         screen: String,
         entry: Entry,
-        /// Takes whether the panel draws, once the entry is saved.
+        /// For a program, which hears by it whether the panel draws after all. Dropped if `answer`
+        /// says that it does not.
+        drawn: Option<Word>,
+        /// Takes whether the panel is to draw, once the entry is saved.
         answer: Answer<Result<bool, Refusal>>,
     },
     /// What a program wants.
@@ -106,6 +108,8 @@ pub enum Message {
     Upload {
         screen: String,
         held: Held,
+        /// As for `Entry`.
+        drawn: Option<Word>,
         /// Takes its name.
         answer: Answer<Result<String, PhotoRefusal>>,
     },
@@ -136,14 +140,23 @@ pub enum Message {
     Stop,
 }
 
-type Word = Box<dyn FnOnce(bool) + Send>;
+/// Takes whether the panel draws. Dropped if nobody knows.
+pub type Word = Box<dyn FnOnce(bool) + Send>;
+
+/// Who waits to hear whether a change has the panel draw.
+pub enum Asker {
+    /// Hears it as soon as another picture is to be made, see `draws`.
+    Page(Word),
+    /// Hears it when the picture is made, which can be the same as before.
+    Program(Word),
+}
 
 /// How long a page waits to hear whether its change draws.
 const PAGE_WAITS: Duration = Duration::from_secs(2);
 
 /// The `answer` of `Message::Setup`. `then` gets what the loop says, or None after 2 seconds and if
 /// the loop does not know.
-pub fn draws(then: impl FnOnce(Option<bool>) + Send + 'static) -> Word {
+pub fn draws(then: impl FnOnce(Option<bool>) + Send + 'static) -> Asker {
     let (answer, answered) = channel();
     let then = Arc::new(Mutex::new(Some(then)));
     let its = then.clone();
@@ -158,9 +171,9 @@ pub fn draws(then: impl FnOnce(Option<bool>) + Send + 'static) -> Word {
     {
         then(None); // the change counts all the same
     }
-    Box::new(move |draws| {
+    Asker::Page(Box::new(move |draws| {
         let _ = answer.send(draws); // it may be too late
-    })
+    }))
 }
 
 /// A picture that does not go to the panel.
@@ -374,7 +387,7 @@ pub fn run(
             frame: None,
             shown: None,
             is_busy: false,
-            asker: None,
+            askers: Vec::new(),
             frames: start_display(scope, outside.display, sender.clone()),
             auth: outside.auth,
             host: outside.name,
@@ -416,6 +429,9 @@ type List = (
     Vec<(String, String)>,
 );
 
+/// `drawn` and `answer` of an entry.
+type Writer = (Option<Word>, Answer<Result<bool, Refusal>>);
+
 struct Loop {
     app: App,
     plugins: Plugins,
@@ -443,7 +459,7 @@ struct Loop {
     /// What the colours of the panel look like in photos.
     colors: Vec<[u8; 3]>,
     /// Who waits for what comes of an entry, by its number.
-    entries: BTreeMap<u64, Answer<Result<bool, Refusal>>>,
+    entries: BTreeMap<u64, Writer>,
     /// The same for the commands of programs.
     asks: BTreeMap<u64, Answer<Result<Done, Obstacle>>>,
     /// Of an entry or a command.
@@ -456,8 +472,8 @@ struct Loop {
     shown: Option<(u64, u64, Turn)>,
     /// From the decision to draw something for the panel until that is there.
     is_busy: bool,
-    /// Wants to know whether the last setup changes the picture on the panel.
-    asker: Option<Word>,
+    /// Want to know whether what has changed changes the picture on the panel.
+    askers: Vec<Asker>,
     /// To the display, each with how the panel hangs and whether to use the fast mode.
     frames: Sender<(Frame, Turn, bool)>,
     auth: Arc<Mutex<Auth>>,
@@ -514,7 +530,7 @@ impl Loop {
                 self.setups += 1;
                 self.missing.clear(); // everything that is missing is fetched again
                 (self.report)(Report::Missing(&self.missing));
-                self.asker = answer;
+                self.askers.extend(answer);
                 let mut effects = self.decide(Event::Setup { setup, states });
                 effects.extend(self.renew_photos());
                 let had_calendars = self.data.calendars.is_some();
@@ -523,7 +539,6 @@ impl Loop {
                     self.report_calendars();
                 }
                 self.carry_out(effects);
-                self.answer_asker();
                 self.end_old_troubles();
             }
             Message::Drawn {
@@ -535,13 +550,11 @@ impl Loop {
             } => {
                 (self.is_working, self.is_busy) = (false, false);
                 self.drawn(&page, step, &request, result, took);
-                self.answer_asker();
                 self.go_on();
             }
             Message::Shown { fast, result } => {
                 self.is_busy = false;
                 self.shown(fast, result);
-                self.answer_asker();
             }
             Message::Fetched {
                 feed,
@@ -553,11 +566,12 @@ impl Loop {
             Message::Entry {
                 screen,
                 entry,
+                drawn,
                 answer,
             } => {
                 self.last_number += 1;
                 let number = self.last_number;
-                self.entries.insert(number, answer);
+                self.entries.insert(number, (drawn, answer));
                 self.tell(Event::Entry {
                     number,
                     screen,
@@ -573,10 +587,12 @@ impl Loop {
             Message::Upload {
                 screen,
                 held,
+                drawn,
                 answer,
             } => self.upload(Upload {
                 screen,
                 held,
+                drawn,
                 answer,
             }),
             Message::Taken(result) => {
@@ -607,6 +623,7 @@ impl Loop {
             }),
             Message::Stop => {}
         }
+        self.answer_askers();
     }
 
     /// Starts the next short process if none runs: the panel's first, then uploads, then drafts.
@@ -710,13 +727,18 @@ impl Loop {
                         (self.report)(Report::Showing { fast, is_own });
                         let turn = self.app.setup().settings.rotation;
                         let _ = self.frames.send((frame, turn, fast)); // its thread lives as long as the loop
+                        for asker in self.askers.drain(..) {
+                            asker.hear(true);
+                        }
                     }
                 }
                 Effect::Light(on) => (self.report)(Report::Light(on)),
                 Effect::Blink(blink) => (self.report)(Report::Blink(blink)),
                 Effect::Fetch(feed) => self.start_fetch(feed),
                 Effect::Entered { number, result } => {
-                    if let Some(answer) = self.entries.remove(&number) {
+                    if let Some((drawn, answer)) = self.entries.remove(&number) {
+                        let drawn = drawn.filter(|_| result == Ok(true));
+                        self.askers.extend(drawn.map(Asker::Program));
                         (self.report)(Report::Entered { answer, result });
                     }
                 }
@@ -764,11 +786,14 @@ impl Loop {
             request: Arc::new(request),
             shown,
         };
-        if let Some(answer) = self.asker.take() {
+        let is_page = |asker: &mut Asker| matches!(asker, Asker::Page(_));
+        let pages: Vec<_> = self.askers.extract_if(.., is_page).collect();
+        if !pages.is_empty() {
             let print = fingerprint(&job.request, step);
             let turn = self.app.setup().settings.rotation;
             let is_same = |(_, shown, before): (u64, u64, Turn)| (shown, before) == (print, turn);
-            answer(!self.shown.is_some_and(is_same));
+            let draws = !self.shown.is_some_and(is_same);
+            pages.into_iter().for_each(|asker| asker.hear(draws));
         }
         match self.is_working {
             true => self.next = Some(job),
@@ -918,11 +943,12 @@ impl Loop {
     }
 
     /// Without another job the picture stays, unless something is still on its way.
-    fn answer_asker(&mut self) {
-        if self.is_busy || self.asker.is_none() {
+    fn answer_askers(&mut self) {
+        if self.is_busy || self.askers.is_empty() {
             return;
         }
         let has_clock = (self.clock)().wall.is_some();
+        let may_draw = self.app.is_busy();
         let setup = self.app.setup();
         let screens = setup.settings.screens.iter();
         let screens = screens.filter_map(|screen| setup.screen(&screen.id));
@@ -932,11 +958,14 @@ impl Loop {
             let has_come = self.app.has_data(&feed) || self.missing.contains_key(&feed);
             !has_come
         });
-        if let Some(answer) = self.asker.take()
-            && has_clock
-            && !awaits
-        {
-            answer(false);
+        for asker in mem::take(&mut self.askers) {
+            match &asker {
+                _ if !has_clock => {}
+                // It has the time to wait for the data of the picture.
+                Asker::Program(_) if may_draw => self.askers.push(asker),
+                Asker::Page(_) if awaits => {}
+                _ => asker.hear(false),
+            }
         }
     }
 
@@ -1079,6 +1108,13 @@ impl Loop {
             Some((_, manifest)) if manifest.id != screen => format!("{} `{screen}`", manifest.id),
             _ => screen.to_owned(),
         }
+    }
+}
+
+impl Asker {
+    fn hear(self, draws: bool) {
+        let (Asker::Page(word) | Asker::Program(word)) = self;
+        word(draws);
     }
 }
 
@@ -1391,7 +1427,7 @@ mod tests {
             frame: None,
             shown: None,
             is_busy: false,
-            asker: None,
+            askers: Vec::new(),
             frames: channel().0,
             auth: Arc::new(Mutex::new(Auth::new(Vec::new()))),
             host: "inkberry".to_owned(),

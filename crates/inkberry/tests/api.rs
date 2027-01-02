@@ -60,6 +60,12 @@ fn a_program_asks_for_a_code() {
     assert_eq!(json(&answer), json!({ "result": "asked", "seconds": 10 }));
     assert_eq!(world.calls(), [code(true)]);
 
+    // It comes after what the panel draws now.
+    let busy = self::world();
+    begin(&busy.live, false);
+    let answer = post(&busy, "/api/connect", "{}");
+    assert_eq!(json(&answer), json!({ "result": "asked", "seconds": 29 }));
+
     show_code(&world);
     assert_eq!(json(&connect()), json!({ "result": "shown" }));
     assert_eq!(world.calls(), [code(false)], "it stays a little longer");
@@ -448,7 +454,11 @@ fn the_status_says_why_a_plugin_cannot_be_shown() {
         state.setup.plugins.remove("today");
         Arc::make_mut(&mut state.plugins).remove("today");
     }
-    assert_eq!(rests("today"), "It has nothing to show at the moment.");
+    let missing = rests("today");
+    assert_eq!(missing, "Its plugin is not on the board. Install it first.");
+    *world.done.lock().unwrap() = Err(Obstacle::NothingToShow);
+    let answer = command(&world, r#"{"show": "today"}"#);
+    assert_eq!(expect_error(&answer, 409, "nothing_to_show"), missing);
     assert_eq!(plugin(&status(&world), "today")["title"], "today");
 }
 
@@ -462,6 +472,19 @@ fn the_status_names_what_is_wrong() {
     for part in ["what", "meanwhile"] {
         assert!(problem[part].as_str().unwrap().ends_with('.'), "{problem}");
     }
+
+    // The forecast and the air lack the same.
+    let world = self::world();
+    let missing = |feed| Problem {
+        topic: Topic::Data(feed),
+        cause: Cause::new(Kind::Setting, "the settings have no place"),
+        since: None,
+        kept: None,
+    };
+    let problems = [Feed::Weather(None), Feed::Air(None)].map(missing).into();
+    world.state.lock().unwrap().problems = problems;
+    let found = status(&world);
+    assert_eq!(found["problems"].as_array().unwrap().len(), 1, "{found:#}");
 }
 
 /// An assistant hands on what it reads to whoever makes it.
@@ -664,7 +687,25 @@ fn a_command_says_why_nothing_comes_of_it() {
     *world.done.lock().unwrap() = Err(Obstacle::NeedsSetup);
     world.state.lock().unwrap().setup.settings.place = None;
     let text = expect_error(&command(&world, WEATHER), 409, "needs_setup");
-    assert_eq!(text, "No place chosen.");
+    let place = "No place chosen. POST /api/panel with a `place` sets one for all plugins.";
+    assert_eq!(text, place);
+    let world = with_calendars();
+    *world.done.lock().unwrap() = Err(Obstacle::NeedsSetup);
+    world.state.lock().unwrap().setup.settings.calendars.clear();
+    let text = expect_error(
+        &command(&world, r#"{"show": "calendar"}"#),
+        409,
+        "needs_setup",
+    );
+    assert!(text.contains("POST /api/calendars"), "{text}");
+    let world = with_inputs("needs-photos");
+    *world.done.lock().unwrap() = Err(Obstacle::NeedsSetup);
+    let text = expect_error(
+        &command(&world, r#"{"show": "photos"}"#),
+        409,
+        "needs_setup",
+    );
+    assert!(text.contains("POST /api/photos/"), "{text}");
 }
 
 /// A loop of an assistant would have it flash for hours.
@@ -702,8 +743,28 @@ fn the_panel_is_not_drawn_all_the_time() {
         expect_error(&command(&world, WEATHER), 409, "busy");
         expect_error(&command(&world, "{}"), 400, "bad_request");
     }
+    // And so does what the panel shows already.
+    *world.done.lock().unwrap() = done.clone().map(|done| Done {
+        draws: false,
+        ..done
+    });
+    for _ in 0..10 {
+        assert_eq!(json(&command(&world, WEATHER))["result"], "unchanged");
+    }
     *world.done.lock().unwrap() = done;
     assert!(is_drawn() && !is_drawn());
+
+    // A mistake is said at once, and not after the wait.
+    world.calls();
+    show(&world, Page::Screen("weather".to_owned()));
+    for (body, error) in [
+        (r#"{"show": "nobody"}"#, "no_such_plugin"),
+        (r#"{"press": "nothing"}"#, "no_such_button"),
+    ] {
+        expect_error(&command(&world, body), 404, error);
+    }
+    expect_error(&command(&world, r#"{"press": "switch"}"#), 429, "too_soon");
+    assert_eq!(world.calls(), []);
 
     // There are never more than five.
     pass(&world, 100_000);

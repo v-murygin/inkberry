@@ -77,7 +77,7 @@ An error has a status of 400 or more and says what to do:
 
 Errors that only one address has stand beside it.
 
-**How often.** A refresh takes long and flashes, so all programs together have five at once, and one more comes back after each pause that the panel wants between two refreshes, mostly 3 minutes. After that the answer is `too_soon`, and nothing is done. What is refused does not count, and neither do buttons and the pages. So put several changes into one.
+**How often.** A refresh takes long and flashes, so all programs together have five at once, and one more comes back after each pause that the panel wants between two refreshes, mostly 3 minutes. After that the answer is `too_soon`, and nothing is done. What draws nothing does not count, such as what is refused or `unchanged`, and neither do buttons and the pages. So put several changes into one.
 
 ### Connect
 
@@ -90,7 +90,7 @@ Errors that only one address has stand beside it.
 {"result": "asked", "seconds": 15}
 ```
 
-The code is on the panel after about so many seconds. `{"result": "shown"}`: one that counts is there already. Errors: `too_soon` (429), `no_panel` (503).
+The code is on the panel after about so many seconds, with what is left of a refresh that runs now. `{"result": "shown"}`: one that counts is there already. Errors: `too_soon` (429), `no_panel` (503).
 
 **`POST /api/access`** gives the access for these digits. It needs none either. A space between the digits does no harm. `name` is that of the computer and may be left out.
 
@@ -194,18 +194,18 @@ A command never takes the place of a press or of another command. Errors, 409 if
 |---|---|
 | `busy` | the panel gets another picture, or somebody holds a button; try again after `retry_after` |
 | `nothing_to_show` | the plugin has nothing to show, or the button nothing to do |
-| `needs_setup` | the plugin needs a place, a calendar or photos first |
+| `needs_setup` | the plugin needs a place, a calendar or photos first; `text` says what gives it one |
 | `failed` | the plugin cannot be drawn; `problems` in the status say why |
 | `replaced` | something else came first, such as a press on the frame, or the plugin left the list. Look at the status before trying again: a button that was pressed may have done its work |
 | `no_such_plugin`, `no_such_button` (404) | there is none with this `id`, or the button belongs to a plugin that is not on the panel |
 
 ### Change
 
-Each of these addresses changes only what the body names, and everything else stays. All of a body is one change, and the board checks it as it checks the pages. The answer has one of these as `result`:
+Each of these addresses changes only what the body names, and everything else stays. All of a body is one change, and the board checks it as it checks the pages. The answer comes when the new picture is made, and has one of these as `result`:
 
 - `drawing`: saved, and the panel shows the change after about `seconds`.
-- `saved`: saved, and the panel does not change now.
-- `pending`, with the status 202: taken, but it is not known yet when the panel shows it. The status tells.
+- `saved`: saved, and the panel does not draw now. It shows something else, or exactly this already.
+- `pending`, with the status 202: taken, but after 30 seconds there is no picture yet, because its data are on their way or the panel was busy. The status tells.
 
 Errors that all of them have:
 
@@ -288,7 +288,7 @@ Errors that all of them have:
 
 - What a panel or a plugin does not have is missing, such as `light`, `looks` or `units`.
 - `hours` is `null` for a plugin that comes whenever nothing else is scheduled. `name`, `place` and `units` are `null` if the plugin has none of its own and takes that of its kind or of the panel.
-- The `type` of a setting is `bool`, `text`, `date` (`"2027-06-19"`, or `""`), `choice` (the `id` of an option), `calendar` (a list with the names of calendars; `[]` is all of them), `address` or `secret`.
+- The `type` of a setting is `bool`, `text`, `date` (`"2027-06-19"`, or `""`), `choice` (the `id` of an option), `calendar` (a list with the names of calendars; `[]` is all of them; one name can also be sent as a text), `address` or `secret`.
 - `needs`: the setting counts only while the one with this `key` has one of these `values`.
 - **Keys never come back.** Of a `secret` there is only `is_set`, and of a calendar only its name.
 - `certificate` is there if the device of the plugin shows one that nobody has agreed to. See `trust` below.
@@ -399,7 +399,7 @@ A calendar with a name and a password, a file or holidays can only be connected 
 {"result": "saved", "id": "photos", "name": "1767000000.png"}
 ```
 
-It counts as a refresh only if the plugin is on the panel. Errors: `too_large` (413), `not_a_picture` (415), `damaged` (422), `too_many` (409), `card_full` (507), `busy` (409).
+Only the first photo of a plugin can be `drawing`, if nothing else has anything to show, and only then it counts as a refresh. Errors: `too_large` (413), `not_a_picture` (415), `damaged` (422), `too_many` (409), `card_full` (507), `busy` (409).
 
 ### Install
 

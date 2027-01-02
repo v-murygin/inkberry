@@ -28,7 +28,7 @@ use inkberry::others::{self, Follow, From, Host, Offer, Place, Repo, Source, Sta
 use inkberry::photos;
 use inkberry::plugins::{Plugin, Plugins, open_beside};
 use inkberry::problems::{Cause, Kind, Problem, Topic};
-use inkberry::run::Subject;
+use inkberry::run::{Subject, Word};
 use inkberry::system::System;
 use inkberry::themes;
 use inkberry::web::auth::{Auth, Phone};
@@ -144,6 +144,8 @@ pub struct World {
     pub saved: Arc<Mutex<Result<Saved, Refusal>>>,
     /// What comes of the next entries.
     pub entered: Arc<Mutex<Result<bool, Refusal>>>,
+    /// Whether the panel draws after entries and photos for which it is to do so. None: nobody says it.
+    pub draws: Arc<Mutex<Option<bool>>>,
     /// What comes of the next commands of programs.
     pub done: Arc<Mutex<Result<Done, Obstacle>>>,
     /// What comes of the next photos: their name.
@@ -338,6 +340,13 @@ pub fn picture() -> Vec<u8> {
     })
 }
 
+/// As the loop does it. None: it does not know.
+fn tell(drawn: Option<Word>, draws: Option<bool>) {
+    if let (Some(drawn), Some(draws)) = (drawn, draws) {
+        drawn(draws);
+    }
+}
+
 impl World {
     pub fn new(setup: Setup) -> World {
         let calls = Arc::new(Mutex::new(Vec::new()));
@@ -368,6 +377,8 @@ impl World {
             move |call| calls.lock().unwrap().push(call)
         };
         let entered = Arc::new(Mutex::new(Ok(true)));
+        let draws = Arc::new(Mutex::new(Some(true)));
+        let (draws_entry, draws_photo) = (draws.clone(), draws.clone());
         let done = Arc::new(Mutex::new(Ok(Done {
             page: Page::Screen("weather".to_owned()),
             draws: true,
@@ -442,14 +453,20 @@ impl World {
         let links = Links {
             now: Box::new(move || *time.lock().unwrap()),
             send: Box::new(move |event| send(Call::Send(event))),
-            change: Box::new(move |(edit, answer)| {
-                change(Call::Change(edit.clone()));
+            change: Box::new(move |(edits, drawn, answer)| {
                 let mut result = result.lock().unwrap().clone();
+                for edit in &edits {
+                    change(Call::Change(edit.clone()));
+                }
                 if result.is_ok() && makes.load(Ordering::SeqCst) {
                     let setup = &mut board.lock().unwrap().setup;
-                    match edit.apply(setup, &langs(), &themes::names()) {
-                        Ok(settings) => {
-                            let old = mem::replace(&mut setup.settings, settings).screens;
+                    let made = edits.into_iter().try_fold(setup.clone(), |mut made, edit| {
+                        made.settings = edit.apply(&made, &langs(), &themes::names())?;
+                        Ok(made)
+                    });
+                    match made {
+                        Ok(made) => {
+                            let old = mem::replace(&mut setup.settings, made.settings).screens;
                             let mut ids = setup.settings.screens.iter().map(|its| &its.id);
                             let new = ids.find(|id| old.iter().all(|its| its.id != **id)).cloned();
                             result = result.map(|saved| Saved {
@@ -460,9 +477,13 @@ impl World {
                         Err(refusal) => result = Err(refusal),
                     }
                 }
-                change_later(Box::new(move || answer(result)));
+                let draws = result.as_ref().ok().and_then(|saved| saved.draws);
+                change_later(Box::new(move || {
+                    answer(result);
+                    tell(drawn, draws);
+                }));
             }),
-            enter: Box::new(move |(id, entry, answer)| {
+            enter: Box::new(move |(id, entry, drawn, answer)| {
                 enter(Call::Enter(id.clone(), entry.clone()));
                 let mut result = its_result.lock().unwrap().clone();
                 if result.is_ok() && enters.load(Ordering::SeqCst) {
@@ -474,14 +495,19 @@ impl World {
                     let done = input::enter(its, manifest, &settings, entry, now);
                     result = done.and(result);
                 }
-                enter_later(Box::new(move || answer(result)));
+                let draws = *draws_entry.lock().unwrap();
+                let draws = draws.filter(|_| result == Ok(true));
+                enter_later(Box::new(move || {
+                    answer(result);
+                    tell(drawn, draws);
+                }));
             }),
             ask: Box::new(move |(command, answer)| {
                 asks(Call::Ask(command));
                 let result = comes_of_it.lock().unwrap().clone();
                 ask_later(Box::new(move || answer(result)));
             }),
-            upload: Box::new(move |(id, _, answer)| {
+            upload: Box::new(move |(id, _, drawn, answer)| {
                 upload(Call::Upload(id.clone()));
                 let result = name.lock().unwrap().clone();
                 if let Ok(name) = &result
@@ -490,7 +516,11 @@ impl World {
                     let photos = &mut wall.lock().unwrap().photos;
                     photos.entry(id).or_default().push(name.clone());
                 }
-                upload_later(Box::new(move || answer(result)));
+                let draws = draws_photo.lock().unwrap().filter(|_| result.is_ok());
+                upload_later(Box::new(move || {
+                    answer(result);
+                    tell(drawn, draws);
+                }));
             }),
             remove_photo: Box::new(move |(id, name, answer)| {
                 remove(Call::RemovePhoto(id.clone(), name.clone()));
@@ -648,6 +678,7 @@ impl World {
             now,
             saved,
             entered,
+            draws,
             done,
             uploaded,
             is_real,

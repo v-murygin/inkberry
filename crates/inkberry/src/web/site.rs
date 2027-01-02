@@ -49,7 +49,7 @@ use crate::photos::{self, Held};
 use crate::plugins::{Plugins, Refused};
 use crate::problems::{Kind, Problem, Topic};
 use crate::release::{Version, own_version};
-use crate::run::{Draft, Subject};
+use crate::run::{Draft, Subject, Word};
 use crate::system::{PATIENCE, System, Wish};
 
 /// Pairs of address and content, as they stand below `pages`.
@@ -205,9 +205,16 @@ type Link<A> = Box<dyn Fn(A) + Send + Sync>;
 /// What a search for places finds.
 pub type Search = Result<Vec<Found>, String>;
 
-/// Each begins with the id of a screen.
-pub type Entering = (String, Entry, Answer<Result<bool, Refusal>>);
-pub type Uploading = (String, Held, Answer<Result<String, photos::Refusal>>);
+/// With a `Word`, as a program asks, the answer says nothing of the panel.
+pub type Changing = (Vec<Edit>, Option<Word>, Answer<Result<Saved, Refusal>>);
+/// Each begins with the id of a screen. The `Word` is that of `Message::Entry` and its like.
+pub type Entering = (String, Entry, Option<Word>, Answer<Result<bool, Refusal>>);
+pub type Uploading = (
+    String,
+    Held,
+    Option<Word>,
+    Answer<Result<String, photos::Refusal>>,
+);
 pub type Removing = (String, String, Answer<Result<(), String>>);
 
 /// What a program wants.
@@ -229,8 +236,8 @@ pub type Uninstalling = (String, Answer<Result<(), NoPlugin>>);
 pub struct Links {
     pub now: Box<dyn Fn() -> Now + Send + Sync>,
     pub send: Link<Event>,
-    /// Answers after `State` has the change.
-    pub change: Link<(Edit, Answer<Result<Saved, Refusal>>)>,
+    /// Makes all of these changes or none. Answers after `State` has them.
+    pub change: Link<Changing>,
     /// What somebody has typed or chosen for a screen. Answers whether the panel draws, after it is
     /// saved.
     pub enter: Link<Entering>,
@@ -699,15 +706,19 @@ pub(super) async fn take_back(site: Arc<Site>) {
 
 impl Site {
     pub async fn save(&self, edit: Edit) -> Result<Saved, Refusal> {
-        let (answer, answered) = oneshot::channel();
-        let answer = Box::new(|result| drop(answer.send(result))); // the phone may have gone
-        (self.links.change)((edit, answer));
-        let nobody = Refusal::NotSaved("nobody has answered".to_owned());
-        let mut saved = answered.await.unwrap_or(Err(nobody))?;
+        let mut saved = self.change(vec![edit], None).await?;
         if lock(&self.state).lacks_panel() {
             saved.draws = Some(false);
         }
         Ok(saved)
+    }
+
+    pub async fn change(&self, edits: Vec<Edit>, drawn: Option<Word>) -> Result<Saved, Refusal> {
+        let (answer, answered) = oneshot::channel();
+        let answer = Box::new(|result| drop(answer.send(result))); // the phone may have gone
+        (self.links.change)((edits, drawn, answer));
+        let nobody = Refusal::NotSaved("nobody has answered".to_owned());
+        answered.await.unwrap_or(Err(nobody))
     }
 
     /// Changes what a form says, and sends what was typed into its plugin. A mistake in one of the
@@ -778,9 +789,19 @@ impl Site {
     /// Sends what somebody has typed or chosen for a screen. Gives whether the panel draws, after it
     /// is saved.
     pub async fn enter(&self, screen: String, entry: Entry) -> Result<bool, Refusal> {
+        self.enter_with(screen, entry, None).await
+    }
+
+    /// The same with the `drawn` of `Message::Entry`.
+    pub async fn enter_with(
+        &self,
+        screen: String,
+        entry: Entry,
+        drawn: Option<Word>,
+    ) -> Result<bool, Refusal> {
         let (answer, answered) = oneshot::channel();
         let answer = Box::new(|result| drop(answer.send(result))); // the phone may have gone
-        (self.links.enter)((screen, entry, answer));
+        (self.links.enter)((screen, entry, drawn, answer));
         let nobody = Refusal::NotSaved("nobody has answered".to_owned());
         let draws = answered.await.unwrap_or(Err(nobody))?;
         Ok(draws && !lock(&self.state).lacks_panel())

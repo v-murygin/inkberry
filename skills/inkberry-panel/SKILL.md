@@ -15,7 +15,7 @@ python3 "/FULL/PATH/OF/THIS/SKILL/scripts/inkberry-panel.py" status
 
 One command in one call, always written the same way, without pipes, `&&` or `cd`: then one permission of the person covers them all. Below, `status` stands for this whole line. `COMMAND --help` has every option.
 
-It prints one JSON object. Exit code 0: done, or `"result": "pending"`, which means that it is on its way. 1: not done, `error` says why and `text` what to do. Never say that something is on the panel if the answer was an error.
+It prints one JSON object. Exit code 0: done. With `"result": "saved"` or `"unchanged"` the panel does not draw now, and with `"pending"` nobody knows yet: look at `status` before you say that it is there. 1: not done, `error` says why and `text` what to do. Never say that something is on the panel if the answer was an error.
 
 ## 1. Begin with `status`
 
@@ -41,22 +41,24 @@ It has what is on the panel (`on_panel`), and for every plugin in the list its `
 | "Not today", "I do not want to see it any more" | `plugin weather --rest yes`, `plugin weather --out yes` |
 | "Change every half hour", "tasks first" | `schedule --every 30 --order tasks` |
 | "Change the look, the city, the team" | `setup ID` first, then `plugin ID` with `--look`, `--view`, `--name`, `--place`, `--units` and `--set KEY=VALUE` |
+| "We live in Berlin" | `panel --place Berlin`, for all plugins; `plugin ID --place` only for one that shows another town |
 | "In German", "it hangs upside down" | `panel --lang de`, `panel --rotation 180`; `setup` shows what there is |
-| "Show this photo" | `photo FILE`. A plugin with photos has to be in the list: `add photos`. Then `show photos` |
+| "Show this photo" | `photo FILE`, then `show photos` |
 | "My club's calendar" | `calendar "Club" LINK` |
 | "Show the football table" | section 3 |
 | "Update it", "switch it off" | `system`, `system update`, `system restart`, `system off` |
 
-- A note has at most 160 characters and takes the place of everything else for an hour. It replaces the one that is there, whoever has written it. The old text is in `replaced`: tell the person.
+- **Notes, tasks and photos need their plugin in the list.** If it is not in the status, run `add note`, `add tasks` or `add photos` first.
+- A note has at most 160 characters, and no emoji: the panel leaves them out without a word. It takes the place of everything else for an hour. It replaces the one that is there, whoever has written it. The old text is in `replaced`: tell the person.
 - **Settings:** read `setup ID` before you set anything. Each has a `key`, a `label`, and its `options`. Boxes are `true` or `false`, calendars a list such as `--set 'calendar=["Club"]'`, everything else is text. An empty `--name ""`, `--place ""` or `--units ""` takes away what is set.
 - **A place with several answers** (`several`): choose the one in `places` that the person means, or ask, and send its `place` whole: `--place '{"name": …}'`.
 - **A photo** may have 6 MB and 2 million pixels. Make a copy about as large as the panel first (`width` and `height` in the status), for example with `sips -Z 800` on a Mac. Nothing can be written over it: a picture with text is one that you draw yourself.
 
 ## 3. What no plugin in the list shows
 
-1. `catalog football table` looks through the store and what is on the board, also with several words. Search in English. Without words it names them all.
+1. `catalog football table` looks through the store and what is on the board, also with several words. Search in English. Without words it names them all. If the answer has a `text`, the store could not be read: do what it says, and do not conclude that there is no such plugin.
 2. `install ID` only reads the plugin. It also takes the link of a plugin on GitHub, GitLab or Codeberg, or a folder or ZIP file with a slash in its path: `install ./rates`.
-3. **Tell the person what it `may` do,** each sentence in `allow` (devices at home that it asks), and whether it needs a key. If `looked_through` is false, also that nobody has checked it. Go on only after a yes: `install ID --agree SHA256`, with the `sha256` of that answer.
+3. **Tell the person what it `may` do,** what `closed` says, each sentence in `allow` (devices at home that it asks), and whether it needs a key. If `looked_through` is false, also that nobody has checked it. Go on only after a yes: `install ID --agree SHA256`, with the `sha256` of that answer.
 4. `add ID` puts it into the list, with the same options as `plugin`. Then `setup ID`, set what is missing, and look at `picture` after `show ID`.
 
 If the store has none: for one time, draw a picture and send it with `photo`. For good, make a plugin with the skill `inkberry-plugin` (`npx skills add v-murygin/inkberry-plugins`), and install it from its folder.

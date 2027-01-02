@@ -31,9 +31,10 @@ ACCESS = Path.home() / ".config" / "inkberry-panel" / "access.json"
 # Where a board is that nobody has given another name.
 USUAL = "inkberry.local"
 PORT = 8080
-# In seconds: to reach the board, for its answer, and to wait in all while the panel is busy.
+# In seconds: to reach the board, for its answer, which it gives within a minute, and to wait in all
+# while the panel is busy.
 REACH = 10
-ANSWER = 40
+ANSWER = 60
 PATIENCE = 60
 # As the board has them: `is_home` and `HOME_ENDINGS` in crates/core/src/home.rs, and `MOST_BYTES` of a
 # photo.
@@ -46,6 +47,14 @@ HOME_NETWORKS = [
     )
 ]
 LARGEST_PHOTO = 6 << 20
+DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+# Why an empty catalog does not mean that there is no such plugin.
+NO_STORE = {
+    "loading": "The list of the store is still loading. Ask again in a moment.",
+    "silent": "The store does not answer, so its plugins are missing here. Try again later.",
+    "newer": "The store needs a newer Inkberry, so its plugins are missing here. Update the board.",
+    "none": "This Inkberry was built without a store. Plugins come by a link or from a folder.",
+}
 # Of an entry in the catalog, when nobody has searched.
 SHORT = ("id", "title", "about", "installed", "update", "withdrawn", "problem")
 
@@ -140,11 +149,16 @@ def unreachable(address: str, error: OSError) -> Refusal:
 def own_words(answer: dict) -> dict:
     """Programs hear of addresses from the board, and people here of commands."""
 
-    def command(route: re.Match) -> str:
-        name = {"access": "connect --code", "plugins": "add"}.get(route[1], route[1])
-        return f"`{name}`"
+    names = {
+        "access": "connect --code", "plugins": "add", "calendars": "calendar", "photos": "photo",
+    }
 
-    return {**answer, "text": re.sub(r"(?:GET|POST) /api/(\w+)", command, answer.get("text", ""))}
+    def command(route: re.Match) -> str:
+        name, plugin, field = names.get(route[1], route[1]), route[2], route[3]
+        return f"`{name}{' ' + plugin if plugin else ''}{' --' + field if field else ''}`"
+
+    route = r'(?:GET|POST) /api/(\w+)(?:/{id})?(?: with {"plugin": "(\w+)"}| with a `(\w+)`)?'
+    return {**answer, "text": re.sub(route, command, answer.get("text", ""))}
 
 
 def request(address, method, path, body=b"", kind="application/json", access=None):
@@ -431,7 +445,9 @@ def wishes(args) -> dict:
             raise Refusal("bad_request", "--hours looks like 06:00-10:00.")
         hours = {"from": times[1], "to": times[2]}
     if args.days:
-        hours["days"] = args.days.lower().split(",")
+        hours["days"] = [day.strip() for day in args.days.lower().split(",")]
+        if not set(hours["days"]) <= set(DAYS):
+            raise Refusal("bad_request", f"--days takes {', '.join(DAYS)}, with commas between them.")
     if hours:
         body["hours"] = hours
     if args.set:
@@ -529,7 +545,8 @@ def catalog(args) -> dict:
         plugins = sorted(filter(hits, plugins), key=hits, reverse=True)
     else:
         plugins = [{key: its[key] for key in SHORT if key in its} for its in plugins]
-    return {**answer, "plugins": plugins}
+    why = NO_STORE.get(answer.get("store"))
+    return {**answer, "plugins": plugins, **named(text=why)}
 
 
 def install(args) -> dict:
@@ -571,7 +588,10 @@ def packed(path: Path) -> bytes:
             name = its.relative_to(path)
             is_hidden = any(part.startswith(".") for part in name.parts)
             if its.is_file() and not its.is_symlink() and not is_hidden:
-                archive.write(its, top / name)
+                try:
+                    archive.write(its, top / name)
+                except OSError as error:
+                    raise unreadable(its, error) from None
     return file.getvalue()
 
 
@@ -579,7 +599,11 @@ def content_of(path: Path) -> bytes:
     try:
         return path.read_bytes()
     except OSError as error:
-        raise Refusal("no_such_file", f"{path} cannot be read: {error.strerror}.") from None
+        raise unreadable(path, error) from None
+
+
+def unreadable(path: Path, error: OSError) -> Refusal:
+    return Refusal("no_such_file", f"{path} cannot be read: {error.strerror}.")
 
 
 def uninstall(args) -> dict:

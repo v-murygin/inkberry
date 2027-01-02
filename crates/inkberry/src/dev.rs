@@ -445,6 +445,7 @@ impl Dev {
                 Ok(Input::Entry { screen, entry }) => self.send(Message::Entry {
                     screen,
                     entry,
+                    drawn: None,
                     answer: Box::new(|_| {}), // `show` hears of it too
                 }),
                 Err(RecvTimeoutError::Timeout) => {

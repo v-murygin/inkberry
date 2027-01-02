@@ -850,6 +850,18 @@ fn a_program_at_home_shows_a_plugin() {
 
     let (status, answer) = command(r#"{"show": "nobody"}"#);
     assert_eq!(status, 404, "{answer}");
+
+    // A card looks the same in all units, and only the picture shows that.
+    let change = |address: &str, body: &str| {
+        let reply = phone.ask("POST", address, body);
+        json(&reply.text())["result"].clone()
+    };
+    assert_eq!(change("/api/panel", r#"{"units": "imperial"}"#), "saved");
+    assert!(!drawing());
+    assert_eq!(
+        change("/api/plugins/two", r#"{"look": "colour"}"#),
+        "drawing"
+    );
     world.stop();
 }
 
