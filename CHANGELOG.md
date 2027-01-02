@@ -21,7 +21,7 @@ AI assistants can control the panel. Still a beta.
 
 - The page with the sign-in code could stay on the panel for good if the board got a new address while a plugin failed
 
-Tried on a Raspberry Pi Zero 2 W with an Inky Impression 7.3" (Spectra 6): signing in, plugins and their buttons, notes, tasks, a photo, a plugin from the store, holidays, a calendar from a file, and restarting the board. Claude Code and Codex were tried with a virtual panel. **Not tried yet:** switching the board off and calendars with a password by an assistant, Cursor, and a computer with Windows. Please tell how it went.
+Tried on a Raspberry Pi Zero 2 W with an Inky Impression 7.3" (Spectra 6): signing in, plugins and their buttons, notes, tasks, a photo, a plugin from the store, holidays, a calendar from a file, restarting the board, and the update of a trial build to this version. Claude Code and Codex were tried with a virtual panel. **Not tried yet:** switching the board off and calendars with a password by an assistant, Cursor, and a computer with Windows. Please tell how it went.
 
 To install or update, follow [docs/install.md](https://github.com/v-murygin/inkberry/blob/main/docs/install.md).
 

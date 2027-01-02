@@ -326,7 +326,8 @@ fn the_files_of_the_last_release_are_understood() {
     assert_eq!(states.into_keys().collect::<Vec<_>>(), ["note", "tasks"]);
     let (phones, problems) = store.phones();
     assert_eq!(problems, [""; 0]);
-    assert_eq!(phones.len(), 1);
+    let names = phones.iter().map(|phone| phone.name.as_str());
+    assert_eq!(names.collect::<Vec<_>>(), ["Mac", "Study (AI)"]);
     assert!(text("phones.json").contains(&phones[0].hash));
     assert!(store.asked().unwrap().newest.is_some());
     let sources = sources(&last.join("plugins"));
