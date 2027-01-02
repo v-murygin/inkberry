@@ -26,7 +26,7 @@ use inkberry_core::app::{Event, Feed};
 use inkberry_core::change::{Change, Edit};
 use inkberry_core::data::{CalendarEvent, Shared};
 use inkberry_core::i18n::lower;
-use inkberry_core::settings::{Calendar, Link, Source};
+use inkberry_core::settings::{Calendar, Link, Screen, Source};
 use jiff::Timestamp;
 use jiff::civil::Date;
 use minijinja::context;
@@ -68,7 +68,7 @@ const MOST: usize = 10;
 const CHECK_EVERY: Duration = Duration::from_secs(60);
 
 /// What a phone can save, but has not yet.
-pub(super) struct Waiting<T> {
+pub(in crate::web) struct Waiting<T> {
     /// Its name in the form.
     pub number: String,
     /// The one that has sent it, and nobody else can save it.
@@ -80,7 +80,7 @@ pub(super) struct Waiting<T> {
 /// A calendar that opens.
 pub(super) struct Tried {
     pub source: Source,
-    pub name: Option<String>,
+    pub name: String,
     events: Vec<CalendarEvent>,
     /// The name of the calendar that gets the source, and what its change has seen.
     replaces: Option<(String, u64)>,
@@ -122,7 +122,7 @@ impl Trials {
         &mut self.tried
     }
 
-    pub(super) fn attempts(&mut self) -> &mut Vec<Waiting<Attempt>> {
+    pub(in crate::web) fn attempts(&mut self) -> &mut Vec<Waiting<Attempt>> {
         &mut self.attempts
     }
 
@@ -165,7 +165,7 @@ fn forget_old<T>(all: &mut Vec<Waiting<T>>, now: Duration) {
 
 /// Until its time is over, although nobody opens a page then: it can have a password, or a file on
 /// the card.
-pub(super) fn keep<T>(
+pub(in crate::web) fn keep<T>(
     site: &Arc<Site>,
     list: fn(&mut Trials) -> &mut Vec<Waiting<T>>,
     one: Waiting<T>,
@@ -184,7 +184,7 @@ pub(super) fn keep<T>(
     });
 }
 
-pub(super) fn take<T>(
+pub(in crate::web) fn take<T>(
     all: &mut Vec<Waiting<T>>,
     number: &str,
     phone: u32,
@@ -322,7 +322,7 @@ pub(super) fn begin(
 }
 
 /// Why a link is not taken.
-pub(in crate::web) enum NotTaken {
+enum NotTaken {
     /// The name of the calendar that has it already.
     Connected(String),
     /// The key of the texts, and all that they may show of the link.
@@ -331,7 +331,7 @@ pub(in crate::web) enum NotTaken {
 
 /// The link in what somebody has pasted. `replace`: the calendar that may have it already. Nothing is
 /// asked.
-pub(in crate::web) fn read_link(
+fn read_link(
     pasted: &str,
     calendars: &[Calendar],
     replace: Option<&str>,
@@ -354,14 +354,8 @@ fn unopened(link: &Link, fault: &Fault) -> &'static str {
     advice(link, Some(fault)).unwrap_or("no_answer")
 }
 
-/// What a program hears of a calendar that opens.
-pub(in crate::web) struct Opened {
-    pub source: Source,
-    /// A free one.
-    pub name: String,
-    /// The next events, like the rows of the page.
-    pub events: Vec<Value>,
-}
+/// Why a program does not get a calendar: the key of the texts, and a sentence or two.
+pub(in crate::web) type Told = (&'static str, String);
 
 /// Opens a link and shows what is there. Nothing is saved.
 async fn try_link(
@@ -416,11 +410,7 @@ pub(super) async fn look(
     });
     let mut events = trial.events;
     events.truncate(EVENTS);
-    let proposed = match (&source, &file) {
-        (Source::Holidays(_), _) => Some(visit.text("calendars.sources.holidays.name")),
-        (_, Some(file)) => trial.name.or_else(|| file.title()),
-        _ => trial.name,
-    };
+    let proposed = visit.proposed(&source, trial.name, file.as_ref());
     let tried = Tried {
         source,
         name: proposed,
@@ -434,7 +424,7 @@ pub(super) async fn look(
     Ok(page)
 }
 
-async fn open(site: &Site, source: &Source) -> Result<Trial, Fault> {
+pub(in crate::web) async fn open(site: &Site, source: &Source) -> Result<Trial, Fault> {
     let (answer, tried) = oneshot::channel();
     let answer = Box::new(|result| drop(answer.send(result))); // the phone may have gone
     (site.links.try_calendar)((source.clone(), answer));
@@ -485,18 +475,12 @@ async fn save(
         change: change.clone(),
         seen,
     };
-    // Goes on if the phone goes: its file has to stay once the settings name it.
-    let saving = tokio::spawn({
+    let saving = {
         let site = site.clone();
-        async move {
-            let saved = site.save(edit).await;
-            if let (Ok(_), Some(file)) = (&saved, &mut tried.what.file) {
-                file.stays();
-            }
-            (saved, tried)
-        }
-    });
-    let (saved, mut tried) = saving.await.expect("nobody stops it");
+        async move { site.save(edit).await }
+    };
+    let (saved, file) = save_with(tried.what.file.take(), saving).await;
+    tried.what.file = file;
     match saved {
         Ok(saved) => {
             if let Some(name) = replace {
@@ -525,7 +509,27 @@ async fn save(
     }
 }
 
-/// Opens a saved calendar now, at most once a minute.
+/// Saves the calendar of a file. It goes on if who asks for it goes: the file has to stay once the
+/// settings name it.
+pub(in crate::web) async fn save_with<T, E>(
+    mut file: Option<Uploaded>,
+    saving: impl Future<Output = Result<T, E>> + Send + 'static,
+) -> (Result<T, E>, Option<Uploaded>)
+where
+    T: Send + 'static,
+    E: Send + 'static,
+{
+    let saving = tokio::spawn(async move {
+        let saved = saving.await;
+        if let (Ok(_), Some(file)) = (&saved, &mut file) {
+            file.stays();
+        }
+        (saved, file)
+    });
+    saving.await.expect("nobody stops it")
+}
+
+/// The button "Check now".
 async fn check_now(
     Of(site): Of<Arc<Site>>,
     Extension(phone): Extension<Phone>,
@@ -543,25 +547,7 @@ async fn check_now(
     let Some(Calendar { source, .. }) = calendar else {
         return Redirect::to(&plugin(from)).into_response();
     };
-    let last = lock(&site.trials).check(name, &source, (site.links.now)().steady);
-    let result = match last {
-        Some(last) => last.result,
-        None => {
-            let result = open(&site, &source).await.map(|_| ());
-            if let Some(checked) = lock(&site.trials).checked.get_mut(name) {
-                checked.result = Some(result);
-            }
-            if result.is_ok() {
-                (site.links.send)(Event::Renew(Feed::Calendars));
-            }
-            Some(result)
-        }
-    };
-    match result {
-        Some(Ok(())) => works(&site, &mut visit, name),
-        Some(Err(fault)) => fails(&site, &mut visit, name, fault),
-        None => {}
-    }
+    let (result, _) = check(&site, &mut visit, name, &source).await;
     let checked = result.map(|result| result.is_ok());
     let said = Said {
         checked,
@@ -571,8 +557,38 @@ async fn check_now(
     Html(page.unwrap_or_else(|| missing(&visit))).into_response()
 }
 
+/// Opens a saved calendar now, at most once a minute. None: somebody else's look is still going on.
+/// Also says whether the events come anew.
+pub(in crate::web) async fn check(
+    site: &Site,
+    visit: &mut Visit,
+    name: &str,
+    source: &Source,
+) -> (Option<Result<(), Fault>>, bool) {
+    let last = lock(&site.trials).check(name, source, (site.links.now)().steady);
+    let (result, renews) = match last {
+        Some(last) => (last.result, false),
+        None => {
+            let result = open(site, source).await.map(|_| ());
+            if let Some(checked) = lock(&site.trials).checked.get_mut(name) {
+                checked.result = Some(result);
+            }
+            if result.is_ok() {
+                (site.links.send)(Event::Renew(Feed::Calendars));
+            }
+            (Some(result), result.is_ok())
+        }
+    };
+    match result {
+        Some(Ok(())) => works(site, visit, name),
+        Some(Err(fault)) => fails(site, visit, name, fault),
+        None => {}
+    }
+    (result, renews)
+}
+
 /// Its problem is over. The loop says the same as soon as it has fetched the events.
-fn works(site: &Site, visit: &mut Visit, name: &str) {
+pub(in crate::web) fn works(site: &Site, visit: &mut Visit, name: &str) {
     let topic = Topic::Calendar(name.to_owned());
     for state in [&mut *lock(&site.state), &mut visit.state] {
         state.problems.retain(|problem| problem.topic != topic);
@@ -723,7 +739,10 @@ impl Visit {
         self.text_with(key, vars)
     }
 
-    fn event_rows<'a>(&self, events: impl Iterator<Item = &'a CalendarEvent>) -> Vec<Value> {
+    pub(in crate::web) fn event_rows<'a>(
+        &self,
+        events: impl Iterator<Item = &'a CalendarEvent>,
+    ) -> Vec<Value> {
         let rows = events.take(EVENTS).map(|event| {
             let time = self.event_time(event);
             let time = time.unwrap_or_else(|| self.text("event.all_day"));
@@ -815,36 +834,90 @@ impl Visit {
         }
     }
 
-    /// The calendar behind what a program sends, before it is saved. Err: the key of the reason, and
-    /// a sentence or two.
-    pub(in crate::web) async fn open(
+    /// Why a program does not get a calendar. `host`: as for `answer`.
+    pub(in crate::web) fn untaken(&self, key: &'static str, host: &str) -> Told {
+        self.told(key, &json!({ "host": host }))
+    }
+
+    fn told(&self, key: &'static str, vars: &serde_json::Value) -> Told {
+        let text = |part: &str| self.text_with(&format!("calendars.no.{key}.{part}"), vars.clone());
+        (key, format!("{}. {}", text("title"), text("text")))
+    }
+
+    /// The calendar behind the link that a program sends, before it is saved. `replace`: the one that
+    /// gets it.
+    pub(in crate::web) async fn open_link(
         &self,
         site: &Site,
         pasted: &str,
-    ) -> Result<Opened, (&'static str, String)> {
-        let told = |no: NotTaken| {
-            let (key, vars) = match no {
-                NotTaken::Connected(name) => ("connected", json!({ "name": self.quoted(&name) })),
-                NotTaken::Link(key, host) => (key, json!({ "host": host })),
-            };
-            let text =
-                |part: &str| self.text_with(&format!("calendars.no.{key}.{part}"), vars.clone());
-            (key, format!("{}. {}", text("title"), text("text")))
-        };
+        replace: Option<&str>,
+    ) -> Result<(Source, Trial), Told> {
         let calendars = &self.state.setup.settings.calendars;
-        let link = read_link(pasted, calendars, None).map_err(told)?;
-        let source = Source::Link(link.clone());
-        let trial = open(site, &source).await.map_err(|fault| {
-            told(NotTaken::Link(
-                unopened(&link, &fault),
-                host(&link).to_owned(),
-            ))
+        let link = read_link(pasted, calendars, replace).map_err(|no| match no {
+            NotTaken::Connected(name) => {
+                self.told("connected", &json!({ "name": self.quoted(&name) }))
+            }
+            NotTaken::Link(key, host) => self.untaken(key, &host),
         })?;
-        let name = trial.name.unwrap_or_else(|| self.origin(&source));
-        Ok(Opened {
-            source,
-            name: self.free_name(&name, &[]),
-            events: self.event_rows(trial.events.iter()),
+        let source = Source::Link(link.clone());
+        let trial = open(site, &source).await;
+        let trial = trial.map_err(|fault| self.untaken(unopened(&link, &fault), host(&link)))?;
+        Ok((source, trial))
+    }
+
+    /// What a new calendar is called until somebody gives it another name. `own`: what it calls itself.
+    pub(in crate::web) fn proposed(
+        &self,
+        source: &Source,
+        own: Option<String>,
+        file: Option<&Uploaded>,
+    ) -> String {
+        let name = match source {
+            Source::Holidays(_) => Some(self.text("calendars.sources.holidays.name")),
+            _ => own.or_else(|| file?.title()),
+        };
+        name.unwrap_or_else(|| self.origin(source))
+    }
+
+    /// All calendars, for a program. Made key by key: a `Calendar` would write its link.
+    pub(in crate::web) fn calendars_told(&self) -> Vec<serde_json::Value> {
+        let calendars = self.state.setup.settings.calendars.iter();
+        let calendars = calendars.map(|Calendar { name, source }| {
+            let mut its = json!({
+                "name": name,
+                "kind": kind(source),
+                "source": self.origin(source),
+                "opened": self.state.opened.get(name),
+                "shown_by": self.shows(name).map(|screen| &screen.id).collect::<Vec<_>>(),
+                "events": self.event_rows(self.events_of(name)),
+            });
+            if let Some(problem) = self.calendar_trouble(name) {
+                its["problem"] = problem.into();
+            }
+            if let Source::Holidays(days) = source {
+                its["holidays"] = json!({
+                    "country": days.country,
+                    "region": sources::region_id(&days.region, &days.group),
+                    "school": days.school,
+                });
+            }
+            its
+        });
+        calendars.collect()
+    }
+
+    /// Why a calendar does not open.
+    pub(in crate::web) fn calendar_trouble(&self, name: &str) -> Option<String> {
+        let problem = self.calendar_problem(name)?;
+        Some(words::problem(problem, &self.state, &self.lang).what)
+    }
+
+    /// The plugins that show a calendar.
+    fn shows(&self, name: &str) -> impl Iterator<Item = &Screen> {
+        let setup = &self.state.setup;
+        setup.settings.screens.iter().filter(move |screen| {
+            let its = setup.screen(&screen.id);
+            its.is_some_and(|(screen, manifest)| shows_calendar(screen, manifest, name))
         })
     }
 
@@ -887,10 +960,7 @@ impl Visit {
             replaces,
             name,
             was_broken => replaces.is_some_and(|name| self.calendar_problem(name).is_some()),
-            proposed => match &tried.name {
-                Some(name) => self.free_name(name, &[]),
-                None => self.free_name(&self.origin(&tried.source), &[]),
-            },
+            proposed => self.free_name(&tried.name, &[]),
             // Without another calendar a plugin can only show this one.
             asks => screens.len() > 1 && !settings.calendars.is_empty(),
             screens,
@@ -929,7 +999,7 @@ impl Visit {
     }
 
     /// The name, or with a number if a calendar or one of the `others` has it already.
-    pub(super) fn free_name(&self, name: &str, others: &[String]) -> String {
+    pub(in crate::web) fn free_name(&self, name: &str, others: &[String]) -> String {
         let later = (2..).map(|number| {
             let number = format!(" {number}");
             cut(name, LONGEST_NAME - number.len()) + &number
@@ -978,13 +1048,10 @@ impl Visit {
             }
             None => self.text_with("calendars.one.new", json!({ "source": origin })),
         };
-        let screens = setup.settings.screens.iter().filter(|screen| {
-            let its = setup.screen(&screen.id);
-            its.is_some_and(|(screen, manifest)| shows_calendar(screen, manifest, name))
-        });
-        let shown_by: Vec<_> = screens
-            .map(|its| self.quoted(&self.title(&its.id)))
-            .collect();
+        let shown_by = self
+            .shows(name)
+            .map(|its| self.quoted(&self.title(&its.id)));
+        let shown_by: Vec<_> = shown_by.collect();
         let name = name.to_owned();
         let rename = Change::RenameCalendar {
             name: name.clone(),

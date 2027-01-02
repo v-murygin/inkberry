@@ -518,10 +518,20 @@ impl World {
     }
 
     fn remove_photo(&self, screen: &str, name: &str) -> Result<(), String> {
+        self.remove_photo_with(screen, name, None)
+    }
+
+    fn remove_photo_with(
+        &self,
+        screen: &str,
+        name: &str,
+        drawn: Option<Word>,
+    ) -> Result<(), String> {
         let (answer, answers) = channel();
         let message = Message::RemovePhoto {
             screen: screen.to_owned(),
             name: name.to_owned(),
+            drawn,
             answer: Box::new(move |result| answer.send(result).unwrap()),
         };
         self.sender.send(message).unwrap();
@@ -3492,6 +3502,32 @@ fn a_photo_is_removed() {
     assert!(world.remove_photo("photos", "../x.png").is_err());
     world.settle();
     assert_eq!(names(&world.stop()), [""; 0]);
+}
+
+/// The one that is due goes, and then one that is not.
+#[test]
+fn a_program_hears_whether_the_panel_draws_without_a_photo() {
+    let data = board("removed-by-a-program");
+    let (setup, plugins) = with_photos(&[]);
+    let files = [IN_RED, IN_BLUE, IN_RED].map(plain);
+    let mut world = album(&data, &setup, &plugins, &files);
+    world.until_picture();
+    world.refreshes.recv_timeout(LIMIT).unwrap();
+    let all = world.photos_of("photos");
+    for (name, draws) in [(&all[0], true), (&all[2], false)] {
+        let (word, drawn) = word();
+        let removed = world.remove_photo_with("photos", name, Some(word));
+        assert_eq!(removed, Ok(()));
+        assert_eq!(drawn.recv_timeout(LIMIT), Ok(draws), "{name}");
+        if draws {
+            world.until_picture();
+            world.refreshes.recv_timeout(LIMIT).unwrap();
+        }
+    }
+    let (word, drawn) = word();
+    let refused = world.remove_photo_with("photos", "../x.png", Some(word));
+    assert!(refused.is_err());
+    assert!(drawn.recv_timeout(LIMIT).is_err(), "nobody knows");
 }
 
 #[test]

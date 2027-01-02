@@ -33,7 +33,7 @@
 //! - `calendar-name`: `name`, `to` and, for the way back, `from`, the id of a plugin
 //! - `calendar-remove`: `name` and `from`
 //! - `start`: nothing
-//! - `photo`, which `/photos/…` takes: `id`, `photo`, its name, and `fit`, see `fitted` there
+//! - `photo`, which `/photos/…` takes: `id`, `photo`, its name, and `fit`, see `typed` there
 //!
 //! A box is `on`, or missing if it is off. `off` says that a screen is not in the schedule: its hours
 //! stay as they are. The form of a screen also takes it out with that, and the others put it back.
@@ -92,7 +92,7 @@ impl Form {
         fields.map(|(_, value)| value.as_str())
     }
 
-    pub(super) fn fields(&self) -> Vec<(String, String)> {
+    pub(in crate::web) fn fields(&self) -> Vec<(String, String)> {
         self.0.clone()
     }
 

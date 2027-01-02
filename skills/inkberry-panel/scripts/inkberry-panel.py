@@ -24,7 +24,7 @@ import time
 import uuid
 import zipfile
 from pathlib import Path
-from urllib.parse import quote, unquote, urlsplit
+from urllib.parse import quote, unquote, urlencode, urlsplit
 from urllib.request import getproxies_environment, proxy_bypass_environment
 
 ACCESS = Path.home() / ".config" / "inkberry-panel" / "access.json"
@@ -157,7 +157,8 @@ def own_words(answer: dict) -> dict:
         name, plugin, field = names.get(route[1], route[1]), route[2], route[3]
         return f"`{name}{' ' + plugin if plugin else ''}{' --' + field if field else ''}`"
 
-    route = r'(?:GET|POST) /api/(\w+)(?:/{id})?(?: with {"plugin": "(\w+)"}| with a `(\w+)`)?'
+    route = r'(?:GET|POST) /api/(\w+)(?:/(?:{id}|{name}|account|change|file))*' \
+            r'(?: with {"plugin": "(\w+)"}| with a `(\w+)`)?'
     return {**answer, "text": re.sub(route, command, answer.get("text", ""))}
 
 
@@ -345,8 +346,7 @@ def command(**order) -> dict:
 
 
 def picture(args) -> dict:
-    if args.file and os.path.lexists(args.file):
-        raise Refusal("exists", f"{args.file} is there already, and nothing is overwritten.")
+    is_new(args.file)
     end = time.monotonic() + PATIENCE
     while True:
         try:
@@ -358,16 +358,26 @@ def picture(args) -> dict:
             if not is_code or time.monotonic() > end or not status(args).get("drawing"):
                 raise
         time.sleep(2)
+    return written(args.file, content)
+
+
+def is_new(file: str | None) -> None:
+    if file and os.path.lexists(file):
+        raise Refusal("exists", f"{file} is there already, and nothing is overwritten.")
+
+
+def written(file: str | None, content: bytes) -> dict:
+    """Keeps a picture, without a name in the temporary folder."""
     try:
-        if args.file:
-            path = Path(args.file).absolute()
-            with path.open("xb") as file:
-                file.write(content)
+        if file:
+            path = Path(file).absolute()
+            with path.open("xb") as new:
+                new.write(content)
         else:
             number, name = tempfile.mkstemp(prefix="inkberry-", suffix=".png")
             path = Path(name)
-            with open(number, "wb") as file:
-                file.write(content)
+            with open(number, "wb") as new:
+                new.write(content)
     except OSError as error:
         raise Refusal("not_written", f"The picture cannot be saved: {error}.") from None
     return {"result": "saved", "file": str(path)}
@@ -466,7 +476,7 @@ def value_of(typed: str) -> object:
     return value if isinstance(value, (bool, list)) else typed
 
 
-def secrets(keys: list[str]) -> dict:
+def secrets(keys: list[str], option: str = "--secret") -> dict:
     """A key stands in no command, where others could read it: it comes from the environment, or a line
     of the standard input for each."""
     found = {key: os.environ.get(secret_name(key)) for key in keys}
@@ -478,7 +488,7 @@ def secrets(keys: list[str]) -> dict:
             raise Refusal(
                 "bad_request",
                 f"The standard input has {len(lines)} lines and not {len(missing)}: one for each "
-                f"--secret, unless it is in the environment, such as {secret_name(missing[0])}.",
+                f"{option}, unless it is in the environment, such as {secret_name(missing[0])}.",
             )
         found.update(zip(missing, lines))
     return found
@@ -563,16 +573,20 @@ def install(args) -> dict:
     elif "/" in what or what.endswith(".zip"):
         folder = Path(what).expanduser()
         name = re.sub(r"[^\w.-]", "_", folder.resolve().stem)  # the page of the plugin shows it
-        mark = uuid.uuid4().hex
-        head = f'Content-Disposition: form-data; name="archive"; filename="{name}.zip"'
-        form = f"--{mark}\r\n{head}\r\n\r\n".encode() + packed(folder)
-        form += f"\r\n--{mark}--\r\n".encode()
-        answer = ask("POST", f"{path}/file", form, f"multipart/form-data; boundary={mark}")
+        answer = send_file(f"{path}/file", "archive", f"{name}.zip", packed(folder))
     else:
         answer = ask("POST", path, {"id": what})
     while answer.get("result") == "pending" and time.monotonic() < end:
         answer = ask("GET", path)
     return answer
+
+
+def send_file(path: str, field: str, name: str, content: bytes) -> dict:
+    """As a form in a browser sends one."""
+    mark = uuid.uuid4().hex
+    head = f'Content-Disposition: form-data; name="{field}"; filename="{name}"'
+    form = f"--{mark}\r\n{head}\r\n\r\n".encode() + content + f"\r\n--{mark}--\r\n".encode()
+    return ask("POST", path, form, f"multipart/form-data; boundary={mark}")
 
 
 def packed(path: Path) -> bytes:
@@ -611,12 +625,44 @@ def uninstall(args) -> dict:
 
 
 def photo(args) -> dict:
+    wants = args.look is not None or args.delete or args.fit is not None
+    is_mixed = args.delete and (args.look is not None or args.fit is not None)
+    if bool(args.name) != wants or is_mixed or (args.file and args.name):
+        text = "Say one thing: a FILE to add, or --name with --look, --fit or --delete, or nothing to " \
+               "see which photos there are."
+        raise Refusal("bad_request", text)
+    if args.file:
+        return add_photo(args)
+    fit = way(args.fit) if args.fit is not None else {}
+    is_new(args.look)
+    path = f"/api/photos/{quote(args.id or photos(), safe='')}"
+    if not args.name:
+        return ask("GET", path)
+    path += f"/{quote(args.name, safe='')}"
+    if args.look is not None:
+        return written(args.look, ask("GET", f"{path}?{urlencode(fit)}" if fit else path))
+    return ask("POST", path, {"delete": True} if args.delete else fit)
+
+
+def add_photo(args) -> dict:
     content = content_of(Path(args.file).expanduser())
     if len(content) > LARGEST_PHOTO:
         text = "The photo is too large: at most 6 MB and 2 million pixels. Make it about as large as " \
                "the panel, whose size is in `status`."
         raise Refusal("too_large", text)
     return ask("POST", f"/api/photos/{quote(args.id or photos(), safe='')}", content, "image/*")
+
+
+def way(typed: str) -> dict:
+    """How a photo lies on the panel."""
+    if typed in ("auto", "whole", "fill"):
+        return {"fit": typed}
+    try:
+        x, y, size = map(float, typed.split(","))
+    except ValueError:
+        text = "--fit is auto, whole, fill, or three numbers such as 0.5,0.25,1.2."
+        raise Refusal("bad_request", text) from None
+    return {"fit": "hand", "x": x, "y": y, "size": size}
 
 
 def photos() -> str:
@@ -632,10 +678,112 @@ def photos() -> str:
 
 
 def calendar(args) -> dict:
-    body = {"name": args.name, "link": args.link}
-    if args.shown_by:
-        body["shown_by"] = args.shown_by.split(",")
-    return ask("POST", "/api/calendars", body)
+    """One of several things, and each takes only some of the options."""
+    name = args.name
+    # What it is for, and whether it says so.
+    ways = {
+        "link": args.link, "file": args.file, "holidays": args.holidays, "sign_in": args.sign_in,
+        "trust": args.trust, "choose": args.choose, "rename": args.rename,
+        "check": args.check or None, "disconnect": args.disconnect or None,
+    }
+    chosen = [way for way, value in ways.items() if value is not None]
+    if len(chosen) > 1:
+        raise Refusal("bad_request", "Say one thing to do with a calendar. `calendar --help` names all.")
+    do = chosen[0] if chosen else "list"
+    is_source = do in ("link", "file", "holidays")
+    allowed = {
+        "--shown-by": (args.shown_by, is_source and not args.replace or do == "choose"),
+        "--replace": (args.replace or None, is_source and name),
+        "--region": (args.region, do == "holidays"),
+        "--school": (args.school, do == "holidays"),
+        "--user": (args.user, do == "sign_in"),
+        "--password": (args.password or None, do == "sign_in"),
+    }
+    for option, (value, fits) in allowed.items():
+        if value is not None and not fits:
+            raise Refusal("bad_request", f"{option} does not belong here. See `calendar --help`.")
+    if do in ("rename", "check", "disconnect") and not name:
+        raise Refusal("bad_request", f"Say the name of the calendar before --{do}.")
+
+    if do == "list":
+        answer = ask("GET", "/api/calendars")
+        found = [its for its in answer["calendars"] if its["name"] == name]
+        if name and not found:
+            text = "No calendar has this name. `calendar` names them all."
+            raise Refusal("no_such_calendar", text)
+        return found[0] if name else answer
+    if is_source:
+        return connect_calendar(args, do)
+    if do == "rename":
+        return ask("POST", "/api/calendars/change", {"rename": {"name": name, "to": args.rename}})
+    if do in ("check", "disconnect"):
+        return ask("POST", "/api/calendars/change", {do: name})
+    return account(args, do)
+
+
+def connect_calendar(args, kind: str) -> dict:
+    body = named(**{"replaces" if args.replace else "name": args.name})
+    if args.shown_by is not None:
+        body["shown_by"] = names_of(args.shown_by)
+    if kind == "file":
+        file = Path(args.file).expanduser()
+        name = re.sub(r"[^\w .-]", "_", file.name)
+        query = f"?{urlencode(body, doseq=True)}" if body else ""
+        return send_file(f"/api/calendars/file{query}", "calendar", name, content_of(file))
+    if kind == "link":
+        return ask("POST", "/api/calendars", {**body, "link": args.link})
+    days = named(country=args.holidays, region=args.region, school=args.school)
+    if args.region == "":
+        days["region"] = None
+    try:
+        return ask("POST", "/api/calendars", {**body, "holidays": days})
+    except Refusal as refusal:
+        if refusal.answer["error"] == "several":
+            refusal.answer["text"] = (
+                "The regions of this country have days of their own. Ask the person for theirs, and "
+                "add --region with its `id`, or --region \"\" for what the whole country has."
+            )
+        raise
+
+
+def names_of(typed: str) -> list[str]:
+    return [name for name in typed.split(",") if name]
+
+
+def account(args, step: str) -> dict:
+    """Calendars with a name and a password: looking for them, and then choosing some."""
+    if step == "sign_in":
+        if not args.name and not (args.sign_in and args.user):
+            text = "A new sign-in is `calendar --sign-in ADDRESS --user NAME`, with the password in " \
+                   "the standard input. For a new password, say the name of a calendar first."
+            raise Refusal("bad_request", text)
+        body = named(calendar=args.name, address=args.sign_in or None, user=args.user)
+        if args.password or not args.name:
+            body.update(secrets(["password"], "password"))
+    elif step == "trust":
+        body = dict(zip(("tried", "fingerprint"), args.trust))
+    else:
+        tried, *places = args.choose
+        if not all(place.isdecimal() for place in places):
+            raise Refusal("bad_request", "--choose takes `tried`, and then the `id` of each calendar.")
+        body = {"tried": tried}
+        if places:
+            body["calendars"] = [int(place) for place in places]
+        if args.shown_by is not None:
+            body["shown_by"] = names_of(args.shown_by)
+    try:
+        answer = ask("POST", "/api/calendars/account", {step: body})
+    except Refusal as refusal:
+        its = refusal.answer
+        if its["error"] == "unknown_certificate":
+            its["text"] += f" Only then run `calendar --trust {its['tried']} FINGERPRINT`."
+        raise
+    if answer.get("result") == "found":
+        answer["text"] = (
+            f"Nothing is saved yet. Within 10 minutes run `calendar --choose {answer['tried']}` with "
+            "the `id` of each calendar that is wanted. All others of this account are disconnected."
+        )
+    return answer
 
 
 def system(args) -> dict:
@@ -757,13 +905,40 @@ def parser() -> tuple[Parser, list[str]]:
     its("--update", action="store_true", help="read the newest version of an installed one")
     its = add_command("uninstall", uninstall, "delete a plugin by somebody else from the board")
     its("id")
-    its = add_command("photo", photo, "add a picture to a plugin with photos")
-    its("file")
+    its = add_command("photo", photo, "add a picture to a plugin with photos, or see and change them")
+    its("file", nargs="?", help="a JPEG or PNG to add; nothing: name all that are there")
+    its("--name", help="of one that is there, for what follows")
+    its("--look", nargs="?", const="", metavar="FILE",
+        help="save how the panel shows it, or would with --fit, and change nothing")
+    its("--fit", metavar="auto|whole|fill|X,Y,SIZE",
+        help="how it lies on the panel; X and Y from 0 to 1 are the point in the middle, and with a "
+             "SIZE of 1 it fills the panel")
+    its("--delete", action="store_true")
     its("--id", help="of the plugin, if there are several")
-    its = add_command("calendar", calendar, "connect a calendar by its link")
-    its("name")
-    its("link")
+    its = add_command("calendar", calendar,
+                      "connect, change and disconnect calendars; without anything: name them all")
+    its("name", nargs="?", help="of the calendar")
+    its("link", nargs="?", help="connect the calendar behind this link")
+    its("--file", help="connect one from an .ics file")
+    its("--holidays", metavar="COUNTRY", help="connect the holidays of a country, such as DE")
+    its("--region", help="of the holidays: an `id` that the board has named; empty: the whole country")
+    its("--school", type=yes, metavar="yes|no", help="also the holidays of schools")
+    its("--replace", action="store_true",
+        help="the calendar with this name gets the new link, file or holidays")
     its("--shown-by", metavar="A,B", help="the plugins that show it; otherwise all that can")
+    its("--sign-in", nargs="?", const="", metavar="ADDRESS",
+        help="look for the calendars of an account, with --user and the password in a line of the "
+             "standard input or in INKBERRY_SECRET_PASSWORD; after the name of a calendar: of its "
+             "account, as it is saved")
+    its("--user", help="the name for the sign-in")
+    its("--password", action="store_true", help="a new password for the account of this calendar")
+    its("--trust", nargs=2, metavar=("TRIED", "FINGERPRINT"),
+        help="agree to the certificate that a sign-in has met")
+    its("--choose", nargs="+", metavar=("TRIED", "ID"),
+        help="connect these of what a sign-in has found, and disconnect the others of the account")
+    its("--rename", metavar="NEW")
+    its("--check", action="store_true", help="see now whether it opens")
+    its("--disconnect", action="store_true")
     its = add_command("system", system, "the version of the board; update, restart or switch it off")
     its("do", nargs="?", choices=["update", "restart", "off"])
     return whole, list(commands.choices)

@@ -46,6 +46,7 @@ use inkberry_core::settings::{Settings, Turn};
 use jiff::{SignedDuration, Timestamp};
 use panel::{Refresh, Seen, wires};
 use serde_json::{Value, json};
+use server::{reply, serve};
 use takumi::prelude::{Bitmap, ImageSource, OutputFormat};
 
 const FORECAST: &str = include_str!("data/open-meteo.json");
@@ -1574,6 +1575,103 @@ fn a_calendar_comes_from_a_file() {
         .post(&Form::of(&page, "value=\"calendar-remove\""))
         .next();
     assert!(files().is_empty());
+    world.stop();
+}
+
+/// What a made-up server for calendars says about one of its addresses.
+fn dav(address: &str, properties: &str) -> String {
+    format!(
+        "<d:response><d:href>{address}</d:href><d:propstat><d:prop>{properties}</d:prop>\
+         <d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+    )
+}
+
+/// The way of the tool with a real server, its certificate included.
+#[test]
+fn a_program_at_home_connects_calendars() {
+    const IS_CALENDAR: &str = "<d:resourcetype><d:collection/><c:calendar/></d:resourcetype>";
+    let all = |responses: &str| {
+        let space = "xmlns:d=\"DAV:\" xmlns:c=\"urn:ietf:params:xml:ns:caldav\"";
+        let body = format!("<d:multistatus {space}>{responses}</d:multistatus>");
+        reply("207 Multi-Status\r\nContent-Type: application/xml", &body)
+    };
+    let server = serve(move |path, head| {
+        // "mila:sesame".
+        if !head.contains("Basic bWlsYTpzZXNhbWU=") {
+            return reply("401 Unauthorized\r\nWWW-Authenticate: Basic", "");
+        }
+        let home = "<c:calendar-home-set><d:href>/home/</d:href></c:calendar-home-set>";
+        let choir = format!("{IS_CALENDAR}<d:displayname>Choir</d:displayname>");
+        let trips = format!("{IS_CALENDAR}<d:displayname>Trips</d:displayname>");
+        all(&match (path, head.starts_with("REPORT")) {
+            ("/", _) => dav("/", home),
+            ("/home/", _) => dav("/home/choir/", &choir) + &dav("/home/trips/", &trips),
+            (_, true) => format!("<c:calendar-data>{CALENDAR}</c:calendar-data>"),
+            _ => String::new(),
+        })
+    });
+    let device = device::device("");
+    *device.reply.lock().unwrap() = all(&dav("/", IS_CALENDAR));
+
+    let list = "\n[[screens]]\nid = \"calendar\"\nplugin = \"calendar\"\n";
+    let place = Place::new("program-calendars", &[BERLIN, CARDS, list].concat());
+    let token = place.phone();
+    let world = place.start_with(Net::default(), |board| {
+        board.fetch = Arc::new(Live::new(Reach::ThisComputerToo, LIMIT));
+    });
+    world.shown();
+    let phone = world.phone(&token);
+    let ask = |address: &str, body: Value| {
+        let answer = phone.ask("POST", address, &body.to_string());
+        let text = answer.text();
+        assert!(!text.contains("sesame") && !text.contains("mila"), "{text}");
+        (answer.status, json(&text))
+    };
+    let account = |body: Value| ask("/api/calendars/account", body);
+    let sign_in = |address: &str, password: &str| {
+        let typed = json!({ "address": address, "user": "mila", "password": password });
+        account(json!({ "sign_in": typed }))
+    };
+    let names = || {
+        let calendars = place.settings().calendars.into_iter();
+        calendars.map(|its| its.name).collect::<Vec<_>>()
+    };
+
+    let (status, refused) = sign_in(&server.url, "wrong");
+    assert_eq!((status, &refused["field"]), (422, &json!("password")));
+    let (status, found) = sign_in(&server.url, "sesame");
+    assert_eq!(status, 200, "{found}");
+    let choice = json!({ "tried": found["tried"], "calendars": [0] });
+    let (status, answer) = account(json!({ "choose": choice }));
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(names(), ["Choir"]);
+    phone.show("calendar");
+    eventually("its events", || {
+        let told = json(&phone.page("/api/calendars"));
+        told["calendars"][0]["events"][0]["title"] == "Dentist"
+    });
+
+    let (status, strange) = sign_in(&device.url, "sesame");
+    assert_eq!(
+        (status, &strange["error"]),
+        (409, &json!("unknown_certificate"))
+    );
+    assert!(device.heard.lock().unwrap().is_empty());
+    let print = &strange["certificate"]["fingerprint"];
+    let print = json!({ "tried": strange["tried"], "fingerprint": print });
+    let (status, found) = account(json!({ "trust": print }));
+    assert_eq!(status, 200, "{found}");
+    let (status, answer) = account(json!({ "choose": { "tried": found["tried"] } }));
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(names().len(), 2);
+
+    for name in names() {
+        let (status, answer) = ask("/api/calendars/change", json!({ "disconnect": name }));
+        assert_eq!(status, 200, "{answer}");
+    }
+    let settings = place.settings();
+    assert!(settings.calendars.is_empty() && settings.accounts.is_empty());
+    assert!(!place.read("settings.toml").contains("sesame"));
     world.stop();
 }
 

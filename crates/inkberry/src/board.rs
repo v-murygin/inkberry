@@ -545,10 +545,11 @@ impl Ways {
                     answer,
                 });
             }),
-            remove_photo: link(ways, |ways, (screen, name, answer)| {
+            remove_photo: link(ways, |ways, (screen, name, drawn, answer)| {
                 ways.tell(Message::RemovePhoto {
                     screen,
                     name,
+                    drawn,
                     answer,
                 });
             }),

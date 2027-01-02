@@ -4,7 +4,7 @@
 - [With the command line tool](#with-the-command-line-tool): in a terminal, or in a script
 - [From a program of your own](#from-a-program-of-your-own): every address of the board, with JSON
 
-All three can do nearly everything that the [pages on the phone](phone.md) do. Only there you connect calendars with a password, from a file or with holidays, delete or move photos, and remove phones and computers. All three need Inkberry 0.3.0 or newer on the board, and a computer in the same network at home.
+All three can do nearly everything that the [pages on the phone](phone.md) do. Only the list of phones and computers, with the button that removes one, is there alone. All three need Inkberry 0.3.0 or newer on the board, and a computer in the same network at home.
 
 ## With an AI assistant
 
@@ -39,12 +39,14 @@ python3 inkberry-panel.py connect                  # the panel shows a code
 python3 inkberry-panel.py connect --code 4839 2071 # with your digits
 python3 inkberry-panel.py show weather
 python3 inkberry-panel.py note "Back at six"
+python3 inkberry-panel.py calendar --holidays DE   # asks for the region
 python3 inkberry-panel.py --help                   # all commands; each has its own --help
 ```
 
 - If the board is not at `http://inkberry.local:8080`, put its address behind `connect`. It stands on the panel beside the code.
 - Each command prints one JSON object, which is mostly the answer of the board as described below. The exit code is 0 if it is done or on its way, and 1 if not. Then `error` and `text` say why, with the words below and a few of its own: `not_connected`, `not_found`, `blocked` (by the sandbox of an assistant), `too_old` (the board), `wrong_address`, `no_answer`, `no_such_file`, `exists` and `not_written`.
 - While the panel is busy, it waits up to a minute and tries again.
+- A key or a password is never an option, where other programs could read it. It comes from a line of the standard input or from the environment: `plugin ID --secret KEY` from `INKBERRY_SECRET_KEY`, and the password of a calendar from `INKBERRY_SECRET_PASSWORD`.
 - The access is kept in `~/.config/inkberry-panel/access.json`, which only you can read. It goes only to the address that stands there.
 
 ## From a program of your own
@@ -375,7 +377,30 @@ Errors that all of them have:
 - `buttons` has what each does: `offer` (what the plugin on the panel offers), `refresh`, `nothing`, `action.1` (the first button of the plugin, and so on) or `screen.weather` (shows the plugin with this `id`). The first button of the panel belongs to Inkberry.
 - What the setup does not show, such as `light`, this panel does not have: then it is `wrong`.
 
-#### Calendars and photos
+#### Calendars
+
+**`GET /api/calendars`** names those that are connected.
+
+```json
+{
+  "calendars": [
+    {
+      "name": "Club", "kind": "link", "source": "club.example", "opened": "2027-01-01T07:00:00Z",
+      "shown_by": ["calendar", "today"],
+      "events": [{"day": "Today", "time": "17:00", "title": "Training"}]
+    },
+    {
+      "name": "School holidays", "kind": "holidays", "source": "Germany", "opened": null,
+      "shown_by": ["calendar"], "events": [], "problem": "openholidaysapi.org does not answer.",
+      "holidays": {"country": "DE", "region": "DE-BY", "school": true}
+    }
+  ]
+}
+```
+
+- `kind` is `link`, `account` (with a name and a password), `file` or `holidays`, and `source` says for people where it comes from. **The link, the name for the sign-in and the password never come back.**
+- `opened` is when it opened last, and `problem`, which is there only if it does not open now, says why.
+- `events` are the next five.
 
 **`POST /api/calendars`** opens the link of a calendar and connects it. This takes up to 20 seconds.
 
@@ -388,10 +413,109 @@ Errors that all of them have:
 
 - Without `name` it gets that of the calendar itself. `name` in the answer is how plugins call it.
 - `shown_by` has the `id` of each plugin that shall show it. Without it, all do that choose their calendars.
-- `events` are the next five, for a look whether it is the right one. To undo it, a person disconnects it on the page of a plugin.
+- `events` are the next five, for a look whether it is the right one.
+- With `replaces` in place of `name` and `shown_by`, the calendar with this name gets the new link, whatever it was before. Its name stays, and so do the plugins that show it.
 - If nothing can be read, the answer is `wrong` with the `field` `link`. `reason` is a word such as `page` or `forbidden`, and `text` says where to find the right link. The link itself is never repeated.
 
-A calendar with a name and a password, a file or holidays can only be connected on the pages.
+Instead of `link` it takes `holidays`:
+
+```json
+{"holidays": {"country": "DE", "region": "DE-BY", "school": true}, "name": "School holidays"}
+```
+
+- `country` has two letters. `region` is the `id` of one, or `null` for what the whole country has. If the country has regions and none is named, the answer is `several` (409) with all of them as `regions`, each with `id` and `label`.
+- `school`: also the holidays of schools. Where these differ by region, they need one. Without `school` there are only public holidays.
+- With `replaces`, what is not named of them stays, as long as the country does.
+- `failed` (409): the service for holidays does not answer.
+
+**`POST /api/calendars/file`** connects the calendar in an `.ics` file. The body is a form with the file as `calendar`, as `curl -F calendar=@club.ics` sends it. `name`, `shown_by`, once for each plugin, and `replaces` stand in the address: `/api/calendars/file?name=Club&shown_by=today`. The answer is that of a link. A file that is no calendar is `wrong` with the `field` `file`. Another error is `card_full` (507).
+
+**`POST /api/calendars/account`** is for calendars with a name and a password, such as those of iCloud, Nextcloud and everything else with CalDAV. It works in steps, and the body has exactly one of these:
+
+| Body | |
+|---|---|
+| `{"sign_in": {…}}` | looks which calendars there are, and saves nothing |
+| `{"trust": {"tried": "…", "fingerprint": "AB:CD:…"}}` | agrees to the certificate of a device at home, and looks then |
+| `{"choose": {"tried": "…", "calendars": [0, 2], "shown_by": ["today"]}}` | connects these |
+
+```json
+{"sign_in": {"address": "https://cloud.example", "user": "mila", "password": "the password"}}
+```
+```json
+{
+  "result": "found", "tried": "5f0c…",
+  "calendars": [
+    {"id": 0, "name": "Family", "connected_as": null, "chosen": false},
+    {"id": 1, "name": "Work", "connected_as": "Office", "chosen": true}
+  ],
+  "gone": [], "text": "Nothing is saved yet. …"
+}
+```
+
+- iCloud is `https://caldav.icloud.com`, with a password for apps from account.apple.com.
+- For one that is connected already, `{"sign_in": {"calendar": "Office", "password": "the new one"}}` is enough: `address`, `user` and `password` are those that are saved, if they are missing. The saved password goes only to its old address. Then `choose` saves the new one.
+- `tried` is the number of the sign-in. It counts for 10 minutes, once, and only for the computer that has sent it. After a `choose` that was refused it can be sent again.
+- **`choose` connects those that it names and disconnects all others of the account.** Without `calendars` it takes those that are `chosen`: what is connected now, or the only one. `gone` are connected ones that the server does not have any more. `shown_by` is for new ones, as with a link.
+- The answer of `choose` has the names as `connected` and `disconnected`.
+- A wrong name or password is `wrong` with the `field` `password`, and everything else that goes wrong at the address has the `field` `address`. Another error is `nothing_found` (404): no sign-in with this `tried` waits.
+
+If a device at home shows a certificate that nobody has agreed to, it gets neither the name nor the password, and the answer is 409:
+
+```json
+{"error": "unknown_certificate", "text": "…", "tried": "5f0c…", "certificate": {"site": "192.168.1.20:5006", "fingerprint": "AB:CD:…"}}
+```
+
+Send `trust` only after a person has compared the fingerprint with that on the device.
+
+**`POST /api/calendars/change`** does one of these with a connected one:
+
+| Body | |
+|---|---|
+| `{"rename": {"name": "Club", "to": "Chess"}}` | gives it another name, also in the settings of plugins |
+| `{"check": "Club"}` | opens it now, at most once a minute |
+| `{"disconnect": "Club"}` | takes it away. Ask the person first |
+
+```json
+{"result": "saved", "name": "Chess"}
+```
+
+After `check` the `result` is `opens`, or the error is `failed` (409) and says why not. If it opens, its events come anew, so it counts as a refresh. Nobody has this name: `no_such_calendar` (404).
+
+#### Photos
+
+**`GET /api/photos/{id}`** names the photos of the plugin with this `id`, the newest first.
+
+```json
+{
+  "id": "photos", "most": 50, "due": "1767000000.png",
+  "photos": [
+    {"name": "1767000001.png", "added": "2025-12-29T09:20:01Z", "width": 1200, "height": 800, "fit": "auto"},
+    {"name": "1767000000.png", "added": "2025-12-29T09:20:00Z", "width": 900, "height": 1200, "fit": "hand", "x": 0.5, "y": 0.25, "size": 1.2}
+  ]
+}
+```
+
+`due` is the one whose turn it is, and `most` how many a plugin can have. `fit` is how a photo lies on the panel:
+
+| `fit` | |
+|---|---|
+| `auto` | fills the panel if little is cut off, otherwise `whole` |
+| `whole` | all of it, with white paper on two sides |
+| `fill` | fills the panel, and what does not fit is cut off |
+| `hand` | `x` and `y` from 0 to 1 are the point of the photo in the middle of the panel. With a `size` of 1 it fills the panel, a larger one comes closer, and a smaller one shows more |
+
+**`GET /api/photos/{id}/{name}`** gives a PNG file: the photo as the panel shows it. With `?fit=hand&x=0.5&y=0.25&size=1.2` it is as it would be, and nothing is changed.
+
+**`POST /api/photos/{id}/{name}`** changes one. The body is the new `fit`, with `x`, `y` and `size` only for `hand`, or `{"delete": true}`. Ask the person before you delete one.
+
+```json
+{"fit": "hand", "x": 0.5, "y": 0.25, "size": 1.2}
+```
+```json
+{"result": "drawing", "seconds": 19, "id": "photos", "name": "1767000000.png"}
+```
+
+What is missing of `x`, `y` and `size` stays as it is. Errors: `no_such_photo` (404), and `failed` (409) if the picture cannot be drawn.
 
 **`POST /api/photos/{id}`** adds a photo to the plugin with this `id`. The body is the picture, a JPEG or a PNG with at most 6 MB and 2 million pixels, as `curl --data-binary @photo.jpg` sends it.
 

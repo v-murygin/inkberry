@@ -60,29 +60,59 @@ const MOST_READ: usize = LARGEST + (2 << 20);
 const PASSWORD: &str = "secret.password";
 
 /// A sign-in that is not saved.
-pub(super) struct Attempt {
+pub(in crate::web) struct Attempt {
     account: Account,
     /// What it has found, and what stays although it was not looked for.
     found: Vec<Found>,
     /// Whether the first of them is the only one that it has found.
     is_alone: bool,
     /// Who has to be trusted first.
-    stranger: Option<Stranger>,
+    pub stranger: Option<Stranger>,
     /// What the change has seen.
-    seen: u64,
+    pub seen: u64,
+}
+
+/// One of the calendars that a sign-in has found.
+pub(in crate::web) struct Row<'a> {
+    pub name: &'a str,
+    /// That of the calendar, if it is connected.
+    pub known: Option<String>,
+    /// Whether it has a tick until somebody chooses.
+    pub is_on: bool,
+}
+
+impl Attempt {
+    /// Whether the site had another certificate until now.
+    pub fn is_changed(&self) -> bool {
+        let known = |its: &Stranger| self.account.trusted.contains_key(&its.site.name());
+        self.stranger.as_ref().is_some_and(known)
+    }
+
+    /// The sign-in after a person has agreed to the certificate that was shown.
+    pub fn trusting(self) -> Account {
+        let mut account = self.account;
+        if let Some(its) = self.stranger {
+            account.trusted = [(its.site.name(), its.fingerprint)].into();
+        }
+        account
+    }
 }
 
 /// The file of a calendar. It goes from the card with this, except if it `stays`.
-pub(super) struct Uploaded {
+pub(in crate::web) struct Uploaded {
     data: PathBuf,
     /// As `Source::File` has it.
     file: String,
     /// What the phone called it.
-    name: String,
+    pub name: String,
     stays: bool,
 }
 
 impl Uploaded {
+    pub fn source(&self) -> Source {
+        Source::File(self.file.clone())
+    }
+
     pub fn stays(&mut self) {
         self.stays = true;
     }
@@ -168,14 +198,13 @@ fn typed_from(form: &Form) -> String {
     form.get("from").unwrap_or_default().to_owned()
 }
 
-/// Looks which calendars there are, and keeps the sign-in for the page that shows them.
-async fn attempt(
-    site: &Arc<Site>,
-    visit: &mut Visit,
-    phone: u32,
-    from: &str,
+/// Looks which calendars there are, or who has to be trusted first. An error has the key of
+/// `calendars.no`.
+pub(in crate::web) async fn search(
+    site: &Site,
+    visit: &Visit,
     account: Account,
-) -> Response {
+) -> Result<Attempt, (&'static str, Fault)> {
     let (answer, found) = oneshot::channel();
     let answer = Box::new(|result| drop(answer.send(result))); // the phone may have gone
     (site.links.find_calendars)((account.clone(), answer));
@@ -183,47 +212,57 @@ async fn attempt(
         fault: Fault::NoAnswer,
         stranger: None,
     }));
-    let key = match &found {
-        Ok(_) => None,
+    let (mut found, is_all, stranger) = match found {
+        Ok(listed) => (listed.calendars, listed.is_all, None),
         Err(Unfound {
-            stranger: Some(_), ..
-        }) => None,
-        Err(Unfound { fault, .. }) => Some((
-            match fault {
+            stranger: Some(stranger),
+            ..
+        }) => (Vec::new(), true, Some(stranger)),
+        Err(Unfound { fault, .. }) => {
+            let key = match fault {
                 Fault::Forbidden => "sign_in",
                 Fault::Digest => "digest",
                 Fault::Status(_) => "error",
                 Fault::NoAnswer | Fault::Stranger => "server",
                 _ => "nothing",
-            },
-            *fault,
-        )),
+            };
+            return Err((key, fault));
+        }
     };
-    if let Some((key, fault)) = key {
-        let answer = visit.answer(key, from, host(&account.address), Some(fault));
-        return refused(visit.sign_in(from, Some(answer), None));
-    }
     let change = Change::Account {
         account: account.clone(),
         calendars: Vec::new(),
         shown_by: Vec::new(),
     };
-    let (mut found, is_all, stranger) = match found {
-        Ok(listed) => (listed.calendars, listed.is_all, None),
-        Err(unfound) => (Vec::new(), true, unfound.stranger),
-    };
     let is_alone = found.len() == 1;
     if !is_all {
         found.extend(visit.others_of(&account, &found));
     }
-    let attempt = Attempt {
+    Ok(Attempt {
         account,
         found,
         is_alone,
         stranger,
         seen: change.seen(&visit.state.setup.settings),
+    })
+}
+
+/// Keeps the sign-in for the page that shows what it has found.
+async fn attempt(
+    site: &Arc<Site>,
+    visit: &mut Visit,
+    phone: u32,
+    from: &str,
+    account: Account,
+) -> Response {
+    let address = account.address.clone();
+    let attempt = match search(site, visit, account).await {
+        Ok(attempt) => Waiting::new(site, phone, attempt),
+        Err((key, fault)) => {
+            let answer = visit.answer(key, from, host(&address), Some(fault));
+            return refused(visit.sign_in(from, Some(answer), None));
+        }
     };
-    let attempt = Waiting::new(site, phone, attempt);
     let page = match &attempt.what.stranger {
         Some(_) => visit.sign_in(from, None, Some(&attempt)),
         None => {
@@ -272,11 +311,7 @@ async fn trust(
         Ok(begun) => begun,
         Err(answer) => return answer,
     };
-    let mut account = attempt.what.account;
-    if let Some(its) = attempt.what.stranger {
-        let trusted = [(its.site.name(), its.fingerprint)];
-        account.trusted = trusted.into();
-    }
+    let account = attempt.what.trusting();
     let from = typed_from(&form);
     visit.carried = Some(known(&form, &account));
     self::attempt(&site, &mut visit, id, &from, account).await
@@ -305,26 +340,12 @@ async fn choose(
         Err(answer) => return answer,
     };
     let from = typed_from(&form);
-    let its = &attempt.what;
-    let mut calendars = Vec::new();
-    let mut names = Vec::new();
-    for place in form.all("calendar") {
-        let Some(found) = place.parse().ok().and_then(|at: usize| its.found.get(at)) else {
-            continue;
-        };
-        let name = visit.connected_as(&its.account, found);
-        let name = name.unwrap_or_else(|| visit.free_name(&found.name, &names));
-        names.push(name.clone());
-        calendars.push((name, found.address.clone()));
-    }
-    let change = Change::Account {
-        account: its.account.clone(),
-        calendars,
-        shown_by: form.all("in").map(str::to_owned).collect(),
-    };
+    let has_tick = |place: usize| form.all("calendar").any(|its| its.parse() == Ok(place));
+    let shown_by = form.all("in").map(str::to_owned).collect();
+    let change = visit.chosen(&attempt.what, has_tick, shown_by);
     let edit = Edit {
         change: change.clone(),
-        seen: its.seen,
+        seen: attempt.what.seen,
     };
     match site.save(edit).await {
         Ok(saved) => Redirect::to(&form.next(&change, &saved)).into_response(),
@@ -342,7 +363,7 @@ async fn choose(
 }
 
 /// Why a file is no calendar: the key of `calendars.no`, and its name.
-type NoFile = (&'static str, String);
+pub(in crate::web) type NoFile = (&'static str, String);
 
 async fn by_file(
     Of(site): Of<Arc<Site>>,
@@ -351,25 +372,12 @@ async fn by_file(
     Path(from): Path<String>,
     request: Request,
 ) -> Response {
-    connection.expect(MOST_READ);
     let (headers, uri) = (request.headers().clone(), request.uri().clone());
     let mut form = Form::parse(uri.query().unwrap_or_default().as_bytes());
     form.set("from", [from.clone()]);
     let id = phone.id;
     let begun = begin(&site, phone, &headers, &uri, form);
-    let kind = headers.get(CONTENT_TYPE);
-    let kind = kind.and_then(|kind| kind.to_str().ok()).unwrap_or_default();
-    let mut pieces = Pieces {
-        body: request.into_body(),
-        patience: connection.limits.request,
-        end: None,
-    };
-    let held = match &begun {
-        Ok(_) => hold(&site, kind.to_owned(), &mut pieces).await,
-        Err(_) => Err(("no_file", String::new())),
-    };
-    while pieces.next().await.is_some() {} // or the answer could get lost
-    connection.wait_for_answer();
+    let held = arrive(&site, &connection, request, begun.is_ok()).await;
     let (form, visit) = match begun {
         Ok(begun) => begun,
         Err(answer) => return answer,
@@ -378,13 +386,9 @@ async fn by_file(
     let looked = match held {
         Ok(file) => {
             let name = file.name.clone();
-            let source = Source::File(file.file.clone());
+            let source = file.source();
             let looked = look(&site, &visit, id, (&from, replace), source, Some(file)).await;
-            looked.map_err(|fault| match fault {
-                Fault::TooLarge => ("large_file", name),
-                Fault::WebPage | Fault::NotACalendar => ("other_file", name),
-                _ => ("lost_file", name),
-            })
+            looked.map_err(|fault| (no_calendar(fault), name))
         }
         Err(no_file) => Err(no_file),
     };
@@ -395,6 +399,40 @@ async fn by_file(
             refused(visit.file_page(&from, replace, Some(answer)))
         }
     }
+}
+
+/// Why the calendar of a file does not open: the key of `calendars.no`.
+pub(in crate::web) fn no_calendar(fault: Fault) -> &'static str {
+    match fault {
+        Fault::TooLarge => "large_file",
+        Fault::WebPage | Fault::NotACalendar => "other_file",
+        _ => "lost_file",
+    }
+}
+
+/// Reads the file of a request to its end, for nothing if it is not wanted.
+pub(in crate::web) async fn arrive(
+    site: &Site,
+    connection: &Connection,
+    request: Request,
+    is_wanted: bool,
+) -> Result<Uploaded, NoFile> {
+    connection.expect(MOST_READ);
+    let kind = request.headers().get(CONTENT_TYPE);
+    let kind = kind.and_then(|kind| kind.to_str().ok()).unwrap_or_default();
+    let kind = kind.to_owned();
+    let mut pieces = Pieces {
+        body: request.into_body(),
+        patience: connection.limits.request,
+        end: None,
+    };
+    let held = match is_wanted {
+        true => hold(site, kind, &mut pieces).await,
+        false => Err(("no_file", String::new())),
+    };
+    pieces.drain().await;
+    connection.wait_for_answer();
+    held
 }
 
 /// Brings the file to the card while it comes, as `others::hold` does.
@@ -461,10 +499,7 @@ async fn holidays(
     if !is_country(&country) {
         return Html(visit.holidays_page(&from, replace.as_deref(), None, None)).into_response();
     }
-    let (answer, regions) = oneshot::channel();
-    let answer = Box::new(|result| drop(answer.send(result))); // the phone may have gone
-    (site.links.regions)((country.clone(), answer));
-    let regions = match regions.await.unwrap_or(Err(Fault::NoAnswer)) {
+    let regions = match regions(&site, &country).await {
         Ok(regions) => regions,
         Err(fault) => {
             visit.carried = Some(form.clone());
@@ -479,18 +514,12 @@ async fn holidays(
     if asks && form.get("chosen").is_none() {
         return Html(visit.holidays_page(&from, replace.as_deref(), choices, None)).into_response();
     }
-    if school && !regions.is_empty() && region.is_none() {
+    let Some(source) = days(&country, &regions, region, school) else {
         visit.carried = Some(form.clone());
         let answer = visit.answer("region", &from, "", None);
         let page = visit.holidays_page(&from, replace.as_deref(), choices, Some(answer));
         return refused(page);
-    }
-    let source = Source::Holidays(Holidays {
-        region: region.and_then(|its| its.code.clone()),
-        group: region.and_then(|its| its.group.clone()),
-        school,
-        country: country.clone(),
-    });
+    };
     match look(&site, &visit, id, (&from, replace.as_deref()), source, None).await {
         Ok(page) => Html(page).into_response(),
         Err(fault) => {
@@ -500,8 +529,49 @@ async fn holidays(
     }
 }
 
-fn is_country(code: &str) -> bool {
+pub(in crate::web) async fn regions(site: &Site, country: &str) -> Result<Vec<Region>, Fault> {
+    let (answer, regions) = oneshot::channel();
+    let answer = Box::new(|result| drop(answer.send(result))); // the phone may have gone
+    (site.links.regions)((country.to_owned(), answer));
+    regions.await.unwrap_or(Err(Fault::NoAnswer))
+}
+
+/// None: the schools of this country have their holidays by region, and none is chosen.
+pub(in crate::web) fn days(
+    country: &str,
+    regions: &[Region],
+    region: Option<&Region>,
+    school: bool,
+) -> Option<Source> {
+    let needs_region = school && !regions.is_empty() && region.is_none();
+    (!needs_region).then(|| {
+        Source::Holidays(Holidays {
+            region: region.and_then(|its| its.code.clone()),
+            group: region.and_then(|its| its.group.clone()),
+            school,
+            country: country.to_owned(),
+        })
+    })
+}
+
+/// How programs name a region: a group of schools has a code of its own.
+pub(in crate::web) fn region_id<'a>(
+    region: &'a Option<String>,
+    group: &'a Option<String>,
+) -> Option<&'a str> {
+    group.as_deref().or(region.as_deref())
+}
+
+pub(in crate::web) fn is_country(code: &str) -> bool {
     COUNTRIES.split(' ').any(|its| its == code)
+}
+
+/// Why holidays do not come: the key of `calendars.no`.
+pub(in crate::web) fn no_days(fault: Fault) -> &'static str {
+    match fault {
+        Fault::Status(_) => "error",
+        _ => "silent",
+    }
 }
 
 /// Of a region in its list.
@@ -551,7 +621,7 @@ impl Visit {
                 number => &attempt.number,
                 host => &its.site.host,
                 fingerprint => its.fingerprint.to_string(),
-                is_changed => attempt.what.account.trusted.contains_key(&its.site.name()),
+                is_changed => attempt.what.is_changed(),
             })
         });
         let page = context! {
@@ -611,31 +681,84 @@ impl Visit {
         others.collect()
     }
 
-    fn choose(&self, from: &str, attempt: &Waiting<Attempt>) -> String {
-        let Attempt {
-            account,
-            found,
-            is_alone,
-            ..
-        } = &attempt.what;
-        let settings = &self.state.setup.settings;
-        let names: Vec<_> = found
-            .iter()
-            .map(|found| self.connected_as(account, found))
-            .collect();
-        let rows = found.iter().zip(&names).enumerate();
-        let rows = rows.map(|(place, (found, name))| {
-            context! {
-                place => place.to_string(),
-                name => &found.name,
-                // The person has given it this one.
-                known => name.as_ref().filter(|name| **name != found.name).map(|name| self.quoted(name)),
-                is_on => name.is_some() || (*is_alone && place == 0),
+    /// What a sign-in has found, and the names of its connected calendars that are not there any more.
+    pub(in crate::web) fn rows<'a>(&self, attempt: &'a Attempt) -> (Vec<Row<'a>>, Vec<String>) {
+        let found = attempt.found.iter().enumerate();
+        let rows = found.map(|(place, found)| {
+            let known = self.connected_as(&attempt.account, found);
+            Row {
+                name: &found.name,
+                is_on: known.is_some() || (attempt.is_alone && place == 0),
+                known,
             }
         });
-        let calendars = settings.calendars.iter().filter(|its| its.is_of(account));
-        let gone = calendars.filter(|its| !names.contains(&Some(its.name.clone())));
-        let gone: Vec<_> = gone.map(|its| self.quoted(&its.name)).collect();
+        let rows: Vec<_> = rows.collect();
+        let gone = self.without(&attempt.account, |name| {
+            rows.iter().any(|row| row.known.as_deref() == Some(name))
+        });
+        (rows, gone)
+    }
+
+    /// The names of the connected calendars of an account, except some.
+    fn without(&self, account: &Account, is_there: impl Fn(&str) -> bool) -> Vec<String> {
+        let calendars = self.state.setup.settings.calendars.iter();
+        let calendars = calendars.filter(|its| its.is_of(account) && !is_there(&its.name));
+        calendars.map(|its| its.name.clone()).collect()
+    }
+
+    /// The change for the calendars with a tick. All others of the account go.
+    pub(in crate::web) fn chosen(
+        &self,
+        attempt: &Attempt,
+        has_tick: impl Fn(usize) -> bool,
+        shown_by: Vec<String>,
+    ) -> Change {
+        let mut calendars = Vec::new();
+        let mut names = Vec::new();
+        for (place, found) in attempt.found.iter().enumerate() {
+            if !has_tick(place) {
+                continue;
+            }
+            let name = self.connected_as(&attempt.account, found);
+            let name = name.unwrap_or_else(|| self.free_name(&found.name, &names));
+            names.push(name.clone());
+            calendars.push((name, found.address.clone()));
+        }
+        Change::Account {
+            account: attempt.account.clone(),
+            calendars,
+            shown_by,
+        }
+    }
+
+    /// The names of all calendars that an account has after such a change, and of those that go.
+    pub(in crate::web) fn chosen_told(&self, change: &Change) -> (Vec<String>, Vec<String>) {
+        let Change::Account {
+            account, calendars, ..
+        } = change
+        else {
+            return Default::default();
+        };
+        let names: Vec<_> = calendars.iter().map(|(name, _)| name.clone()).collect();
+        let gone = self.without(account, |name| names.iter().any(|its| its == name));
+        (names, gone)
+    }
+
+    fn choose(&self, from: &str, attempt: &Waiting<Attempt>) -> String {
+        let account = &attempt.what.account;
+        let settings = &self.state.setup.settings;
+        let (rows, gone) = self.rows(&attempt.what);
+        let rows = rows.into_iter().enumerate().map(|(place, row)| {
+            // The person has given it this one.
+            let known = row.known.filter(|known| known != row.name);
+            context! {
+                place => place.to_string(),
+                name => row.name,
+                known => known.map(|name| self.quoted(&name)),
+                is_on => row.is_on,
+            }
+        });
+        let gone: Vec<_> = gone.iter().map(|name| self.quoted(name)).collect();
         let screens = self.choosing();
         let sign_in = format!("{}/calendars/add/sign-in", plugin(from));
         let page = context! {
@@ -737,10 +860,7 @@ impl Visit {
         choices: Option<(&str, &[Region])>,
         fault: Fault,
     ) -> String {
-        let (key, status) = match fault {
-            Fault::Status(_) => ("error", Some(fault)),
-            _ => ("silent", None),
-        };
+        let (key, status) = (no_days(fault), Some(fault));
         let answer = self.answer(key, from, &self.text("calendars.holidays.service"), status);
         self.holidays_page(from, replace, choices, Some(answer))
     }

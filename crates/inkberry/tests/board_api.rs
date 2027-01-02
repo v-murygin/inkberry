@@ -9,6 +9,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use axum::http::StatusCode;
+use axum::http::header::CONTENT_TYPE;
 use inkberry::fetch::ical::Fault;
 use inkberry::fetch::places::Found;
 use inkberry::photos::{MOST_BYTES, Refusal as PhotoRefusal};
@@ -17,7 +18,8 @@ use inkberry::release::own_version;
 use inkberry::system::PATIENCE;
 use inkberry::web::site::Saved;
 use inkberry_core::app::Page;
-use inkberry_core::data::Place;
+use inkberry_core::data::{Fit, Place};
+use inkberry_core::input::Entry;
 use inkberry_core::job::JobError;
 use inkberry_core::settings::{Margins, Role, Settings};
 use serde_json::{Value, json};
@@ -334,7 +336,6 @@ fn a_program_adds_photos() {
     for id in ["weather", "nobody"] {
         expect_error(&send(id), 404, "no_such_plugin");
     }
-    expect_error(&world.get("/api/photos/photos"), 404, "no_such_route");
     let large = "a".repeat(MOST_BYTES as usize + 1);
     expect_error(&world.post("/api/photos/photos", &large), 413, "too_large");
     for (refusal, status, error) in [
@@ -386,6 +387,156 @@ fn only_a_first_photo_counts_as_a_change() {
         404,
         "no_such_plugin",
     );
+}
+
+const PHOTO: &str = "/api/photos/photos/1767000000.png";
+
+/// A photo on the card, as far as its size is read.
+fn put(world: &World, name: &str, width: u32, height: u32) {
+    let folder = world.state.lock().unwrap().data.join("photos/photos");
+    fs::create_dir_all(&folder).unwrap();
+    let mut head = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+    head.extend([width, height].map(u32::to_be_bytes).concat());
+    fs::write(folder.join(name), head).unwrap();
+}
+
+#[test]
+fn a_program_lists_the_photos() {
+    let world = with_inputs("photos-listed");
+    put(&world, "1767000000.png", 1200, 800);
+    let hand =
+        json!({ "fits": { "1767000001.png": { "hand": { "x": 0.25, "y": 1.0, "size": 1.5 } } } });
+    {
+        let state = &mut *world.state.lock().unwrap();
+        let hand = serde_json::from_value(hand).unwrap();
+        state.states.insert("photos".to_owned(), hand);
+        let due = "1767000000.png".to_owned();
+        state.due.insert("photos".to_owned(), due);
+    }
+    let said = done(&world.get("/api/photos/photos"));
+    assert_eq!(
+        said,
+        json!({
+            "id": "photos", "most": 50, "due": "1767000000.png",
+            "photos": [
+                { "name": "1767000001.png", "added": "2025-12-29T09:20:01Z", "width": null, "height": null,
+                  "fit": "hand", "x": 0.25, "y": 1.0, "size": 1.5 },
+                { "name": "1767000000.png", "added": "2025-12-29T09:20:00Z", "width": 1200, "height": 800,
+                  "fit": "auto" },
+            ],
+        })
+    );
+    for id in ["weather", "nobody"] {
+        let answer = world.get(&format!("/api/photos/{id}"));
+        expect_error(&answer, 404, "no_such_plugin");
+    }
+}
+
+#[test]
+fn a_program_looks_at_a_photo() {
+    let world = with_inputs("photos-looked-at");
+    let drawn = |query: &str| {
+        let answer = world.get(&format!("{PHOTO}{query}"));
+        assert_eq!(answer.status, StatusCode::OK, "{}", answer.text());
+        assert_eq!(answer.header(CONTENT_TYPE), "image/png");
+        match world.calls().remove(0) {
+            Call::With { photo, entry } => (photo, entry),
+            other => panic!("{other:?}"),
+        }
+    };
+    let name = "1767000000.png".to_owned();
+    assert_eq!(drawn(""), (Some(name.clone()), None));
+    let (photo, fit) = (name.clone(), Some(Fit::Whole));
+    let entry = Some(Entry::Fit { photo, fit });
+    assert_eq!(drawn("?fit=whole"), (Some(name), entry));
+    expect_wrong(&world.get(&format!("{PHOTO}?fit=round")), "fit", "unknown");
+    for path in [
+        "photos/1767000009.png",
+        "photos/..%2Fx",
+        "nobody/1767000000.png",
+    ] {
+        let answer = world.get(&format!("/api/photos/{path}"));
+        expect_error(&answer, 404, "no_such_photo");
+    }
+    assert_eq!(world.calls(), []);
+}
+
+#[test]
+fn a_program_changes_and_deletes_a_photo() {
+    let world = with_inputs("photos-changed");
+    world.is_real.store(true, Ordering::SeqCst);
+    let send = |body: Value| post(&world, PHOTO, &body);
+    let hand = |x, y, size| Some(Fit::Hand { x, y, size });
+    for (body, fit) in [
+        (json!({ "fit": "whole" }), Some(Fit::Whole)),
+        (json!({ "fit": "fill" }), Some(Fit::Fill)),
+        (json!({ "fit": "auto" }), None),
+        // What is not named is in the middle, or stays.
+        (json!({ "fit": "hand", "x": 0.25 }), hand(0.25, 0.5, 1.0)),
+        (json!({ "fit": "hand", "size": 1.5 }), hand(0.25, 0.5, 1.5)),
+    ] {
+        world.calls();
+        let said = done(&send(body));
+        let expected = json!({
+            "result": "drawing", "seconds": 19, "id": "photos", "name": "1767000000.png",
+        });
+        assert_eq!(said, expected);
+        let photo = "1767000000.png".to_owned();
+        let entry = Entry::Fit { photo, fit };
+        assert_eq!(world.calls(), [Call::Enter("photos".to_owned(), entry)]);
+        world.now.lock().unwrap().steady += Duration::from_secs(180);
+    }
+    for body in [
+        json!({ "fit": "round" }),
+        json!({ "fit": "hand", "x": 1.1 }),
+        json!({ "fit": "hand", "size": 0 }),
+    ] {
+        expect_wrong(&send(body), "fit", "unknown");
+    }
+    for body in [
+        json!({}),
+        json!({ "fit": "whole", "delete": true }),
+        json!({ "fit": "whole", "x": 0.5 }),
+        json!({ "delete": false }),
+        json!({ "delete": true, "size": 1 }),
+        json!({ "turn": 90 }),
+    ] {
+        expect_error(&send(body), 400, "bad_request");
+    }
+    assert_eq!(world.calls(), []);
+
+    *world.draws.lock().unwrap() = Some(false);
+    let said = done(&send(json!({ "delete": true })));
+    let expected = json!({ "result": "saved", "id": "photos", "name": "1767000000.png" });
+    assert_eq!(said, expected);
+    let name = "1767000000.png".to_owned();
+    assert_eq!(
+        world.calls(),
+        [Call::RemovePhoto("photos".to_owned(), name)]
+    );
+    for body in [json!({ "delete": true }), json!({ "fit": "fill" })] {
+        expect_error(&send(body), 404, "no_such_photo");
+    }
+    let photos = done(&world.get("/api/photos/photos"))["photos"].take();
+    assert_eq!(photos.as_array().unwrap().len(), 1);
+}
+
+/// The next photo comes on the panel if the one that is there goes.
+#[test]
+fn a_photo_that_goes_has_its_turn() {
+    let world = with_inputs("photos-that-go");
+    let delete = || post(&world, PHOTO, &json!({ "delete": true }));
+    *world.draws.lock().unwrap() = Some(false);
+    for _ in 0..8 {
+        assert_eq!(done(&delete())["result"], "saved");
+    }
+    *world.draws.lock().unwrap() = Some(true);
+    for _ in 0..5 {
+        assert_eq!(done(&delete())["result"], "drawing");
+    }
+    world.calls();
+    expect_error(&delete(), 429, "too_soon");
+    assert_eq!(world.calls(), []);
 }
 
 fn paused() -> Runtime {

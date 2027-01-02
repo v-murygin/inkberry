@@ -16,7 +16,7 @@ mod photos;
 mod plugins;
 mod schedule;
 mod settings;
-mod sources;
+pub(super) mod sources;
 mod start;
 pub mod words;
 

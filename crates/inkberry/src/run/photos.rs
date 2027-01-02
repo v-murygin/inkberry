@@ -223,6 +223,7 @@ impl Loop {
         &mut self,
         screen: &str,
         name: &str,
+        drawn: Option<Word>,
         answer: Answer<Result<(), String>>,
     ) {
         let removed = self.album.of(screen).and_then(|photos| {
@@ -230,6 +231,8 @@ impl Loop {
             removed.map_err(|error| error.to_string())
         });
         let effects = self.renew_photos();
+        let drawn = drawn.filter(|_| removed.is_ok());
+        self.askers.extend(drawn.map(Asker::Program));
         answer(removed);
         self.carry_out(effects);
     }

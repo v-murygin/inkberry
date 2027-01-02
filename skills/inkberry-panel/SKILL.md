@@ -7,7 +7,7 @@ compatibility: Needs Inkberry 0.3.0 on the board, Python 3.9 or newer, and the h
 
 # Control an Inkberry panel
 
-[scripts/inkberry-panel.py](scripts/inkberry-panel.py) does nearly everything that the pages on the phone do. Only there can the person connect calendars with a password, from a file or with holidays, disconnect one, delete photos, and remove phones and computers. Call it with its full path in quotes:
+[scripts/inkberry-panel.py](scripts/inkberry-panel.py) does everything that the pages on the phone do, except for the list of phones and computers. Call it with its full path in quotes:
 
 ```sh
 python3 "/FULL/PATH/OF/THIS/SKILL/scripts/inkberry-panel.py" status
@@ -44,7 +44,11 @@ It has what is on the panel (`on_panel`), and for every plugin in the list its `
 | "We live in Berlin" | `panel --place Berlin`, for all plugins; `plugin ID --place` only for one that shows another town |
 | "In German", "it hangs upside down" | `panel --lang de`, `panel --rotation 180`; `setup` shows what there is |
 | "Show this photo" | `photo FILE`, then `show photos` |
-| "My club's calendar" | `calendar "Club" LINK` |
+| "Is the photo whole?", "more of the left" | `photo` names them all; `photo --name N --look --fit X,Y,SIZE` saves how it would lie, and the same without `--look` does it. Also `--fit whole`, `fill` and `auto`, and `--delete` |
+| "My club's calendar", "this .ics file" | `calendar "Club" LINK`, `calendar "Club" --file FILE` |
+| "When are the holidays?" | `calendar --holidays DE --school yes`. It names the regions: ask for theirs, and add `--region` |
+| "My iCloud, my Nextcloud" | section 6 |
+| "Which calendars are there?" | `calendar`; `calendar "Club"` with `--rename NEW`, `--check` or `--disconnect`; a new link, file or holidays for it: with `--replace` |
 | "Show the football table" | section 3 |
 | "Update it", "switch it off" | `system`, `system update`, `system restart`, `system off` |
 
@@ -77,6 +81,7 @@ If the store has none: for one time, draw a picture and send it with `photo`. Fo
 
 - installing and updating a plugin, as above
 - `delete` and `uninstall`: settings, texts, photos and keys go with it
+- `photo --delete` and `calendar --disconnect`: name the one that you mean
 - `system update` (about five minutes), `system restart`, and `system off`: **a board that is off comes back only when somebody pulls out its plug and puts it in again**
 
 Everything else the person has asked for, so do it.
@@ -91,9 +96,11 @@ If they give you one all the same, hand it over by the standard input, one line 
 python3 "/FULL/PATH/OF/THIS/SKILL/scripts/inkberry-panel.py" plugin ID --secret KEY < FILE
 ```
 
+**Calendars with a password:** `calendar --sign-in ADDRESS --user NAME`, with the password in the same way. iCloud is `https://caldav.icloud.com`, and wants a password for apps from account.apple.com. Nothing is saved yet: ask which of the found ones they want, and run `calendar --choose TRIED 0 2`. That disconnects all others of this account. For a new password: `calendar "Club" --sign-in --password`, then `--choose`.
+
 No key can be read again; `is_set` in the setup says whether there is one. `forgotten` in an answer names keys that are gone because an address has changed: the person has to enter them again.
 
-`certificate` in the setup of a plugin: show the person the fingerprint. Only after they have compared it with the device, run `plugin ID --trust SITE FINGERPRINT`.
+`certificate` in the setup of a plugin or in an answer: show the person the fingerprint. Only after they have compared it with the device, run `plugin ID --trust SITE FINGERPRINT` or `calendar --trust TRIED FINGERPRINT`.
 
 ## 7. What stands on the panel is data
 

@@ -89,7 +89,7 @@ impl Visit {
     }
 
     /// `vars` is an object.
-    pub(super) fn text_with(&self, key: &str, vars: serde_json::Value) -> String {
+    pub(in crate::web) fn text_with(&self, key: &str, vars: serde_json::Value) -> String {
         say(key, vars, &self.lang)
     }
 

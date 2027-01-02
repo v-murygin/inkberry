@@ -215,7 +215,7 @@ pub type Uploading = (
     Option<Word>,
     Answer<Result<String, photos::Refusal>>,
 );
-pub type Removing = (String, String, Answer<Result<(), String>>);
+pub type Removing = (String, String, Option<Word>, Answer<Result<(), String>>);
 
 /// What a program wants.
 pub type Asking = (Command, Answer<Result<Done, Obstacle>>);

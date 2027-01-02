@@ -24,6 +24,7 @@ use tokio::time::timeout;
 
 use super::{PATIENCE, answer, look, no_clock, read, refuse, whole_seconds, word};
 use crate::fetch::places::Found;
+use crate::run::Word;
 use crate::web::live::lock;
 use crate::web::pages::Visit;
 use crate::web::pages::form::{self, Form};
@@ -42,7 +43,7 @@ pub(super) fn routes() -> Router<Arc<Site>> {
 }
 
 /// For what can be taken away with `null`: whether it is named at all.
-fn named<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+pub(super) fn named<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
 where
     T: Deserialize<'de>,
     D: Deserializer<'de>,
@@ -73,16 +74,17 @@ pub(super) fn refused(visit: &Visit, refusal: &Refusal) -> Response {
     let (error, text) = match refusal {
         Refusal::Wrong { field, reason } => {
             // As the setup calls them, and not the forms.
-            let field = &match field.strip_prefix("margin.") {
+            let named = &match field.strip_prefix("margin.") {
                 Some(side) => format!("margins.{side}"),
                 None if field == "lang" => "language".to_owned(),
+                None if field == "calendar" => "calendars".to_owned(),
                 None => field.clone(),
             };
-            let mut text = format!("`{field}`: {}", visit.wrong(field, reason));
+            let mut text = format!("`{named}`: {}", visit.wrong(field, reason));
             if *reason == "unknown" {
                 text += " GET /api/setup says what there is.";
             }
-            return wrong(field, reason, &text);
+            return wrong(named, reason, &text);
         }
         Refusal::Changed => (
             "changed",
@@ -151,7 +153,7 @@ fn writes<'a>(
 }
 
 /// Sends what is written, and says whether the panel draws. None: it takes longer.
-async fn enter(
+pub(super) async fn enter(
     site: &Site,
     visit: &Visit,
     id: &str,
@@ -286,13 +288,27 @@ pub(super) async fn save(
     if edits.is_empty() {
         return Ok((None, Some(false)));
     }
+    let change = |word| site.change(edits, Some(word));
+    let (saved, draws) = with_turn(site, visit, change).await?;
+    Ok((saved.screen, draws))
+}
+
+/// Does something for which the panel can draw, as it tells the `Word`.
+pub(super) async fn with_turn<T, Done>(
+    site: &Site,
+    visit: &Visit,
+    change: impl FnOnce(Word) -> Done,
+) -> Result<(T, Option<bool>), Response>
+where
+    Done: Future<Output = Result<T, Refusal>>,
+{
     site.take_turn()?;
     let (word, drawn) = word();
-    let saved = site.change(edits, Some(word)).await.map_err(|refusal| {
+    let done = change(word).await.map_err(|refusal| {
         site.give_turn_back();
         refused(visit, &refusal)
     })?;
-    Ok((saved.screen, site.hear(drawn).await))
+    Ok((done, site.hear(drawn).await))
 }
 
 /// A change of what is there now.

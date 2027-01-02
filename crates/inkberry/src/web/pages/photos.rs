@@ -60,6 +60,51 @@ impl Visit {
         })
     }
 
+    /// All photos of a plugin, for a program. None: the plugin shows none.
+    pub(in crate::web) fn photos_told(&self, id: &str) -> Option<serde_json::Value> {
+        let (_, manifest) = self.state.setup.screen(id)?;
+        if !manifest.uses.contains(&Shared::Photos) {
+            return None;
+        }
+        let files = Photos::new(&self.state.data, id).ok();
+        let photos = self.photos(id).into_iter().map(|name| {
+            let size = files.as_ref().and_then(|files| files.size(name).ok());
+            let mut its = json!({
+                "name": name,
+                "added": added(name),
+                "width": size.map(|(width, _)| width),
+                "height": size.map(|(_, height)| height),
+            });
+            let (fit, hand) = self.fit(id, name);
+            its["fit"] = fit.into();
+            if let Some((x, y, size)) = hand {
+                (its["x"], its["y"], its["size"]) = (x.into(), y.into(), size.into());
+            }
+            its
+        });
+        Some(json!({
+            "id": id,
+            "photos": photos.collect::<Vec<_>>(),
+            "most": MOST_PHOTOS,
+            "due": self.state.due.get(id),
+        }))
+    }
+
+    /// The choice for a photo, as `fitted` has it, with the place and size of `hand`.
+    pub(in crate::web) fn fit(
+        &self,
+        id: &str,
+        name: &str,
+    ) -> (&'static str, Option<(f64, f64, f64)>) {
+        let state = self.state.states.get(id);
+        match state.and_then(|its| Fit::chosen(its, name)) {
+            None => ("auto", None),
+            Some(Fit::Whole) => ("whole", None),
+            Some(Fit::Fill) => ("fill", None),
+            Some(Fit::Hand { x, y, size }) => ("hand", Some((x, y, size))),
+        }
+    }
+
     /// Adds what photos.js needs on the page of a plugin with photos.
     pub(super) fn add_photo_data(&self, id: Option<&str>, data: &mut serde_json::Value) {
         let panel = &self.state.setup.panel;
@@ -108,13 +153,8 @@ impl Visit {
         let size = Photos::new(&state.data, id).ok();
         let size = size.and_then(|photos| photos.size(name).ok());
         let size = size.unwrap_or(panel);
-        let chosen = state.states.get(id).and_then(|its| Fit::chosen(its, name));
-        let (fit, hand) = match chosen {
-            None => ("auto", None),
-            Some(Fit::Whole) => ("whole", None),
-            Some(Fit::Fill) => ("fill", None),
-            Some(Fit::Hand { x, y, size }) => ("hand", Some(context! { x, y, size })),
-        };
+        let (fit, hand) = self.fit(id, name);
+        let hand = hand.map(|(x, y, size)| context! { x, y, size });
         let vars = json!({ "number": place + 1, "count": count });
         let date = self.added_on(name);
         Some(self.render(

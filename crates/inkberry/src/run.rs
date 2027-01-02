@@ -118,6 +118,8 @@ pub enum Message {
     RemovePhoto {
         screen: String,
         name: String,
+        /// As for `Entry`.
+        drawn: Option<Word>,
         answer: Answer<Result<(), String>>,
     },
     Draft(Draft),
@@ -603,8 +605,9 @@ impl Loop {
             Message::RemovePhoto {
                 screen,
                 name,
+                drawn,
                 answer,
-            } => self.remove_photo(&screen, &name, answer),
+            } => self.remove_photo(&screen, &name, drawn, answer),
             Message::Draft(draft) => self.draft(draft),
             Message::Supplied {
                 draft,

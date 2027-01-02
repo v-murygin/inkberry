@@ -227,6 +227,10 @@ class Asking(Case):
             ("No calendar connected. POST /api/calendars connects one.",
              "No calendar connected. `calendar` connects one."),
             ("No photos yet. POST /api/photos/{id} adds one.", "No photos yet. `photo` adds one."),
+            ("More do not fit. POST /api/photos/{id}/{name} with `delete` takes one away.",
+             "More do not fit. `photo` with `delete` takes one away."),
+            ("POST /api/calendars/change gives it another name.",
+             "`calendar` gives it another name."),
         ]:
             self.board.says("POST /api/command", (409, {"error": "needs_setup", "text": text}))
             self.assertEqual(self.refused("needs_setup", "next")["text"], own)
@@ -425,6 +429,94 @@ class Commands(Case):
         self.sends("/api/calendars", {"name": "Club", "link": link}, "calendar", "Club", link)
         self.sends("/api/calendars", {"name": "Club", "link": link, "shown_by": ["today"]},
                    "calendar", "Club", link, "--shown-by", "today")
+        self.sends("/api/calendars", {"replaces": "Club", "link": link},
+                   "calendar", "Club", link, "--replace")
+        connected = {"calendars": [{"name": "Club"}, {"name": "Work"}]}
+        self.board.says("GET /api/calendars", connected)
+        self.assertEqual(self.done("calendar"), connected)
+        self.assertEqual(self.done("calendar", "Work"), {"name": "Work"})
+        self.refused("no_such_calendar", "calendar", "Family")
+
+        path = "/api/calendars/change"
+        self.sends(path, {"rename": {"name": "Club", "to": "Chess"}},
+                   "calendar", "Club", "--rename", "Chess")
+        self.sends(path, {"check": "Club"}, "calendar", "Club", "--check")
+        self.sends(path, {"disconnect": "Club"}, "calendar", "Club", "--disconnect")
+        for words in [["--check"], ["Club", "--check", "--disconnect"], ["Club", link, "--check"],
+                      ["Club", "--shown-by", "today"], ["Club", "--region", "DE-BY"],
+                      ["Club", "--replace"], ["--replace", "--holidays", "DE"],
+                      ["Club", link, "--replace", "--shown-by", "today"],
+                      ["Club", "--password"], ["Club", "--user", "mila"]]:
+            self.refused("bad_request", "calendar", *words)
+
+    def test_holidays(self):
+        path = "/api/calendars"
+        self.sends(path, {"holidays": {"country": "JP"}}, "calendar", "--holidays", "JP")
+        self.sends(path, {"name": "Free", "shown_by": ["a", "b"], "holidays": {
+            "country": "DE", "region": "DE-BY", "school": True,
+        }}, "calendar", "Free", "--holidays", "DE", "--region", "DE-BY", "--school", "yes",
+                   "--shown-by", "a,b")
+        self.sends(path, {"replaces": "Free", "holidays": {"country": "DE", "region": None}},
+                   "calendar", "Free", "--holidays", "DE", "--region", "", "--replace")
+        regions = [{"id": "DE-BY", "label": "Bavaria"}]
+        several = {"error": "several", "text": "Send `null`.", "regions": regions}
+        self.board.says(f"POST {path}", (409, several))
+        answer = self.refused("several", "calendar", "--holidays", "DE")
+        self.assertEqual(answer["regions"], regions)
+        self.assertIn("--region", answer["text"])
+
+    def test_the_file_of_a_calendar(self):
+        file = self.home / "my club.ics"
+        file.write_text("BEGIN:VCALENDAR")
+        path = "/api/calendars/file"
+        for words, query in [
+            ([], ""),
+            (["A & B", "--shown-by", "a,b"], "?name=A+%26+B&shown_by=a&shown_by=b"),
+            (["Club", "--replace"], "?replaces=Club"),
+        ]:
+            self.board.says(f"POST {path}{query}", {"result": "saved"})
+            self.done("calendar", *words, "--file", "my club.ics")
+            _, _, headers, body = self.board.asked[-1]
+            mark = headers["Content-Type"].partition("multipart/form-data; boundary=")[2]
+            self.assertEqual(body.decode(), (
+                f"--{mark}\r\nContent-Disposition: form-data; name=\"calendar\"; "
+                f"filename=\"my club.ics\"\r\n\r\nBEGIN:VCALENDAR\r\n--{mark}--\r\n"
+            ))
+        self.refused("no_such_file", "calendar", "--file", "none.ics")
+
+    def test_calendars_with_a_password(self):
+        path = "/api/calendars/account"
+        new = ["calendar", "--sign-in", "cloud.example", "--user", "mila"]
+        sent = {"sign_in": {"address": "cloud.example", "user": "mila", "password": "sesame"}}
+        self.sends(path, sent, *new, typed="sesame\n")
+        self.sends(path, sent, *new, INKBERRY_SECRET_PASSWORD="sesame")
+        self.sends(path, {"sign_in": {"calendar": "Choir"}}, "calendar", "Choir", "--sign-in")
+        self.sends(path, {"sign_in": {"calendar": "Choir", "password": "sesame"}},
+                   "calendar", "Choir", "--sign-in", "--password", typed="sesame\n")
+        self.board.asked.clear()
+        for typed in ["", "one\nsesame\n"]:
+            answer = self.refused("bad_request", *new, typed=typed)
+            self.assertNotIn("sesame", json.dumps(answer))
+        self.refused("bad_request", "calendar", "--sign-in", "--user", "mila", typed="sesame")
+        self.refused("bad_request", "calendar", "--sign-in", "cloud.example", typed="sesame")
+        self.assertEqual(self.board.asked, [])
+
+        found = {"result": "found", "tried": "5f", "calendars": [], "text": "Send `choose`."}
+        self.board.says(f"POST {path}", found)
+        self.assertIn("--choose 5f", self.done(*new, typed="sesame")["text"])
+        strange = {"error": "unknown_certificate", "text": "Compare it.", "tried": "5f",
+                   "certificate": {"site": "nas:5006", "fingerprint": "AB:CD"}}
+        self.board.says(f"POST {path}", (409, strange))
+        answer = self.refused("unknown_certificate", *new, typed="sesame")
+        self.assertIn("--trust 5f", answer["text"])
+        self.assertEqual(answer["certificate"], strange["certificate"])
+
+        self.sends(path, {"trust": {"tried": "5f", "fingerprint": "AB:CD"}},
+                   "calendar", "--trust", "5f", "AB:CD")
+        self.sends(path, {"choose": {"tried": "5f"}}, "calendar", "--choose", "5f")
+        self.sends(path, {"choose": {"tried": "5f", "calendars": [0, 2], "shown_by": ["today"]}},
+                   "calendar", "--choose", "5f", "0", "2", "--shown-by", "today")
+        self.refused("bad_request", "calendar", "--choose", "5f", "Choir")
 
     def test_photos(self):
         photo = self.home / "photo.png"
@@ -444,6 +536,37 @@ class Commands(Case):
         with photo.open("wb") as file:
             file.truncate((6 << 20) + 1)
         self.refused("too_large", "photo", "photo.png", "--id", "a")
+
+    def test_the_photos_that_are_there(self):
+        self.board.says("GET /api/status", STATUS)
+        photos = {"id": "pictures", "photos": [{"name": "1.png"}]}
+        self.board.says("GET /api/photos/pictures", photos)
+        self.assertEqual(self.done("photo"), photos)
+        path = "/api/photos/pictures/1.png"
+        one = ["photo", "--name", "1.png"]
+        self.sends(path, {"delete": True}, *one, "--delete")
+        self.sends(path, {"fit": "whole"}, *one, "--fit", "whole")
+        self.sends(path, {"fit": "hand", "x": 0.5, "y": 0.25, "size": 1.2},
+                   *one, "--fit", "0.5,0.25,1.2")
+        self.sends("/api/photos/other/..%2F1.png", {"delete": True},
+                   "photo", "--name", "../1.png", "--delete", "--id", "other")
+        for query, fit in [("", []), ("?fit=fill", ["--fit", "fill"]),
+                           ("?fit=hand&x=0.5&y=0.25&size=1.0", ["--fit", "0.5,0.25,1"])]:
+            self.board.asked.clear()
+            self.board.says(f"GET {path}{query}", PICTURE)
+            file = Path(self.done(*one, "--look", *fit)["file"])
+            self.addCleanup(file.unlink)
+            self.assertEqual(file.read_bytes(), PICTURE)
+            self.assertNotIn("POST", [method for method, *_ in self.board.asked])
+        self.done(*one, "--look", "seen.png")
+        self.assertEqual((self.home / "seen.png").read_bytes(), PICTURE)
+        self.refused("exists", *one, "--look", "seen.png")
+        for words in [["--name", "1.png"], ["--delete"], ["--fit", "whole"], ["--look"],
+                      ["photo.png", "--name", "1.png", "--delete"],
+                      ["--name", "1.png", "--delete", "--fit", "whole"],
+                      ["--name", "1.png", "--delete", "--look"],
+                      ["--name", "1.png", "--fit", "0.5,1"], ["--name", "1.png", "--fit", "round"]]:
+            self.refused("bad_request", "photo", *words)
 
     def test_the_system(self):
         self.board.says("GET /api/system", {"version": "0.3.0"})

@@ -1,11 +1,12 @@
 //! What programs on a computer at home use, such as an AI assistant: the same as the pages, in JSON
 //! and English. docs/control.md describes each address.
 
+mod calendars;
 mod changes;
 mod others;
 mod panel;
+mod photos;
 mod setup;
-mod sources;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -75,7 +76,8 @@ pub(super) fn routes(site: Arc<Site>) -> Router<Arc<Site>> {
         .merge(changes::routes())
         .merge(others::routes())
         .merge(panel::routes())
-        .merge(sources::routes())
+        .merge(calendars::routes())
+        .merge(photos::routes())
         .fallback(no_such_route)
         .method_not_allowed_fallback(no_such_route);
     Router::new()
@@ -90,7 +92,10 @@ async fn whole_or_file(
     next: Next,
 ) -> Response {
     let path = request.uri().path();
-    match path == "/api/install/file" || path.starts_with("/api/photos/") {
+    let photos = path.strip_prefix("/api/photos/");
+    let is_file = matches!(path, "/api/install/file" | "/api/calendars/file")
+        || photos.is_some_and(|plugin| !plugin.contains('/'));
+    match is_file && request.method() == Method::POST {
         true => next.run(request).await,
         false => whole(connection, request, next).await,
     }

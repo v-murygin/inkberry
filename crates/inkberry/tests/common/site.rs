@@ -379,6 +379,7 @@ impl World {
         let entered = Arc::new(Mutex::new(Ok(true)));
         let draws = Arc::new(Mutex::new(Some(true)));
         let (draws_entry, draws_photo) = (draws.clone(), draws.clone());
+        let draws_removal = draws.clone();
         let done = Arc::new(Mutex::new(Ok(Done {
             page: Page::Screen("weather".to_owned()),
             draws: true,
@@ -522,13 +523,14 @@ impl World {
                     tell(drawn, draws);
                 }));
             }),
-            remove_photo: Box::new(move |(id, name, answer)| {
+            remove_photo: Box::new(move |(id, name, drawn, answer)| {
                 remove(Call::RemovePhoto(id.clone(), name.clone()));
                 if removes.load(Ordering::SeqCst) {
                     let photos = &mut its_wall.lock().unwrap().photos;
                     photos.entry(id).or_default().retain(|its| *its != name);
                 }
                 answer(Ok(()));
+                tell(drawn, *draws_removal.lock().unwrap());
             }),
             draw: Box::new(move |draft| {
                 if draft.photo.is_some() || draft.entry.is_some() {
