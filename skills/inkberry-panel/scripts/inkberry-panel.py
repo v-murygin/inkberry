@@ -130,6 +130,18 @@ def local_proxy(address: str):
     return proxy if proxy.scheme == "http" and is_here else None
 
 
+def in_numbers(address: str) -> str:
+    """A Mac looks up to five seconds for an IPv6 address of a `.local` name, which a board need not
+    have."""
+    host, _, port = address.rpartition(":")
+    if not host.lower().endswith(".local"):
+        return address
+    try:
+        return f"{socket.gethostbyname(host)}:{port}"
+    except OSError:
+        return address
+
+
 def is_in_sandbox() -> bool:
     """Codex, Claude Code and Cursor each name theirs in the environment."""
     names = [name for name in os.environ if "SANDBOX" in name]
@@ -191,7 +203,8 @@ def request(address, method, path, body=b"", kind="application/json", access=Non
         if proxy.username:
             word = f"{unquote(proxy.username)}:{unquote(proxy.password or '')}".encode()
             headers["Proxy-Authorization"] = "Basic " + base64.b64encode(word).decode()
-    connection = http.client.HTTPConnection(proxy.netloc.rpartition("@")[2] if proxy else address)
+    to = proxy.netloc.rpartition("@")[2] if proxy else in_numbers(address)
+    connection = http.client.HTTPConnection(to)
     connection.timeout = REACH
     try:
         connection.connect()

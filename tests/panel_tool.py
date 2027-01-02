@@ -15,6 +15,7 @@ import unittest
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 SKILL = ROOT / "skills" / "inkberry-panel"
@@ -293,6 +294,16 @@ class Asking(Case):
         self.assertIn("button", self.refused("not_found", "status")["text"])
         self.refused("blocked", "status", CODEX_SANDBOX="seatbelt")
         self.refused("not_found", "status", MY_SANDBOX="0")
+
+    def test_a_name_of_the_home_network(self):
+        """A Mac waits up to five seconds for an IPv6 address, which no board has to have."""
+        port = self.board.address.rpartition(":")[2]
+        self.board.says("GET /api/status", STATUS)
+        with mock.patch.object(tool.socket, "gethostbyname", return_value="127.0.0.1") as asked:
+            answer = tool.request(f"panel.local:{port}", "GET", "/api/status")
+        self.assertEqual(answer, STATUS)
+        asked.assert_called_once_with("panel.local")
+        self.assertEqual(self.board.asked[-1][2]["Host"], f"panel.local:{port}")
 
     def test_a_proxy_only_on_this_computer(self):
         self.sign_in("192.168.77.77:8080")
