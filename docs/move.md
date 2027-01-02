@@ -14,7 +14,7 @@ More programs will follow. [Say](https://github.com/v-murygin/inkberry/issues/ne
 2. On your computer, install the skill, with [Node.js](https://nodejs.org/). It works with Claude Code, Codex, Cursor, GitHub Copilot, Gemini CLI and others:
 
    ```sh
-   npx skills add v-murygin/inkberry
+   npx skills add v-murygin/inkberry --skill move-to-inkberry
    ```
 
    Without Node.js, copy its folder to where your assistant looks for skills, such as `.claude/skills/` or `.agents/skills/`.
@@ -31,4 +31,4 @@ More programs will follow. [Say](https://github.com/v-murygin/inkberry/issues/ne
 
 What you have in Inkberry already stays, and nothing is changed in the old program. Keys and the links of your calendars are copied on the board itself, and the assistant does not see them.
 
-Some things cannot come over, such as plugins that sign in to an account on a page of the service, or photos: you add those on the phone.
+Some things cannot come over, such as plugins that sign in to an account on a page of the service, or photos: you add those afterwards, on the phone or with an [assistant](control.md).

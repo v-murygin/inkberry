@@ -4,6 +4,8 @@
 //! breaks a page. Only the addresses of sources stand there whole: the manifest takes no long ones and
 //! none with a letter that nobody sees.
 
+mod told;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -171,6 +173,20 @@ fn bold(text: &str) -> String {
 fn rich(sentence: &str) -> Value {
     let html = HtmlEscape(sentence).to_string();
     Value::from_safe_string(html.replace('\u{2}', "<b>").replace('\u{3}', "</b>"))
+}
+
+/// A fault in words, in which `bold` has marked something.
+struct Words<'a> {
+    /// The key of its texts.
+    key: &'static str,
+    title: String,
+    text: Option<String>,
+    /// For the author of the plugin.
+    lines: Option<String>,
+    /// A page on which the author can be reached.
+    author: Option<&'a str>,
+    /// Where it goes on, and the key of the words for it.
+    more: Option<(String, &'static str)>,
 }
 
 /// What the installed plugin of this name may do, and what is new in another version of it.
@@ -695,8 +711,19 @@ impl Visit {
         })
     }
 
-    /// A fault in words. `text` is html.
     fn fault(&self, fault: &Fault) -> Value {
+        let words = self.words_of(fault);
+        let more = words.more;
+        context! {
+            title => rich(&words.title),
+            text => words.text.map(|text| rich(&text)),
+            lines => words.lines,
+            author => words.author.map(web_page),
+            more => more.map(|(address, key)| context! { address, name => self.text(key) }),
+        }
+    }
+
+    fn words_of<'a>(&self, fault: &'a Fault) -> Words<'a> {
         let site = |host: &String| json!({ "host": bold(&short(host, LONGEST_ABOUT)) });
         let file = |name: &String| json!({ "name": bold(&short(name, LONGEST_NAME)) });
         let none = json!({});
@@ -773,26 +800,35 @@ impl Visit {
             Fault::CardFull => ("card", "text", none),
             Fault::Expired => ("old", "text", none),
             Fault::Changed => ("changed", "text", none),
-            Fault::NotTicked => return context! { title => self.text("others.allow.missing") },
+            Fault::NotTicked => {
+                return Words {
+                    key: "allow",
+                    title: self.text("others.allow.missing"),
+                    text: None,
+                    lines: None,
+                    author: None,
+                    more,
+                };
+            }
             Fault::Failed(_) => ("failed", "text", none),
         };
-        let say =
-            |key: &str| rich(&self.text_with(&format!("others.no.{title}.{key}"), vars.clone()));
+        let say = |key: &str| self.text_with(&format!("others.no.{title}.{key}"), vars.clone());
         let (lines, author) = match fault {
             Fault::Mistake { text, author } => {
                 let lines = cut(text, LONGEST_MISTAKE);
                 let lines: Vec<_> = lines.lines().filter_map(tidy).collect();
                 let page = author.as_deref().filter(|page| https(page).is_some());
-                (Some(lines.join("\n")), page.map(web_page))
+                (Some(lines.join("\n")), page)
             }
             _ => (None, None),
         };
-        context! {
-            title => say("title"),
-            text => (!text.is_empty()).then(|| say(text)),
+        Words {
+            key: title,
+            title: say("title"),
+            text: (!text.is_empty()).then(|| say(text)),
             lines,
             author,
-            more => more.map(|(address, key)| context! { address, name => self.text(key) }),
+            more,
         }
     }
 
@@ -916,7 +952,8 @@ impl Visit {
     }
 
     /// A line and perhaps a note for each thing that it may do. Without the plugin, of which the list
-    /// has only the rights, there are no notes, no line twice, and one line for all sites.
+    /// has only the rights, there are no notes, no line twice, one line for all sites, and nothing
+    /// about its program: that says little to somebody who only chooses.
     fn may(&self, plugin: Option<&Plugin>, rights: &Rights, confines: bool) -> Vec<Value> {
         let mut titles = BTreeSet::new();
         let mut may = Vec::new();
@@ -953,7 +990,9 @@ impl Visit {
             add(say(key), plugin.map(|plugin| self.reaches(plugin, asks)));
         }
         let mut by_script = rights.sites.iter().chain(&rights.home);
-        if let Some(asks) = by_script.find(|its| its.by_script) {
+        if plugin.is_some()
+            && let Some(asks) = by_script.find(|its| its.by_script)
+        {
             let key = if asks.settings.is_empty() {
                 "tells"
             } else {
@@ -977,7 +1016,7 @@ impl Visit {
         if rights.writes {
             add(say("writes"), None);
         }
-        if rights.script {
+        if rights.script && plugin.is_some() {
             let key = if confines {
                 "script_note"
             } else {
@@ -985,8 +1024,8 @@ impl Visit {
             };
             add(say("script"), note(key));
         }
-        if rights.is_none() {
-            add(say("nothing"), note("nothing_note"));
+        if rights.is_none() || plugin.is_none() && may.is_empty() {
+            may.push(context! { title => say("nothing"), note => note("nothing_note") });
         }
         may
     }

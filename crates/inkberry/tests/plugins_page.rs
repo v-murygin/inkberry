@@ -33,7 +33,8 @@ use jiff::civil::time;
 use serde_json::json;
 
 use common::{
-    Call, RATES, RATES_PLACE, RATES_TEXTS, World, from_link, have, listed, plugin, setup,
+    Call, EDIT, RATES, RATES_PLACE, RATES_TEXTS, World, attribute, encoded, from_link, have,
+    listed, plain, plugin, sent, setup, with,
 };
 
 const PAGES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/pages");
@@ -207,21 +208,6 @@ fn slashes(html: &str) -> String {
     html.replace("&#x2f;", "/")
 }
 
-fn plain(html: &str) -> String {
-    let pairs = [
-        ("&quot;", "\""),
-        ("&#x27;", "'"),
-        ("&#x2f;", "/"),
-        ("&lt;", "<"),
-        ("&gt;", ">"),
-        ("&amp;", "&"),
-    ];
-    let pairs = pairs.into_iter();
-    pairs.fold(html.to_owned(), |text, (code, letter)| {
-        text.replace(code, letter)
-    })
-}
-
 /// The words of a page, without its tags.
 fn words(html: &str) -> String {
     let html = html.split("<script type=").next().unwrap();
@@ -250,51 +236,6 @@ fn in_order(html: &str, parts: &[&str]) {
             .unwrap_or_else(|| panic!("{part} is missing or too early in {html}"));
         rest = after;
     }
-}
-
-fn attribute(tag: &str, name: &str) -> Option<String> {
-    let (_, rest) = tag.split_once(&format!(" {name}=\""))?;
-    Some(plain(rest.split_once('"')?.0))
-}
-
-/// What a browser would send if one pressed the first button of this form.
-fn sent(html: &str, form: &str) -> Vec<(String, String)> {
-    let start = html.split_once(form).unwrap_or_else(|| panic!("no {form}"));
-    let body = start.1.split("</form>").next().unwrap();
-    let mut fields = Vec::new();
-    let mut select = String::new();
-    for tag in body.split('<').filter_map(|tag| tag.split('>').next()) {
-        let name = attribute(tag, "name").unwrap_or_default();
-        let value = attribute(tag, "value").unwrap_or_default();
-        let is = |word: &str| tag.split(' ').any(|part| part == word);
-        match tag.split(' ').next().unwrap() {
-            "input" => {
-                let is_box = tag.contains("\"radio\"") || tag.contains("\"checkbox\"");
-                if !name.is_empty() && (!is_box || is("checked")) {
-                    fields.push((name, value));
-                }
-            }
-            "select" => select = name,
-            "option" if is("selected") => fields.push((select.clone(), value)),
-            _ => {}
-        }
-    }
-    fields
-}
-
-const EDIT: &str = "id=\"edit\"";
-
-fn encoded(fields: &[(String, String)]) -> String {
-    let mut text = form_urlencoded::Serializer::new(String::new());
-    text.extend_pairs(fields).finish()
-}
-
-fn with(fields: &[(String, String)], changes: &[(&str, &str)]) -> Vec<(String, String)> {
-    let mut fields = fields.to_vec();
-    fields.retain(|(name, _)| changes.iter().all(|(change, _)| name != change));
-    let changes = changes.iter();
-    fields.extend(changes.map(|(name, value)| (name.to_string(), value.to_string())));
-    fields
 }
 
 fn field<'a>(fields: &'a [(String, String)], name: &str) -> &'a str {

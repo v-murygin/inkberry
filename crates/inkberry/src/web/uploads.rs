@@ -30,7 +30,7 @@ use super::pages::{self, photo_page};
 use super::site::{JSON, Site, status};
 use crate::fetch::escape_all;
 use crate::photos::{self, Held, MOST_BYTES, Photos};
-use crate::run::{Draft, Subject};
+use crate::run::{Draft, Subject, Word};
 
 /// How many come at once. Each has a place from its first byte to the answer.
 pub(super) const PLACES: usize = 2;
@@ -43,7 +43,7 @@ pub(super) const PIECES: usize = 4;
 const KEEP: HeaderValue = HeaderValue::from_static("private, max-age=86400");
 
 /// Why a photo was not taken: the status, and the key of a sentence as the whole answer.
-type Refused = (StatusCode, &'static str);
+pub(super) type Refused = (StatusCode, &'static str);
 
 const GONE: Refused = (StatusCode::NOT_FOUND, "gone");
 const BUSY: Refused = (StatusCode::SERVICE_UNAVAILABLE, "busy");
@@ -67,37 +67,41 @@ async fn upload(
     Path(screen): Path<String>,
     request: Request,
 ) -> Response {
-    connection.expect(MOST);
-    let mut pieces = Pieces {
-        body: request.into_body(),
-        patience: connection.limits.request,
-        end: None,
-    };
-    let taken = match hold(&site, &screen, &mut pieces).await {
-        Ok((held, place)) => {
-            connection.wait_for_answer();
-            let (answer, answered) = oneshot::channel();
-            let answer = Box::new(move |result| {
-                drop(place);
-                let _ = answer.send(result); // the phone may have gone
-            });
-            (site.links.upload)((screen.clone(), held, answer));
-            match timeout(connection.limits.answer, answered).await {
-                Ok(Ok(result)) => result.map_err(|refusal| refused(&refusal)),
-                _ => Err(FAILED),
-            }
-        }
-        Err(refused) => {
-            while pieces.next().await.is_some() {} // or the answer could get lost
-            Err(refused)
-        }
-    };
-    match taken {
+    let mut pieces = Pieces::new(&connection, request);
+    match take(&site, &connection, &screen, None, &mut pieces).await {
         Ok(name) => {
             let added = json!({ "name": name, "page": photo_page(&screen, &name) }).to_string();
             (StatusCode::CREATED, [(CONTENT_TYPE, JSON)], added).into_response()
         }
         Err(refused) => refused.into_response(),
+    }
+}
+
+/// Takes in the photo that is on its way. Gives its name. `drawn` as in `Message::Upload`.
+pub(super) async fn take(
+    site: &Site,
+    connection: &Connection,
+    screen: &str,
+    drawn: Option<Word>,
+    pieces: &mut Pieces,
+) -> Result<String, Refused> {
+    let (held, place) = match hold(site, screen, pieces).await {
+        Ok(held) => held,
+        Err(refused) => {
+            pieces.drain().await;
+            return Err(refused);
+        }
+    };
+    connection.wait_for_answer();
+    let (answer, answered) = oneshot::channel();
+    let answer = Box::new(move |result| {
+        drop(place);
+        let _ = answer.send(result); // the phone may have gone
+    });
+    (site.links.upload)((screen.to_owned(), held, drawn, answer));
+    match timeout(connection.limits.answer, answered).await {
+        Ok(Ok(result)) => result.map_err(|refusal| refused(&refusal)),
+        _ => Err(FAILED),
     }
 }
 
@@ -162,6 +166,21 @@ pub(super) enum End {
 }
 
 impl Pieces {
+    /// Those of a photo.
+    pub fn new(connection: &Connection, request: Request) -> Pieces {
+        connection.expect(MOST);
+        Pieces {
+            body: request.into_body(),
+            patience: connection.limits.request,
+            end: None,
+        }
+    }
+
+    /// Reads the rest for nothing, or the answer could get lost.
+    pub async fn drain(&mut self) {
+        while self.next().await.is_some() {}
+    }
+
     /// Never an empty one. None: `end` says why.
     pub async fn next(&mut self) -> Option<Bytes> {
         while self.end.is_none() {
@@ -217,9 +236,23 @@ async fn photo(
     }
     let query = Form::parse(uri.query().unwrap_or_default().as_bytes());
     let entry = match query.get("fit") {
-        Some(_) => Some(fitted(&name, &query).ok_or(StatusCode::UNPROCESSABLE_ENTITY)?),
+        Some(_) => Some(typed(&name, &query).ok_or(StatusCode::UNPROCESSABLE_ENTITY)?),
         None => None,
     };
+    let mut picture = drawn(&site, screen, name, entry).await?;
+    if query.get("v").is_some() {
+        picture.headers_mut().insert(CACHE_CONTROL, KEEP);
+    }
+    Ok(picture)
+}
+
+/// How the panel shows a photo, with `entry` as it would then.
+pub(super) async fn drawn(
+    site: &Site,
+    screen: String,
+    name: String,
+    entry: Option<Entry>,
+) -> Result<Response, StatusCode> {
     let picture = site.picture(|answer| Draft {
         settings: None,
         of: Subject::Screen(screen),
@@ -227,12 +260,9 @@ async fn photo(
         entry,
         answer,
     });
-    let mut picture = picture.await?;
+    let picture = picture.await?;
     if picture.status() == StatusCode::NO_CONTENT {
         return Err(StatusCode::NOT_FOUND); // it has gone in this moment
-    }
-    if query.get("v").is_some() {
-        picture.headers_mut().insert(CACHE_CONTROL, KEEP);
     }
     Ok(picture)
 }
@@ -259,7 +289,7 @@ async fn plain(
     Ok(([(CONTENT_TYPE, png), (CACHE_CONTROL, KEEP)], file).into_response())
 }
 
-/// The button `delete`, or the choice of `fitted`.
+/// The button `delete`, or the choice of `typed`.
 async fn change_photo(
     Of(site): Of<Arc<Site>>,
     Extension(phone): Extension<Phone>,
@@ -283,18 +313,13 @@ async fn change_photo(
 /// Gives the address to go on with.
 async fn change(site: &Site, screen: &str, name: &str, form: &Form) -> Result<String, Refusal> {
     if form.get("delete").is_some() {
-        let (answer, answered) = oneshot::channel();
-        let answer = Box::new(|result| drop(answer.send(result))); // the phone may have gone
-        (site.links.remove_photo)((screen.to_owned(), name.to_owned(), answer));
-        let nobody = |_| Err("nobody has answered".to_owned());
-        let removed = answered.await.unwrap_or_else(nobody);
-        removed.map_err(Refusal::NotSaved)?;
+        remove(site, screen, name, None).await?;
         return Ok(format!("/plugins/{}?deleted", escape_all(screen)));
     }
     if !has(site, screen, name) {
         return Err(Refusal::Gone);
     }
-    let entry = fitted(name, form).ok_or_else(|| Refusal::Wrong {
+    let entry = typed(name, form).ok_or_else(|| Refusal::Wrong {
         field: "fit".to_owned(),
         reason: "unknown",
     })?;
@@ -303,17 +328,39 @@ async fn change(site: &Site, screen: &str, name: &str, form: &Form) -> Result<St
     Ok(format!("{}?saved={saved}", photo_page(screen, name)))
 }
 
-fn has(site: &Site, screen: &str, name: &str) -> bool {
+/// Deletes a photo. `drawn` as in `Message::RemovePhoto`.
+pub(super) async fn remove(
+    site: &Site,
+    screen: &str,
+    name: &str,
+    drawn: Option<Word>,
+) -> Result<(), Refusal> {
+    let (answer, answered) = oneshot::channel();
+    let answer = Box::new(|result| drop(answer.send(result))); // the phone may have gone
+    (site.links.remove_photo)((screen.to_owned(), name.to_owned(), drawn, answer));
+    let nobody = |_| Err("nobody has answered".to_owned());
+    let removed = answered.await.unwrap_or_else(nobody);
+    removed.map_err(Refusal::NotSaved)
+}
+
+pub(super) fn has(site: &Site, screen: &str, name: &str) -> bool {
     let state = lock(&site.state);
     let photos = state.photos.get(screen);
     photos.is_some_and(|names| names.iter().any(|its| its == name))
 }
 
-/// `fit`, which is `auto`, `whole`, `fill` or `hand`, the last one with `x`, `y` and `size`. Without
-/// script those can come with the others, too. None: there is no such way to show it.
-fn fitted(name: &str, form: &Form) -> Option<Entry> {
-    let number = |field| form.get(field)?.parse().ok();
-    let fit = match form.get("fit")? {
+/// `fit`, with `x`, `y` and `size` as `fitted` takes them. Without script those can come with every
+/// choice.
+fn typed(name: &str, form: &Form) -> Option<Entry> {
+    fitted(name, form.get("fit")?, |field| {
+        form.get(field)?.parse().ok()
+    })
+}
+
+/// `fit` is `auto`, `whole`, `fill` or `hand`, the last one with `x`, `y` and `size`. None: there is
+/// no such way to show it.
+pub(super) fn fitted(name: &str, fit: &str, number: impl Fn(&str) -> Option<f64>) -> Option<Entry> {
+    let fit = match fit {
         "auto" => None,
         "whole" => Some(Fit::Whole),
         "fill" => Some(Fit::Fill),

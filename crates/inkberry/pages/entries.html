@@ -1,4 +1,5 @@
-{#- The list of plugins by others: `{% import "entries.html" as e %}`. in.css, plugin.css, install.css. -#}
+{#- The list of plugins by others: `{% import "entries.html" as e %}`. in.css, plugin.css, why.css,
+    install.css. -#}
 {%- import "parts.html" as p -%}
 
 {#- `category`: the one in which the search stays. -#}
@@ -14,9 +15,11 @@
 </ul></nav>
 {%- endmacro -%}
 
-{#- What a card says of a plugin, from `Visit::may` without notes. -#}
+{#- What a plugin may do, from `Visit::may` without notes. It opens at a press, so that the cards stay
+    short. -#}
 {%- macro can(its) -%}
-<ul class="can" aria-label="{{ t('others.see.may') }}">{% if its.key %}<li class="key">{{ its.key }}</li>{% endif %}{% for line in its.may %}<li>{{ line.title }}</li>{% endfor %}</ul>
+{%- set id = "may-" ~ its.id -%}
+<button class="link more" type="button" popovertarget="{{ id }}" aria-label="{{ t('others.see.may') }}{{ t('colon') }}{{ its.title }}">{{ t("others.see.may") }}</button><div class="why may-do" id="{{ id }}" popover><h2>{{ t("others.see.may") }}</h2><ul class="can">{% if its.key %}<li class="key">{{ its.key }}</li>{% endif %}{% for line in its.may %}<li>{{ line.title }}</li>{% endfor %}</ul><button class="link" type="button" popovertarget="{{ id }}" popovertargetaction="hide">{{ t("why.close") }}</button></div>
 {%- endmacro -%}
 
 {#- From `Visit::entry`. `here`: the page of the list on which they stand. -#}

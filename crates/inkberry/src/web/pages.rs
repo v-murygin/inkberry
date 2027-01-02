@@ -16,7 +16,7 @@ mod photos;
 mod plugins;
 mod schedule;
 mod settings;
-mod sources;
+pub(super) mod sources;
 mod start;
 pub mod words;
 
@@ -34,6 +34,7 @@ use jiff::civil::{Date, Time};
 use minijinja::value::{Kwargs, Serde, Value};
 use minijinja::{Environment, Error, ErrorKind, HtmlEscape, UndefinedBehavior, context};
 
+pub(super) use self::day::days;
 use self::form::Form;
 use self::others::Check;
 pub(super) use self::photos::photo_page;
@@ -211,7 +212,7 @@ impl Visit {
     }
 
     /// The day of the board; none if its clock is not set.
-    pub(super) fn today(&self) -> Option<Date> {
+    pub(in crate::web) fn today(&self) -> Option<Date> {
         Some(self.state.setup.zone().to_datetime(self.now.wall?).date())
     }
 
@@ -467,7 +468,7 @@ fn texts_in(lang: &str) -> Texts {
 }
 
 /// The name of every language, in that language.
-pub(super) fn languages() -> Vec<(&'static str, String)> {
+pub(in crate::web) fn languages() -> Vec<(&'static str, String)> {
     let langs = LOCALES.iter().map(|&(lang, _)| lang);
     langs
         .map(|lang| (lang, own_text("language", lang)))

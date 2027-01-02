@@ -46,6 +46,7 @@ use inkberry_core::settings::{Settings, Turn};
 use jiff::{SignedDuration, Timestamp};
 use panel::{Refresh, Seen, wires};
 use serde_json::{Value, json};
+use server::{reply, serve};
 use takumi::prelude::{Bitmap, ImageSource, OutputFormat};
 
 const FORECAST: &str = include_str!("data/open-meteo.json");
@@ -832,6 +833,44 @@ fn two_phones_change_one_thing() {
 }
 
 #[test]
+fn a_program_at_home_shows_a_plugin() {
+    let (_place, world, phone) = dashboard("program", "");
+    let drawing = || json(&phone.page("/api/status"))["drawing"] == true;
+    eventually("the panel is free", || !drawing());
+    let command = |body: &str| {
+        let reply = phone.ask("POST", "/api/command", body);
+        (reply.status, json(&reply.text()))
+    };
+    let (status, answer) = command(r#"{"show": "two"}"#);
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(answer["result"], "drawing");
+    assert_eq!(answer["id"], "two");
+    assert_eq!(answer["stays_minutes"], 10);
+    assert_eq!(json(&phone.page("/api/status"))["on_panel"], "two");
+    assert_eq!(world.shown().0, "two");
+
+    let (status, answer) = command(r#"{"show": "nobody"}"#);
+    assert_eq!(status, 404, "{answer}");
+
+    // A card looks the same in all units, and only the picture shows that.
+    let change = |address: &str, body: &str| {
+        let reply = phone.ask("POST", address, body);
+        json(&reply.text())["result"].clone()
+    };
+    assert_eq!(change("/api/panel", r#"{"units": "imperial"}"#), "saved");
+    assert!(!drawing());
+    assert_eq!(
+        change("/api/plugins/two", r#"{"look": "colour"}"#),
+        "drawing"
+    );
+    world.stop();
+}
+
+fn json(text: &str) -> Value {
+    serde_json::from_str(text).unwrap()
+}
+
+#[test]
 fn an_old_folder_goes_on() {
     let list = "rotation = 180\n".to_owned() + BERLIN + WEATHER;
     let each = |theme| list.clone() + &format!("theme = \"{theme}\"\n");
@@ -1536,6 +1575,119 @@ fn a_calendar_comes_from_a_file() {
         .post(&Form::of(&page, "value=\"calendar-remove\""))
         .next();
     assert!(files().is_empty());
+    world.stop();
+}
+
+/// What a made-up server for calendars says about one of its addresses.
+fn dav(address: &str, properties: &str) -> String {
+    format!(
+        "<d:response><d:href>{address}</d:href><d:propstat><d:prop>{properties}</d:prop>\
+         <d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+    )
+}
+
+/// The way of the tool with a real server, its certificate included.
+#[test]
+fn a_program_at_home_connects_calendars() {
+    const IS_CALENDAR: &str = "<d:resourcetype><d:collection/><c:calendar/></d:resourcetype>";
+    let all = |responses: &str| {
+        let space = "xmlns:d=\"DAV:\" xmlns:c=\"urn:ietf:params:xml:ns:caldav\"";
+        let body = format!("<d:multistatus {space}>{responses}</d:multistatus>");
+        reply("207 Multi-Status\r\nContent-Type: application/xml", &body)
+    };
+    let server = serve(move |path, head| {
+        // "mila:sesame".
+        if !head.contains("Basic bWlsYTpzZXNhbWU=") {
+            return reply("401 Unauthorized\r\nWWW-Authenticate: Basic", "");
+        }
+        let home = "<c:calendar-home-set><d:href>/home/</d:href></c:calendar-home-set>";
+        let choir = format!("{IS_CALENDAR}<d:displayname>Choir</d:displayname>");
+        let trips = format!("{IS_CALENDAR}<d:displayname>Trips</d:displayname>");
+        all(&match (path, head.starts_with("REPORT")) {
+            ("/", _) => dav("/", home),
+            ("/home/", _) => dav("/home/choir/", &choir) + &dav("/home/trips/", &trips),
+            (_, true) => format!("<c:calendar-data>{CALENDAR}</c:calendar-data>"),
+            _ => String::new(),
+        })
+    });
+    let device = device::device("");
+    *device.reply.lock().unwrap() = all(&dav("/", IS_CALENDAR));
+
+    let list = "\n[[screens]]\nid = \"calendar\"\nplugin = \"calendar\"\n";
+    let place = Place::new("program-calendars", &[BERLIN, CARDS, list].concat());
+    let token = place.phone();
+    let world = place.start_with(Net::default(), |board| {
+        board.fetch = Arc::new(Live::new(Reach::ThisComputerToo, LIMIT));
+    });
+    world.shown();
+    let phone = world.phone(&token);
+    let ask = |address: &str, body: Value| {
+        let answer = phone.ask("POST", address, &body.to_string());
+        let text = answer.text();
+        assert!(!text.contains("sesame") && !text.contains("mila"), "{text}");
+        (answer.status, json(&text))
+    };
+    let account = |body: Value| ask("/api/calendars/account", body);
+    let sign_in = |address: &str, password: &str| {
+        let typed = json!({ "address": address, "user": "mila", "password": password });
+        account(json!({ "sign_in": typed }))
+    };
+    let names = || {
+        let calendars = place.settings().calendars.into_iter();
+        calendars.map(|its| its.name).collect::<Vec<_>>()
+    };
+
+    let (status, refused) = sign_in(&server.url, "wrong");
+    assert_eq!((status, &refused["field"]), (422, &json!("password")));
+    let (status, found) = sign_in(&server.url, "sesame");
+    assert_eq!(status, 200, "{found}");
+    let choice = json!({ "tried": found["tried"], "calendars": [0] });
+    let (status, answer) = account(json!({ "choose": choice }));
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(names(), ["Choir"]);
+    phone.show("calendar");
+    eventually("its events", || {
+        let told = json(&phone.page("/api/calendars"));
+        told["calendars"][0]["events"][0]["title"] == "Dentist"
+    });
+
+    let (status, strange) = sign_in(&device.url, "sesame");
+    assert_eq!(
+        (status, &strange["error"]),
+        (409, &json!("unknown_certificate"))
+    );
+    assert!(device.heard.lock().unwrap().is_empty());
+    let print = &strange["certificate"]["fingerprint"];
+    let print = json!({ "tried": strange["tried"], "fingerprint": print });
+    let (status, found) = account(json!({ "trust": print }));
+    assert_eq!(status, 200, "{found}");
+    let (status, answer) = account(json!({ "choose": { "tried": found["tried"] } }));
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(names().len(), 2);
+
+    for name in names() {
+        let (status, answer) = ask("/api/calendars/change", json!({ "disconnect": name }));
+        assert_eq!(status, 200, "{answer}");
+    }
+    let settings = place.settings();
+    assert!(settings.calendars.is_empty() && settings.accounts.is_empty());
+    assert!(!place.read("settings.toml").contains("sesame"));
+    world.stop();
+}
+
+/// Nothing can be drawn until its events have come.
+#[test]
+fn a_program_hears_that_the_first_calendar_draws() {
+    let list = "\n[[screens]]\nid = \"calendar\"\nplugin = \"calendar\"\n";
+    let place = Place::new("first-calendar", &[BERLIN, list].concat());
+    let token = place.phone();
+    let world = place.start();
+    assert_eq!(world.shown().0, "notice");
+    let phone = world.phone(&token);
+    let link = r#"{"link": "https://example.com/family.ics", "name": "Family"}"#;
+    let answer = json(&phone.ask("POST", "/api/calendars", link).text());
+    assert_eq!(answer["result"], "drawing", "{answer}");
+    assert_eq!(world.shown().0, "calendar");
     world.stop();
 }
 

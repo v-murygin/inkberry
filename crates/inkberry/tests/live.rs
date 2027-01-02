@@ -96,6 +96,7 @@ fn a_page_shows_what_is_on_the_panel() {
         let live = live.lock().unwrap();
         assert_eq!(live.page, Some(page));
         assert_eq!(live.status.screen.as_deref(), Some("weather"));
+        assert_eq!(live.view.as_deref(), Some("days"));
         assert_eq!(live.status.actions, pairs(&[("switch", "Hours")]));
         assert_eq!(live.status.buttons, pairs(&labels));
     }
@@ -153,12 +154,59 @@ fn a_refresh_says_how_long_it_takes() {
     let fast = Some(live_seconds(true));
     let normal = Some(live_seconds(false));
     assert_ne!(fast, normal);
-    assert_eq!(drawing(Report::Showing { fast: true }), fast);
+    let showing = |fast| Report::Showing {
+        fast,
+        is_own: false,
+    };
+    assert_eq!(drawing(showing(true)), fast);
     assert_eq!(drawing(shown()), None);
-    assert_eq!(drawing(Report::Showing { fast: false }), normal);
+    assert_eq!(drawing(showing(false)), normal);
     assert_eq!(drawing(trouble(Topic::Clock, Some("not set"))), normal);
     assert_eq!(drawing(trouble(Topic::Panel, None)), normal);
     assert_eq!(drawing(trouble(Topic::Panel, Some("no answer"))), None);
+}
+
+#[test]
+fn a_picture_has_the_code_until_another_one_is_there() {
+    let live = live();
+    let has_code = |report| {
+        note(&live, &report);
+        live.lock().unwrap().has_code
+    };
+    let showing = |is_own| Report::Showing {
+        fast: false,
+        is_own,
+    };
+    let shown = || Report::Shown {
+        fast: false,
+        took: Duration::ZERO,
+    };
+    let failed = || Report::Trouble {
+        topic: Topic::Panel,
+        cause: Some(Cause::new(Kind::Plain, "no answer")),
+        kept: None,
+    };
+    assert!(!has_code(showing(false)));
+    assert!(!has_code(shown()));
+    assert!(has_code(showing(true)), "before the panel has drawn it");
+    assert!(has_code(shown()));
+    assert!(has_code(showing(false)), "the code still hangs there");
+    assert!(has_code(failed()), "and now too");
+    assert!(has_code(showing(false)));
+    assert!(!has_code(shown()));
+    // Nobody knows how much of Home the panel has drawn.
+    assert!(has_code(showing(true)));
+    assert!(has_code(failed()));
+}
+
+#[test]
+fn a_page_knows_that_a_picture_is_on_its_way() {
+    let live = live();
+    assert!(!live.lock().unwrap().is_busy);
+    for is_busy in [true, false] {
+        note(&live, &Report::Busy(is_busy));
+        assert_eq!(live.lock().unwrap().is_busy, is_busy);
+    }
 }
 
 /// A page has the new picture while the panel still draws it, and the old one if that fails.

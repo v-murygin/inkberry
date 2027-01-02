@@ -423,7 +423,7 @@ fn every_fault_has_its_sentence() {
     let host = || "github.com".to_owned();
     let name = || "rates.zip".to_owned();
     let at = "2026-12-29T14:40:00Z".parse().ok();
-    let version = "0.3.0".parse().ok();
+    let version = "999.0.0".parse().ok();
     let faults = [
         (Fault::NoAddress, "There is no address here"),
         (Fault::NoFile, "No file is chosen"),
@@ -482,14 +482,22 @@ fn every_fault_has_its_sentence() {
                 name: "Rates".to_owned(),
                 needs: version,
             },
-            "“Rates” needs a newer InkberryIt needs at least version 0.3.0, and the panel has 0.2.1.",
+            concat!(
+                "“Rates” needs a newer InkberryIt needs at least version 999.0.0, and the panel has ",
+                env!("CARGO_PKG_VERSION"),
+                "."
+            ),
         ),
         (
             Fault::Newer {
                 name: "Rates".to_owned(),
                 needs: None,
             },
-            "It is made for a later version than 0.2.1.",
+            concat!(
+                "It is made for a later version than ",
+                env!("CARGO_PKG_VERSION"),
+                "."
+            ),
         ),
         (
             Fault::BuiltIn {

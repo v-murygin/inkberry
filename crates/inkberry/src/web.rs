@@ -1,6 +1,7 @@
 //! The web server and what protects its pages.
 
 pub mod advice;
+mod api;
 pub mod auth;
 mod connection;
 pub mod dev;

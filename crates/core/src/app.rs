@@ -160,6 +160,12 @@ pub enum Event {
         down: bool,
     },
     Command(Command),
+    /// A program wants this and waits for what comes of it.
+    Ask {
+        /// Comes back with `Effect::Answered`.
+        number: u64,
+        command: Command,
+    },
     Job(Result<Drawn, JobError>),
     /// The refresh of the panel is over.
     Shown {
@@ -213,6 +219,34 @@ pub enum Command {
     Code {
         new: bool,
     },
+}
+
+/// What the panel shows because of a command by a program.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Done {
+    pub page: Page,
+    /// Whether the panel draws. If not, it shows exactly this already.
+    pub draws: bool,
+    /// How long it stays from now on if it is a choice by hand. `Some(None)`: until another choice.
+    pub stays: Option<Option<Duration>>,
+}
+
+/// Why nothing comes of a command by a program.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Obstacle {
+    NoClock,
+    NoSuchScreen,
+    /// The screen on the panel has no such action, or there is no screen.
+    NoSuchAction,
+    /// Something else is on its way to the panel.
+    Busy,
+    NothingToShow,
+    /// It has nothing to show before the user has given something.
+    NeedsSetup,
+    /// It cannot be drawn.
+    Failed,
+    /// Something else came first.
+    Replaced,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -269,6 +303,11 @@ pub enum Effect {
         /// Whether the panel draws because of it: it shows the screen now or from now on, and the entry
         /// has changed something there.
         result: Result<bool, Refusal>,
+    },
+    /// Once for each `Event::Ask`, as soon as it is known whether the panel draws.
+    Answered {
+        number: u64,
+        result: Result<Done, Obstacle>,
     },
 }
 
@@ -374,6 +413,8 @@ pub struct App {
     waiting: Vec<Waiting>,
     /// Entries that have no answer yet.
     entered: Vec<Entered>,
+    /// The command of a program that has no answer yet. Only while `asked`, which is its press.
+    asking: Option<Asking>,
     /// Whether the panel is drawing, and if so whether for a press.
     drawing: Option<bool>,
     picture: Option<Picture>,
@@ -465,7 +506,10 @@ struct Attempt {
 
 /// What a press will do, decided when the button goes down.
 enum Aim {
-    Next,
+    Next {
+        /// Whether it can lead to Home, which is not for programs: it would have a new code each time.
+        to_home: bool,
+    },
     /// A screen, by its id.
     Choose(String),
     BackToList,
@@ -524,6 +568,13 @@ struct Entered {
     result: Result<(), Refusal>,
     /// The picture of the screen is another one now.
     has_changed: bool,
+}
+
+/// A command of a program that waits for its picture.
+struct Asking {
+    number: u64,
+    /// The id of the screen that has to come. None: whatever comes is right.
+    screen: Option<String>,
 }
 
 struct Running {
@@ -751,6 +802,7 @@ impl App {
             running: None,
             waiting: Vec::new(),
             entered: Vec::new(),
+            asking: None,
             drawing: None,
             picture: None,
             last: None,
@@ -834,6 +886,22 @@ impl App {
         self.remembered.is_some()
     }
 
+    /// Whether the panel draws, or is about to.
+    pub fn is_busy(&self) -> bool {
+        self.running.is_some()
+            || self.drawing.is_some()
+            || self.asked
+            || self.action.is_some()
+            || self.renewed && self.page().is_some()
+    }
+
+    /// Whether what should be on the panel waits for data that may come soon.
+    pub fn awaits_page(&self) -> bool {
+        let page = self.page();
+        let screen = page.as_ref().and_then(Page::screen);
+        screen.is_some_and(|screen| self.awaits_data(screen))
+    }
+
     /// That of a screen in the list, by its id.
     pub fn state(&self, screen: &str) -> Option<&Map> {
         self.memories.get(screen).map(|memory| &memory.state)
@@ -890,6 +958,7 @@ impl App {
                 let aim = self.command(command);
                 self.press(aim);
             }
+            Event::Ask { number, command } => self.ask(number, command),
             Event::Job(result) => self.job_ended(result),
             Event::Shown { ok } => self.shown(ok),
             Event::Data { feed, ok } => self.data(&feed, ok),
@@ -1036,7 +1105,7 @@ impl App {
     /// None if it can do nothing now.
     fn aim(&self, meaning: Meaning) -> Option<Aim> {
         let aim = match meaning {
-            Meaning::Next => Aim::Next,
+            Meaning::Next => Aim::Next { to_home: true },
             Meaning::Screen(id) => {
                 let is_covered = self.covering().is_some_and(|screen| screen != id);
                 match &self.by_hand {
@@ -1118,10 +1187,10 @@ impl App {
         // Home also explains a missing clock.
         (self.now.wall.is_some() || matches!(aim, Aim::Home { .. }))
             && match aim {
-                Aim::Next => {
+                Aim::Next { to_home } => {
                     let here = self.here();
-                    self.message_to_leave().is_some()
-                        || self.next_from(here.as_ref(), here.as_ref()).is_some()
+                    let next = || self.next_from(here.as_ref(), here.as_ref(), *to_home);
+                    self.message_to_leave().is_some() || next().is_some()
                 }
                 Aim::Choose(screen) => self.setup.screen(screen).is_some(),
                 Aim::BackToList | Aim::Home { .. } => true,
@@ -1154,6 +1223,7 @@ impl App {
             self.remembered = Some(aim);
             return;
         }
+        self.reply(Err(Obstacle::Replaced));
         self.remembered = None;
         if let Some(job) = &mut self.running {
             job.old = true;
@@ -1166,7 +1236,7 @@ impl App {
         self.new_code = false;
         self.asked = true;
         match aim {
-            Aim::Next => self.next(),
+            Aim::Next { to_home } => self.next(to_home),
             Aim::Choose(screen) => {
                 self.try_again(&screen);
                 self.choose(screen, None);
@@ -1245,13 +1315,13 @@ impl App {
         self.home.is_some() || matches!(self.on_panel(), Some(Page::Notice(_)))
     }
 
-    fn next(&mut self) {
+    fn next(&mut self, to_home: bool) {
         let from = self.here();
         if let Some((screen, sent)) = self.message_to_leave() {
             // What it lies over comes back.
             self.end_message(&screen, sent, true);
         } else {
-            match self.next_from(from.as_ref(), from.as_ref()) {
+            match self.next_from(from.as_ref(), from.as_ref(), to_home) {
                 Some(Page::Screen(to)) => self.choose(to, from),
                 Some(_) => {
                     self.attempt = None;
@@ -1348,6 +1418,105 @@ impl App {
             {
                 fetching.ask();
             }
+        }
+    }
+}
+
+/// Commands of programs.
+impl App {
+    fn ask(&mut self, number: u64, command: Command) {
+        let aim = match self.aim_of(command) {
+            Ok(aim) => aim,
+            Err(obstacle) => {
+                let result = Err(obstacle);
+                return self.effects.push(Effect::Answered { number, result });
+            }
+        };
+        let screen = match &aim {
+            Aim::Refresh => self.to_refresh().map(str::to_owned),
+            // Without its message another screen may come.
+            Aim::Act(act) if act.action.does != Some(Ready::Clear) => Some(act.screen.clone()),
+            _ => None,
+        };
+        self.press(Some(aim));
+        let chosen = self.chosen().filter(|_| self.attempt.is_some());
+        let screen = screen.or(chosen.map(str::to_owned));
+        self.asking = Some(Asking { number, screen });
+    }
+
+    /// Unlike a press it never takes the place of what is on its way, and it may say why nothing can
+    /// come of it.
+    fn aim_of(&self, command: Command) -> Result<Aim, Obstacle> {
+        if self.now.wall.is_none() {
+            return Err(Obstacle::NoClock);
+        }
+        let mut screens = self.setup.settings.screens.iter();
+        if matches!(&command, Command::Show(id) if !screens.any(|screen| screen.id == *id)) {
+            return Err(Obstacle::NoSuchScreen);
+        }
+        if self.is_busy() || !self.pressed.is_empty() {
+            return Err(Obstacle::Busy);
+        }
+        let on_panel = self.screen_on_panel().and_then(|id| self.setup.screen(id));
+        let mut actions = on_panel.iter().flat_map(|(_, manifest)| &manifest.actions);
+        if matches!(&command, Command::Action(id) if !actions.any(|action| action.id == *id)) {
+            return Err(Obstacle::NoSuchAction);
+        }
+        let aim = match command {
+            Command::Next => Some(Aim::Next { to_home: false }),
+            command => self.command(command),
+        };
+        let aim = aim.filter(|aim| self.is_possible(aim));
+        aim.ok_or(Obstacle::NothingToShow)
+    }
+
+    /// Gives the answer, if a program waits for one.
+    fn reply(&mut self, result: Result<Done, Obstacle>) {
+        let Some(Asking { number, .. }) = self.asking.take() else {
+            return;
+        };
+        if result.is_err() {
+            // It has not begun, and the program hears that nothing comes of it.
+            self.action = None;
+        }
+        self.effects.push(Effect::Answered { number, result });
+    }
+
+    /// For the picture that was drawn just now.
+    fn reply_with_picture(&mut self, draws: bool) {
+        let Some(page) = self.on_panel().filter(|page| self.is_awaited(page)) else {
+            return self.reply(Err(self.obstacle()));
+        };
+        let choice = self.by_hand.as_ref();
+        let choice = choice.filter(|choice| page.screen() == Some(&choice.screen));
+        let ends = choice.map(|choice| self.end_of(choice));
+        let done = Done {
+            page: page.clone(),
+            draws,
+            stays: ends.map(|end| end.map(|end| end.saturating_sub(self.now.steady))),
+        };
+        self.reply(Ok(done));
+    }
+
+    /// The screen that has to come because of a command.
+    fn awaited(&self) -> Option<&str> {
+        self.asking.as_ref()?.screen.as_deref()
+    }
+
+    fn is_awaited(&self, page: &Page) -> bool {
+        self.awaited().is_none_or(|id| page.screen() == Some(id))
+    }
+
+    /// Why the screen that has to come does not.
+    fn obstacle(&self) -> Obstacle {
+        let known = self.awaited().map(|id| (id, self.setup.screen(id)));
+        match known {
+            Some((_, Some((its, manifest)))) if self.is_unset(its, manifest) => {
+                Obstacle::NeedsSetup
+            }
+            Some((id, Some(_))) if !self.rests(id) => Obstacle::Replaced,
+            Some((_, None)) => Obstacle::Replaced,
+            _ => Obstacle::NothingToShow,
         }
     }
 }
@@ -1493,8 +1662,8 @@ impl App {
 
     /// Where Next leads: to the next screen that does not rest, before the place where the way
     /// began.
-    fn next_from(&self, here: Option<&Page>, began: Option<&Page>) -> Option<Page> {
-        let has_home = self.has_home_in_list() || here == Some(&Page::Home);
+    fn next_from(&self, here: Option<&Page>, began: Option<&Page>, to_home: bool) -> Option<Page> {
+        let has_home = to_home && self.has_home_in_list() || here == Some(&Page::Home);
         let screens = self.setup.list().map(|(screen, _)| &screen.id);
         let mut stops: Vec<_> = screens
             .map(|id| Page::Screen(id.clone()))
@@ -1515,12 +1684,17 @@ impl App {
         let Some(((its, manifest), memory)) = known else {
             return true;
         };
-        missing(&self.setup.settings, its, manifest).any()
+        self.is_unset(its, manifest)
             || memory.empty.is_some()
-            || manifest.uses.contains(&Shared::Photos)
-                && self.photos.get(screen).is_none_or(Vec::is_empty)
             || memory.failures >= PATIENCE && self.now.steady < memory.retry
             || self.lacks_data(screen)
+    }
+
+    /// Whether a screen has nothing to show before the user has given something.
+    fn is_unset(&self, screen: &Screen, manifest: &Manifest) -> bool {
+        missing(&self.setup.settings, screen, manifest).any()
+            || manifest.uses.contains(&Shared::Photos)
+                && self.photos.get(&screen.id).is_none_or(Vec::is_empty)
     }
 
     /// Lets screens with nothing to show try again in their next step.
@@ -1566,8 +1740,12 @@ impl App {
     fn nothing_to_show(&mut self, choice: Choice, attempt: Attempt) {
         let here = Page::Screen(choice.screen);
         let began = attempt.next_from.as_ref();
-        match began.and_then(|began| self.next_from(Some(&here), Some(began))) {
+        let to_home = self.asking.is_none();
+        match began.and_then(|began| self.next_from(Some(&here), Some(began), to_home)) {
             Some(Page::Screen(screen)) => {
+                if let Some(asking) = &mut self.asking {
+                    asking.screen = Some(screen.clone());
+                }
                 let since = choice.since;
                 self.by_hand = Some(Choice { screen, since });
                 self.attempt = Some(attempt);
@@ -1581,6 +1759,7 @@ impl App {
                 self.home = attempt.home;
                 self.begin_home(); // its picture may be an older one that is still there
                 self.asked = false;
+                self.reply(Err(self.obstacle()));
                 self.blinks.push(Blink::Refused);
             }
         }
@@ -1885,6 +2064,7 @@ impl App {
             None => true,
         };
         if came_to_nothing && mem::take(&mut self.asked) {
+            self.reply(Err(self.obstacle()));
             self.blinks.push(Blink::Refused);
         }
         let Some(page) = page else {
@@ -1907,6 +2087,7 @@ impl App {
         };
         if self.lacks_data(&action.screen) {
             // A new setup has made its data old, and there are no others.
+            self.reply(Err(self.obstacle()));
             self.blinks.push(Blink::Refused);
             return false;
         }
@@ -2093,6 +2274,14 @@ impl App {
             // The picture does not show what has been entered since.
             job.old |= self.change_state(screen, given, waiting) && result.is_ok();
         }
+        if job.is_action && result.is_ok() {
+            match &mut self.asking {
+                _ if job.forgotten => self.reply(Err(Obstacle::Replaced)),
+                // It is done, whatever there is to show now.
+                Some(asking) => asking.screen = None,
+                None => {}
+            }
+        }
         match result {
             Ok(drawn) => {
                 if job.old {
@@ -2105,7 +2294,10 @@ impl App {
                 self.drawn(job, drawn);
             }
             Err(_) if !job.old => self.failed(&job.page),
-            Err(_) if job.is_action => self.blinks.push(Blink::Failed),
+            Err(_) if job.is_action => {
+                self.reply(Err(Obstacle::Failed));
+                self.blinks.push(Blink::Failed);
+            }
             Err(_) => {}
         }
     }
@@ -2176,7 +2368,8 @@ impl App {
         self.renewed = false;
         self.moved = false;
         let asked = mem::take(&mut self.asked);
-        if self.shown != picture {
+        let draws = self.shown != picture;
+        if draws {
             self.shown = picture;
             self.drawing = Some(asked);
             let fast = asked && self.setup.settings.fast && self.setup.panel.fast.is_some();
@@ -2185,6 +2378,7 @@ impl App {
             self.note_told();
             self.begin_home();
         }
+        self.reply_with_picture(draws);
     }
 
     /// Lets the time of Home begin if it is on the panel now.
@@ -2222,6 +2416,10 @@ impl App {
         self.attempt = None;
         self.asked = false;
         self.renewed = false;
+        self.reply(Err(match self.is_awaited(page) {
+            true => Obstacle::Failed,
+            false => self.obstacle(),
+        }));
         self.blinks.push(Blink::Failed);
     }
 
@@ -2376,6 +2574,7 @@ impl App {
             self.end_choice();
         }
         if action.is_some() {
+            self.reply(Err(Obstacle::Replaced));
             self.blinks.push(Blink::Refused);
         }
         let (before, now) = (&old.settings, &self.setup.settings);
@@ -2397,7 +2596,12 @@ impl App {
         if let Some(job) = &mut self.running {
             job.old |= is_own(&job.page);
         }
-        self.renewed |= self.on_panel().is_some_and(is_own);
+        if let Some(picture) = &mut self.picture
+            && is_own(&picture.page)
+        {
+            picture.outdated = true; // also if something else comes first and fails
+            self.renewed = true;
+        }
     }
 
     /// Keeps the data that are the same for the new setup.

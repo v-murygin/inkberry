@@ -84,12 +84,12 @@ type Lines = Vec<(String, String)>;
 
 impl Visit {
     /// A text of the pages without variables.
-    pub(super) fn text(&self, key: &str) -> String {
+    pub(in crate::web) fn text(&self, key: &str) -> String {
         self.text_with(key, json!({}))
     }
 
     /// `vars` is an object.
-    pub(super) fn text_with(&self, key: &str, vars: serde_json::Value) -> String {
+    pub(in crate::web) fn text_with(&self, key: &str, vars: serde_json::Value) -> String {
         say(key, vars, &self.lang)
     }
 
@@ -133,7 +133,7 @@ impl Visit {
     }
 
     /// What a screen waits for, so that it never comes: "No calendar connected".
-    pub(super) fn lacks(&self, screen: &Screen) -> Option<String> {
+    pub(in crate::web) fn lacks(&self, screen: &Screen) -> Option<String> {
         let setup = &self.state.setup;
         let manifest = setup.plugins.get(&screen.plugin)?;
         let missing = missing(&setup.settings, screen, manifest);
@@ -193,7 +193,7 @@ impl Visit {
         }
     }
 
-    pub(super) fn theme(&self, name: &str) -> String {
+    pub(in crate::web) fn theme(&self, name: &str) -> String {
         self.text(&format!("looks.{name}"))
     }
 
@@ -243,7 +243,7 @@ impl Visit {
     }
 
     /// The title of a screen, or its id if it has gone.
-    pub(super) fn title(&self, id: &str) -> String {
+    pub(in crate::web) fn title(&self, id: &str) -> String {
         title_of(&self.state, id)
     }
 
@@ -344,7 +344,7 @@ impl Visit {
     }
 
     /// What is wrong with a field.
-    fn wrong(&self, field: &str, reason: &str) -> String {
+    pub(in crate::web) fn wrong(&self, field: &str, reason: &str) -> String {
         if field.starts_with("input.") {
             return self.wrong_input(field, reason);
         }
@@ -527,7 +527,7 @@ impl Visit {
     }
 
     /// What a view is called where one chooses which comes first.
-    fn view(&self, plugin: &Plugin, view: &str) -> String {
+    pub(in crate::web) fn view(&self, plugin: &Plugin, view: &str) -> String {
         let text = |key| find_text(&plugin.texts, &format!("{key}.{view}"), &self.lang);
         let text = text("first").or_else(|_| text("views"));
         cut(text.as_deref().unwrap_or(view), LONGEST_ABOUT)
