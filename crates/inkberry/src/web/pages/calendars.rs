@@ -26,7 +26,7 @@ use inkberry_core::app::{Event, Feed};
 use inkberry_core::change::{Change, Edit};
 use inkberry_core::data::{CalendarEvent, Shared};
 use inkberry_core::i18n::lower;
-use inkberry_core::settings::{Calendar, Link, Screen, Source};
+use inkberry_core::settings::{Calendar, Fingerprint, Link, Screen, Source};
 use jiff::Timestamp;
 use jiff::civil::Date;
 use minijinja::context;
@@ -38,6 +38,7 @@ use tokio::time::sleep;
 use super::form::Form;
 use super::sources::{self, Attempt, Uploaded};
 use super::{Visit, again, missing, words};
+use crate::fetch::device::Stranger;
 use crate::fetch::escape_all;
 use crate::fetch::ical::{Fault, SHOWN_DAYS, Trial};
 use crate::plugins::{LONGEST_NAME, cut};
@@ -102,6 +103,8 @@ pub struct Trials {
     tried: Vec<Waiting<Tried>>,
     /// Sign-ins, with their passwords.
     attempts: Vec<Waiting<Attempt>>,
+    /// The certificates to which somebody has just agreed for a program.
+    agreed: Vec<Waiting<Stranger>>,
     /// By the names of the calendars.
     checked: BTreeMap<String, Checked>,
 }
@@ -126,9 +129,27 @@ impl Trials {
         &mut self.attempts
     }
 
+    pub(in crate::web) fn agreed(&mut self) -> &mut Vec<Waiting<Stranger>> {
+        &mut self.agreed
+    }
+
+    /// The certificate of this site to which this one has agreed last.
+    pub(in crate::web) fn agreed_by(
+        &mut self,
+        phone: u32,
+        site: &str,
+        now: Duration,
+    ) -> Option<Fingerprint> {
+        forget_old(&mut self.agreed, now);
+        let mut agreed = self.agreed.iter().rev();
+        let its = agreed.find(|its| its.phone == phone && its.what.site.name() == site)?;
+        Some(its.what.fingerprint)
+    }
+
     fn forget_old(&mut self, now: Duration) {
         forget_old(&mut self.tried, now);
         forget_old(&mut self.attempts, now);
+        forget_old(&mut self.agreed, now);
     }
 
     /// What came of the last look, or None after noting that a new one begins.
@@ -621,7 +642,7 @@ fn fails(site: &Site, visit: &mut Visit, name: &str, fault: Fault) {
 
 impl Visit {
     /// Whether a plugin of the list shows events.
-    pub(super) fn has_events(&self, id: &str) -> bool {
+    pub(in crate::web) fn has_events(&self, id: &str) -> bool {
         let screen = self.state.setup.screen(id);
         screen.is_some_and(|(_, manifest)| manifest.uses.contains(&Shared::Calendars))
     }
@@ -685,10 +706,15 @@ impl Visit {
         })
     }
 
-    /// "Today", or "Wed 30". A month later its name stands there, too.
+    /// The day on which it begins, or today if it has begun.
     fn event_day(&self, event: &CalendarEvent) -> String {
         let today = self.today();
-        let day = today.map_or(event.first, |today| event.first.max(today));
+        self.day_name(today.map_or(event.first, |today| event.first.max(today)))
+    }
+
+    /// "Today", or "Wed 30". A month later its name stands there, too.
+    fn day_name(&self, day: Date) -> String {
+        let today = self.today();
         if today == Some(day) {
             return self.text("event.today");
         }
@@ -739,10 +765,24 @@ impl Visit {
         self.text_with(key, vars)
     }
 
-    pub(in crate::web) fn event_rows<'a>(
+    /// The same for a program, with the last day of those that go on for several.
+    pub(in crate::web) fn events_told<'a>(
         &self,
         events: impl Iterator<Item = &'a CalendarEvent>,
-    ) -> Vec<Value> {
+    ) -> Vec<serde_json::Value> {
+        let events: Vec<_> = events.take(EVENTS).collect();
+        let rows = self.event_rows(events.iter().copied()).into_iter();
+        let told = rows.zip(events).map(|(row, event)| {
+            let mut row = json!(row);
+            if event.last > event.first {
+                row["until"] = self.day_name(event.last).into();
+            }
+            row
+        });
+        told.collect()
+    }
+
+    fn event_rows<'a>(&self, events: impl Iterator<Item = &'a CalendarEvent>) -> Vec<Value> {
         let rows = events.take(EVENTS).map(|event| {
             let time = self.event_time(event);
             let time = time.unwrap_or_else(|| self.text("event.all_day"));
@@ -889,7 +929,7 @@ impl Visit {
                 "source": self.origin(source),
                 "opened": self.state.opened.get(name),
                 "shown_by": self.shows(name).map(|screen| &screen.id).collect::<Vec<_>>(),
-                "events": self.event_rows(self.events_of(name)),
+                "events": self.events_told(self.events_of(name)),
             });
             if let Some(problem) = self.calendar_trouble(name) {
                 its["problem"] = problem.into();
@@ -906,10 +946,22 @@ impl Visit {
         calendars.collect()
     }
 
-    /// Why a calendar does not open.
+    /// Why a calendar does not open, for a program, and what gives it back.
     pub(in crate::web) fn calendar_trouble(&self, name: &str) -> Option<String> {
         let problem = self.calendar_problem(name)?;
-        Some(words::problem(problem, &self.state, &self.lang).what)
+        let what = words::problem(problem, &self.state, &self.lang).what;
+        let source = &self.state.setup.settings.calendar(name)?.source;
+        let helps = match (source, problem.cause.kind) {
+            (Source::Account(_), Kind::Forbidden) => {
+                " Its password has probably changed. Ask the person for the new one. POST \
+                 /api/calendars/account with `sign_in` takes it, and then `choose` saves it."
+            }
+            (Source::Link(_), Kind::Forbidden | Kind::Gone) => {
+                " Ask the person for a new link. POST /api/calendars with `replaces` takes it."
+            }
+            _ => "",
+        };
+        Some(what + helps)
     }
 
     /// The plugins that show a calendar.

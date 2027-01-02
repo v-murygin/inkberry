@@ -16,9 +16,11 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-SKILL = Path(__file__).resolve().parent.parent / "skills" / "inkberry-panel"
+ROOT = Path(__file__).resolve().parent.parent
+SKILL = ROOT / "skills" / "inkberry-panel"
 TOOL = SKILL / "scripts" / "inkberry-panel.py"
 ACCESS = "5f" * 32
+PRINT = ":".join(["AB"] * 32)
 PICTURE = b"\x89PNG\r\n\x1a\nmade up"
 STATUS = {
     "api": 1,
@@ -235,6 +237,19 @@ class Asking(Case):
             self.board.says("POST /api/command", (409, {"error": "needs_setup", "text": text}))
             self.assertEqual(self.refused("needs_setup", "next")["text"], own)
 
+        # An answer can have a text too.
+        text = 'POST /api/plugins with {"plugin": "calendar"} adds one.'
+        self.board.says("POST /api/command", {"result": "drawing", "text": text})
+        self.assertEqual(self.done("next")["text"], "`add calendar` adds one.")
+
+    def test_knows_what_the_board_says(self):
+        sources = (ROOT / "crates" / "inkberry" / "src" / "web").rglob("*.rs")
+        texts = "".join(path.read_text(encoding="utf-8") for path in sources)
+        texts = re.sub(r"\\\n\s*", "", texts)
+        for words, own in tool.OWN_WORDS.items():
+            self.assertIn(words, texts)
+            self.assertNotIn("/api/", own)
+
     def test_waits_only_while_the_panel_is_busy(self):
         self.sign_in()
         self.board.says("POST /api/command", (409, BUSY), (409, BUSY), {"result": "drawing"})
@@ -385,8 +400,11 @@ class Commands(Case):
         self.sends(path, {"settings": {"a": "x=y", "b": True, "c": False, "d": ["Club"], "e": "[x"}},
                    "plugin", "house", "--set", "a=x=y", "--set", "b=true", "--set", "c=false",
                    "--set", 'd=["Club"]', "--set", "e=[x")
-        self.sends(path, {"trust": {"site": "nas:8006", "fingerprint": "AB:CD"}},
-                   "plugin", "house", "--trust", "nas:8006", "AB:CD")
+        self.sends(path, {"trust": {"site": "nas:8006", "fingerprint": PRINT}},
+                   "plugin", "house", "--trust", "nas:8006", PRINT)
+        for wrong in ["AB:CD", PRINT + ":AB", PRINT.replace(":", "")]:
+            answer = self.refused("bad_request", "plugin", "house", "--trust", "nas:8006", wrong)
+            self.assertIn("32 pairs", answer["text"])
         self.refused("bad_request", "plugin", "house")
         self.refused("bad_request", "plugin", "house", "--set", "a")
         self.refused("bad_request", "plugin", "house", "--hours", "6")
@@ -431,11 +449,27 @@ class Commands(Case):
                    "calendar", "Club", link, "--shown-by", "today")
         self.sends("/api/calendars", {"replaces": "Club", "link": link},
                    "calendar", "Club", link, "--replace")
+        self.sends("/api/calendars", {"name": "Club", "link": link, "shown_by": []},
+                   "calendar", "Club", link, "--shown-by", "")
         connected = {"calendars": [{"name": "Club"}, {"name": "Work"}]}
         self.board.says("GET /api/calendars", connected)
         self.assertEqual(self.done("calendar"), connected)
         self.assertEqual(self.done("calendar", "Work"), {"name": "Work"})
         self.refused("no_such_calendar", "calendar", "Family")
+
+        # A private link opens the calendar without a password.
+        self.sends("/api/calendars", {"replaces": "Club", "link": link},
+                   "calendar", "Club", "-", "--replace", typed=f"{link}\n")
+        self.sends("/api/calendars", {"name": "Club", "link": link},
+                   "calendar", "Club", "-", INKBERRY_SECRET_LINK=link)
+        self.refused("bad_request", "calendar", "Club", "-")
+
+        problem = "club.example says no. Ask the person for a new link. POST /api/calendars with " \
+                  "`replaces` takes it."
+        broken = {"calendars": [{"name": "Club", "problem": problem}]}
+        self.board.says("GET /api/calendars", broken)
+        self.assertIn("`calendar NAME LINK --replace` takes it.",
+                      self.done("calendar", "Club")["problem"])
 
         path = "/api/calendars/change"
         self.sends(path, {"rename": {"name": "Club", "to": "Chess"}},
@@ -459,11 +493,13 @@ class Commands(Case):
         self.sends(path, {"replaces": "Free", "holidays": {"country": "DE", "region": None}},
                    "calendar", "Free", "--holidays", "DE", "--region", "", "--replace")
         regions = [{"id": "DE-BY", "label": "Bavaria"}]
-        several = {"error": "several", "text": "Send `null`.", "regions": regions}
+        text = "Ask for the region, and send its `id` as `region`, or `null` for all."
+        several = {"error": "several", "text": text, "regions": regions}
         self.board.says(f"POST {path}", (409, several))
         answer = self.refused("several", "calendar", "--holidays", "DE")
         self.assertEqual(answer["regions"], regions)
-        self.assertIn("--region", answer["text"])
+        self.assertEqual(answer["text"],
+                         "Ask for the region, and add --region with its `id`, or --region \"\" for all.")
 
     def test_the_file_of_a_calendar(self):
         file = self.home / "my club.ics"
@@ -473,6 +509,7 @@ class Commands(Case):
             ([], ""),
             (["A & B", "--shown-by", "a,b"], "?name=A+%26+B&shown_by=a&shown_by=b"),
             (["Club", "--replace"], "?replaces=Club"),
+            (["Club", "--shown-by", ""], "?name=Club&shown_by="),
         ]:
             self.board.says(f"POST {path}{query}", {"result": "saved"})
             self.done("calendar", *words, "--file", "my club.ics")
@@ -501,9 +538,11 @@ class Commands(Case):
         self.refused("bad_request", "calendar", "--sign-in", "cloud.example", typed="sesame")
         self.assertEqual(self.board.asked, [])
 
-        found = {"result": "found", "tried": "5f", "calendars": [], "text": "Send `choose`."}
+        text = "Within 10 minutes send `choose` with this `tried` and the `id` of each."
+        found = {"result": "found", "tried": "5f", "calendars": [], "text": text}
         self.board.says(f"POST {path}", found)
-        self.assertIn("--choose 5f", self.done(*new, typed="sesame")["text"])
+        self.assertEqual(self.done(*new, typed="sesame")["text"],
+                         "Within 10 minutes run `calendar --choose 5f` with the `id` of each.")
         strange = {"error": "unknown_certificate", "text": "Compare it.", "tried": "5f",
                    "certificate": {"site": "nas:5006", "fingerprint": "AB:CD"}}
         self.board.says(f"POST {path}", (409, strange))
@@ -511,8 +550,9 @@ class Commands(Case):
         self.assertIn("--trust 5f", answer["text"])
         self.assertEqual(answer["certificate"], strange["certificate"])
 
-        self.sends(path, {"trust": {"tried": "5f", "fingerprint": "AB:CD"}},
-                   "calendar", "--trust", "5f", "AB:CD")
+        self.sends(path, {"trust": {"tried": "5f", "fingerprint": PRINT}},
+                   "calendar", "--trust", "5f", PRINT)
+        self.refused("bad_request", "calendar", "--trust", "5f", "AB:CD")
         self.sends(path, {"choose": {"tried": "5f"}}, "calendar", "--choose", "5f")
         self.sends(path, {"choose": {"tried": "5f", "calendars": [0, 2], "shown_by": ["today"]}},
                    "calendar", "--choose", "5f", "0", "2", "--shown-by", "today")

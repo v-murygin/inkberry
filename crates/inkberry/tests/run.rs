@@ -2258,6 +2258,34 @@ fn a_program_hears_whether_the_panel_draws() {
     go.send(()).unwrap();
 }
 
+/// A source that no longer answers would otherwise hold up every command.
+#[test]
+fn a_program_does_not_wait_for_the_data_of_another_screen() {
+    let plugins = Plugins::from([
+        plugin("first", "", "first"),
+        plugin("weather", "uses = [\"weather\"]\n", "weather"),
+    ]);
+    let mut setup = setup(list(&plugins, &["first", "weather"]), &plugins, 4);
+    let (ask, questions) = channel();
+    let supply: Supply = Arc::new(move |feed, _, _| {
+        let (sender, answer) = channel::<Value>();
+        ask.send(sender).unwrap();
+        let ended = |_| Cause::new(Kind::Plain, "it does not answer");
+        Delivery::of(feed, answer.recv().map_err(ended))
+    });
+    let mut world = World::new(setup.clone(), plugins.clone(), supply);
+    world.until_drawn();
+    while let Ok(asked) = questions.recv_timeout(Duration::from_millis(200)) {
+        drop(asked); // it has failed
+    }
+    world.settle();
+    setup.settings.light = false;
+    let drawn = world.change_surely(10.0, &setup, &plugins);
+    let asked = questions.recv_timeout(LIMIT).unwrap();
+    assert_eq!(drawn.recv_timeout(LIMIT), Ok(false), "it is asked again");
+    drop(asked);
+}
+
 #[test]
 fn a_change_while_the_panel_draws_is_answered_after_it() {
     let (_, plugins) = starter();

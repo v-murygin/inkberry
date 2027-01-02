@@ -28,7 +28,7 @@ An assistant that can run commands does this with the skill [inkberry-panel](../
 
 This is needed once, and then counts for every assistant on this computer. Many assistants run commands in a sandbox that does not reach your network. They then ask whether this command may run outside of it: allow it, if you like for good.
 
-**What to know.** The assistant can change everything that you can change on the phone, and the company behind it gets what it reads, such as your notes, your tasks and the picture on the panel. It never gets a saved key or the link of a calendar. It asks before it installs or deletes something, or switches the board off; this is what its skill tells it, and not a lock. Enter keys on the phone and not in the conversation. To take the access away, open **Settings, Phones and computers** on the phone and remove the computer with "(AI)" in its name.
+**What to know.** The assistant can change everything that you can change on the phone, and the company behind it gets what it reads, such as your notes, tasks, events, photos and the picture on the panel. It never gets a saved key, or the link or the password of a calendar. It asks before it installs or deletes something, or switches the board off; this is what its skill tells it, and not a lock. Enter keys, passwords and private links on the phone and not in the conversation. To take the access away, open **Settings, Phones and computers** on the phone and remove the computer with "(AI)" in its name.
 
 ## With the command line tool
 
@@ -46,7 +46,7 @@ python3 inkberry-panel.py --help                   # all commands; each has its 
 - If the board is not at `http://inkberry.local:8080`, put its address behind `connect`. It stands on the panel beside the code.
 - Each command prints one JSON object, which is mostly the answer of the board as described below. The exit code is 0 if it is done or on its way, and 1 if not. Then `error` and `text` say why, with the words below and a few of its own: `not_connected`, `not_found`, `blocked` (by the sandbox of an assistant), `too_old` (the board), `wrong_address`, `no_answer`, `no_such_file`, `exists` and `not_written`.
 - While the panel is busy, it waits up to a minute and tries again.
-- A key or a password is never an option, where other programs could read it. It comes from a line of the standard input or from the environment: `plugin ID --secret KEY` from `INKBERRY_SECRET_KEY`, and the password of a calendar from `INKBERRY_SECRET_PASSWORD`.
+- A key or a password is never an option, where other programs could read it. It comes from a line of the standard input or from the environment: `plugin ID --secret KEY` from `INKBERRY_SECRET_KEY`, and the password of a calendar from `INKBERRY_SECRET_PASSWORD`. What you type as an option is visible to other programs on the computer, such as `--user` and the link of a calendar. For a private link type `-` instead: `calendar "Club" -` takes it from such a line or from `INKBERRY_SECRET_LINK`.
 - The access is kept in `~/.config/inkberry-panel/access.json`, which only you can read. It goes only to the address that stands there.
 
 ## From a program of your own
@@ -412,8 +412,9 @@ Errors that all of them have:
 ```
 
 - Without `name` it gets that of the calendar itself. `name` in the answer is how plugins call it.
-- `shown_by` has the `id` of each plugin that shall show it. Without it, all do that choose their calendars.
-- `events` are the next five, for a look whether it is the right one.
+- `shown_by` has the `id` of each plugin that shall show it. Without it, all do that choose their calendars, and with `[]` none of them.
+- `events` are the next five, for a look whether it is the right one. `until` is the last day of one that lasts for several.
+- `text` is there if no events are coming, or if no plugin in the list shows calendars.
 - With `replaces` in place of `name` and `shown_by`, the calendar with this name gets the new link, whatever it was before. Its name stays, and so do the plugins that show it.
 - If nothing can be read, the answer is `wrong` with the `field` `link`. `reason` is a word such as `page` or `forbidden`, and `text` says where to find the right link. The link itself is never repeated.
 
@@ -423,12 +424,12 @@ Instead of `link` it takes `holidays`:
 {"holidays": {"country": "DE", "region": "DE-BY", "school": true}, "name": "School holidays"}
 ```
 
-- `country` has two letters. `region` is the `id` of one, or `null` for what the whole country has. If the country has regions and none is named, the answer is `several` (409) with all of them as `regions`, each with `id` and `label`.
+- `country` has two letters. For another one the answer is `wrong` with all of them as `countries`, each with `id` and `label`. `region` is the `id` of one, or `null` for what the whole country has. If its regions can have days of their own and none is named, the answer is `several` (409) with all of them as `regions`, each with `id` and `label`.
 - `school`: also the holidays of schools. Where these differ by region, they need one. Without `school` there are only public holidays.
 - With `replaces`, what is not named of them stays, as long as the country does.
 - `failed` (409): the service for holidays does not answer.
 
-**`POST /api/calendars/file`** connects the calendar in an `.ics` file. The body is a form with the file as `calendar`, as `curl -F calendar=@club.ics` sends it. `name`, `shown_by`, once for each plugin, and `replaces` stand in the address: `/api/calendars/file?name=Club&shown_by=today`. The answer is that of a link. A file that is no calendar is `wrong` with the `field` `file`. Another error is `card_full` (507).
+**`POST /api/calendars/file`** connects the calendar in an `.ics` file. The body is a form with the file as `calendar`, as `curl -F calendar=@club.ics` sends it. `name`, `shown_by`, once for each plugin, and `replaces` stand in the address: `/api/calendars/file?name=Club&shown_by=today`. An empty `shown_by=` is none. The answer is that of a link. A file that is no calendar is `wrong` with the `field` `file`. Another error is `card_full` (507).
 
 **`POST /api/calendars/account`** is for calendars with a name and a password, such as those of iCloud, Nextcloud and everything else with CalDAV. It works in steps, and the body has exactly one of these:
 
@@ -465,7 +466,7 @@ If a device at home shows a certificate that nobody has agreed to, it gets neith
 {"error": "unknown_certificate", "text": "…", "tried": "5f0c…", "certificate": {"site": "192.168.1.20:5006", "fingerprint": "AB:CD:…"}}
 ```
 
-Send `trust` only after a person has compared the fingerprint with that on the device.
+Send `trust` only after a person has compared the fingerprint with that on the device. If the password was wrong, `sign_in` with the right one: for 10 minutes the same certificate is not asked about again.
 
 **`POST /api/calendars/change`** does one of these with a connected one:
 
@@ -502,7 +503,7 @@ After `check` the `result` is `opens`, or the error is `failed` (409) and says w
 | `auto` | fills the panel if little is cut off, otherwise `whole` |
 | `whole` | all of it, with white paper on two sides |
 | `fill` | fills the panel, and what does not fit is cut off |
-| `hand` | `x` and `y` from 0 to 1 are the point of the photo in the middle of the panel. With a `size` of 1 it fills the panel, a larger one comes closer, and a smaller one shows more |
+| `hand` | `x` and `y` from 0 to 1 are the point of the photo in the middle of the panel. With a `size` of 1 it fills the panel, a larger one comes closer, and a smaller one shows more. It is never smaller than `whole`, and comes only as close as the dots of the photo allow |
 
 **`GET /api/photos/{id}/{name}`** gives a PNG file: the photo as the panel shows it. With `?fit=hand&x=0.5&y=0.25&size=1.2` it is as it would be, and nothing is changed.
 
@@ -515,7 +516,7 @@ After `check` the `result` is `opens`, or the error is `failed` (409) and says w
 {"result": "drawing", "seconds": 19, "id": "photos", "name": "1767000000.png"}
 ```
 
-What is missing of `x`, `y` and `size` stays as it is. Errors: `no_such_photo` (404), and `failed` (409) if the picture cannot be drawn.
+What is missing of `x`, `y` and `size` stays as it is. After `hand` the answer has the `size` that is drawn, which can be less or more than what you have sent. Errors: `no_such_photo` (404), and `failed` (409) if the picture cannot be drawn.
 
 **`POST /api/photos/{id}`** adds a photo to the plugin with this `id`. The body is the picture, a JPEG or a PNG with at most 6 MB and 2 million pixels, as `curl --data-binary @photo.jpg` sends it.
 

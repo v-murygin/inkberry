@@ -590,6 +590,12 @@ impl World {
                         group: None,
                         name: "Bavaria".to_owned(),
                     }],
+                    // Only its schools differ.
+                    "NL" => vec![Region {
+                        code: None,
+                        group: Some("NL-NO".to_owned()),
+                        name: "North".to_owned(),
+                    }],
                     _ => Vec::new(),
                 }));
             }),

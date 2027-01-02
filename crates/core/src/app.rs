@@ -895,6 +895,13 @@ impl App {
             || self.renewed && self.page().is_some()
     }
 
+    /// Whether what should be on the panel waits for data that may come soon.
+    pub fn awaits_page(&self) -> bool {
+        let page = self.page();
+        let screen = page.as_ref().and_then(Page::screen);
+        screen.is_some_and(|screen| self.awaits_data(screen))
+    }
+
     /// That of a screen in the list, by its id.
     pub fn state(&self, screen: &str) -> Option<&Map> {
         self.memories.get(screen).map(|memory| &memory.state)

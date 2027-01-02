@@ -55,6 +55,20 @@ NO_STORE = {
     "newer": "The store needs a newer Inkberry, so its plugins are missing here. Update the board.",
     "none": "This Inkberry was built without a store. Plugins come by a link or from a folder.",
 }
+# What the board tells programs to send, word for word, and how it is said here.
+OWN_WORDS = {
+    "POST /api/calendars/account with `sign_in` takes it, and then `choose` saves it.":
+        "`calendar NAME --sign-in --password` takes it, and then `calendar --choose` saves it.",
+    "POST /api/calendars with `replaces` takes it.": "`calendar NAME LINK --replace` takes it.",
+    "Send `sign_in` again.": "Run `calendar --sign-in` again.",
+    "send `choose` with this `tried` and the `id`": "run `calendar --choose TRIED` with the `id`",
+    "`holidays.country`: Send the `id`": "--holidays takes the `id`",
+    "Send the `id` of one in `regions`, or `null` for the whole country.":
+        "Add --region with the `id` of one in `regions`, or --region \"\" for the whole country.",
+    "only known for a region. Send the `id`": "only known for a region. Add --region with the `id`",
+    "send its `id` as `region`, or `null` for": "add --region with its `id`, or --region \"\" for",
+    "not known for this country. Send `false`.": "not known for this country. Add --school no.",
+}
 # Of an entry in the catalog, when nobody has searched.
 SHORT = ("id", "title", "about", "installed", "update", "withdrawn", "problem")
 
@@ -146,9 +160,10 @@ def unreachable(address: str, error: OSError) -> Refusal:
     return Refusal("not_found", text)
 
 
-def own_words(answer: dict) -> dict:
+def own_words(text: str) -> str:
     """Programs hear of addresses from the board, and people here of commands."""
-
+    for its, own in OWN_WORDS.items():
+        text = text.replace(its, own)
     names = {
         "access": "connect --code", "plugins": "add", "calendars": "calendar", "photos": "photo",
     }
@@ -159,7 +174,7 @@ def own_words(answer: dict) -> dict:
 
     route = r'(?:GET|POST) /api/(\w+)(?:/(?:{id}|{name}|account|change|file))*' \
             r'(?: with {"plugin": "(\w+)"}| with a `(\w+)`)?'
-    return {**answer, "text": re.sub(route, command, answer.get("text", ""))}
+    return re.sub(route, command, text)
 
 
 def request(address, method, path, body=b"", kind="application/json", access=None):
@@ -204,7 +219,11 @@ def request(address, method, path, body=b"", kind="application/json", access=Non
     if answer.get("error") == "no_such_route":
         raise too_old(address)
     if "error" in answer:
-        raise Refusal(**own_words(answer))
+        answer.setdefault("text", "")
+    if "text" in answer:
+        answer["text"] = own_words(answer["text"])
+    if "error" in answer:
+        raise Refusal(**answer)
     return answer
 
 
@@ -426,8 +445,16 @@ def schedule(args) -> dict:
 def plugin(args) -> dict:
     body = {**wishes(args), **named(rest=args.rest)}
     if args.trust:
-        body["trust"] = dict(zip(("site", "fingerprint"), args.trust))
+        body["trust"] = {"site": args.trust[0], "fingerprint": fingerprint(args.trust[1])}
     return ask("POST", f"/api/plugins/{quote(args.id, safe='')}", something(body))
+
+
+def fingerprint(typed: str) -> str:
+    if not re.fullmatch("([0-9A-Fa-f]{2}:){31}[0-9A-Fa-f]{2}", typed):
+        text = "The fingerprint has 32 pairs of 0-9 and A-F with `:` between them. Take the whole one " \
+               "from `certificate`."
+        raise Refusal("bad_request", text)
+    return typed
 
 
 def add(args) -> dict:
@@ -707,6 +734,9 @@ def calendar(args) -> dict:
 
     if do == "list":
         answer = ask("GET", "/api/calendars")
+        for its in answer["calendars"]:
+            if "problem" in its:
+                its["problem"] = own_words(its["problem"])
         found = [its for its in answer["calendars"] if its["name"] == name]
         if name and not found:
             text = "No calendar has this name. `calendar` names them all."
@@ -728,22 +758,17 @@ def connect_calendar(args, kind: str) -> dict:
     if kind == "file":
         file = Path(args.file).expanduser()
         name = re.sub(r"[^\w .-]", "_", file.name)
+        if body.get("shown_by") == []:
+            body["shown_by"] = [""]  # or nothing of it would stand in the address
         query = f"?{urlencode(body, doseq=True)}" if body else ""
         return send_file(f"/api/calendars/file{query}", "calendar", name, content_of(file))
     if kind == "link":
-        return ask("POST", "/api/calendars", {**body, "link": args.link})
+        link = secrets(["link"], "link")["link"] if args.link == "-" else args.link
+        return ask("POST", "/api/calendars", {**body, "link": link})
     days = named(country=args.holidays, region=args.region, school=args.school)
     if args.region == "":
         days["region"] = None
-    try:
-        return ask("POST", "/api/calendars", {**body, "holidays": days})
-    except Refusal as refusal:
-        if refusal.answer["error"] == "several":
-            refusal.answer["text"] = (
-                "The regions of this country have days of their own. Ask the person for theirs, and "
-                "add --region with its `id`, or --region \"\" for what the whole country has."
-            )
-        raise
+    return ask("POST", "/api/calendars", {**body, "holidays": days})
 
 
 def names_of(typed: str) -> list[str]:
@@ -761,7 +786,7 @@ def account(args, step: str) -> dict:
         if args.password or not args.name:
             body.update(secrets(["password"], "password"))
     elif step == "trust":
-        body = dict(zip(("tried", "fingerprint"), args.trust))
+        body = {"tried": args.trust[0], "fingerprint": fingerprint(args.trust[1])}
     else:
         tried, *places = args.choose
         if not all(place.isdecimal() for place in places):
@@ -779,10 +804,7 @@ def account(args, step: str) -> dict:
             its["text"] += f" Only then run `calendar --trust {its['tried']} FINGERPRINT`."
         raise
     if answer.get("result") == "found":
-        answer["text"] = (
-            f"Nothing is saved yet. Within 10 minutes run `calendar --choose {answer['tried']}` with "
-            "the `id` of each calendar that is wanted. All others of this account are disconnected."
-        )
+        answer["text"] = answer["text"].replace("--choose TRIED", f"--choose {answer['tried']}")
     return answer
 
 
@@ -912,20 +934,23 @@ def parser() -> tuple[Parser, list[str]]:
         help="save how the panel shows it, or would with --fit, and change nothing")
     its("--fit", metavar="auto|whole|fill|X,Y,SIZE",
         help="how it lies on the panel; X and Y from 0 to 1 are the point in the middle, and with a "
-             "SIZE of 1 it fills the panel")
+             "SIZE of 1 it fills the panel; the answer has the `size` that is drawn: never smaller "
+             "than whole, and never so close that it looks coarse")
     its("--delete", action="store_true")
     its("--id", help="of the plugin, if there are several")
     its = add_command("calendar", calendar,
                       "connect, change and disconnect calendars; without anything: name them all")
     its("name", nargs="?", help="of the calendar")
-    its("link", nargs="?", help="connect the calendar behind this link")
+    its("link", nargs="?",
+        help="connect the calendar behind this link; with - it comes from a line of the standard "
+             "input, or from INKBERRY_SECRET_LINK in the environment")
     its("--file", help="connect one from an .ics file")
     its("--holidays", metavar="COUNTRY", help="connect the holidays of a country, such as DE")
     its("--region", help="of the holidays: an `id` that the board has named; empty: the whole country")
     its("--school", type=yes, metavar="yes|no", help="also the holidays of schools")
     its("--replace", action="store_true",
         help="the calendar with this name gets the new link, file or holidays")
-    its("--shown-by", metavar="A,B", help="the plugins that show it; otherwise all that can")
+    its("--shown-by", metavar="A,B", help="the plugins that show it; otherwise all that can, and with an empty one none")
     its("--sign-in", nargs="?", const="", metavar="ADDRESS",
         help="look for the calendars of an account, with --user and the password in a line of the "
              "standard input or in INKBERRY_SECRET_PASSWORD; after the name of a calendar: of its "

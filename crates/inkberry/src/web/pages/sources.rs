@@ -866,7 +866,7 @@ impl Visit {
     }
 
     /// The name of a country, or its letters if nobody has one for it.
-    pub(super) fn country(&self, code: &str) -> String {
+    pub(in crate::web) fn country(&self, code: &str) -> String {
         match is_country(code) {
             true => self.text(&format!("countries.{code}")),
             false => code.to_owned(),

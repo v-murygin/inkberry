@@ -18,7 +18,8 @@ use serde_json::{Value, json};
 
 use super::changes::{edit, named, refused, said, save, with_turn, wrong};
 use super::{answer, look, read, refuse};
-use crate::fetch::holidays::has_schools;
+use crate::fetch::Site as Device;
+use crate::fetch::holidays::{COUNTRIES, has_schools};
 use crate::fetch::ical::{Fault, Trial};
 use crate::web::Connection;
 use crate::web::advice::host;
@@ -63,13 +64,16 @@ struct Wanted {
     shown_by: Option<Vec<String>>,
     /// The name of the calendar that gets the source. The rest of it stays.
     replaces: Option<String>,
+    /// What the change of that one has seen. Opening the source takes long, and somebody else can
+    /// change it meanwhile.
+    seen: Option<u64>,
 }
 
 impl Wanted {
     /// Comes first: until then nothing is asked.
-    fn check(&self, visit: &Visit) -> Result<(), Response> {
+    fn check(mut self, visit: &Visit) -> Result<Wanted, Response> {
         let Some(name) = &self.replaces else {
-            return shown_by(visit, self.shown_by.clone()).map(drop);
+            return shown_by(visit, self.shown_by.clone()).map(|_| self);
         };
         if self.name.is_some() || self.shown_by.is_some() {
             return Err(bad(
@@ -78,8 +82,11 @@ impl Wanted {
                  plugin shows.",
             ));
         }
-        let is_there = visit.state.setup.settings.calendar(name).is_some();
-        is_there.then_some(()).ok_or_else(no_such_calendar)
+        let settings = &visit.state.setup.settings;
+        settings.calendar(name).ok_or_else(no_such_calendar)?;
+        let change = Change::RemoveCalendar { name: name.clone() };
+        self.seen = Some(change.seen(settings));
+        Ok(self)
     }
 
     /// Saves it. What is missing is in the language of the panel.
@@ -98,7 +105,14 @@ impl Wanted {
             let proposed = page.proposed(&source, trial.name, file.as_ref());
             page.free_name(&proposed, &[])
         });
-        let more = json!({ "name": name.trim(), "events": visit.event_rows(trial.events.iter()) });
+        let mut more =
+            json!({ "name": name.trim(), "events": visit.events_told(trial.events.iter()) });
+        let is_empty = trial.events.is_empty();
+        let is_empty = is_empty.then_some(
+            "No events are coming in it. Ask the person whether it is the right one, and whole.",
+        );
+        add_text(&mut more, is_empty);
+        add_text(&mut more, unseen(&visit));
         let change = Change::Calendar {
             calendar: Calendar {
                 name: name.clone(),
@@ -110,7 +124,9 @@ impl Wanted {
                 false => shown_by(&visit, self.shown_by)?,
             },
         };
-        let edits = vec![edit(change, &visit.state.setup.settings)];
+        let mut edit = edit(change, &visit.state.setup.settings);
+        edit.seen = self.seen.unwrap_or(edit.seen);
+        let edits = vec![edit];
         let owned = site.clone();
         let saving = |word| async move {
             let saving = async move { owned.change(edits, Some(word)).await };
@@ -124,15 +140,39 @@ impl Wanted {
     }
 }
 
+/// Another sentence for the program.
+fn add_text(more: &mut Value, text: Option<&str>) {
+    if let Some(text) = text {
+        let before = more["text"].as_str().map(|before| format!("{before} "));
+        more["text"] = (before.unwrap_or_default() + text).into();
+    }
+}
+
+/// What a calendar needs to be seen at all.
+fn unseen(visit: &Visit) -> Option<&'static str> {
+    let screens = &visit.state.setup.settings.screens;
+    let is_seen = screens.iter().any(|screen| visit.has_events(&screen.id));
+    (!is_seen).then_some(
+        "No plugin in the list shows calendars yet. POST /api/plugins with {\"plugin\": \
+         \"calendar\"} adds one.",
+    )
+}
+
 /// The plugins that show a new calendar.
 fn shown_by(visit: &Visit, wanted: Option<Vec<String>>) -> Result<Vec<String>, Response> {
     let all: Vec<_> = visit.choosers().cloned().collect();
     let wanted = wanted.unwrap_or_else(|| all.clone());
     if !wanted.iter().all(|id| all.contains(id)) {
-        let text = format!(
-            "`shown_by`: These plugins in the list choose their calendars: `{}`.",
-            all.join("`, `")
-        );
+        let text = match &all[..] {
+            [] => unseen(visit)
+                .unwrap_or("The plugins in the list show all calendars.")
+                .to_owned(),
+            _ => format!(
+                "These plugins in the list choose their calendars: `{}`.",
+                all.join("`, `")
+            ),
+        };
+        let text = format!("`shown_by`: {text}");
         return Err(wrong("shown_by", "unknown", &text));
     }
     Ok(wanted)
@@ -183,21 +223,23 @@ async fn connect(
         name: sent.name,
         shown_by: sent.shown_by,
         replaces: sent.replaces,
+        seen: None,
     };
     let visit = look(&site, &headers, &uri);
-    let (source, trial) = match (sent.link, sent.holidays) {
+    let (wanted, source, trial) = match (sent.link, sent.holidays) {
         (Some(link), None) => {
-            wanted.check(&visit)?;
+            let wanted = wanted.check(&visit)?;
             let opened = visit.open_link(&site, &link, wanted.replaces.as_deref());
             let wrong = |(key, text)| wrong("link", key, &format!("`link`: {text}"));
-            opened.await.map_err(wrong)?
+            let (source, trial) = opened.await.map_err(wrong)?;
+            (wanted, source, trial)
         }
         (None, Some(wishes)) => {
-            wanted.check(&visit)?;
+            let wanted = wanted.check(&visit)?;
             let source = holidays(&site, &visit, wishes, wanted.replaces.as_deref()).await?;
             let trial = open(&site, &source).await;
             let trial = trial.map_err(|fault| visit.no_holidays_told(fault))?;
-            (source, trial)
+            (wanted, source, trial)
         }
         _ => {
             let text = "Send exactly one of `link` and `holidays`. Calendars with a password go to \
@@ -224,9 +266,16 @@ async fn holidays(
     let country = wishes.country.map(|code| code.trim().to_uppercase());
     let country = country.or(now.map(|its| its.country.clone()));
     let country = country.filter(|code| is_country(code)).ok_or_else(|| {
-        let text = "`holidays.country`: The two letters of a country, such as `DE`. There are no \
-                    holidays for others, or for all at once.";
-        wrong("holidays.country", "unknown", text)
+        let text = "`holidays.country`: Send the `id` of one in `countries`, such as `DE`. There are \
+                    no holidays for others, or for all at once.";
+        let countries = COUNTRIES.split(' ');
+        let countries =
+            countries.map(|code| json!({ "id": code, "label": visit.country(code) }));
+        let body = json!({
+            "error": "wrong", "text": text, "field": "holidays.country", "reason": "unknown",
+            "countries": countries.collect::<Vec<_>>(),
+        });
+        (StatusCode::UNPROCESSABLE_ENTITY, answer(body)).into_response()
     })?;
     let now = now.filter(|its| its.country == country);
     let school = wishes.school.or(now.map(|its| its.school));
@@ -265,8 +314,9 @@ async fn holidays(
             })?;
             Some(region)
         }
-        None if !all.is_empty() => {
-            let text = "The regions of this country have days of their own. Ask for the region, and \
+        // Without a code of its own a region has only its own holidays of schools.
+        None if all.iter().any(|its| school || its.code.is_some()) => {
+            let text = "The regions of this country can have days of their own. Ask for the region, and \
                         send its `id` as `region`, or `null` for what the whole country has.";
             let body = told(json!({ "error": "several", "text": text }));
             return Err((StatusCode::CONFLICT, body).into_response());
@@ -297,7 +347,7 @@ async fn by_file(
     request: Request,
 ) -> Result<Response, Response> {
     let visit = look(&site, &headers, &uri);
-    let wanted = of_address(&uri).and_then(|wanted| wanted.check(&visit).map(|()| wanted));
+    let wanted = of_address(&uri).and_then(|wanted| wanted.check(&visit));
     let held = arrive(&site, &connection, request, wanted.is_ok()).await;
     let wanted = wanted?;
     let refuse = |(key, name): (&'static str, String)| {
@@ -324,7 +374,10 @@ fn of_address(uri: &Uri) -> Result<Wanted, Response> {
     for (field, value) in Form::parse(uri.query().unwrap_or_default().as_bytes()).fields() {
         match &*field {
             "name" => wanted.name = Some(value),
-            "shown_by" => wanted.shown_by.get_or_insert_default().push(value),
+            "shown_by" => {
+                let ids = wanted.shown_by.get_or_insert_default();
+                ids.extend(Some(value).filter(|id| !id.is_empty())); // an empty one: no plugin
+            }
             "replaces" => wanted.replaces = Some(value),
             _ => {
                 let text = "The address takes `name`, `shown_by`, once for each plugin, and \
@@ -393,8 +446,25 @@ async fn account(
             refuse(StatusCode::NOT_FOUND, "nothing_found", text, None)
         })
     };
+    let mut more = "";
     let account = match step {
-        Step::SignIn(typed) => typed.account(&visit)?,
+        Step::SignIn(typed) => {
+            let has_scheme = typed.address.as_ref().is_none_or(|its| its.contains("://"));
+            let mut account = typed.account(&visit)?;
+            let url = account.address.url();
+            if !has_scheme && url.starts_with("http://") {
+                more = " It was asked with `http://`. If it wants `https://`, send the address with \
+                        that in front.";
+            }
+            if let Ok(its) = Device::of(url) {
+                let now = (site.links.now)().steady;
+                let agreed = lock(&site.trials).agreed_by(phone.id, &its.name(), now);
+                account
+                    .trusted
+                    .extend(agreed.map(|print| (its.name(), print)));
+            }
+            account
+        }
         Step::Trust(Trusted { tried, fingerprint }) => {
             let attempt = of_this(&tried)?;
             let stranger = attempt.what.stranger.as_ref();
@@ -403,6 +473,11 @@ async fn account(
                 let text = "`fingerprint`: This is not the one that the sign-in has met. Somebody \
                             who knows the device has to compare it first.";
                 return Err(wrong("fingerprint", "other", text));
+            }
+            if let Some(its) = stranger {
+                // Or a wrong password would send the person to the device once more.
+                let agreed = Waiting::new(&site, phone.id, its.clone());
+                keep(&site, Trials::agreed, agreed);
             }
             attempt.what.trusting()
         }
@@ -422,27 +497,37 @@ async fn account(
             _ => "address",
         };
         let (_, text) = visit.untaken(key, host(&address));
-        wrong(field, key, &format!("`{field}`: {text}"))
+        let more = if key == "server" { more } else { "" };
+        wrong(field, key, &format!("`{field}`: {text}{more}"))
     })?;
     let attempt = Waiting::new(&site, phone.id, attempt);
     let found = match &attempt.what.stranger {
         Some(_) => unknown_certificate(&visit, &attempt),
         None => {
             let (rows, gone) = visit.rows(&attempt.what);
+            let mut names: Vec<_> = rows.iter().map(|row| row.name).collect();
+            names.sort_unstable();
+            let are_same = names.windows(2).any(|two| two[0] == two[1]);
             let rows = rows.into_iter().enumerate().map(|(id, row)| {
                 json!({
                     "id": id, "name": row.name, "connected_as": row.known, "chosen": row.is_on
                 })
             });
-            answer(json!({
+            let mut found = json!({
                 "result": "found",
                 "tried": attempt.number,
                 "calendars": rows.collect::<Vec<_>>(),
                 "gone": gone,
-                "text": "Nothing is saved yet. Send `choose` with `tried` and the `id` of each \
-                         calendar that is wanted, within 10 minutes. All others of this account \
-                         are disconnected.",
-            }))
+                "text": "Nothing is saved yet. Within 10 minutes send `choose` with this `tried` and \
+                         the `id` of each calendar that is wanted. All others of this account are \
+                         disconnected.",
+            });
+            let are_same = are_same.then_some(
+                "Some have the same name: connect them all, see by their `events` which is which, \
+                 and disconnect the wrong ones.",
+            );
+            add_text(&mut found, are_same);
+            answer(found)
         }
     };
     keep(&site, Trials::attempts, attempt);
@@ -506,8 +591,9 @@ fn unknown_certificate(visit: &Visit, attempt: &Waiting<Attempt>) -> Response {
         false => "plugins.trust.title",
     });
     let text = |key: &str| visit.text_with(key, json!({ "host": its.site.host }));
+    let end = if title.ends_with('?') { "" } else { "." };
     let text = format!(
-        "{title}. {} {}",
+        "{title}{end} {} {}",
         text("calendars.trust.what"),
         text("calendars.trust.compare")
     );
@@ -544,9 +630,18 @@ async fn choose(
     let mut edit = edit(change, &visit.state.setup.settings);
     // What was there when the program saw what is found.
     let now = std::mem::replace(&mut edit.seen, attempt.what.seen);
-    let saved = save(site, visit, vec![edit]).await;
-    let (_, draws) = saved.inspect_err(|_| attempt.what.seen = now)?;
-    let more = json!({ "connected": connected, "disconnected": disconnected });
+    let saving = |word| async {
+        let saved = site.change(vec![edit], Some(word)).await;
+        if let Err(Refusal::Changed) = saved {
+            attempt.what.seen = now; // the program hears that it has to look again
+        }
+        saved
+    };
+    let (_, draws) = with_turn(site, visit, saving).await?;
+    let mut more = json!({ "connected": connected, "disconnected": disconnected });
+    if !connected.is_empty() {
+        add_text(&mut more, unseen(visit));
+    }
     Ok(said(site, draws, more))
 }
 

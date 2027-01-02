@@ -77,8 +77,10 @@ impl Visit {
             });
             let (fit, hand) = self.fit(id, name);
             its["fit"] = fit.into();
-            if let Some((x, y, size)) = hand {
-                (its["x"], its["y"], its["size"]) = (x.into(), y.into(), size.into());
+            if let Some((x, y, wanted)) = hand {
+                let fit = Fit::Hand { x, y, size: wanted };
+                let drawn = size.map_or(wanted, |size| self.drawn_size(fit, size));
+                (its["x"], its["y"], its["size"]) = (x.into(), y.into(), drawn.into());
             }
             its
         });
@@ -88,6 +90,18 @@ impl Visit {
             "most": MOST_PHOTOS,
             "due": self.state.due.get(id),
         }))
+    }
+
+    /// The size with which the panel shows a photo of this width and height.
+    fn drawn_size(&self, fit: Fit, photo: (u32, u32)) -> f64 {
+        let panel = &self.state.setup.panel;
+        fit.size(photo, (panel.width, panel.height))
+    }
+
+    /// The same for a program that places one. None if the photo cannot be read.
+    pub(in crate::web) fn size_told(&self, id: &str, name: &str, fit: Fit) -> Option<f64> {
+        let files = Photos::new(&self.state.data, id).ok()?;
+        Some(self.drawn_size(fit, files.size(name).ok()?))
     }
 
     /// The choice for a photo, as `fitted` has it, with the place and size of `hand`.

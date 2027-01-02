@@ -167,18 +167,26 @@ impl Fit {
         }
     }
 
+    /// The `size` with which a photo is drawn: never smaller than whole, and never coarse.
+    pub fn size(self, photo: (u32, u32), panel: (u32, u32)) -> f64 {
+        let (kept, all) = kept(photo, panel);
+        let least = kept as f64 / all as f64;
+        match self {
+            Fit::Whole => least,
+            Fit::Fill => 1.0,
+            Fit::Hand { size, .. } => size.clamp(least, (COARSE / fill(photo, panel)).max(1.0)),
+        }
+    }
+
     /// Where a photo lies: never beyond its edge, and in the middle where it is narrower than the
     /// panel. `js/place.js` counts the same way.
     pub fn frame(self, photo: (u32, u32), panel: (u32, u32)) -> Frame {
-        let (kept, all) = kept(photo, panel);
-        let least = kept as f64 / all as f64;
         let [w, h, wide, high] = [photo.0, photo.1, panel.0, panel.1].map(f64::from);
-        let fill = (wide / w).max(high / h);
-        let (x, y, size) = match self {
-            Fit::Whole => (0.5, 0.5, least),
-            Fit::Fill => (0.5, 0.5, 1.0),
-            Fit::Hand { x, y, size } => (x, y, size.clamp(least, (COARSE / fill).max(1.0))),
+        let (x, y) = match self {
+            Fit::Whole | Fit::Fill => (0.5, 0.5),
+            Fit::Hand { x, y, .. } => (x, y),
         };
+        let (fill, size) = (fill(photo, panel), self.size(photo, panel));
         let start = |center: f64, length: f64, panel: f64| {
             let half = panel / (2.0 * length);
             let center = match half < 0.5 {
@@ -195,6 +203,12 @@ impl Fit {
             height,
         }
     }
+}
+
+/// How many dots of the panel show one of a photo that fills it.
+fn fill(photo: (u32, u32), panel: (u32, u32)) -> f64 {
+    let [w, h, wide, high] = [photo.0, photo.1, panel.0, panel.1].map(f64::from);
+    (wide / w).max(high / h)
 }
 
 /// The part of a photo that is seen when it fills the panel, and all of it.

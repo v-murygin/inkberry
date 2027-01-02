@@ -45,14 +45,14 @@ It has what is on the panel (`on_panel`), and for every plugin in the list its `
 | "In German", "it hangs upside down" | `panel --lang de`, `panel --rotation 180`; `setup` shows what there is |
 | "Show this photo" | `photo FILE`, then `show photos` |
 | "Is the photo whole?", "more of the left" | `photo` names them all; `photo --name N --look --fit X,Y,SIZE` saves how it would lie, and the same without `--look` does it. Also `--fit whole`, `fill` and `auto`, and `--delete` |
-| "My club's calendar", "this .ics file" | `calendar "Club" LINK`, `calendar "Club" --file FILE` |
+| "My club's calendar", "this .ics file" | `calendar "Club" LINK`, and a private link as in section 6; `calendar "Club" --file FILE` |
 | "When are the holidays?" | `calendar --holidays DE --school yes`. It names the regions: ask for theirs, and add `--region` |
 | "My iCloud, my Nextcloud" | section 6 |
 | "Which calendars are there?" | `calendar`; `calendar "Club"` with `--rename NEW`, `--check` or `--disconnect`; a new link, file or holidays for it: with `--replace` |
 | "Show the football table" | section 3 |
 | "Update it", "switch it off" | `system`, `system update`, `system restart`, `system off` |
 
-- **Notes, tasks and photos need their plugin in the list.** If it is not in the status, run `add note`, `add tasks` or `add photos` first.
+- **Notes, tasks, photos and calendars need their plugin in the list.** If it is not in the status, run `add note`, `add tasks`, `add photos` or `add calendar` first.
 - A note has at most 160 characters, and no emoji: the panel leaves them out without a word. It takes the place of everything else for an hour. It replaces the one that is there, whoever has written it. The old text is in `replaced`: tell the person.
 - **Settings:** read `setup ID` before you set anything. Each has a `key`, a `label`, and its `options`. Boxes are `true` or `false`, calendars a list such as `--set 'calendar=["Club"]'`, everything else is text. An empty `--name ""`, `--place ""` or `--units ""` takes away what is set.
 - **A place with several answers** (`several`): choose the one in `places` that the person means, or ask, and send its `place` whole: `--place '{"name": …}'`.
@@ -72,7 +72,7 @@ If the store has none: for one time, draw a picture and send it with `photo`. Fo
 ## 4. The panel is slow
 
 - A refresh takes `seconds`, often 15 or more, and flashes. Say "in about 15 seconds", and for how long it stays (`stays_minutes`, or `minutes` of a note).
-- **Gather.** All new tasks in one command, all settings of a plugin in one command. After about five changes in a short time the answer is `too_soon`: then wait for `retry_after` seconds, and do not try around it.
+- **Gather.** All new tasks in one command, all settings of a plugin in one command. Calendars and photos go one by one. After about five changes that draw in a short time the answer is `too_soon`: then wait for `retry_after` seconds, and do not try around it. What only answered `saved` does not count.
 - The tool waits by itself while the panel is busy, for up to a minute. Give it two minutes before you stop it.
 - Look at `picture` once after you have changed settings or a look, and when the person wants to know. `code_on_panel`: there is none while the panel shows the sign-in code.
 - `no_answer` and `replaced`: it may have happened all the same. Look at `status` before you try again.
@@ -81,7 +81,8 @@ If the store has none: for one time, draw a picture and send it with `photo`. Fo
 
 - installing and updating a plugin, as above
 - `delete` and `uninstall`: settings, texts, photos and keys go with it
-- `photo --delete` and `calendar --disconnect`: name the one that you mean
+- `photo --delete`: look at it first with `photo --name N --look`, and say what is on it
+- `calendar --disconnect`, and `calendar --choose` when it leaves out connected ones: name them
 - `system update` (about five minutes), `system restart`, and `system off`: **a board that is off comes back only when somebody pulls out its plug and puts it in again**
 
 Everything else the person has asked for, so do it.
@@ -90,13 +91,17 @@ Everything else the person has asked for, so do it.
 
 The person types them best on the phone: open the address of the panel, **Plugins**, and the plugin. Say so, and do not ask for the key. The same is true of the private link of a calendar.
 
-If they give you one all the same, hand it over by the standard input, one line for each `--secret`, and repeat it nowhere:
+If they give you one all the same, repeat it nowhere. Write it alone into a new file that only the user can read, one line for each `--secret`, give it to the command, and delete the file right after:
 
 ```sh
 python3 "/FULL/PATH/OF/THIS/SKILL/scripts/inkberry-panel.py" plugin ID --secret KEY < FILE
+python3 "/FULL/PATH/OF/THIS/SKILL/scripts/inkberry-panel.py" calendar "Club" - < FILE
+python3 "/FULL/PATH/OF/THIS/SKILL/scripts/inkberry-panel.py" calendar --sign-in ADDRESS --user NAME < FILE
 ```
 
-**Calendars with a password:** `calendar --sign-in ADDRESS --user NAME`, with the password in the same way. iCloud is `https://caldav.icloud.com`, and wants a password for apps from account.apple.com. Nothing is saved yet: ask which of the found ones they want, and run `calendar --choose TRIED 0 2`. That disconnects all others of this account. For a new password: `calendar "Club" --sign-in --password`, then `--choose`.
+The second is for the private link of a calendar.
+
+**Calendars with a password** take the third. iCloud is `https://caldav.icloud.com`, and wants a password for apps from account.apple.com. Nothing is saved yet: ask which of the found ones they want, and run `calendar --choose TRIED 0 2`. That disconnects all others of this account. For a new password: `calendar "Club" --sign-in --password < FILE`, then `--choose`.
 
 No key can be read again; `is_set` in the setup says whether there is one. `forgotten` in an answer names keys that are gone because an address has changed: the person has to enter them again.
 

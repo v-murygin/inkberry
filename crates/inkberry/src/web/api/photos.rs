@@ -10,6 +10,7 @@ use axum::http::header::HeaderMap;
 use axum::http::{StatusCode, Uri};
 use axum::response::Response;
 use axum::routing::get;
+use inkberry_core::data::Fit;
 use inkberry_core::input::Entry;
 use serde::Deserialize;
 use serde_json::json;
@@ -130,14 +131,25 @@ async fn change(
         return Err(no_such_photo());
     }
     let visit = look(&site, &headers, &uri);
+    let mut more = json!({ "id": id, "name": name });
     let draws = match wish.entry(&visit, &id, &name)? {
-        Some(entry) => enter(&site, &visit, &id, entry).await?,
+        Some(entry) => {
+            if let Entry::Fit {
+                fit: Some(fit @ Fit::Hand { .. }),
+                ..
+            } = &entry
+                && let Some(size) = visit.size_told(&id, &name, *fit)
+            {
+                more["size"] = size.into();
+            }
+            enter(&site, &visit, &id, entry).await?
+        }
         None => {
             let removing = |word| remove(&site, &id, &name, Some(word));
             with_turn(&site, &visit, removing).await?.1
         }
     };
-    Ok(said(&site, draws, json!({ "id": id, "name": name })))
+    Ok(said(&site, draws, more))
 }
 
 /// Takes one photo, which is the whole body.

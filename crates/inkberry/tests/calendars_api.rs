@@ -6,23 +6,28 @@ mod common;
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use std::time::Duration;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use axum::http::StatusCode;
 use inkberry::fetch::Site;
 use inkberry::fetch::caldav::{Found, Listed, Unfound};
 use inkberry::fetch::device::Stranger;
-use inkberry::fetch::ical::Fault;
+use inkberry::fetch::ical::{Fault, Trial};
 use inkberry::problems::{Kind, Topic};
 use inkberry::web::site::Saved;
 use inkberry_core::app::{Event, Feed};
-use inkberry_core::settings::{Holidays, Link, Settings, Source};
+use inkberry_core::data::{CalendarEvent, Calendars};
+use inkberry_core::settings::{Calendar, Holidays, Link, Settings, Source};
 use serde_json::{Value, json};
 use tokio::runtime::{Builder, Runtime};
 use tokio::time::{sleep, timeout};
 
-use common::{Answer, CLUB, Call, FAMILY, WORK, World, expect_error, json, trial, with_calendars};
+use common::{
+    Answer, CLUB, Call, FAMILY, WORK, World, event, expect_error, json, trial, with_calendars,
+};
 
 const PASSWORD: &str = "pass-wörd";
 const USER: &str = "mila@home.example";
@@ -134,7 +139,81 @@ fn a_program_lists_the_calendars() {
     assert_eq!(work["shown_by"], json!(["calendar"]));
     let problem = work["problem"].as_str().unwrap();
     assert!(problem.contains("outlook.live.com says"), "{problem}");
+    assert!(problem.contains("with `replaces`"), "{problem}");
     assert_eq!(world.calls(), []);
+}
+
+/// "When are the holidays?" has to be answered with more than their first day.
+#[test]
+fn a_program_hears_how_long_an_event_lasts() {
+    let world = world();
+    let lasts = |title, first, last: &str| CalendarEvent {
+        last: last.parse().unwrap(),
+        ..event("", title, first, None)
+    };
+    let events = vec![
+        lasts("Christmas", "2026-12-20", "2027-01-02"),
+        lasts("Easter", "2027-03-22", "2027-04-03"),
+        lasts("Fair", "2027-04-09", "2027-04-09"),
+    ];
+    *world.trial.lock().unwrap() = Ok(Trial {
+        name: None,
+        events,
+        last: None,
+    });
+    let said = done(&connect(&world, &json!({ "link": CLUB, "name": "School" })));
+    let expected = json!([
+        { "day": "Today", "until": "Sat 2", "time": "all day", "title": "Christmas" },
+        { "day": "Mon 22 Mar", "until": "Sat 3 Apr", "time": "all day", "title": "Easter" },
+        { "day": "Fri 9 Apr", "time": "all day", "title": "Fair" },
+    ]);
+    assert_eq!(said["events"], expected);
+    let its = vec![event("School", "Trip", "2027-03-01", None)];
+    let its = its.into_iter().map(|its| CalendarEvent {
+        last: "2027-03-05".parse().unwrap(),
+        ..its
+    });
+    let all = Calendars::new(vec![("School".to_owned(), Some(its.collect()))]);
+    world.state.lock().unwrap().calendars = Arc::new(all);
+    let told = done(&world.get("/api/calendars"));
+    assert_eq!(told["calendars"][2]["events"][0]["until"], "Fri 5 Mar");
+}
+
+#[test]
+fn a_program_hears_that_nobody_sees_the_calendar() {
+    let world = world();
+    let connect = |name: &str, more: Value| {
+        let mut body = more;
+        body["link"] = json!(format!("https://club.example/{name}.ics"));
+        body["name"] = json!(name);
+        connect(&world, &body)
+    };
+    assert_eq!(
+        done(&connect("One", json!({ "shown_by": [] })))["text"],
+        json!(null)
+    );
+    *world.trial.lock().unwrap() = Ok(Trial {
+        events: Vec::new(),
+        ..trial(None)
+    });
+    let text = done(&connect("Two", json!({})))["text"].take();
+    let text = text.as_str().unwrap();
+    assert!(text.contains("No events are coming"), "{text}");
+    assert!(!text.contains("/api/plugins"), "{text}");
+
+    *world.trial.lock().unwrap() = Ok(trial(None));
+    let weather = |settings: &mut Settings| settings.screens.truncate(1);
+    weather(&mut world.state.lock().unwrap().setup.settings);
+    let adds = "POST /api/plugins with {\"plugin\": \"calendar\"} adds one.";
+    let said = done(&connect("Three", json!({})));
+    assert!(said["text"].as_str().unwrap().ends_with(adds), "{said}");
+    let answer = connect("Four", json!({ "shown_by": ["calendar"] }));
+    let text = expect_wrong(&answer, "shown_by", "unknown");
+    assert!(text.ends_with(adds), "{text}");
+    at_server(&world, &["Choir"]);
+    let body = json!({ "choose": { "tried": tried(&sign_in(&world)) } });
+    let said = done(&account(&world, &body));
+    assert!(said["text"].as_str().unwrap().ends_with(adds), "{said}");
 }
 
 #[test]
@@ -283,20 +362,108 @@ fn a_program_hears_why_a_sign_in_fails() {
     assert_eq!(world.calls(), []);
 }
 
+/// Nobody can tell them apart by their names.
 #[test]
-fn a_certificate_is_compared_before_the_password_goes() {
+fn two_calendars_have_the_same_name() {
     let world = world();
-    *world.server.lock().unwrap() = Err(Unfound {
+    for (names, are_same) in [
+        (&["Family", "Work", "Family"][..], true),
+        (&["Family", "Work"], false),
+    ] {
+        at_server(&world, names);
+        let said = done(&sign_in(&world));
+        let text = said["text"].as_str().unwrap();
+        assert_eq!(text.contains("same name"), are_same, "{text}");
+    }
+}
+
+/// At home an address without more is asked without encryption.
+#[test]
+fn a_device_may_want_https() {
+    let world = world();
+    *world.server.lock().unwrap() = Err(Fault::NoAnswer.into());
+    for (address, helps) in [
+        ("192.168.1.5:5232", true),
+        ("https://192.168.1.5:5232", false),
+        ("http://192.168.1.5:5232", false),
+        ("cloud.example", false),
+    ] {
+        let typed = json!({ "address": address, "user": USER, "password": PASSWORD });
+        let answer = account(&world, &json!({ "sign_in": typed }));
+        let text = expect_wrong(&answer, "address", "server");
+        assert_eq!(text.contains("`https://`"), helps, "{address}: {text}");
+    }
+}
+
+fn stranger(print: &str) -> Unfound {
+    Unfound {
         fault: Fault::Stranger,
         stranger: Some(Stranger {
             site: Site::of("https://192.168.1.5:5232").unwrap(),
-            fingerprint: PRINT.parse().unwrap(),
+            fingerprint: print.parse().unwrap(),
         }),
-    });
+    }
+}
+
+/// Or the person would have to go to the device once more.
+#[test]
+fn a_wrong_password_does_not_end_the_trust() {
+    let mut world = world();
+    let address = "https://192.168.1.5:5232";
+    let sign_in = |world: &World, address: &str| {
+        let typed = json!({ "address": address, "user": USER, "password": PASSWORD });
+        account(world, &json!({ "sign_in": typed }))
+    };
+    let trusted = |world: &World| match &world.calls()[..] {
+        [.., Call::SignIn(its, _)] => json!(its.trusted),
+        calls => panic!("{calls:?}"),
+    };
+    *world.server.lock().unwrap() = Err(stranger(PRINT));
+    let number = tried(&sign_in(&world, address));
+    assert_eq!(trusted(&world), json!({}));
+    *world.server.lock().unwrap() = Err(Fault::Forbidden.into());
+    let body = json!({ "trust": { "tried": number, "fingerprint": PRINT } });
+    expect_wrong(&account(&world, &body), "password", "sign_in");
+    world.calls();
+
+    at_server(&world, &["Choir"]);
+    done(&sign_in(&world, address));
+    assert_eq!(trusted(&world), json!({ "192.168.1.5:5232": PRINT }));
+    // Not for another site or another computer, and not for long.
+    done(&sign_in(&world, "https://192.168.1.6:5232"));
+    assert_eq!(trusted(&world), json!({}));
+    let own = world.token.clone();
+    world.token = other_computer(&world);
+    done(&sign_in(&world, address));
+    assert_eq!(trusted(&world), json!({}));
+    world.token = own;
+    world.now.lock().unwrap().steady += Duration::from_secs(601);
+    done(&sign_in(&world, address));
+    assert_eq!(trusted(&world), json!({}));
+}
+
+/// Signs another one in, and gives its token.
+fn other_computer(world: &World) -> String {
+    let mut auth = world.auth.lock().unwrap();
+    let later = Duration::from_secs(700);
+    let code = auth.code(later, true, false);
+    let from = "192.0.2.77".parse().unwrap();
+    auth.sign_in(&code, from, "Other", None, later, None)
+        .unwrap()
+}
+
+#[test]
+fn a_certificate_is_compared_before_the_password_goes() {
+    let world = world();
+    *world.server.lock().unwrap() = Err(stranger(PRINT));
     let answer = sign_in(&world);
     let text = expect_error(&answer, 409, "unknown_certificate");
     assert!(
         text.contains("neither your name nor your password"),
+        "{text}"
+    );
+    assert!(
+        text.starts_with("Is this really your device? 192"),
         "{text}"
     );
     let certificate = json!({ "site": "192.168.1.5:5232", "fingerprint": PRINT });
@@ -336,14 +503,7 @@ fn a_sign_in_waits_only_for_its_own() {
     at_server(&world, &["Choir"]);
     let (own, number) = (world.token.clone(), tried(&sign_in(&world)));
     let body = json!({ "choose": { "tried": number } });
-    world.token = {
-        let mut auth = world.auth.lock().unwrap();
-        let later = Duration::from_secs(700);
-        let code = auth.code(later, true, false);
-        let from = "192.0.2.77".parse().unwrap();
-        auth.sign_in(&code, from, "Other", None, later, None)
-            .unwrap()
-    };
+    world.token = other_computer(&world);
     expect_error(&account(&world, &body), 404, "nothing_found");
     world.token = own;
     world.now.lock().unwrap().steady += Duration::from_secs(601);
@@ -475,8 +635,16 @@ fn a_program_connects_holidays() {
     ] {
         let answer = holidays(days);
         expect_wrong(&answer, &format!("holidays.{field}"), reason);
-        assert_eq!(json(&answer)["regions"].is_array(), field == "region");
+        let body = json(&answer);
+        assert_eq!(body["regions"].is_array(), field == "region");
+        let japan = json!({ "id": "JP", "label": "Japan" });
+        let countries = body["countries"].as_array();
+        let has_japan = countries.is_some_and(|all| all.contains(&japan));
+        assert_eq!(has_japan, field == "country", "{body}");
     }
+    // Here the regions matter only to those who want the holidays of schools.
+    let schools = holidays(json!({ "country": "NL", "school": true }));
+    expect_error(&schools, 409, "several");
     assert_eq!(world.calls(), []);
 
     let days = |country: &str, region: Option<&str>, school| {
@@ -495,6 +663,10 @@ fn a_program_connects_holidays() {
     let body = json!({ "holidays": { "country": "JP" }, "name": "Japan", "shown_by": [] });
     assert_eq!(done(&connect(&world, &body))["name"], "Japan");
     assert_eq!(source(&world, "Japan"), days("JP", None, false));
+
+    let body = json!({ "holidays": { "country": "NL" }, "name": "Dutch", "shown_by": [] });
+    done(&connect(&world, &body));
+    assert_eq!(source(&world, "Dutch"), days("NL", None, false));
 
     let told = done(&clean(world.get("/api/calendars")));
     let its = told["calendars"][2]["holidays"].clone();
@@ -555,6 +727,54 @@ fn a_calendar_gets_a_new_link() {
         json!({ "link": WORK, "holidays": { "country": "JP" } }),
     ] {
         expect_error(&connect(&world, &body), 400, "bad_request");
+    }
+}
+
+/// An address cannot have an empty list, so an empty id stands for it.
+#[test]
+fn a_file_can_be_connected_for_no_plugin() {
+    let (world, _) = with_folder("alone");
+    let address = format!("{FILE}?name=Alone&shown_by=");
+    let said = done(&paused().block_on(world.send_calendar(&address, "a calendar")));
+    assert_eq!(said["name"], "Alone");
+    assert_eq!(names(&world), ["Family", "Work", "Alone"]);
+    let screens = settings(&world).screens;
+    let shown = |id: usize| screens[id].settings["calendar"].clone();
+    assert_eq!(
+        (shown(1), shown(2)),
+        (json!(["Family", "Work"]), json!(["Family"]))
+    );
+}
+
+/// Opening takes long enough for somebody with a phone.
+#[test]
+fn a_calendar_changes_while_its_new_source_opens() {
+    let world = world();
+    for (name, body) in [
+        ("Family", json!({ "link": CLUB })),
+        ("Work", json!({ "holidays": { "country": "JP" } })),
+    ] {
+        let mut body = body;
+        body["replaces"] = json!(name);
+        let theirs = Link::new(&format!("https://phone.example/{name}.ics")).unwrap();
+        world.calls();
+        let answer = thread::scope(|scope| {
+            let opening = world.trial.lock().unwrap();
+            let asking = scope.spawn(|| connect(&world, &body));
+            let start = Instant::now();
+            while world.calls().is_empty() {
+                assert!(start.elapsed() < Duration::from_secs(20), "it never opens");
+                thread::sleep(Duration::from_millis(5));
+            }
+            let mut state = world.state.lock().unwrap();
+            let calendars = &mut state.setup.settings.calendars;
+            let its = calendars.iter_mut().find(|its| its.name == name).unwrap();
+            its.source = Source::Link(theirs.clone());
+            drop((state, opening));
+            asking.join().unwrap()
+        });
+        expect_error(&answer, 409, "changed");
+        assert_eq!(source(&world, name), Source::Link(theirs));
     }
 }
 
@@ -620,6 +840,24 @@ fn a_program_checks_a_calendar() {
     expect_error(&check("Nobody"), 404, "no_such_calendar");
 }
 
+#[test]
+fn a_program_hears_what_helps_after_a_new_password() {
+    let world = world();
+    at_server(&world, &["Choir"]);
+    let body = json!({ "choose": { "tried": tried(&sign_in(&world)) } });
+    done(&account(&world, &body));
+    *world.trial.lock().unwrap() = Err(Fault::Forbidden);
+    for (name, helps) in [
+        ("Choir", "POST /api/calendars/account with `sign_in`"),
+        ("Family", "POST /api/calendars with `replaces`"),
+    ] {
+        let answer = change(&world, &json!({ "check": name }));
+        let text = expect_error(&answer, 409, "failed");
+        assert!(text.contains("access."), "{text}");
+        assert!(text.contains(helps), "{text}");
+    }
+}
+
 /// New events can have the panel draw, and nobody says whether they do.
 #[test]
 fn a_check_that_gets_events_counts_as_a_refresh() {
@@ -661,6 +899,51 @@ fn a_change_of_calendars_has_its_turn() {
     world.now.lock().unwrap().steady += Duration::from_secs(180);
     done(&account(&world, &choose));
     assert_eq!(names(&world), ["E", "Work", "Choir"]);
+}
+
+/// Waiting for a turn is no look at what there is.
+#[test]
+fn a_choice_that_waited_does_not_disconnect_what_it_has_not_seen() {
+    let world = world();
+    at_server(&world, &["Choir", "Trips"]);
+    let first = json!({ "choose": { "tried": tried(&sign_in(&world)), "calendars": [0] } });
+    done(&account(&world, &first));
+    let number = tried(&sign_in(&world));
+    *world.saved.lock().unwrap() = Ok(Saved {
+        screen: None,
+        draws: Some(true),
+    });
+    for to in ["A", "B", "C", "D", "E"] {
+        let body = json!({ "rename": { "name": names(&world)[0], "to": to } });
+        done(&change(&world, &body));
+    }
+    // Somebody connects the other one with a phone.
+    let Source::Account(mut trips) = source(&world, "Choir") else {
+        panic!("it has a password")
+    };
+    trips.address = Link::new("https://cloud.example/secret-Trips/").unwrap();
+    let trips = Calendar {
+        name: "Trips".to_owned(),
+        source: Source::Account(trips),
+    };
+    let calendars = |world: &World| world.state.lock().unwrap().setup.settings.calendars.clone();
+    world
+        .state
+        .lock()
+        .unwrap()
+        .setup
+        .settings
+        .calendars
+        .push(trips);
+
+    let choose = json!({ "choose": { "tried": number, "calendars": [0] } });
+    expect_error(&account(&world, &choose), 429, "too_soon");
+    world.now.lock().unwrap().steady += Duration::from_secs(180);
+    expect_error(&account(&world, &choose), 409, "changed");
+    assert_eq!(calendars(&world).len(), 4, "Trips is still there");
+    // Now it has heard of it.
+    let said = done(&account(&world, &choose));
+    assert_eq!(said["disconnected"], json!(["Trips"]));
 }
 
 #[test]

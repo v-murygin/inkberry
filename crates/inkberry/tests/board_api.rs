@@ -521,6 +521,41 @@ fn a_program_changes_and_deletes_a_photo() {
     assert_eq!(photos.as_array().unwrap().len(), 1);
 }
 
+/// A program would count on a size that nobody sees.
+#[test]
+fn a_program_hears_the_size_that_is_drawn() {
+    let world = with_inputs("photos-sized");
+    put(&world, "1767000000.png", 1200, 800);
+    let drawn = |size: f64| {
+        let said = done(&post(
+            &world,
+            PHOTO,
+            &json!({ "fit": "hand", "size": size }),
+        ));
+        world.now.lock().unwrap().steady += Duration::from_secs(180);
+        said["size"].as_f64().unwrap()
+    };
+    let (least, most) = (drawn(0.01), drawn(100.0));
+    assert!(0.01 < least && least < 1.0, "{least}");
+    assert!(1.0 < most && most < 100.0, "{most}");
+    assert!((drawn(1.25) - 1.25).abs() < 1e-9);
+    let whole = done(&post(&world, PHOTO, &json!({ "fit": "whole" })));
+    assert_eq!(whole["size"], json!(null));
+
+    // What a phone has saved is limited in the same way.
+    let far =
+        json!({ "fits": { "1767000000.png": { "hand": { "x": 0.5, "y": 0.5, "size": 100.0 } } } });
+    let far = serde_json::from_value(far).unwrap();
+    world
+        .state
+        .lock()
+        .unwrap()
+        .states
+        .insert("photos".to_owned(), far);
+    let list = done(&world.get("/api/photos/photos"));
+    assert_eq!(list["photos"][1]["size"], json!(most));
+}
+
 /// The next photo comes on the panel if the one that is there goes.
 #[test]
 fn a_photo_that_goes_has_its_turn() {
