@@ -13,6 +13,10 @@ AI assistants can control the panel. Still a beta.
 - So that the panel does not flash all the time, assistants can change it five times in a row, then once in three minutes
 - For scripts and Home Assistant, [docs/control.md](https://github.com/v-murygin/inkberry/blob/main/docs/control.md) names all addresses and answers
 
+**The list of plugins**
+
+- The cards are shorter: what a plugin may do and whether it needs a key opens at a press on "What it may do"
+
 **Repaired**
 
 - The page with the sign-in code could stay on the panel for good if the board got a new address while a plugin failed

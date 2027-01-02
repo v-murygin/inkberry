@@ -242,7 +242,7 @@ A plugin comes from the list, from its link or from a ZIP file, and all three go
 
 ### One press
 
-On a card in the list stand the picture, the name, the author, one sentence, what the plugin may do and whether it needs a key. **Install** there installs at once and opens the page on which the plugin is set up and added.
+On a card in the list stand the picture, the name, the author and one sentence. "What it may do" opens what the plugin may do and whether it needs a key. **Install** there installs at once and opens the page on which the plugin is set up and added.
 
 **Why that is still the decision of a person.** What a page in between would say stands on the card already, in the same plain words, beside the button. It is read from the manifest like everywhere, and the hash makes sure that the files are those which the card is about, also when a press that failed is tried again. People have read these files. And nothing is on the panel until the plugin has been added on the next page. A question that always comes and says nothing new is soon pressed away unread, also on the day when it matters.
 

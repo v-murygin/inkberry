@@ -40,7 +40,7 @@ Inkberry has no app: its pages open in the browser of an iPhone, an Android phon
 - **Tasks:** a list that everybody at home can edit, ticked off with a button
 - **Note:** a few words that are on the panel as soon as you send them
 
-These six are always there. **Many more are one press away:** news, departures, launches of rockets, prices, sport, the smart home. On the phone, open **Plugins** and **More plugins**, find what you like and press **Install**. Each card shows a picture and says what the plugin may do and whether it needs a key. You can also [look at all of them on GitHub](https://github.com/v-murygin/inkberry-plugins).
+These six are always there. **Many more are one press away:** news, departures, launches of rockets, prices, sport, the smart home. On the phone, open **Plugins** and **More plugins**, find what you like and press **Install**. Each card shows a picture, and "What it may do" says what it asks for and whether it needs a key. You can also [look at all of them on GitHub](https://github.com/v-murygin/inkberry-plugins).
 
 <details>
 <summary><b>See the plugins</b> (scroll sideways)</summary>

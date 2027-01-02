@@ -952,7 +952,8 @@ impl Visit {
     }
 
     /// A line and perhaps a note for each thing that it may do. Without the plugin, of which the list
-    /// has only the rights, there are no notes, no line twice, and one line for all sites.
+    /// has only the rights, there are no notes, no line twice, one line for all sites, and nothing
+    /// about its program: that says little to somebody who only chooses.
     fn may(&self, plugin: Option<&Plugin>, rights: &Rights, confines: bool) -> Vec<Value> {
         let mut titles = BTreeSet::new();
         let mut may = Vec::new();
@@ -989,7 +990,9 @@ impl Visit {
             add(say(key), plugin.map(|plugin| self.reaches(plugin, asks)));
         }
         let mut by_script = rights.sites.iter().chain(&rights.home);
-        if let Some(asks) = by_script.find(|its| its.by_script) {
+        if plugin.is_some()
+            && let Some(asks) = by_script.find(|its| its.by_script)
+        {
             let key = if asks.settings.is_empty() {
                 "tells"
             } else {
@@ -1013,7 +1016,7 @@ impl Visit {
         if rights.writes {
             add(say("writes"), None);
         }
-        if rights.script {
+        if rights.script && plugin.is_some() {
             let key = if confines {
                 "script_note"
             } else {
@@ -1021,8 +1024,8 @@ impl Visit {
             };
             add(say("script"), note(key));
         }
-        if rights.is_none() {
-            add(say("nothing"), note("nothing_note"));
+        if rights.is_none() || plugin.is_none() && may.is_empty() {
+            may.push(context! { title => say("nothing"), note => note("nothing_note") });
         }
         may
     }

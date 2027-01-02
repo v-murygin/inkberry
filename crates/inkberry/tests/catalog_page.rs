@@ -160,7 +160,27 @@ fn an_entry_has_what_one_needs_to_choose() {
     assert_eq!(world.calls(), []);
 }
 
-/// Whatever the page before would name stands on the card, at least as its title.
+/// It takes no room on the card, but can be read before the press that installs.
+#[test]
+fn what_a_plugin_may_do_opens_at_a_press() {
+    let world = with(2);
+    for address in ["/catalog", "/plugins"] {
+        let html = get(&world, address);
+        for number in [1, 2] {
+            let id = format!("may-plugin-{number}");
+            let button =
+                format!("popovertarget=\"{id}\" aria-label=\"What it may do: Plugin {number}\"");
+            assert_eq!(html.matches(&button).count(), 1, "{address}: {button}");
+            let opened = between(&html, &format!("id=\"{id}\" popover>"), "</div>");
+            assert!(opened.contains("<ul class=\"can\">"), "{address}: {opened}");
+        }
+        let lists = html.matches("<ul class=\"can\"").count();
+        assert_eq!(lists, 2, "{address}: nowhere else");
+    }
+}
+
+/// What matters for the choice, as titles. That a plugin has a program, and what this may send on,
+/// stands on its own page.
 #[test]
 fn a_card_says_what_the_plugin_may_do() {
     let world = with(1);
@@ -171,11 +191,7 @@ fn a_card_says_what_the_plugin_may_do() {
             news.list.entries[0].key = Key::of(&manifest);
         });
         let html = get(&world, "/catalog");
-        let list = between(
-            &html,
-            "<ul class=\"can\" aria-label=\"What it may do\">",
-            "</ul>",
-        );
+        let list = between(&html, "<ul class=\"can\">", "</ul>");
         let lines = list.split("<li").skip(1);
         let text = |line| between(line, ">", "<").to_owned();
         lines.map(text).collect::<Vec<_>>()
@@ -183,6 +199,12 @@ fn a_card_says_what_the_plugin_may_do() {
     let base = "id = \"all\"\napi = 1\nname = \"All\"\nupdate = \"1h\"\n";
     assert_eq!(card(base), ["Only draws its picture"]);
     assert_eq!(card(RATES), ["Asks api.frankfurter.dev"]);
+    let scripted = Rights {
+        script: true,
+        ..Rights::default()
+    };
+    news(&world, |news| news.list.entries[0].may = scripted);
+    assert!(get(&world, "/catalog").contains("<li>Only draws its picture</li>"));
     let input = "[[input]]\nkey = \"message\"\ntype = \"text\"\nlabel = \"Message\"\n";
     let uses = "uses = [\"calendars\", \"weather\", \"photos\"]\n";
     let setting = |key: &str, more: &str| {
@@ -234,8 +256,6 @@ fn a_card_says_what_the_plugin_may_do() {
         "Asks api.example.com and example.net",
         "Asks every site that ends in .example.org",
         "Asks an address that you enter",
-        "Can send on what you enter",
-        "Has a small program of its own",
     ];
     assert_eq!(card(&script), expected);
     let optional = script.replace(secret, &format!("{secret}\noptional = true"));
